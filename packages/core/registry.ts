@@ -1,0 +1,122 @@
+/**
+ * What a page shares between its playgrounds (docs/plan.md D5, D12): per
+ * language one manifest, one highlighter, one engine and one language-server
+ * client, made on first use. Nothing large loads until `activate`.
+ *
+ * Layout under `base` (what the flake's `packages.playgrounds` builds):
+ *
+ *   frames.json                 the frame documents (packages/frame/build.ts)
+ *   frame/…                     the frame documents
+ *   index.json                  { packages: [{ id, aliases, path }] }
+ *   <path>/manifest.json        each package, at the path the index names
+ */
+import type { LSPClient } from "@codemirror/lsp-client";
+import { formatIssues, type Manifest, manifestSchema, validate } from "../protocol/index.ts";
+import { Engine } from "./engine.ts";
+import { type Grammar, Highlighter } from "./highlight.ts";
+import { languageClient } from "./lsp.ts";
+import { openFrame } from "./sandbox.ts";
+
+export interface IndexEntry {
+  id: string;
+  aliases: string[];
+  /** The package's directory, relative to `base`. */
+  path: string;
+}
+
+export interface Language {
+  manifest: Manifest;
+  /** The package's directory. */
+  base: URL;
+  highlighter: Highlighter;
+  /** The grammar's name, for the highlighter. */
+  grammar: string;
+  engine: Engine;
+  /** The language-server client, once the engine is active. */
+  client(): Promise<LSPClient>;
+}
+
+type Frames = Record<"wasm" | "eval", { path: string }>;
+
+export class Registry {
+  readonly base: URL;
+  #index: Promise<IndexEntry[]> | undefined;
+  #frames: Promise<Frames> | undefined;
+  readonly #languages = new Map<string, Promise<Language>>();
+
+  constructor(base: string | URL) {
+    this.base = new URL(base, globalThis.location?.href);
+  }
+
+  async #json(url: URL): Promise<unknown> {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url.pathname}: HTTP ${response.status}`);
+    return response.json();
+  }
+
+  /** The packages this base offers. */
+  index(): Promise<IndexEntry[]> {
+    this.#index ??= this.#json(new URL("index.json", this.base)).then(
+      (data) => (data as { packages: IndexEntry[] }).packages,
+    );
+    return this.#index;
+  }
+
+  /** The package for an id or alias (a code fence's label), or undefined. */
+  async find(name: string): Promise<IndexEntry | undefined> {
+    const index = await this.index();
+    return index.find((p) => p.id === name || p.aliases.includes(name));
+  }
+
+  /** A language, loaded once per page: manifest and grammar now, the engine on activation. */
+  language(name: string): Promise<Language> {
+    let language = this.#languages.get(name);
+    if (!language) {
+      language = this.#load(name);
+      this.#languages.set(name, language);
+      language.catch(() => this.#languages.delete(name));
+    }
+    return language;
+  }
+
+  async #load(name: string): Promise<Language> {
+    const entry = await this.find(name);
+    if (!entry) throw new Error(`no playground package for "${name}"`);
+    const base = new URL(entry.path.endsWith("/") ? entry.path : `${entry.path}/`, this.base);
+    const result = validate(manifestSchema, await this.#json(new URL("manifest.json", base)));
+    if (!result.ok) throw new Error(`${entry.id}: ${formatIssues(result.issues)}`);
+    const manifest = result.value;
+    const grammar = (await this.#json(new URL(manifest.grammar.path, base))) as Grammar;
+    this.#frames ??= this.#json(new URL("frames.json", this.base)) as Promise<Frames>;
+    const frames = await this.#frames;
+    const engine = new Engine({
+      manifest,
+      base,
+      launch: (policy) => openFrame(new URL(frames[policy].path, this.base).href),
+    });
+    let client: Promise<LSPClient> | undefined;
+    return {
+      manifest,
+      base,
+      highlighter: new Highlighter([grammar]),
+      grammar: grammar.name,
+      engine,
+      client: () => {
+        client ??= engine.activate().then(async () => {
+          const c = languageClient(engine);
+          await c.initializing;
+          return c;
+        });
+        return client;
+      },
+    };
+  }
+}
+
+let shared: Registry | undefined;
+
+/** The page's registry for `base` (one per page; the first base wins). */
+export function registry(base?: string | URL): Registry {
+  shared ??= new Registry(base ?? "/playgrounds/");
+  return shared;
+}

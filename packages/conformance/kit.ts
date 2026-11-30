@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { applyItems } from "../core/items.ts";
 import { Client, RpcError, Timeout } from "../core/rpc.ts";
 import { Router } from "../core/router.ts";
 import {
@@ -56,17 +57,9 @@ export interface KitOptions {
 
 const TEXT_KINDS = new Set(["text/plain", "text/x-ansi"]);
 
-/** The text an output's items print: plain and ANSI text, in order, replaced and cleared as the host does. */
+/** The text an output's items print: plain and ANSI text, in order, as the host shows them. */
 export function printedText(items: Item[]): string {
-  const shown: Item[] = [];
-  for (const item of items) {
-    const at = item.id === undefined ? -1 : shown.findIndex((s) => s.id === item.id);
-    if (item.op === "clear") {
-      if (at >= 0) shown.splice(at, 1);
-    } else if (item.op === "replace" && at >= 0) shown[at] = item;
-    else shown.push(item);
-  }
-  return shown
+  return applyItems([], items)
     .filter((i) => TEXT_KINDS.has(i.kind))
     .map((i) => (i.kind === "text/plain" ? String(i.data) : (i.data as { text: string }).text))
     .join("");
