@@ -44,6 +44,8 @@ site or app, with or without a framework; Solid and Astro get integrations of th
 - Done: the OxCaml package (`languages/oxcaml`, `modules/languages/oxcaml.nix`, D25): the
   OCaml package's sources built by OxCaml's compiler, js_of_ocaml and Merlin from opam, with
   modes in the grammar and in hover.
+- Done: the Rocq package (`languages/rocq`, `modules/languages/rocq.nix`, D29): coq-lsp's
+  WebAssembly worker with Stdlib behind one adapter worker; run, goals, diagnostics and hover.
 - Next: the other languages (§6 steps 5–6, D21), the Astro integration, storage.
 
 ## Hard rules
