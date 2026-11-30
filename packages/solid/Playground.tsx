@@ -9,6 +9,7 @@
  */
 import { createSignal, For, onMount, Show } from "solid-js";
 import { registry as defaultRegistry, type Registry } from "../core/registry.ts";
+import type { Storage } from "../core/storage.ts";
 import type { ContextFile } from "../protocol/index.ts";
 import { createPlayground } from "./create-playground.ts";
 import { ItemView } from "./items.tsx";
@@ -21,6 +22,10 @@ export interface PlaygroundProps {
   class?: string;
   label?: string;
   readOnly?: boolean;
+  /** Keeps the reader's edits (D16): see `PlaygroundOptions`. */
+  storage?: Storage;
+  storageKey?: string;
+  shareId?: string;
 }
 
 /** Bytes as the reader reads them: "840 kB", "2.8 MB". */
@@ -48,6 +53,9 @@ export function Playground(props: PlaygroundProps) {
     ...(props.registry ? { registry: props.registry } : {}),
     ...(props.label ? { label: props.label } : {}),
     ...(props.readOnly ? { readOnly: props.readOnly } : {}),
+    ...(props.storage ? { storage: props.storage } : {}),
+    ...(props.storageKey ? { storageKey: props.storageKey } : {}),
+    ...(props.shareId ? { shareId: props.shareId } : {}),
   });
   const [selected, setSelected] = createSignal<string | undefined>();
   const current = () => selected() ?? playground.outputs()[0]?.id;

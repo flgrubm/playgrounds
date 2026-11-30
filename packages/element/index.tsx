@@ -8,13 +8,16 @@
  *
  * Attributes: `language` (a package id or alias), `base` (where the
  * packages are; default `/playgrounds/`), `label` (the editor's accessible
- * name), `readonly`. The code is the element's text, so it shows before the
+ * name), `readonly`, and `storage="browser"`, which keeps the reader's edits
+ * in this browser under the page's path and the element's `id`. The `id`
+ * also names it in share links (`#pg.<id>=…`), which pre-fill it. The code is the element's text, so it shows before the
  * script runs and without it. The UI lives in a shadow root with a
  * constructed stylesheet, so no page policy is involved; restyle it with
  * `--pg-*` custom properties and `::part(toolbar|run|reset|editor|tabs|tab|output)`.
  */
 import { render } from "solid-js/web";
 import { Registry } from "../core/registry.ts";
+import { browserStorage } from "../core/storage.ts";
 import css from "../solid/playground.css?raw";
 import { Playground } from "../solid/Playground.tsx";
 
@@ -63,6 +66,8 @@ export class CodePlayground extends HTMLElement {
     const registry = registryFor(this.getAttribute("base") ?? "/playgrounds/");
     const label = this.getAttribute("label") ?? undefined;
     const readOnly = this.hasAttribute("readonly");
+    const id = this.id || undefined;
+    const storage = this.getAttribute("storage") === "browser" && id ? browserStorage() : undefined;
     this.#dispose = render(
       () => (
         <Playground
@@ -71,6 +76,8 @@ export class CodePlayground extends HTMLElement {
           registry={registry}
           {...(label ? { label } : {})}
           readOnly={readOnly}
+          {...(storage && id ? { storage, storageKey: `${location.pathname}#${id}` } : {})}
+          {...(id ? { shareId: id } : {})}
         />
       ),
       mount,

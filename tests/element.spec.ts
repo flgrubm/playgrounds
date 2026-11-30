@@ -45,3 +45,45 @@ test("two playgrounds share one engine, and break no policy", async ({ page }) =
 
   expect(violations, violations.join("\n")).toEqual([]);
 });
+
+test("keeps the reader's edits, restores them, and Reset brings the original back", async ({
+  page,
+}) => {
+  await page.goto(`${SITE}/element.html`);
+  const second = page.locator("#second");
+  await expect(second.locator(".cm-content")).toContainText('echo "two"');
+  await second.locator(".cm-content").click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" kept");
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await expect(second.locator(".cm-content")).toContainText("!wrong kept");
+  await second.locator(".pg-reset").click();
+  await expect(second.locator(".cm-content")).not.toContainText("kept");
+  await page.waitForTimeout(300);
+  await page.reload();
+  await expect(second.locator(".cm-content")).not.toContainText("kept");
+});
+
+test("a share link pre-fills one playground and runs nothing", async ({ page }) => {
+  await page.goto(`${SITE}/element.html`);
+  // The fragment's format: deflate-raw, then base64url (core/storage.ts).
+  const payload = await page.evaluate(async () => {
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ language: "echo", files: [{ name: "main", text: "echo shared" }] }),
+    );
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+    const out = new Uint8Array(await new Response(stream).arrayBuffer());
+    return btoa(String.fromCharCode(...out))
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replace(/=+$/, "");
+  });
+  // A fresh load, as a reader opens a link: a same-page fragment change reloads nothing.
+  await page.goto("about:blank");
+  await page.goto(`${SITE}/element.html#pg.first=${payload}`);
+  await expect(page.locator("#first .cm-content")).toContainText("echo shared");
+  await expect(page.locator("#second .cm-content")).toContainText('echo "two"');
+  await page.waitForTimeout(500);
+  expect(await page.locator("iframe").count()).toBe(0);
+});

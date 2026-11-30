@@ -70,7 +70,7 @@ await writeFile(
     '<code-playground id="first" language="echo" base="/">',
     '  echo "one"',
     "</code-playground>",
-    '<code-playground id="second" language="echo" base="/">',
+    '<code-playground id="second" language="echo" base="/" storage="browser">',
     '  echo "two"',
     "  !wrong",
     "</code-playground>",

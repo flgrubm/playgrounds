@@ -16,6 +16,7 @@ import { applyItems, releasedRefs } from "../core/items.ts";
 import { flush } from "../core/lsp.ts";
 import { type Language, type Registry, registry as pageRegistry } from "../core/registry.ts";
 import { Timeout } from "../core/rpc.ts";
+import { decodeProgram, encodeProgram, type Storage } from "../core/storage.ts";
 import type { ContextFile, Item, OutputDecl, Trigger } from "../protocol/index.ts";
 
 export type OutputStatus = "idle" | "running" | "ok" | "error" | "timeout" | "failed";
@@ -32,6 +33,18 @@ export interface PlaygroundOptions {
   /** Accessible name of the editor. */
   label?: string;
   readOnly?: boolean;
+  /**
+   * Where the reader's edits are kept (D16), under `storageKey`: restored on
+   * the next visit, saved a second after they stop typing. Reset forgets them.
+   */
+  storage?: Storage;
+  storageKey?: string;
+  /**
+   * This playground's name in share links: a page's fragment
+   * `#pg.<shareId>=<program>` pre-fills it. A shared program never runs by
+   * itself (D5).
+   */
+  shareId?: string;
 }
 
 export interface Playground {
@@ -50,13 +63,28 @@ export interface Playground {
   run(output?: string, trigger?: Trigger): Promise<void>;
   /** A button an item offered. */
   act(output: string, item: Item, action: string, args?: unknown): Promise<void>;
+  /** Restores the original code, forgets the stored edits, and clears the outputs. */
   reset(): Promise<void>;
+  /** A link to this page that pre-fills this playground with the current code (needs `shareId`). */
+  shareLink(): Promise<string | undefined>;
   /** Mounts the editor into `host` (its shadow root); returns the editor. */
   attach(host: HTMLElement): Promise<Editor>;
   text(): string;
 }
 
 let next = 0;
+
+/** The program a share link in this page's fragment holds for `shareId`, if any. */
+async function shared(shareId: string | undefined, language: string): Promise<string | undefined> {
+  if (!shareId || typeof location === "undefined") return undefined;
+  const prefix = `pg.${shareId}=`;
+  const part = location.hash
+    .slice(1)
+    .split("&")
+    .find((p) => p.startsWith(prefix));
+  const program = part ? await decodeProgram(part.slice(prefix.length)) : undefined;
+  return program?.language === language ? program.files[0]?.text : undefined;
+}
 
 /** An LSP position (UTF-16 code units, as CodeMirror counts) of an offset. */
 function positionOf(doc: Text, offset: number): { line: number; character: number } {
@@ -76,6 +104,14 @@ export function createPlayground(options: PlaygroundOptions): Playground {
   let client: LSPClient | undefined;
   let text = options.code;
   let changeTimer: ReturnType<typeof setTimeout> | undefined;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The reader's stored edits, if any. */
+  const stored = async (): Promise<string | undefined> => {
+    if (!options.storage || !options.storageKey) return undefined;
+    const program = await options.storage.load(options.storageKey).catch(() => undefined);
+    return program?.language === options.language ? program.files[0]?.text : undefined;
+  };
   const controllers = new Map<string, AbortController>();
 
   const uri = () => {
@@ -205,13 +241,30 @@ export function createPlayground(options: PlaygroundOptions): Playground {
       if (l && l.engine.state.kind === "ready") await l.engine.reset();
       setItems({});
       setStatus({});
+      if (editor && editor.text() !== options.code)
+        editor.view.dispatch({
+          changes: { from: 0, to: editor.view.state.doc.length, insert: options.code },
+        });
+      if (options.storage && options.storageKey) await options.storage.delete(options.storageKey);
+    },
+    shareLink: async () => {
+      if (!options.shareId) return undefined;
+      const encoded = await encodeProgram({
+        language: options.language,
+        files: [{ name: "main", text: playground.text() }],
+      });
+      const url = new URL(location.href);
+      url.hash = `pg.${options.shareId}=${encoded}`;
+      return url.href;
     },
     attach: async (host) => {
       const l = await reg.language(options.language);
       track(l);
+      const initial =
+        (await shared(options.shareId, options.language)) ?? (await stored()) ?? options.code;
       editor = createEditor({
         host,
-        doc: options.code,
+        doc: initial,
         highlighter: l.highlighter,
         language: l.grammar,
         readOnly: options.readOnly ?? false,
@@ -220,6 +273,18 @@ export function createPlayground(options: PlaygroundOptions): Playground {
         onRun: () => void playground.run(),
         onChange: (t) => {
           text = t;
+          if (options.storage && options.storageKey) {
+            clearTimeout(saveTimer);
+            const { storage, storageKey } = options;
+            saveTimer = setTimeout(() => {
+              void storage
+                .save(storageKey, {
+                  language: options.language,
+                  files: [{ name: "main", text: t }],
+                })
+                .catch(() => {});
+            }, 1000);
+          }
           if (l.engine.state.kind !== "ready") return;
           clearTimeout(changeTimer);
           changeTimer = setTimeout(() => {
@@ -230,6 +295,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
       });
       onCleanup(() => {
         clearTimeout(changeTimer);
+        clearTimeout(saveTimer);
         editor?.destroy();
       });
       if (l.engine.state.kind === "ready") await connect(l);
