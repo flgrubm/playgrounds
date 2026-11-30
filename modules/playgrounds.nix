@@ -18,8 +18,8 @@
 #   packages.echo           the conformance kit's echo language, as a demo
 #   packages.playgrounds    this flake's own, with every language it builds
 #   checks.playgrounds      it assembles, and index.json lists each package
-#   checks.flake-module     a consumer flake that enables echo through
-#                           flakeModules.default gets the same packages
+#   checks.flake-module     a consumer flake that enables the same languages
+#                           through flakeModules.default gets the same packages
 {
   config,
   inputs,
@@ -147,7 +147,11 @@ in
         packages.echo = echo;
         packages.playgrounds = mkPlaygrounds {
           inherit pkgs;
-          packages = [ echo ];
+          packages = [
+            echo
+            config.packages.ocaml
+            config.packages.koka
+          ];
         };
 
         checks.flake-module =
@@ -168,12 +172,17 @@ in
                   imports = [ inputs.self.flakeModules.default ];
                   perSystem = {
                     _module.args.pkgs = pkgs;
-                    playgrounds.languages.echo.enable = true;
+                    playgrounds.languages = {
+                      echo.enable = true;
+                      ocaml.enable = true;
+                      koka.enable = true;
+                    };
                   };
                 };
           in
-          pkgs.runCommand "check-flake-module" { } ''
-            diff ${consumer.packages.${system}.playgrounds}/index.json ${config.packages.playgrounds}/index.json
+          pkgs.runCommand "check-flake-module" { nativeBuildInputs = [ pkgs.jq ]; } ''
+            sorted() { jq -S '.packages | sort_by(.id)' "$1/index.json"; }
+            diff <(sorted ${consumer.packages.${system}.playgrounds}) <(sorted ${config.packages.playgrounds})
             touch $out
           '';
 

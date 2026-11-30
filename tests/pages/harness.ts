@@ -126,7 +126,6 @@ const harness = {
       language: grammar.name,
       onRun: () => {
         // The editor's client batches changes: send them before the run.
-        const streamed: Item[] = [];
         void (client ? flush(client) : Promise.resolve())
           .then(() => {
             const streamed: Item[] = [];

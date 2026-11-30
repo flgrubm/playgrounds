@@ -135,6 +135,8 @@ let
 in
 {
   flake.lib = { inherit mkKokaEngine; };
+  # What flakeModules.default calls for `playgrounds.languages.koka` (modules/playgrounds.nix).
+  flake.playgroundEngines.koka = mkKokaEngine;
 
   perSystem =
     {

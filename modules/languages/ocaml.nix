@@ -258,6 +258,8 @@ let
 in
 {
   flake.lib = { inherit mkOcamlEngine; };
+  # What flakeModules.default calls for `playgrounds.languages.ocaml` (modules/playgrounds.nix).
+  flake.playgroundEngines.ocaml = mkOcamlEngine;
 
   perSystem =
     {

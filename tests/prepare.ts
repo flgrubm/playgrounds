@@ -41,6 +41,21 @@ for (const [id, dir] of Object.entries(packages)) {
   await assemble(target, source);
   index.push({ id, aliases: source.aliases, path: `packages/${id}/` });
 }
+// Built language packages: each subdirectory of PLAYGROUND_PACKAGES is one,
+// named by its id (Nix's `e2e-packages'). Without it, their specs skip.
+const built = process.env["PLAYGROUND_PACKAGES"];
+if (built) {
+  for (const id of await readdir(built)) {
+    const target = join(out, "packages", id);
+    await cp(join(built, id), target, { recursive: true, dereference: true });
+    // Store files are read-only; a later prepare removes this directory.
+    execFileSync("chmod", ["-R", "u+w", target]);
+    const manifest = JSON.parse(await readFile(join(target, "manifest.json"), "utf8")) as {
+      aliases: string[];
+    };
+    index.push({ id, aliases: manifest.aliases, path: `packages/${id}/` });
+  }
+}
 await writeFile(join(out, "index.json"), `${JSON.stringify({ packages: index }, null, 2)}\n`);
 
 await buildElement(join(out, "element"));
@@ -64,28 +79,6 @@ await writeFile(
     "",
   ].join("\n"),
 );
-
-// Built language packages: each subdirectory of PLAYGROUND_PACKAGES is one,
-// named by its id (Nix's `e2e-packages'). Without it, their specs skip.
-const built = process.env["PLAYGROUND_PACKAGES"];
-if (built) {
-  for (const id of await readdir(built)) {
-    const target = join(out, "packages", id);
-    await cp(join(built, id), target, { recursive: true, dereference: true });
-    // Store files are read-only; a later prepare removes this directory.
-    execFileSync("chmod", ["-R", "u+w", target]);
-  }
-}
-
-const built = process.env["PLAYGROUND_PACKAGES"];
-if (built) {
-  for (const id of await readdir(built)) {
-    // The store's files are read-only; the copies are not.
-    const target = join(out, "packages", id);
-    execFileSync("cp", ["-RL", join(built, id), target]);
-    execFileSync("chmod", ["-R", "u+w", target]);
-  }
-}
 
 await build({
   configFile: false,
