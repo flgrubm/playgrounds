@@ -68,6 +68,10 @@
           name = "effekt";
           path = config.packages.effekt;
         }
+        {
+          name = "python";
+          path = config.packages.python;
+        }
       ];
     in
     {
