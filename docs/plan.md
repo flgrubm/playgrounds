@@ -236,8 +236,8 @@ is server-side state, and "apply this rule here" is a button on a node of the tr
   worker-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors <ancestors>;
   sandbox allow-scripts`.
 - `frame/eval.<hash>.html`: the same with `'unsafe-eval'` as well. It is for variants that
-  evaluate JavaScript at run time: the jsoo toplevels and Effekt's generated JavaScript.
-  Koka's generated JavaScript runs under `wasm` (D23).
+  evaluate JavaScript at run time: the jsoo toplevels.
+  Koka's and Effekt's generated JavaScript runs under `wasm` (D23, D24).
 - These are the sandbox's own, minimal policies, on separate paths so that no rule of one
   reaches the other.
 - The same policy is also in the document as a `<meta http-equiv>`, minus what a meta tag
@@ -247,7 +247,7 @@ is server-side state, and "apply this rule here" is a button on a node of the tr
   worker inherits a meta-delivered policy in all three engines is to be tested (O3).
 - Generated JavaScript can run as `import(blobURL)` under `script-src blob:` instead of
   `new Function`. That is no safer inside this frame, but it needs no `'unsafe-eval'`, so the
-  smaller policy suffices. Koka does it (D23); Effekt may.
+  smaller policy suffices. Koka (D23) and Effekt (D24) do it.
 
 ### D7. No cross-origin isolation; Koka's server loses its SharedArrayBuffer (2026-11-30) *(asks the author)*
 - **Isolation in the frame.** An opaque-origin sandboxed frame is, by the available evidence,
@@ -305,7 +305,7 @@ fallback" with the reason.
 | OCaml | wasm_of_ocaml 6.5.0 toplevel, `--effects=cps` [W1a][W1b] | js_of_ocaml toplevel | Merlin: js_of_ocaml in the earlier build. Try it on wasm_of_ocaml; it needs no eval. Chrome 119, Firefox 122, Safari 18.2 [W1c]. |
 | OxCaml | wasm_of_ocaml from OxCaml's opam repository, if its `+ox` release supports the toplevel (6.4.0 added "initial OxCaml support" [W1a]) | jsoo 6.3.2+ox with a patch for rigid ids | To test. jsoo stays the default until the wasm build passes the same checks. |
 | Koka | the compiler (GHC wasm) and the server (GHC wasm, D7) | none needed (the compiler emits JavaScript, which runs from blob: URLs under the `wasm` policy) | Pinned to a `dev` commit. Built: D23. |
-| Effekt | Scala.js's WebAssembly backend is stable since 1.22, but needs Wasm 3.0 (GC, exnref), Safari 26, and drops `@JSExport` [W4] | the Scala.js build effekt-lang.org runs | JS now. A wasm build from source is a later experiment: it could speed up overload resolution (examples take ~3–9 min in Node). |
+| Effekt | Scala.js's WebAssembly backend is stable since 1.22, but needs Wasm 3.0 (GC, exnref), Safari 26, and drops `@JSExport` [W4] | the Scala.js build effekt-lang.org runs | JS now. Built: D24. A wasm build from source is a later experiment: it could speed up overload resolution. |
 | Haskell | see D15 | | |
 
 ### D9. One grammar per language: TextMate (2026-11-30)
@@ -567,6 +567,51 @@ Built from a pinned commit of Koka's `dev` branch and GHC 9.12.4's WebAssembly b
   precompiled with the standard library.
 - **`flake.lib`** is now an option (`modules/language-lib.nix`) so each language adds its
   engine builder.
+
+### D24. The Effekt package (2026-11-30)
+`languages/effekt` and `modules/languages/effekt.nix` (`packages.effekt`, `lib.mkEffektEngine`).
+Effekt 0.82.0.
+
+- **The compiler** is the Scala.js build of Effekt's compiler that effekt-lang.org's online
+  editor runs, with the standard library compiled into an in-memory file system. Effekt
+  publishes no such artifact (a release is a JVM jar). effekt-lang/effekt-website's weekly
+  workflow builds it from the newest release tag and commits it as `src/effekt.js`; the module
+  maps a release to that commit and fetches the file, pinned by hash. The build is not
+  reproducible, so each release has its own commit, the first after the release. The module's
+  header says how to move to a newer release. Licences: Effekt (MIT), Kiama (MPL-2.0, compatible
+  with GPL-3.0-or-later), Scala and Scala.js (Apache-2.0).
+- **Two workers**, both classic scripts that load the same `effekt-compiler.js` with
+  `importScripts`, so a browser fetches it once. Each is bundled with the workers' shared code.
+  - `compiler` serves `run`: type-check, compile for the `js-web` backend, run. Items:
+    `text/x-ansi` for the program's text, streamed; a diagnostics item (compile errors,
+    warnings, a runtime error at the origin, after what was printed), status `error` if any
+    error.
+  - `lsp` serves the language features from the compiler's `typecheck` (diagnostics, checked
+    300 ms after the last change) and `infoAt` (hover: kind, declaration with its type, doc
+    comment). While the program has type errors the compiler knows no types, so hover shows the
+    declaration as written in the document or an imported module, and says so.
+  - Completion is lexical: the compiler's JavaScript build exports none and keeps no scopes.
+    It offers keywords, the document's own names, the declarations (with signatures and doc
+    comments) of the modules it imports and of the prelude, and module paths after `import`.
+    After a dot it offers every function.
+- **Policy `wasm`, not `eval`.** The program becomes an ES module exporting a function of
+  `(module, exports, console, load)`, imported from a `blob:` URL (D6). The function's
+  `console` is where `println` writes.
+- **Files.** Download, brotli: both workers 0.51 MB (the compiler, 0.50 MB, is shared); 5.4 MB
+  unpacked. No WebAssembly, no SharedArrayBuffer.
+- **Grammar.** Effekt's own, from its VS Code extension (MIT), with its licence.
+- **Examples.** `hello`, `handler`, `exceptions` are in the manifest; `type-error` is checked
+  by `languages/effekt/check.ts` (`checks.effekt-examples`), with a warning, a runtime error, a
+  program without `main` and a missing import.
+- **Known limits.** The compiler is many times slower in JavaScript than on the JVM where
+  overloads abound (a type error that tries 80 of them lists each; programs of the size of a
+  lens library take minutes). The first run checks the standard library (~1 s) and keeps it.
+  The run's timeout is 120 s. A compile cannot be interrupted: the host's timeout restarts the
+  worker. A program that waits on the event loop (a timer, a promise) loses what it prints
+  after `main` returns. Scala.js's WebAssembly backend would be faster but needs Wasm 3.0 and
+  drops `@JSExport`, which the compiler's entry point is.
+- **`mkEffektEngine pkgs { modules = { "my/lib" = ./lib.effekt; }; }`** adds modules to
+  import (`import my/lib`).
 
 ### D27. The JavaScript and TypeScript packages (2026-11-30)
 `languages/typescript` and `modules/languages/typescript.nix`: `packages.javascript` and

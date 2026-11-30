@@ -30,7 +30,7 @@ built (`docs/plan.md` §6).
 | OxCaml | js_of_ocaml toplevel | Merlin | planned |
 | Koka | Koka's compiler on GHC's WebAssembly backend | Koka's language server, rebuilt to need no SharedArrayBuffer | built (`nix build .#koka`: 5.6 MB) |
 | JavaScript, TypeScript | TypeScript 6.0.3's `transpileModule`, then the program imported from a `blob:` URL | TypeScript's language service | built (`nix build .#typescript`, `.#javascript`: 1.2 MB each) |
-| Effekt | Effekt's compiler (Scala.js) | Effekt's language server | planned |
+| Effekt | Effekt's compiler (Scala.js) | Effekt's language server | built (`nix build .#effekt`: 0.5 MB) |
 | Haskell | GHC on its WebAssembly backend | diagnostics and types from GHC | planned |
 
 The OCaml package is built from `languages/ocaml` by `modules/languages/ocaml.nix`;

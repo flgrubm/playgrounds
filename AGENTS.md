@@ -38,6 +38,9 @@ site or app, with or without a framework; Solid and Astro get integrations of th
 - Done: the JavaScript and TypeScript packages (`languages/typescript`,
   `modules/languages/typescript.nix`, D27): TypeScript's language service and `transpileModule`
   in two classic workers; run, diagnostics, hover and completion in all three browsers.
+- Done: the Effekt package (`languages/effekt`, `modules/languages/effekt.nix`, D24): Effekt's
+  Scala.js compiler and language server in two classic workers; run, diagnostics, hover and
+  completion in all three browsers.
 - Next: the other languages (§6 steps 5–6, D21), the Astro integration, storage.
 
 ## Hard rules
