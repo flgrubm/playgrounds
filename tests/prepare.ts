@@ -3,6 +3,12 @@
  * directory): the frame documents, the test packages (assembled with their
  * manifests), and the harness page with its bundled script.
  *
+ * Built language packages (from Nix, with their manifests) come from
+ * `PLAYGROUND_PACKAGES`: a directory whose every subdirectory is a package,
+ * served at /packages/<name>/. In the dev shell:
+ *
+ *   PLAYGROUND_PACKAGES=$(nix build .#e2e-packages --no-link --print-out-paths) e2e
+ *
  *   node tests/prepare.ts [out]
  *
  * PLAYGROUND_PACKAGES, if set, is a directory of built language packages
@@ -67,6 +73,16 @@ if (built) {
     const target = join(out, "packages", id);
     await cp(join(built, id), target, { recursive: true, dereference: true });
     // Store files are read-only; a later prepare removes this directory.
+    execFileSync("chmod", ["-R", "u+w", target]);
+  }
+}
+
+const built = process.env["PLAYGROUND_PACKAGES"];
+if (built) {
+  for (const id of await readdir(built)) {
+    // The store's files are read-only; the copies are not.
+    const target = join(out, "packages", id);
+    execFileSync("cp", ["-RL", join(built, id), target]);
     execFileSync("chmod", ["-R", "u+w", target]);
   }
 }

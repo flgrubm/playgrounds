@@ -21,6 +21,7 @@ type Frames = Record<"wasm" | "eval", { path: string }>;
 
 const engines = new Map<string, { engine: Engine; client: Client }>();
 const editors = new Map<string, Editor>();
+const languageClients = new Map<string, ReturnType<typeof languageClient>>();
 /** What the page sent each engine, by method: for tests. */
 const trace: string[] = [];
 let frames: Frames | undefined;
@@ -127,13 +128,16 @@ const harness = {
         // The editor's client batches changes: send them before the run.
         const streamed: Item[] = [];
         void (client ? flush(client) : Promise.resolve())
-          .then(() =>
-            engine.produce({ output: "run", textDocument: { uri }, trigger: "run" }, (items) =>
-              streamed.push(...items),
-            ),
-          )
-          .then((result) => {
-            host.dataset["ran"] = JSON.stringify({ streamed, result });
+          .then(() => {
+            const streamed: Item[] = [];
+            return engine
+              .produce({ output: "run", textDocument: { uri }, trigger: "run" }, (items) =>
+                streamed.push(...items),
+              )
+              .then((r) => ({ ...r, streamed }));
+          })
+          .then((r) => {
+            host.dataset["ran"] = JSON.stringify(r);
           });
       },
     });
@@ -142,7 +146,19 @@ const harness = {
     client = languageClient(engine);
     editor.setLanguageServer(client.plugin(uri, id));
     await client.initializing;
+    languageClients.set(id, client);
     return true;
+  },
+  /** The server's hover for a position of an open document, as the editor asks. */
+  async hover(id: string, uri: string, line: number, character: number) {
+    const client = languageClients.get(id);
+    if (!client) throw new Error(`${id} has no editor`);
+    client.sync();
+    await client.initializing;
+    return client.request("textDocument/hover", {
+      textDocument: { uri },
+      position: { line, character },
+    });
   },
   text: (id: string) => editors.get(id)?.text(),
   trace: () => [...trace],
