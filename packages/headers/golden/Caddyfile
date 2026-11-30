@@ -1,0 +1,45 @@
+@playgrounds0 path /playgrounds/frame/wasm.0123456789ab.html
+header @playgrounds0 {
+	-Content-Security-Policy
+	X-Content-Type-Options "nosniff"
+	Cross-Origin-Resource-Policy "same-origin"
+	Content-Security-Policy "default-src 'none'; script-src 'sha256-AAAA' blob: 'wasm-unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'"
+	Cache-Control "public, max-age=31536000, immutable"
+}
+
+@playgrounds1 path /playgrounds/frame/eval.ba9876543210.html
+header @playgrounds1 {
+	-Content-Security-Policy
+	X-Content-Type-Options "nosniff"
+	Cross-Origin-Resource-Policy "same-origin"
+	Content-Security-Policy "default-src 'none'; script-src 'sha256-AAAA' blob: 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'"
+	Cache-Control "public, max-age=31536000, immutable"
+}
+
+@playgrounds2 path /playgrounds/packages/*
+header @playgrounds2 {
+	X-Content-Type-Options "nosniff"
+	Cross-Origin-Resource-Policy "same-origin"
+	Cache-Control "public, max-age=31536000, immutable"
+}
+
+@playgrounds3 path /playgrounds/index.json
+header @playgrounds3 {
+	X-Content-Type-Options "nosniff"
+	Cross-Origin-Resource-Policy "same-origin"
+	Cache-Control "public, max-age=0, must-revalidate"
+}
+
+@playgrounds4 path /playgrounds/frames.json
+header @playgrounds4 {
+	X-Content-Type-Options "nosniff"
+	Cross-Origin-Resource-Policy "same-origin"
+	Cache-Control "public, max-age=0, must-revalidate"
+}
+
+@playgrounds5 path /playgrounds/element/*
+header @playgrounds5 {
+	X-Content-Type-Options "nosniff"
+	Cross-Origin-Resource-Policy "same-origin"
+	Cache-Control "public, max-age=0, must-revalidate"
+}

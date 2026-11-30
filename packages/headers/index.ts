@@ -1,0 +1,150 @@
+/**
+ * Headers as data (docs/plan.md D17): what each group of paths under the
+ * playgrounds' base needs, rendered for the hosts people use. One model,
+ * several renderers, so every host gets the same policy.
+ *
+ *   rules(options)          the header rules for `base`
+ *   pageAdditions(options)  what a page with playgrounds adds to its own CSP
+ *   toHeadersFile(rules)    Cloudflare (Pages and Workers static assets) and Netlify `_headers`
+ *   toNginx(rules)          `location` blocks
+ *   toCaddy(rules)          a `header` block per path
+ *
+ * The frame documents need their own CSP: the page's would block their
+ * inline script and WebAssembly. So their rule detaches the site's CSP
+ * where the host supports it (`_headers`' `! Content-Security-Policy`).
+ * `X-Frame-Options` is left alone: `frame-ancestors` overrides it in every
+ * browser, and some hosts refuse to let a site change it (D18).
+ */
+
+export interface Frame {
+  /** Its path under `base`, as frames.json says (`frame/wasm.<hash>.html`). */
+  path: string;
+  /** Its policy for the header, without `frame-ancestors`. */
+  header: string;
+}
+
+export interface Rule {
+  /** A path pattern: exact, or ending in `*`. */
+  pattern: string;
+  /** Headers to detach (`_headers`' `!`) before setting. */
+  detach: string[];
+  set: Record<string, string>;
+}
+
+export interface Options {
+  /** Where the playgrounds are served, with slashes at both ends: `/playgrounds/`. */
+  base: string;
+  /** frames.json's entries. */
+  frames: Frame[];
+  /** Who may frame the frame documents (default `'self'`). */
+  frameAncestors?: string;
+}
+
+const IMMUTABLE = "public, max-age=31536000, immutable";
+const REVALIDATE = "public, max-age=0, must-revalidate";
+
+function normalise(base: string): string {
+  const withLeading = base.startsWith("/") ? base : `/${base}`;
+  return withLeading.endsWith("/") ? withLeading : `${withLeading}/`;
+}
+
+export function rules(options: Options): Rule[] {
+  const base = normalise(options.base);
+  const ancestors = options.frameAncestors ?? "'self'";
+  const common = {
+    "X-Content-Type-Options": "nosniff",
+    "Cross-Origin-Resource-Policy": "same-origin",
+  };
+  return [
+    ...options.frames.map((frame) => ({
+      pattern: `${base}${frame.path}`,
+      detach: ["Content-Security-Policy"],
+      set: {
+        ...common,
+        "Content-Security-Policy": `${frame.header}; frame-ancestors ${ancestors}`,
+        "Cache-Control": IMMUTABLE,
+      },
+    })),
+    // Package directories are named by their content (`<id>.<hash>/`).
+    { pattern: `${base}packages/*`, detach: [], set: { ...common, "Cache-Control": IMMUTABLE } },
+    { pattern: `${base}index.json`, detach: [], set: { ...common, "Cache-Control": REVALIDATE } },
+    { pattern: `${base}frames.json`, detach: [], set: { ...common, "Cache-Control": REVALIDATE } },
+    { pattern: `${base}element/*`, detach: [], set: { ...common, "Cache-Control": REVALIDATE } },
+  ];
+}
+
+/** The sources a page with playgrounds adds to its own CSP (same origin as the page). */
+export function pageAdditions(): Record<string, string[]> {
+  return {
+    "frame-src": ["'self'"],
+    "connect-src": ["'self'"],
+    "script-src": ["'self'"],
+    "img-src": ["blob:"],
+  };
+}
+
+/** A page's CSP with the additions merged into it, each source once. */
+export function mergeCsp(policy: string, additions: Record<string, string[]>): string {
+  const directives = new Map<string, string[]>();
+  for (const part of policy.split(";")) {
+    const [name, ...sources] = part.trim().split(/\s+/);
+    if (name) directives.set(name, sources);
+  }
+  for (const [name, sources] of Object.entries(additions)) {
+    const current = directives.get(name) ?? [...(directives.get("default-src") ?? [])];
+    const filtered = current.filter((s) => s !== "'none'");
+    for (const s of sources) if (!filtered.includes(s)) filtered.push(s);
+    directives.set(name, filtered);
+  }
+  return [...directives].map(([name, sources]) => [name, ...sources].join(" ")).join("; ");
+}
+
+/** Cloudflare's and Netlify's `_headers`: a pattern, then its headers indented. */
+export function toHeadersFile(list: Rule[]): string {
+  const lines: string[] = [];
+  for (const rule of list) {
+    lines.push(rule.pattern);
+    for (const name of rule.detach) lines.push(`  ! ${name}`);
+    for (const [name, value] of Object.entries(rule.set)) lines.push(`  ${name}: ${value}`);
+  }
+  for (const line of lines)
+    if (line.length > 2000)
+      throw new Error(`a _headers line is over 2,000 characters: ${line.slice(0, 60)}…`);
+  return `${lines.join("\n")}\n`;
+}
+
+const quote = (value: string) => `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+
+/**
+ * nginx `location` blocks. nginx drops every inherited `add_header` in a
+ * location that sets one, so these blocks detach the site's headers by
+ * construction: repeat in them any other header the site needs everywhere.
+ */
+export function toNginx(list: Rule[]): string {
+  return list
+    .map((rule) => {
+      const location = rule.pattern.endsWith("*")
+        ? `location ^~ ${rule.pattern.slice(0, -1)}`
+        : `location = ${rule.pattern}`;
+      const headers = Object.entries(rule.set)
+        .map(([name, value]) => `    add_header ${name} ${quote(value)} always;`)
+        .join("\n");
+      return `${location} {\n${headers}\n}`;
+    })
+    .join("\n\n")
+    .concat("\n");
+}
+
+/** Caddy: a named matcher and a `header` block per rule; `-Name` detaches. */
+export function toCaddy(list: Rule[]): string {
+  return list
+    .map((rule, i) => {
+      const lines = [
+        ...rule.detach.map((name) => `\t-${name}`),
+        ...Object.entries(rule.set).map(([name, value]) => `\t${name} ${quote(value)}`),
+      ];
+      return `@playgrounds${i} path ${rule.pattern}\nheader @playgrounds${i} {\n${lines.join("\n")}\n}`;
+    })
+    .join("\n\n")
+    .concat("\n");
+}
