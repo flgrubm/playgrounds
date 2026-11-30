@@ -33,6 +33,23 @@
       url = "github:numtide/treefmt-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # Koka's compiler and language server. No release carries the in-browser
+    # compiler (3.2.9 is the newest release); the `dev' branch does, so
+    # koka-dev is a commit of it, named in the URL: moving it is a decision
+    # (modules/languages/koka.nix says how), not an update.
+    koka-dev = {
+      url = "github:koka-lang/koka/2d0d6f485107f4d0ff46e72b03ff3289220a316b";
+      flake = false;
+    };
+
+    # The packaging of GHC's WebAssembly backend, at the commit Koka's own
+    # workflow pins. Its flake would bring a second nixpkgs, so only its
+    # package files are used, called with ours (Koka and, later, Haskell).
+    ghc-wasm-meta = {
+      url = "gitlab:haskell-wasm/ghc-wasm-meta/8079eb96bbc63823d99ad8acaff0765532625474?host=gitlab.haskell.org";
+      flake = false;
+    };
   };
 
   outputs = inputs: inputs.flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules);
