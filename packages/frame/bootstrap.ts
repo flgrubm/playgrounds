@@ -6,9 +6,10 @@
  * It waits for the frame's boot message (the package's files, the entry, a
  * private control port), installs the worker's world (./world.ts), then runs
  * the entry: `importScripts` for a classic worker, `import()` for a module.
- * On the control port it says `ready` once the entry ran, `unavailable` if
- * it threw or rejected before that, `failed` for an unhandled rejection
- * after, and `refused` for each request the world turned down. The port is
+ * On the control port it says `ready` once the entry ran and every promise
+ * it gave `playground.starting` resolved, `unavailable` if it threw or
+ * rejected before that, `failed` for an unhandled rejection after, and
+ * `refused` for each request the world turned down. The port is
  * the bootstrap's alone: the package's code cannot reach it, so it cannot
  * speak for the frame.
  */
@@ -40,7 +41,7 @@ export function bootstrap(install: typeof InstallWorld): void {
     let ready = false;
 
     const native = scope.importScripts?.bind(scope);
-    install(scope, {
+    const started = install(scope, {
       files,
       url: (path) => URL.createObjectURL(files.get(path) as Blob),
       ...(native ? { importScripts: (url: string) => native(url) } : {}),
@@ -55,6 +56,7 @@ export function bootstrap(install: typeof InstallWorld): void {
       if (module)
         await import(/* @vite-ignore */ (playground as { url(p: string): string }).url(entry));
       else (scope.importScripts as (...urls: string[]) => void)(entry);
+      await started();
     })();
     load.then(
       () => {

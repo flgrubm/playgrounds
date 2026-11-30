@@ -1,8 +1,8 @@
 /**
  * The world a package's worker runs in (docs/protocol.md §3.1), installed
  * before its entry: `fetch` of its own files and nothing else, `importScripts`
- * of its own scripts, `self.playground.{files,url}`, and its first messages
- * kept until it listens. Shared by the sandbox frame's bootstrap (a blob:
+ * of its own scripts, `self.playground.{files,url,starting}`, and its first
+ * messages kept until it listens. Shared by the sandbox frame's bootstrap (a blob:
  * worker in the browser) and the conformance kit (a Node worker thread), so
  * that the kit checks a package in the world it will have.
  *
@@ -16,7 +16,11 @@ export interface WorldScope {
   addEventListener(type: string, listener: unknown, options?: unknown): void;
   removeEventListener(type: string, listener: unknown, options?: unknown): void;
   onmessage: unknown;
-  playground?: { files: readonly string[]; url(path: string): string };
+  playground?: {
+    files: readonly string[];
+    url(path: string): string;
+    starting(promise: PromiseLike<unknown>): void;
+  };
 }
 
 export interface WorldOptions {
@@ -30,8 +34,14 @@ export interface WorldOptions {
   refused(what: string): void;
 }
 
-export function installWorld(scope: WorldScope, options: WorldOptions): void {
+/**
+ * Installs the world. Answers a function that resolves once every promise the
+ * entry passed to `self.playground.starting` has: the worker is not ready
+ * before, and a rejection makes it unavailable (docs/protocol.md §3.1).
+ */
+export function installWorld(scope: WorldScope, options: WorldOptions): () => Promise<void> {
   const { files } = options;
+  const starting: PromiseLike<unknown>[] = [];
   const urls = new Map<string, string>();
   const urlOf = (path: string): string => {
     let url = urls.get(path);
@@ -98,6 +108,9 @@ export function installWorld(scope: WorldScope, options: WorldOptions): void {
       if (!files.has(path)) throw new TypeError(`${path} is not one of the package's files`);
       return urlOf(path);
     },
+    starting: (promise: PromiseLike<unknown>) => {
+      starting.push(promise);
+    },
   });
 
   // Messages: only strings (JSON-RPC) reach the worker's listeners, and those
@@ -142,4 +155,9 @@ export function installWorld(scope: WorldScope, options: WorldOptions): void {
       flush();
     },
   });
+
+  return async () => {
+    // Promises the entry adds while it waits count too.
+    for (let i = 0; i < starting.length; i++) await starting[i];
+  };
 }

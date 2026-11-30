@@ -60,7 +60,8 @@ added without a new version.
   - `runtime`: `wasm` or `js`.
   - `entry`: the worker script.
   - `files`: everything the worker may read, the entry included.
-  - `module?`: a module worker, instead of classic.
+  - `module?`: a module worker, instead of classic. Chromium starts none from the frame's
+    `blob:` URL (the frame's origin is opaque, tested 2026-11-30), so prefer classic.
   - `policy`:
     - `wasm` if it compiles WebAssembly;
     - `eval` if it also evaluates JavaScript at run time (a js_of_ocaml toplevel, a compiler
@@ -80,6 +81,10 @@ The frame's origin is opaque, and its policy allows no request.
   - `importScripts(path)` (classic workers) for any of your scripts.
   - `self.playground.url(path)`: a `blob:` URL of a file, for a loader that wants URLs.
   - `self.playground.files`: the paths you have.
+  - `self.playground.starting(promise)`: your worker is not ready until every promise given
+    to it resolves, and is *unavailable* if one rejects. For a runtime that loads after your
+    entry returned (a WebAssembly module): without it the host would call the worker ready
+    too soon, and a module that does not compile could not fall back to the next variant.
 
   `self.location` and `import.meta.url` are `blob:` URLs. Never build a file's URL from
   them; use `fetch(path)` or `playground.url(path)`.
@@ -87,8 +92,9 @@ The frame's origin is opaque, and its policy allows no request.
   message you send must be one too, sent with `self.postMessage(string)`. Anything else you
   post is dropped. Messages that arrive before your entry has added its `message` listener
   are kept and delivered when it does.
-- **Failure.** If your entry throws or rejects before it adds its listener, the frame tells
-  the host that this variant is *unavailable*, and the host tries the next one. Later
+- **Failure.** If your entry throws, or a promise given to `starting` rejects, or an
+  unhandled rejection happens before the worker is ready, the frame tells the host that
+  this variant is *unavailable*, and the host tries the next one. Later
   failures restart the worker (§4.4).
 
 You need no library for this. In TypeScript, `packages/worker` gives you the loop

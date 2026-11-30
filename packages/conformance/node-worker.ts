@@ -44,7 +44,7 @@ const blobs = new Map<string, Blob>();
 for (const path of files) blobs.set(path, await openAsBlob(join(dir, path)));
 const urlOf = (path: string) => pathToFileURL(join(dir, path)).href;
 
-installWorld(scope, {
+const started = installWorld(scope, {
   files: blobs,
   url: urlOf,
   importScripts: (url) => {
@@ -63,6 +63,7 @@ port.on("message", (data: unknown) => {
 try {
   if (module) await import(urlOf(entry));
   else scope.importScripts?.(entry);
+  await started();
   port.postMessage({ type: "ready" });
 } catch (error) {
   port.postMessage({
