@@ -41,6 +41,9 @@ site or app, with or without a framework; Solid and Astro get integrations of th
 - Done: the Effekt package (`languages/effekt`, `modules/languages/effekt.nix`, D24): Effekt's
   Scala.js compiler and language server in two classic workers; run, diagnostics, hover and
   completion in all three browsers.
+- Done: the OxCaml package (`languages/oxcaml`, `modules/languages/oxcaml.nix`, D25): the
+  OCaml package's sources built by OxCaml's compiler, js_of_ocaml and Merlin from opam, with
+  modes in the grammar and in hover.
 - Next: the other languages (§6 steps 5–6, D21), the Astro integration, storage.
 
 ## Hard rules

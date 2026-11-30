@@ -303,7 +303,7 @@ fallback" with the reason.
 | Language | WebAssembly | JavaScript | Notes |
 |---|---|---|---|
 | OCaml | wasm_of_ocaml 6.5.0 toplevel, `--effects=cps` [W1a][W1b] | js_of_ocaml toplevel | Merlin: js_of_ocaml in the earlier build. Try it on wasm_of_ocaml; it needs no eval. Chrome 119, Firefox 122, Safari 18.2 [W1c]. |
-| OxCaml | wasm_of_ocaml from OxCaml's opam repository, if its `+ox` release supports the toplevel (6.4.0 added "initial OxCaml support" [W1a]) | jsoo 6.3.2+ox with a patch for rigid ids | To test. jsoo stays the default until the wasm build passes the same checks. |
+| OxCaml | wasm_of_ocaml 6.3.2+ox from OxCaml's opam repository, `--effects=cps`, with a patch for rigid ids | jsoo 6.3.2+ox with a patch for rigid ids | Both pass the same checks. Built: D25. |
 | Koka | the compiler (GHC wasm) and the server (GHC wasm, D7) | none needed (the compiler emits JavaScript, which runs from blob: URLs under the `wasm` policy) | Pinned to a `dev` commit. Built: D23. |
 | Effekt | Scala.js's WebAssembly backend is stable since 1.22, but needs Wasm 3.0 (GC, exnref), Safari 26, and drops `@JSExport` [W4] | the Scala.js build effekt-lang.org runs | JS now. Built: D24. A wasm build from source is a later experiment: it could speed up overload resolution. |
 | Haskell | see D15 | | |
@@ -744,6 +744,73 @@ Effekt 0.82.0.
 - **`mkEffektEngine pkgs { modules = { "my/lib" = ./lib.effekt; }; }`** adds modules to
   import (`import my/lib`).
 
+### D25. The OxCaml package (2026-11-30)
+`languages/oxcaml` and `modules/languages/oxcaml.nix`; `lib.mkOxcamlEngine pkgs { libraries; }` and
+`packages.oxcaml` follow D19. It is the OCaml package (D22) built by OxCaml's compiler and tools.
+
+- **One set of sources.** The build takes `languages/ocaml`'s dune project and replaces one
+  file, `lsp/lsp_toolchain.ml` (the server's name, Merlin's version, which OxCaml's build leaves
+  unsubstituted, and the modes hover shows: `Mode_enclosing`, on a line below the type). What
+  the two toolchains disagree on became code that works with both:
+  - `Init` is `init.common.ml` (`Direct.initialize`, js_of_ocaml 6.5.0 and later) or
+    `init.jsoo.ml` (`JsooTop.initialize`, 6.3.x), chosen by a dune rule that looks at the
+    installed library;
+  - `Char.Ascii` (OCaml 5.4) is a local function; the channel flushers are eta-expanded
+    (OxCaml reads a partial application as `local`);
+  - the JavaScript toplevel is compiled with `--enable use-js-string`: OxCaml's build turns it
+    off and its toplevel then fails as it starts;
+  - the worker glue is `languages/ocaml/glue.ts`, `start(language)`; each package has a
+    `toplevel.ts` that calls it, and `build.ts` takes the entry as an argument. The code items
+    and diagnostics carry the package's language id.
+- **The toolchain** is opam's: `opam-nix` solves over `oxcaml-opam-repository` and
+  `opam-repository` (three flake inputs, each at a commit; D17's rule that moving one is a
+  decision), and every package of the solution is a derivation (`_oxcaml/toolchain.nix`).
+  - Exact versions: compiler `5.2.0minus39` (5.2.0+ox), js_of_ocaml and wasm_of_ocaml
+    `6.3.2+ox`, Merlin `5.2.1-502+ox2`, QCheck. The solver takes minutes over these
+    repositories if left to choose, and OxCaml builds each tool for one compiler release.
+    OxCaml's 5.4 release has no Merlin yet.
+  - Import-from-derivation, evaluated only for OxCaml's outputs and for a consumer that
+    enables the language. Nothing comes from a cache (OxCaml's serves its CI only): the first
+    build compiles the compiler and the tools, about half an hour.
+  - `libraries` maps an opam package to a version; it is solved with the toolchain, linked
+    into the toplevel and embedded for Merlin like the OCaml package's.
+  - binaryen: opam builds it with ninja, which opam-nix does not map; nixpkgs' stands in.
+- **Rigid ids.** OxCaml's type checker numbers each rigid variable of a kind's decision diagram
+  `2^(word_size - 3)` plus a hash: above 2^61 in the `.cmi` files the native compiler writes,
+  which a 32-bit runtime cannot read ("input_value: integer too large"), and from 2^29 in the
+  type checker compiled to JavaScript or WebAssembly. Two patches read the one as the other:
+  `js_of_ocaml-rigid-ids.patch` (also checks that dropping the hash's 30th bit reordered no
+  diagram) and `wasm_of_ocaml-rigid-ids.patch` (`marshal.wat`; no order check). Both toplevels
+  and Merlin load the `.cmi` files with them; without the second, the WebAssembly toplevel
+  stops at its first interface. Written for this repository; the idea is the same.
+- **Variants** as the OCaml package (D8): the toplevel as `wasm` (probes `gc`, `exceptions`,
+  `tail-calls`, policy `wasm`) and `js` (policy `eval`), Merlin as js_of_ocaml (`wasm` policy).
+  O10 is answered: wasm_of_ocaml 6.3.2+ox runs the toplevel. Merlin on wasm_of_ocaml is not
+  tried (O2).
+- **Sizes** (brotli): WebAssembly variant 5.2 MB (Merlin 2.7 MB, toplevel 2.6 MB: module
+  2.1 MB, loader 0.4 MB), JavaScript variant 4.0 MB (Merlin 2.7 MB, toplevel 1.3 MB). Merlin is
+  larger than the OCaml package's (2.2 MB) because OxCaml's interfaces are.
+- **Grammar.** `languages/oxcaml/grammar.ts` writes `oxcaml.tmLanguage.json` from the OCaml
+  grammar, with OxCaml's additions as an injection grammar (`source.oxcaml`): `local_`,
+  `global_`, `exclave_`, `stack_`, `once_`, `unique_` (no longer identifiers); mode annotations
+  (`@ local once`, `@@ portable`) and the modalities after `mod`; unboxed types, literals,
+  tuples and records (`float#`, `#1.0`, `#(`); layouts after a colon (`: value mod portable`,
+  `float64`). A test regenerates it and tokenises samples, among them the append operator
+  `xs @ ys`, which stays an operator. A mode name used as a variable after `@` would be
+  coloured; that is the price of not parsing.
+- **Examples:** `hello`, `local` (`val sum : int list @ local -> int`) and `mode-error` (a local
+  reference returned; status `error`).
+- **Known limit.** The toplevel runs one structure item at a time. OxCaml infers modes across a
+  whole structure, so a function whose `local` parameter follows from a later use is fixed as
+  `global` at its definition here, while Merlin, which reads the document as a whole, accepts
+  it. Revisit if a page meets it (running a document's phrases as one structure, as a compiled
+  file is, would give up the per-phrase answers).
+- **Tested** (`checks.oxcaml-conformance`, `oxcaml-examples`, `tests/oxcaml.spec.ts`): the kit
+  and the examples in both variants under Node, and Chromium, Firefox and WebKit, each with the
+  full headers and with none: the editor colours `local_` and underlines a mode error, a program
+  using `local_` and `stack_` runs, and a module that does not compile and failing probes each
+  fall back to the JavaScript toplevel. The OCaml package's `behaviour` check is not repeated.
+
 ### D27. The JavaScript and TypeScript packages (2026-11-30)
 `languages/typescript` and `modules/languages/typescript.nix`: `packages.javascript` and
 `packages.typescript` (ids `javascript`, alias `js`; `typescript`, alias `ts`) from one
@@ -911,7 +978,8 @@ interface needs nothing prover-specific.
 
 - **O1. Answered 2026-11-30: yes,** by a prototype on GHC 9.12.4 (D7).
 - **O2.** Does Merlin compile with wasm_of_ocaml? Its size and speed against jsoo. Merlin compiles
-  with js_of_ocaml (D22: 2.2 MB compressed, mostly the embedded interfaces); wasm_of_ocaml not tried.
+  with js_of_ocaml (D22: 2.2 MB compressed, mostly the embedded interfaces; D25: OxCaml's, 2.7 MB);
+  wasm_of_ocaml not tried.
 - **O3. Answered 2026-11-30: yes.** With no headers, a `blob:` worker under the frame's
   meta policy can reach no network in Chromium, Firefox and WebKit (`tests/sandbox.spec.ts`).
   WebKit lets it open Cache Storage of the frame's own opaque origin, never the site's.
@@ -927,7 +995,7 @@ interface needs nothing prover-specific.
 - **O8.** Which servers offer semantic tokens: Merlin-js, Effekt's, Koka's.
 - **O9.** dagre's and d3-force's real sizes, and whether dagre's layered layout reads well
   for desugarings and proof trees.
-- **O10.** Does wasm_of_ocaml's toplevel work on OxCaml's `+ox` release?
+- **O10. Answered 2026-11-30: yes,** on `6.3.2+ox`, once its runtime reads OxCaml's rigid-variable ids (D25).
 - **O11.** Split the element: load `@codemirror/lsp-client` (and `marked`) on activation.
 - **O12. Answered 2026-11-30:** a module worker started from a `blob:` URL in the opaque
   frame does not start in Chromium; Firefox and WebKit start it. Packages use classic
