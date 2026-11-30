@@ -1,0 +1,23 @@
+# Local work: caches, progress notes. Never tracked.
+/.cache/
+
+# What nix, direnv, npm, Vite, Astro and Playwright leave in the tree.
+/result
+/result-*
+/.direnv/
+/node_modules/
+/dist/
+/dist-*/
+/.astro/
+/playwright-report/
+/test-results/
+
+# direnv's entry point is the repo's own, kept against a global ignore.
+!.envrc
+
+# Personal Claude Code grants, and Python caches of the hook tests.
+/.claude/settings.local.json
+__pycache__/
+
+# Notes about the projects that use this one: never public (AGENTS.md).
+/private/

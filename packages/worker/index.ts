@@ -1,0 +1,313 @@
+/**
+ * A language package's worker, written in TypeScript: the JSON-RPC loop,
+ * the open documents, cancellation and streaming, so that a server is its
+ * handlers and nothing else (docs/protocol.md §3.1, §4, §5). A worker in
+ * another language does the same by hand; the templates show how.
+ *
+ *   import { serve } from "@playgrounds/worker";
+ *   serve({
+ *     name: "toy", outputs: [...],
+ *     diagnose: (doc) => [...],
+ *     produce: { run: async ({ document, emit }) => { emit([...]); return "ok"; } },
+ *   });
+ */
+import {
+  applyChanges,
+  ErrorCodes,
+  failure,
+  type Id,
+  isNotification,
+  isRequest,
+  type Item,
+  METHODS,
+  notification,
+  type OutputDecl,
+  PROTOCOL_VERSION,
+  parseMessage,
+  type ProduceParams,
+  type Range,
+  success,
+  type Trigger,
+} from "../protocol/index.ts";
+
+export interface Document {
+  uri: string;
+  languageId: string;
+  version: number;
+  text: string;
+}
+
+export interface Position {
+  line: number;
+  character: number;
+}
+
+export interface Diagnostic {
+  range: Range;
+  severity?: 1 | 2 | 3 | 4;
+  message: string;
+  source?: string;
+  code?: string | number;
+}
+
+export interface ProduceContext {
+  document: Document;
+  trigger: Trigger;
+  range?: Range;
+  context: NonNullable<ProduceParams["context"]>;
+  /** Stream items now, as `playground/items`. */
+  emit(items: Item[]): void;
+  /** Aborted when the host cancels the request. */
+  signal: AbortSignal;
+}
+
+export interface ActionContext extends Omit<ProduceContext, "trigger" | "range" | "context"> {
+  item: string;
+  action: string;
+  args: unknown;
+}
+
+export type Status = "ok" | "error";
+type Produced = Status | { status: Status; items?: Item[] };
+
+export interface Server {
+  name: string;
+  version?: string;
+  /** The outputs, exactly as in the manifest. */
+  outputs?: OutputDecl[];
+  /** More LSP server capabilities (hover and completion are set when handled). */
+  capabilities?: Record<string, unknown>;
+  /** Diagnostics of a document, published after each open and change. */
+  diagnose?(document: Document): Diagnostic[] | Promise<Diagnostic[]>;
+  hover?(document: Document, position: Position): string | null | Promise<string | null>;
+  completion?(
+    document: Document,
+    position: Position,
+  ):
+    | { label: string; kind?: number; detail?: string }[]
+    | Promise<{ label: string; kind?: number; detail?: string }[]>;
+  /** One function per output id. */
+  produce?: Record<string, (ctx: ProduceContext) => Produced | Promise<Produced>>;
+  action?(ctx: ActionContext): Produced | Promise<Produced>;
+  release?(refs: string[]): void;
+  reset?(): void | Promise<void>;
+  /** Any other request, by method. */
+  requests?: Record<string, (params: unknown, signal: AbortSignal) => unknown>;
+}
+
+/** Where messages come from and go to: by default the worker's own scope. */
+export interface Endpoint {
+  post(message: string): void;
+  listen(handler: (message: string) => void): void;
+}
+
+function scopeEndpoint(): Endpoint {
+  const scope = globalThis as unknown as {
+    postMessage(message: string): void;
+    addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
+  };
+  return {
+    post: (message) => scope.postMessage(message),
+    listen: (handler) =>
+      scope.addEventListener("message", (event) => {
+        if (typeof event.data === "string") handler(event.data);
+      }),
+  };
+}
+
+class Cancelled extends Error {}
+
+/** Runs `server` on `endpoint` until the worker ends. */
+export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): void {
+  const documents = new Map<string, Document>();
+  const running = new Map<Id, AbortController>();
+  const send = (message: object) => endpoint.post(JSON.stringify(message));
+  let initialized = false;
+
+  const publish = async (document: Document) => {
+    if (!server.diagnose) return;
+    const diagnostics = await server.diagnose(document);
+    // A newer version arrived meanwhile: its own diagnostics follow.
+    if (documents.get(document.uri) !== document) return;
+    send(
+      notification("textDocument/publishDiagnostics", {
+        uri: document.uri,
+        version: document.version,
+        diagnostics,
+      }),
+    );
+  };
+
+  const doc = (params: unknown): Document => {
+    const uri = (params as { textDocument?: { uri?: unknown } })?.textDocument?.uri;
+    const document = typeof uri === "string" ? documents.get(uri) : undefined;
+    if (!document) throw new RpcError(ErrorCodes.InvalidParams, `no open document ${String(uri)}`);
+    return document;
+  };
+
+  const settle = (produced: Produced) =>
+    typeof produced === "string" ? { status: produced } : produced;
+
+  const handle = async (method: string, params: unknown, id: Id, signal: AbortSignal) => {
+    if (method === "initialize") {
+      initialized = true;
+      const capabilities: Record<string, unknown> = {
+        textDocumentSync: 1,
+        ...(server.hover ? { hoverProvider: true } : {}),
+        ...(server.completion ? { completionProvider: {} } : {}),
+        ...server.capabilities,
+      };
+      if (server.outputs)
+        capabilities["experimental"] = {
+          ...(capabilities["experimental"] as object | undefined),
+          playground: { version: PROTOCOL_VERSION, outputs: server.outputs },
+        };
+      return {
+        capabilities,
+        serverInfo: { name: server.name, ...(server.version ? { version: server.version } : {}) },
+      };
+    }
+    if (!initialized) throw new RpcError(ErrorCodes.ServerNotInitialized, "not initialized");
+    switch (method) {
+      case "shutdown":
+        return null;
+      case "textDocument/hover": {
+        if (!server.hover) break;
+        const position = (params as { position: Position }).position;
+        const value = await server.hover(doc(params), position);
+        return value === null ? null : { contents: { kind: "markdown", value } };
+      }
+      case "textDocument/completion": {
+        if (!server.completion) break;
+        const position = (params as { position: Position }).position;
+        return server.completion(doc(params), position);
+      }
+      case METHODS.produce: {
+        const p = params as ProduceParams;
+        const run = server.produce?.[p.output];
+        if (!run) throw new RpcError(ErrorCodes.InvalidParams, `no output ${p.output}`);
+        const produced = await run({
+          document: doc(p),
+          trigger: p.trigger,
+          ...(p.range ? { range: p.range } : {}),
+          context: p.context ?? [],
+          emit: (items) => {
+            if (signal.aborted) throw new Cancelled();
+            send(notification(METHODS.items, { request: id, items }));
+          },
+          signal,
+        });
+        return settle(produced);
+      }
+      case METHODS.action: {
+        if (!server.action) break;
+        const p = params as { item: string; action: string; args?: unknown };
+        const produced = await server.action({
+          document: doc(params),
+          item: p.item,
+          action: p.action,
+          args: p.args,
+          emit: (items) => {
+            if (signal.aborted) throw new Cancelled();
+            send(notification(METHODS.items, { request: id, items }));
+          },
+          signal,
+        });
+        return settle(produced);
+      }
+      case METHODS.reset:
+        await server.reset?.();
+        return null;
+    }
+    const custom = server.requests?.[method];
+    if (custom) return custom(params, signal);
+    throw new RpcError(ErrorCodes.MethodNotFound, `unknown method ${method}`);
+  };
+
+  const onNotification = (method: string, params: unknown) => {
+    const p = params as {
+      textDocument: { uri: string; languageId?: string; version?: number; text?: string };
+      contentChanges?: { text: string; range?: unknown }[];
+      id?: Id;
+      refs?: string[];
+    };
+    switch (method) {
+      case "textDocument/didOpen": {
+        const { uri, languageId = "", version = 0, text = "" } = p.textDocument;
+        const document = { uri, languageId, version, text };
+        documents.set(uri, document);
+        void publish(document).catch(() => {});
+        return;
+      }
+      case "textDocument/didChange": {
+        const old = documents.get(p.textDocument.uri);
+        if (!old || !p.contentChanges) return;
+        const document = {
+          ...old,
+          version: p.textDocument.version ?? old.version + 1,
+          text: applyChanges(old.text, p.contentChanges as Parameters<typeof applyChanges>[1]),
+        };
+        documents.set(old.uri, document);
+        void publish(document).catch(() => {});
+        return;
+      }
+      case "textDocument/didClose":
+        documents.delete(p.textDocument.uri);
+        return;
+      case "$/cancelRequest":
+        if (p.id !== undefined) running.get(p.id)?.abort();
+        return;
+      case METHODS.release:
+        server.release?.(p.refs ?? []);
+        return;
+      case "exit":
+        (globalThis as { close?: () => void }).close?.();
+        return;
+    }
+  };
+
+  endpoint.listen((text) => {
+    const message = parseMessage(text);
+    if (message instanceof Error) return;
+    if (isNotification(message)) {
+      onNotification(message.method, message.params);
+      return;
+    }
+    if (!isRequest(message)) return;
+    const controller = new AbortController();
+    running.set(message.id, controller);
+    void handle(message.method, message.params, message.id, controller.signal)
+      .then(
+        (result) => {
+          send(
+            controller.signal.aborted
+              ? failure(message.id, ErrorCodes.RequestCancelled, "cancelled")
+              : success(message.id, result),
+          );
+        },
+        (error: unknown) => {
+          if (controller.signal.aborted || error instanceof Cancelled)
+            send(failure(message.id, ErrorCodes.RequestCancelled, "cancelled"));
+          else if (error instanceof RpcError) send(failure(message.id, error.code, error.message));
+          else
+            send(
+              failure(
+                message.id,
+                ErrorCodes.InternalError,
+                error instanceof Error ? error.message : String(error),
+              ),
+            );
+        },
+      )
+      .finally(() => running.delete(message.id));
+  });
+}
+
+/** An error with a JSON-RPC code, for a handler to throw. */
+export class RpcError extends Error {
+  readonly code: number;
+  constructor(code: number, message: string) {
+    super(message);
+    this.code = code;
+  }
+}

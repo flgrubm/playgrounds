@@ -1,0 +1,440 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://playgrounds.invalid/schemas/manifest.v1.json",
+  "type": "object",
+  "properties": {
+    "manifest": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "aliases": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      }
+    },
+    "extensions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^\\.[A-Za-z0-9.+-]{1,16}$"
+      }
+    },
+    "grammar": {
+      "type": "object",
+      "properties": {
+        "scopeName": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+$"
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.?(?:\\/|$))[A-Za-z0-9._@+-]+(?:\\/[A-Za-z0-9._@+-]+)*$",
+          "maxLength": 512
+        },
+        "embedded": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]+$"
+          }
+        }
+      },
+      "required": [
+        "scopeName",
+        "path"
+      ]
+    },
+    "editor": {
+      "type": "object",
+      "properties": {
+        "comments": {
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string",
+              "maxLength": 8
+            },
+            "block": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "maxLength": 8
+                },
+                {
+                  "type": "string",
+                  "maxLength": 8
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "required": []
+        },
+        "brackets": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string",
+                "maxLength": 8
+              },
+              {
+                "type": "string",
+                "maxLength": 8
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "indentUnit": {
+          "type": "string",
+          "pattern": "^( {1,8}|\\t)$"
+        },
+        "module": {
+          "type": "string",
+          "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.?(?:\\/|$))[A-Za-z0-9._@+-]+(?:\\/[A-Za-z0-9._@+-]+)*$",
+          "maxLength": 512
+        }
+      },
+      "required": []
+    },
+    "workers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "serves": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "lsp",
+                "outputs"
+              ]
+            }
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "runtime": {
+                  "enum": [
+                    "wasm",
+                    "js"
+                  ]
+                },
+                "entry": {
+                  "type": "string",
+                  "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.?(?:\\/|$))[A-Za-z0-9._@+-]+(?:\\/[A-Za-z0-9._@+-]+)*$",
+                  "maxLength": 512
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.?(?:\\/|$))[A-Za-z0-9._@+-]+(?:\\/[A-Za-z0-9._@+-]+)*$",
+                        "maxLength": 512
+                      },
+                      "hash": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "bytes": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "compressed": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "hash",
+                      "bytes",
+                      "compressed"
+                    ]
+                  },
+                  "maxItems": 4096
+                },
+                "probes": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "gc",
+                      "exceptions",
+                      "exnref",
+                      "tail-calls",
+                      "jspi",
+                      "simd",
+                      "memory64",
+                      "multi-memory"
+                    ]
+                  }
+                },
+                "policy": {
+                  "enum": [
+                    "wasm",
+                    "eval"
+                  ]
+                },
+                "module": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "runtime",
+                "entry",
+                "files",
+                "policy"
+              ]
+            },
+            "maxItems": 8
+          }
+        },
+        "required": [
+          "id",
+          "serves",
+          "variants"
+        ]
+      },
+      "maxItems": 8
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "triggers": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "run",
+                "change",
+                "demand"
+              ]
+            }
+          },
+          "needs": {
+            "enum": [
+              "selection",
+              "position"
+            ]
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 600000
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "text/plain",
+                    "text/x-ansi",
+                    "application/vnd.playground.code+json",
+                    "application/vnd.playground.tree+json",
+                    "application/vnd.playground.graph+json",
+                    "application/vnd.playground.table+json",
+                    "application/vnd.playground.diagnostics+json",
+                    "application/vnd.playground.verdicts+json",
+                    "image/svg+xml",
+                    "text/html"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "^application\\/vnd\\.[a-z][a-z0-9-]*\\.[a-z][a-z0-9.-]*\\+json$",
+                  "maxLength": 128
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "triggers",
+          "kinds"
+        ]
+      },
+      "maxItems": 32
+    },
+    "examples": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.?(?:\\/|$))[A-Za-z0-9._@+-]+(?:\\/[A-Za-z0-9._@+-]+)*$",
+            "maxLength": 512
+          },
+          "expected": {
+            "type": "string",
+            "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.?(?:\\/|$))[A-Za-z0-9._@+-]+(?:\\/[A-Za-z0-9._@+-]+)*$",
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ]
+      }
+    },
+    "renderers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "pattern": "^application\\/vnd\\.[a-z][a-z0-9-]*\\.[a-z][a-z0-9.-]*\\+json$",
+            "maxLength": 128
+          },
+          "module": {
+            "type": "string",
+            "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.?(?:\\/|$))[A-Za-z0-9._@+-]+(?:\\/[A-Za-z0-9._@+-]+)*$",
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "kind",
+          "module"
+        ]
+      }
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    }
+  },
+  "required": [
+    "manifest",
+    "id",
+    "name",
+    "version",
+    "aliases",
+    "extensions",
+    "grammar",
+    "workers",
+    "outputs",
+    "examples",
+    "license"
+  ],
+  "$defs": {
+    "Tree": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "range": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "character": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "line",
+                "character"
+              ]
+            },
+            "end": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "character": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "line",
+                "character"
+              ]
+            }
+          },
+          "required": [
+            "start",
+            "end"
+          ]
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tree"
+          }
+        }
+      },
+      "required": [
+        "label"
+      ]
+    }
+  }
+}

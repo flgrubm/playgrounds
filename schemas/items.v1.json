@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://playgrounds.invalid/schemas/items.v1.json",
+  "type": "object",
+  "properties": {
+    "request": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "string",
+          "maxLength": 256
+        }
+      ]
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "op": {
+            "enum": [
+              "append",
+              "replace",
+              "clear"
+            ]
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "text/plain",
+                  "text/x-ansi",
+                  "application/vnd.playground.code+json",
+                  "application/vnd.playground.tree+json",
+                  "application/vnd.playground.graph+json",
+                  "application/vnd.playground.table+json",
+                  "application/vnd.playground.diagnostics+json",
+                  "application/vnd.playground.verdicts+json",
+                  "image/svg+xml",
+                  "text/html"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^application\\/vnd\\.[a-z][a-z0-9-]*\\.[a-z][a-z0-9.-]*\\+json$",
+                "maxLength": 128
+              }
+            ]
+          },
+          "data": {},
+          "ref": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "args": {}
+              },
+              "required": [
+                "id",
+                "title"
+              ]
+            },
+            "maxItems": 64
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "object",
+                "properties": {
+                  "line": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "character": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "line",
+                  "character"
+                ]
+              },
+              "end": {
+                "type": "object",
+                "properties": {
+                  "line": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "character": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "line",
+                  "character"
+                ]
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "data"
+        ]
+      }
+    }
+  },
+  "required": [
+    "request",
+    "items"
+  ],
+  "$defs": {
+    "Tree": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "range": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "character": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "line",
+                "character"
+              ]
+            },
+            "end": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "character": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "line",
+                "character"
+              ]
+            }
+          },
+          "required": [
+            "start",
+            "end"
+          ]
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tree"
+          }
+        }
+      },
+      "required": [
+        "label"
+      ]
+    }
+  }
+}

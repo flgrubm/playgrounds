@@ -1,0 +1,89 @@
+# What `nix flake check' covers beyond the `treefmt' check treefmt-nix adds
+# on its own and `playwright-version' (playwright.nix). Each check is also a
+# target of its own: `nix build --no-link .#checks.x86_64-linux.<name>'.
+#
+#   unit        vitest: the logic under packages/ and languages/ (*.test.ts)
+#   typecheck   tsc --noEmit: strict TypeScript over the repository
+#   lint        biome lint, from biome.json
+#   deadnix     no unused nix bindings or arguments
+#
+# Elsewhere: claude-hooks (claude-hooks.nix), e2e (e2e.nix), echo-conformance
+# (language-lib.nix).
+{
+  perSystem =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      inherit (config) fileSets;
+
+      nixSources = lib.fileset.toSource {
+        root = ../.;
+        fileset = lib.fileset.fileFilter (file: file.hasExt "nix") ../.;
+      };
+
+      # Biome enables a rule domain when package.json depends on its library,
+      # so the manifest comes along; only the files Biome reads otherwise.
+      biomeSources = lib.fileset.toSource {
+        root = ../.;
+        fileset = lib.fileset.unions [
+          ../biome.json
+          ../package.json
+          (lib.fileset.fileFilter (
+            f:
+            lib.any f.hasExt [
+              "ts"
+              "tsx"
+              "css"
+              "json"
+              "jsonc"
+            ]
+          ) ../.)
+        ];
+      };
+
+      # Everything TypeScript reads: the sources with their tests, and the
+      # JSON Schemas a test holds equal to the protocol's.
+      typescriptSources = lib.fileset.unions [
+        fileSets.npm
+        ../packages
+        ../schemas
+        ../tests
+        ../vitest.config.ts
+        ../playwright.config.ts
+      ];
+    in
+    {
+      checks = {
+        unit = config.npmTask {
+          name = "unit";
+          script = ''
+            export HOME=$TMPDIR
+            npm test
+          '';
+          sources = typescriptSources;
+        };
+
+        typecheck = config.npmTask {
+          name = "typecheck";
+          script = "npm run typecheck";
+          sources = typescriptSources;
+        };
+
+        lint = pkgs.runCommand "check-lint" { nativeBuildInputs = [ pkgs.biome ]; } ''
+          cd ${biomeSources}
+          biome lint --error-on-warnings
+          touch $out
+        '';
+
+        deadnix = pkgs.runCommand "check-deadnix" { nativeBuildInputs = [ pkgs.deadnix ]; } ''
+          cd ${nixSources}
+          deadnix --fail .
+          touch $out
+        '';
+      };
+    };
+}

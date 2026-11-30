@@ -1,0 +1,47 @@
+---
+paths:
+  - "**/*.md"
+  - "llms.txt"
+  - "package.json"
+---
+
+# Writing for people, and for LLMs
+
+The author's standing instruction (2026-11-30). It covers every text a person reads: README,
+`docs/`, code comments, module headers, commit messages, error messages, UI strings.
+
+## For people
+
+- **Concise and plain.** Short sentences. Common words. One idea per sentence.
+- **Self-contained.** A reader with no context understands it. Define a term on first use, or
+  link to where it is defined.
+- **No narration.** State what a thing is and does, not the story of how it came to be.
+  Not "so that…", "which is why…", "we then…", "as it turns out…". Reasons go in one short
+  clause or a "Why:" line, not in prose.
+- **Ordered for the reader.** What it is, then how to use it, then details, then reasons
+  and history. Most important first. Group related points; use headings, lists and tables.
+- **Concrete.** Commands to copy, paths to open, examples to run.
+- **No filler.** No introductions that repeat the heading, no summaries that repeat the text.
+- **Current.** A change that makes a text wrong fixes it in the same commit. Wrong guidance
+  reads exactly like right guidance.
+- **Public.** This repository is public: never name the author's other projects, sites or
+  people, a local path (`~/…`), or a particular conversation, in a file or a commit message.
+  Describe a consumer by its kind ("a static site that adds `X-Frame-Options: DENY`"), not
+  its name. Consumer-specific notes go in `private/` (git-ignored).
+
+Code comments say what the code does and why, where the code alone does not. They do not
+describe the change that introduced them.
+
+## For LLMs
+
+`AGENTS.md`, `CLAUDE.md`, `.claude/rules/`, `.claude/skills/`, `llms.txt`:
+
+- **Imperative and specific.** "Run `check` before committing", not "it is good to check".
+- **Only what an agent cannot find out itself.** No restating the code or the docs; point to
+  them.
+- **The cheapest place that works.** Always-needed facts in `AGENTS.md` (keep it under 200
+  lines); area conventions in a path-scoped rule; procedures in a skill; anything that must
+  hold whatever the agent decides in a hook (`.claude/rules/claude-infra.md`).
+- **Checked against the current docs** of the tool (code.claude.com for Claude Code,
+  agents.md, llmstxt.org), with the date, when a file is created or its mechanism changes.
+- The same rules for people apply: plain, ordered, current.

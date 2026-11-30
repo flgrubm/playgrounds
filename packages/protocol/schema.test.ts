@@ -1,0 +1,86 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import {
+  array,
+  is,
+  lazy,
+  literal,
+  number,
+  object,
+  oneOf,
+  optional,
+  refine,
+  type Schema,
+  string,
+  tuple,
+  union,
+  validate,
+} from "./schema.ts";
+
+describe("schema", () => {
+  const point = object({ x: number(), y: optional(number()) });
+
+  it("accepts what fits, keeping the value as is", () => {
+    const value = { x: 1, extra: true };
+    const result = validate(point, value);
+    expect(result).toEqual({ ok: true, value });
+    if (result.ok) expect(result.value).toBe(value);
+  });
+
+  it("names the path of what does not fit", () => {
+    const result = validate(object({ p: array(point) }), { p: [{ x: 1 }, { x: "2" }] });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.issues[0]?.path).toBe("p[1].x");
+  });
+
+  it("refuses a missing key, and an unknown one only when strict", () => {
+    expect(is(point, {})).toBe(false);
+    expect(is(object({ x: number() }, { strict: true }), { x: 1, y: 2 })).toBe(false);
+    expect(is(object({ x: number() }), { x: 1, y: 2 })).toBe(true);
+  });
+
+  it("refuses objects that are not plain, and non-finite numbers", () => {
+    expect(is(object({}), new Date())).toBe(false);
+    expect(is(object({}), [])).toBe(false);
+    expect(is(number(), Number.NaN)).toBe(false);
+    expect(is(number(), Number.POSITIVE_INFINITY)).toBe(false);
+    expect(is(number({ integer: true }), 1.5)).toBe(false);
+  });
+
+  it("checks strings, literals, enums, tuples and unions", () => {
+    expect(is(string({ pattern: /^a+$/ }), "aaa")).toBe(true);
+    expect(is(string({ pattern: /^a+$/ }), "ab")).toBe(false);
+    expect(is(string({ maxLength: 2 }), "abc")).toBe(false);
+    expect(is(literal("2.0"), "2.0")).toBe(true);
+    expect(is(oneOf(["a", "b"] as const), "c")).toBe(false);
+    expect(is(tuple([string(), number()]), ["a", 1])).toBe(true);
+    expect(is(tuple([string(), number()]), ["a", 1, 2])).toBe(false);
+    expect(is(union([string(), number()]), true)).toBe(false);
+  });
+
+  it("refines, and recurses through lazy", () => {
+    const even = refine(number({ integer: true }), (n) => (n % 2 === 0 ? undefined : "odd"));
+    expect(validate(even, 3)).toEqual({ ok: false, issues: [{ path: "", message: "odd" }] });
+    type T = { children?: T[] };
+    const t: Schema<T> = lazy("T", () => object({ children: optional(array(t)) }));
+    expect(is(t, { children: [{ children: [{}] }] })).toBe(true);
+    expect(is(t, { children: [{ children: [1] }] })).toBe(false);
+  });
+
+  it("writes JSON Schema", () => {
+    expect(point.json()).toEqual({
+      type: "object",
+      properties: { x: { type: "number" }, y: { type: "number" } },
+      required: ["x"],
+    });
+  });
+
+  it("never throws on any JSON value", () => {
+    const schema = object({ a: array(union([string(), point])), b: optional(literal(1)) });
+    fc.assert(
+      fc.property(fc.jsonValue(), (value) => {
+        validate(schema, value);
+      }),
+    );
+  });
+});

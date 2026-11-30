@@ -1,0 +1,50 @@
+{
+  "name": "playgrounds",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "In-browser code playgrounds: a framework for language packages (LSP plus run and output methods, sandboxed workers), with OCaml, OxCaml, Koka, Effekt and Haskell",
+  "keywords": [
+    "playground",
+    "code-playground",
+    "repl",
+    "language-server",
+    "lsp",
+    "webassembly",
+    "wasm",
+    "web-worker",
+    "sandbox",
+    "codemirror",
+    "textmate",
+    "solid",
+    "custom-element",
+    "astro",
+    "ocaml",
+    "oxcaml",
+    "koka",
+    "effekt",
+    "haskell",
+    "nix"
+  ],
+  "license": "GPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/flgrubm/playgrounds.git"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@types/node": "24.19.2",
+    "fast-check": "4.10.2",
+    "typescript": "6.0.3",
+    "vite": "8.3.8",
+    "vitest": "5.1.0"
+  }
+}

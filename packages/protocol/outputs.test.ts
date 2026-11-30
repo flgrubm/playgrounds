@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { checkItem, defaultTimeout } from "./outputs.ts";
+
+const ok = (v: unknown) => typeof checkItem(v) !== "string";
+
+describe("items", () => {
+  it("accepts each known kind with its data", () => {
+    const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } };
+    expect(ok({ kind: "text/plain", data: "hello" })).toBe(true);
+    expect(
+      ok({ kind: "text/x-ansi", data: { stream: "stderr", text: "\u001b[31mno\u001b[0m" } }),
+    ).toBe(true);
+    expect(
+      ok({
+        kind: "application/vnd.playground.code+json",
+        data: { language: "ocaml", text: "let x = 1", mappings: [{ from: range, to: range }] },
+      }),
+    ).toBe(true);
+    expect(
+      ok({
+        kind: "application/vnd.playground.tree+json",
+        data: {
+          label: "app",
+          children: [
+            { label: "x", range },
+            { label: "y", children: [] },
+          ],
+        },
+        actions: [{ id: "apply", title: "Apply ⊸R", args: { rule: "lolli-r" } }],
+        ref: "proof-1",
+        id: "proof",
+      }),
+    ).toBe(true);
+    expect(
+      ok({
+        kind: "application/vnd.playground.graph+json",
+        data: {
+          nodes: [{ id: "a", label: "a" }],
+          edges: [{ from: "a", to: "a" }],
+          layout: "layered",
+        },
+      }),
+    ).toBe(true);
+    expect(
+      ok({
+        kind: "application/vnd.playground.table+json",
+        data: {
+          columns: ["A", "¬A"],
+          rows: [
+            [true, false],
+            [null, 1],
+          ],
+        },
+      }),
+    ).toBe(true);
+    expect(
+      ok({
+        kind: "application/vnd.playground.verdicts+json",
+        data: [{ name: "Reverses a list", ok: false, message: "got [1]" }],
+      }),
+    ).toBe(true);
+    expect(ok({ kind: "application/vnd.prover.countermodel+json", data: { worlds: 3 } })).toBe(
+      true,
+    );
+  });
+
+  it("refuses data that does not fit its kind, and unknown kinds", () => {
+    expect(ok({ kind: "text/plain", data: 3 })).toBe(false);
+    expect(ok({ kind: "text/x-ansi", data: { stream: "stdin", text: "" } })).toBe(false);
+    expect(
+      ok({ kind: "application/vnd.playground.tree+json", data: { label: "a", children: [1] } }),
+    ).toBe(false);
+    expect(ok({ kind: "text/rtf", data: "" })).toBe(false);
+    expect(ok({ kind: "application/x-evil", data: "" })).toBe(false);
+  });
+
+  it("lets a clear carry no data of its kind", () => {
+    expect(ok({ kind: "text/plain", op: "clear", id: "progress", data: null })).toBe(true);
+  });
+
+  it("times a run out after 5 s and a change after 2 s, unless declared", () => {
+    const o = { id: "run", title: "Run", triggers: ["run" as const], kinds: [] };
+    expect(defaultTimeout(o, "run")).toBe(5000);
+    expect(defaultTimeout(o, "change")).toBe(2000);
+    expect(defaultTimeout({ ...o, timeoutMs: 100 }, "run")).toBe(100);
+  });
+});

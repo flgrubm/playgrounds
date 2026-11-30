@@ -1,0 +1,5 @@
+{
+  "name": "Echo",
+  "scopeName": "source.echo",
+  "patterns": [{ "match": "^!.*$", "name": "invalid.illegal.echo" }]
+}

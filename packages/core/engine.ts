@@ -1,0 +1,476 @@
+/**
+ * One language's engine on a page (docs/plan.md D5, D8; docs/protocol.md §3–§4):
+ * shared by every playground of that language.
+ *
+ * - **Variant.** The first index whose probes all pass, for every worker
+ *   (a worker with fewer variants keeps its last). If a worker turns out
+ *   unavailable while starting, the next index, for the rest of the page.
+ * - **Activation.** Fetches the variant's files from the package, checks
+ *   each sha256, and starts the workers in one sandbox (`Launcher`): the
+ *   `eval` frame if any variant needs it, else the `wasm` one.
+ * - **Connection.** `channel` is one JSON-RPC connection over the workers
+ *   (`Router`), for the editor's LSP client. The engine keeps the
+ *   `initialize` request and every open document's text from what passes
+ *   through it, so that it can restart the workers and replay both.
+ * - **Outputs.** `produce` and `action` stream items, time out (cancel, wait
+ *   250 ms, restart), and fail with `Timeout` when they do.
+ */
+import {
+  checkItem,
+  defaultTimeout,
+  ErrorCodes,
+  failure,
+  type Id,
+  isNotification,
+  isRequest,
+  isResponse,
+  type Item,
+  type Manifest,
+  METHODS,
+  type OutputDecl,
+  type ActionParams,
+  type ProduceParams,
+  parseMessage,
+  type ProduceResult,
+  type Variant,
+} from "../protocol/index.ts";
+import { applyChanges, type Position as Pos } from "../protocol/text.ts";
+import { type Channel, Listeners } from "./channel.ts";
+import { missingProbes } from "./probes.ts";
+import { Router } from "./router.ts";
+import { Client, RpcError, Timeout } from "./rpc.ts";
+import type { Launched, Launcher } from "./sandbox.ts";
+
+export type EngineState =
+  | { kind: "idle" }
+  | { kind: "loading"; loaded: number; total: number }
+  | { kind: "ready"; variant: number; fallback?: string }
+  | { kind: "restarting"; reason: string }
+  | { kind: "failed"; reason: string };
+
+export interface EngineOptions {
+  manifest: Manifest;
+  /** The package's directory: file paths are relative to it. */
+  base: URL;
+  /** Opens a sandbox for a policy (`openFrame` with that policy's frame document). */
+  launch(policy: "wasm" | "eval"): Promise<Launcher>;
+  fetch?: (url: URL) => Promise<Response>;
+  /** Which of these probes fail here (default: `missingProbes`). */
+  missing?: (probes: readonly string[]) => readonly string[];
+}
+
+const TYPES: Record<string, string> = {
+  js: "text/javascript",
+  mjs: "text/javascript",
+  wasm: "application/wasm",
+  json: "application/json",
+};
+
+async function sha256(data: ArrayBuffer): Promise<string | undefined> {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) return undefined; // not a secure context: nothing to check with
+  const digest = await subtle.digest("SHA-256", data);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export class Engine {
+  readonly manifest: Manifest;
+  readonly #options: EngineOptions;
+  readonly #listeners = new Listeners();
+  readonly #stateListeners = new Set<(state: EngineState) => void>();
+  #state: EngineState = { kind: "idle" };
+  #variant: number;
+  #fallback: string | undefined;
+  #launcher: Launcher | undefined;
+  #launcherPolicy: "wasm" | "eval" | undefined;
+  #launched: Launched[] = [];
+  #router: Router | undefined;
+  #client: Client | undefined;
+  #files = new Map<number, Record<string, Blob>[]>();
+  #activating: Promise<void> | undefined;
+  #initialize: unknown;
+  readonly #documents = new Map<string, { languageId: string; version: number; text: string }>();
+  /** The editor's requests in flight, answered with an error if the workers restart. */
+  readonly #pending = new Set<Id>();
+  readonly #items = new Map<Id, (items: Item[]) => void>();
+  /** Reasons the engine could not use something a worker said. */
+  onMalformed: (reason: string) => void = () => {};
+
+  constructor(options: EngineOptions) {
+    this.#options = options;
+    this.manifest = options.manifest;
+    this.#variant = this.#choose(0);
+  }
+
+  get state(): EngineState {
+    return this.#state;
+  }
+
+  onState(handler: (state: EngineState) => void): () => void {
+    this.#stateListeners.add(handler);
+    return () => this.#stateListeners.delete(handler);
+  }
+
+  #set(state: EngineState): void {
+    this.#state = state;
+    for (const h of [...this.#stateListeners]) h(state);
+  }
+
+  /** How many variants the package offers (the most of any worker). */
+  get #count(): number {
+    return Math.max(...this.manifest.workers.map((w) => w.variants.length));
+  }
+
+  #variantsAt(index: number): Variant[] {
+    return this.manifest.workers.map(
+      (w) => w.variants[Math.min(index, w.variants.length - 1)] as Variant,
+    );
+  }
+
+  /** The first index from `from` whose probes all pass; the last if none does. */
+  #choose(from: number): number {
+    const missing = this.#options.missing ?? ((p: readonly string[]) => missingProbes(p as never));
+    for (let i = from; i < this.#count; i++) {
+      const probes = this.#variantsAt(i).flatMap((v) => v.probes ?? []);
+      if (missing(probes).length === 0) return i;
+    }
+    return this.#count - 1;
+  }
+
+  /** The variant the reader would get, and its download in bytes (compressed). */
+  get download(): { variant: number; runtime: string; bytes: number } {
+    const variants = this.#variantsAt(this.#variant);
+    return {
+      variant: this.#variant,
+      runtime: variants.map((v) => v.runtime).join("+"),
+      bytes: variants.reduce((n, v) => n + v.files.reduce((m, f) => m + f.compressed, 0), 0),
+    };
+  }
+
+  /** Downloads and starts the workers; safe to call again (it shares the first call). */
+  activate(): Promise<void> {
+    this.#activating ??= this.#activate().catch((error: unknown) => {
+      this.#activating = undefined;
+      this.#set({ kind: "failed", reason: error instanceof Error ? error.message : String(error) });
+      throw error;
+    });
+    return this.#activating;
+  }
+
+  async #activate(): Promise<void> {
+    for (;;) {
+      const files = await this.#fetch(this.#variant);
+      try {
+        await this.#start(files);
+        this.#set({
+          kind: "ready",
+          variant: this.#variant,
+          ...(this.#fallback ? { fallback: this.#fallback } : {}),
+        });
+        return;
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        if (this.#variant + 1 >= this.#count) throw error;
+        // Unavailable here: the next variant, for the rest of the page's life.
+        this.#fallback = reason;
+        this.#variant = this.#choose(this.#variant + 1);
+      }
+    }
+  }
+
+  async #fetch(index: number): Promise<Record<string, Blob>[]> {
+    const cached = this.#files.get(index);
+    if (cached) return cached;
+    const variants = this.#variantsAt(index);
+    const total = variants.reduce((n, v) => n + v.files.reduce((m, f) => m + f.compressed, 0), 0);
+    let loaded = 0;
+    this.#set({ kind: "loading", loaded, total });
+    const doFetch = this.#options.fetch ?? ((url: URL) => fetch(url));
+    const result = await Promise.all(
+      variants.map(async (variant) => {
+        const entries = await Promise.all(
+          variant.files.map(async (file) => {
+            const response = await doFetch(new URL(file.path, this.#options.base));
+            if (!response.ok) throw new Error(`${file.path}: HTTP ${response.status}`);
+            const data = await response.arrayBuffer();
+            const hash = await sha256(data);
+            if (hash !== undefined && hash !== file.hash)
+              throw new Error(`${file.path} is not the file the manifest lists (sha256 differs)`);
+            loaded += file.compressed;
+            this.#set({ kind: "loading", loaded, total });
+            const extension = file.path.slice(file.path.lastIndexOf(".") + 1);
+            const type = TYPES[extension] ?? "application/octet-stream";
+            return [file.path, new Blob([data], { type })] as const;
+          }),
+        );
+        return Object.fromEntries(entries);
+      }),
+    );
+    this.#files.set(index, result);
+    return result;
+  }
+
+  async #start(files: Record<string, Blob>[]): Promise<void> {
+    const variants = this.#variantsAt(this.#variant);
+    const policy = variants.some((v) => v.policy === "eval") ? "eval" : "wasm";
+    if (this.#launcher && this.#launcherPolicy !== policy) this.#closeLauncher();
+    if (!this.#launcher) {
+      this.#launcher = await this.#options.launch(policy);
+      this.#launcherPolicy = policy;
+    }
+    const launcher = this.#launcher;
+    const launched = this.manifest.workers.map((w, i) => {
+      const v = variants[i] as Variant;
+      return launcher.start(w.id, v.entry, v.module ?? false, files[i] ?? {});
+    });
+    this.#launched = launched;
+    try {
+      await Promise.all(launched.map((l) => l.ready));
+    } catch (error) {
+      for (const l of launched) l.stop();
+      throw error;
+    }
+    for (const l of launched)
+      l.onFailed((message) => void this.restart(`a worker failed: ${message}`));
+    this.#connect();
+  }
+
+  #closeLauncher(): void {
+    this.#launcher?.close();
+    this.#launcher = undefined;
+    this.#launcherPolicy = undefined;
+  }
+
+  #connect(): void {
+    this.#router?.close();
+    this.#client?.close();
+    const router = new Router(
+      this.manifest.workers.map((w, i) => ({
+        id: w.id,
+        serves: w.serves,
+        channel: (this.#launched[i] as Launched).channel,
+      })),
+    );
+    router.onMalformed = (worker, reason) => this.onMalformed(`${worker}: ${reason}`);
+    router.subscribe(this.#fromWorkers);
+    this.#router = router;
+    const client = new Client(router, { idPrefix: "pg-", answersRequests: false });
+    client.onMalformed = this.onMalformed;
+    client.onNotification(METHODS.items, (params) => {
+      const p = params as { request?: Id; items?: unknown[] };
+      const deliver = p.request === undefined ? undefined : this.#items.get(p.request);
+      if (deliver) deliver(this.#validItems(p.items ?? []));
+    });
+    this.#client = client;
+  }
+
+  #validItems(raw: unknown[]): Item[] {
+    const items: Item[] = [];
+    for (const r of raw) {
+      const item = checkItem(r);
+      if (typeof item === "string") this.onMalformed(`an item: ${item}`);
+      else items.push(item);
+    }
+    return items;
+  }
+
+  /** Messages from the workers to the editor: answers end a pending request. */
+  #fromWorkers = (text: string): void => {
+    const message = parseMessage(text);
+    if (message instanceof Error) return;
+    if (isResponse(message) && message.id !== null) {
+      if (typeof message.id === "string" && message.id.startsWith("pg-")) return;
+      this.#pending.delete(message.id);
+    }
+    this.#listeners.emit(text);
+  };
+
+  /** The editor's connection: LSP (and anything else) to the workers. */
+  readonly channel: Channel = {
+    send: (text) => {
+      const message = parseMessage(text);
+      if (message instanceof Error) return;
+      if (isRequest(message)) {
+        if (message.method === "initialize") this.#initialize = message.params;
+        this.#pending.add(message.id);
+      } else if (isNotification(message)) this.#track(message.method, message.params);
+      if (!this.#router) {
+        if (isRequest(message))
+          this.#listeners.emit(
+            JSON.stringify(failure(message.id, ErrorCodes.ServerNotInitialized, "not activated")),
+          );
+        return;
+      }
+      this.#router.send(text);
+    },
+    subscribe: (h) => this.#listeners.add(h),
+    unsubscribe: (h) => this.#listeners.delete(h),
+  };
+
+  #track(method: string, params: unknown): void {
+    const p = params as {
+      textDocument?: { uri?: string; languageId?: string; version?: number; text?: string };
+      contentChanges?: { text: string; range?: { start: Pos; end: Pos } }[];
+    };
+    const uri = p?.textDocument?.uri;
+    if (typeof uri !== "string") return;
+    if (method === "textDocument/didOpen")
+      this.#documents.set(uri, {
+        languageId: p.textDocument?.languageId ?? this.manifest.id,
+        version: p.textDocument?.version ?? 0,
+        text: p.textDocument?.text ?? "",
+      });
+    else if (method === "textDocument/didChange") {
+      const doc = this.#documents.get(uri);
+      if (doc) {
+        doc.text = applyChanges(doc.text, p.contentChanges ?? []);
+        doc.version = p.textDocument?.version ?? doc.version + 1;
+      }
+    } else if (method === "textDocument/didClose") this.#documents.delete(uri);
+  }
+
+  /** The open documents' current text, as the workers last heard it. */
+  text(uri: string): string | undefined {
+    return this.#documents.get(uri)?.text;
+  }
+
+  /** Restarts the workers (same variant, same files), and replays initialize and the documents. */
+  async restart(reason: string): Promise<void> {
+    if (this.#state.kind !== "ready") return;
+    this.#set({ kind: "restarting", reason });
+    for (const l of this.#launched) l.stop();
+    this.#router?.close();
+    this.#client?.close(reason);
+    this.#router = undefined;
+    for (const id of this.#pending)
+      this.#listeners.emit(JSON.stringify(failure(id, ErrorCodes.ContentModified, reason)));
+    this.#pending.clear();
+    try {
+      await this.#start((await this.#fetch(this.#variant)) as Record<string, Blob>[]);
+      const client = this.#client as Client;
+      if (this.#initialize !== undefined) {
+        await client.request("initialize", this.#initialize).result;
+        client.notify("initialized", {});
+      }
+      for (const [uri, doc] of this.#documents)
+        client.notify("textDocument/didOpen", {
+          textDocument: { uri, languageId: doc.languageId, version: doc.version, text: doc.text },
+        });
+      this.#set({
+        kind: "ready",
+        variant: this.#variant,
+        ...(this.#fallback ? { fallback: this.#fallback } : {}),
+      });
+    } catch (error) {
+      this.#set({ kind: "failed", reason: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  /**
+   * Produces an output for a document, streaming items to `onItems` as they
+   * come; resolves with the final result (its items included). Rejects with
+   * `Timeout` after a restart, `RpcError` if the worker refused.
+   */
+  produce(
+    params: ProduceParams,
+    onItems: (items: Item[]) => void = () => {},
+    signal?: AbortSignal,
+  ): Promise<ProduceResult> {
+    const output = this.manifest.outputs.find((o) => o.id === params.output);
+    if (!output) return Promise.reject(new Error(`no output ${params.output}`));
+    return this.#timed(
+      METHODS.produce,
+      params,
+      output,
+      defaultTimeout(output, params.trigger),
+      onItems,
+      signal,
+    );
+  }
+
+  /** A button an item offered. */
+  action(
+    params: ActionParams,
+    onItems: (items: Item[]) => void = () => {},
+    signal?: AbortSignal,
+  ): Promise<ProduceResult> {
+    const output = this.manifest.outputs.find((o) => o.id === params.output);
+    if (!output) return Promise.reject(new Error(`no output ${params.output}`));
+    return this.#timed(
+      METHODS.action,
+      params,
+      output,
+      defaultTimeout(output, "demand"),
+      onItems,
+      signal,
+    );
+  }
+
+  /** Forgets every session in the workers. */
+  async reset(): Promise<void> {
+    await this.#client?.request(METHODS.reset).result;
+  }
+
+  /** The host no longer shows items holding these refs. */
+  release(refs: string[]): void {
+    if (refs.length > 0) this.#client?.notify(METHODS.release, { refs });
+  }
+
+  async #timed(
+    method: string,
+    params: unknown,
+    _output: OutputDecl,
+    timeoutMs: number,
+    onItems: (items: Item[]) => void,
+    signal?: AbortSignal,
+  ): Promise<ProduceResult> {
+    if (this.#state.kind !== "ready") await this.activate();
+    const client = this.#client;
+    if (!client) throw new Error("the engine is not running");
+    const pending = client.request<ProduceResult>(method, params);
+    this.#items.set(pending.id, onItems);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    const onAbort = () => pending.cancel();
+    signal?.addEventListener("abort", onAbort, { once: true });
+    const timedOut = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        pending.cancel();
+        grace = setTimeout(() => {
+          reject(new Timeout(`${method} took longer than ${timeoutMs} ms`));
+          void this.restart("an output timed out");
+        }, 250);
+      }, timeoutMs);
+    });
+    try {
+      const result = await Promise.race([pending.result, timedOut]);
+      const items = this.#validItems((result as { items?: unknown[] }).items ?? []);
+      return { status: result.status === "error" ? "error" : "ok", items };
+    } catch (error) {
+      if (
+        error instanceof RpcError &&
+        error.code === ErrorCodes.RequestCancelled &&
+        signal?.aborted
+      )
+        throw new DOMException("cancelled", "AbortError");
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      clearTimeout(grace);
+      signal?.removeEventListener("abort", onAbort);
+      this.#items.delete(pending.id);
+    }
+  }
+
+  /** Stops everything; the engine can be activated again. */
+  close(): void {
+    for (const l of this.#launched) l.stop();
+    this.#router?.close();
+    this.#client?.close();
+    this.#closeLauncher();
+    this.#router = undefined;
+    this.#client = undefined;
+    this.#activating = undefined;
+    this.#set({ kind: "idle" });
+  }
+}

@@ -1,0 +1,94 @@
+# AGENTS.md
+
+Instructions for coding agents working in this repository. People start with `README.md`.
+
+<!-- Maintainers: keep under 200 lines (Claude Code's guidance, code.claude.com/docs/en/memory,
+checked 2026-11-30). Area conventions go in .claude/rules/, procedures in .claude/skills/.
+Block comments like this one are stripped before an agent sees the file. -->
+
+## What this is
+
+In-browser code playgrounds as a framework. A **language package** (a manifest, a TextMate
+grammar, and workers speaking LSP plus `playground/*` methods) runs in a sandboxed frame on
+the reader's page. Built on it: OCaml, OxCaml, Koka, Effekt and Haskell (GHC), then
+JavaScript, TypeScript, Python, Rocq, Agda and Rust (`docs/plan.md` D21). For any static
+site or app, with or without a framework; Solid and Astro get integrations of their own.
+
+- `docs/plan.md`: the architecture and every decision (D1, D2, …; numbers are stable). Read
+  it before changing anything structural.
+- `docs/protocol.md`: the package protocol, for implementers.
+- The security baseline binds: a strict CSP sent as a header, no `style` attributes,
+  inline scripts only by hash, never `'unsafe-eval'` or `'wasm-unsafe-eval'` in a page's
+  policy (only in the sandbox frame's own).
+
+## Status
+
+- Done: plan; flake; `packages/protocol`, `worker`, `core` (client, router, probes, frame
+  host, engine), `frame` (documents, bootstrap, world), `build`, `conformance`; browser
+  tests of the sandbox in Chromium, Firefox and WebKit.
+- Next: `docs/plan.md` §6, step 4: the editor and OCaml.
+
+## Hard rules
+
+1. **Jujutsu, never a git write.** Commit with `jj commit -m "area: Subject" PATHS…`, one
+   theme per commit. Never `jj new -m`. A machine-wide hook signs commits.
+2. **Never push, move a bookmark, publish or deploy** unless the author asks in this
+   session. The remote is `git@github.com:flgrubm/playgrounds.git`.
+3. **This repository is public.** No tracked file and no commit message names the
+   author's other projects, sites or people, a local path, or a particular conversation.
+   Standing decisions are stated in their own terms. Notes for the projects that use this
+   one go in `private/` (git-ignored). Change nothing outside this repository.
+4. **Work through the plan without asking** (the author, 2026-11-30). Take its next step
+   and any fix-up as soon as it is ready. Choose the best current, idiomatic solution;
+   research when unsure; record each decision in `docs/plan.md` with its date and reason.
+   Ask only before reversing a decision the author made, or an outward action they have
+   not asked for in the session.
+5. **Containment is not negotiable:** never `allow-same-origin` beside `allow-scripts`, no
+   network from a frame or worker, nothing runs without the reader's action
+   (`.claude/rules/sandbox.md`).
+6. **No language name in the core, frame or UI** (D1).
+7. **Licence: GPL-3.0-or-later.** A new dependency or vendored file must be compatible
+   (MIT, BSD, Apache-2.0, LGPL, GPL-3.0). EPL and GPL-2.0-only are not: ask first.
+
+## Writing
+
+All text, for people and for agents, follows `.claude/rules/writing.md`: concise, plain,
+self-contained, no narration, ordered for the reader. Keep every text current: a change that
+makes a doc, comment or instruction wrong fixes it in the same commit.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `flake.nix`, `modules/` | the Nix flake, one concern per module (dendritic) |
+| `packages/protocol/` | the manifest, JSON-RPC and `playground/*`: types and validators |
+| `packages/core/` | the framework-free host: client, router (frame host and editor to come) |
+| `packages/frame/` | the sandbox frame and the worker's world |
+| `packages/worker/` | `serve()`, for workers written in TypeScript |
+| `packages/build/` | `assemble`: a package's manifest from its source spec |
+| `packages/conformance/` | the conformance kit and its echo fixture |
+| `schemas/` | JSON Schemas generated from `packages/protocol` |
+| `docs/` | plan, protocol, (later) guide and migration notes |
+
+## Commands
+
+Run inside the dev shell (direnv loads it; otherwise `nix develop -c <cmd>`). `menu` lists
+them.
+
+| Command | Does |
+|---|---|
+| `tests [file]` | Vitest unit tests |
+| `lint` | Biome lint, then `tsc --noEmit` |
+| `check` | every flake check: the gate before a commit |
+| `nix fmt` | format everything (a hook formats each edited file) |
+| `node packages/protocol/write-schemas.ts` | regenerate `schemas/` after a protocol change |
+| `node packages/conformance/cli.ts <dir>` | check a built language package |
+| `python3 .claude/hooks/test_hooks.py` | test this repo's agent hooks |
+
+## Conventions
+
+- TypeScript is strict and erasable; tests sit beside the code (`.claude/rules/typescript.md`).
+- Validate untrusted data with `packages/protocol/schema.ts`, never zod.
+- npm only updates `package-lock.json`; Nix installs `node_modules`. New packages must be
+  at least 14 days old (`.npmrc`).
+- Every Nix module opens with a header comment (`.claude/rules/nix.md`).

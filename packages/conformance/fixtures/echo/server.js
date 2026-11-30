@@ -1,0 +1,69 @@
+// A language package's worker written by hand, as one in another language
+// would be: plain JSON-RPC over postMessage, no library. The "echo"
+// language prints its document back; a line starting with "!" is an error.
+// It is the conformance kit's test fixture (kit.test.ts).
+var documents = {};
+var started = fetch("data/greeting.txt").then(function (r) {
+  return r.text();
+});
+function send(message) {
+  postMessage(JSON.stringify(message));
+}
+function diagnostics(uri) {
+  var lines = documents[uri].split("\n");
+  var out = [];
+  for (var i = 0; i < lines.length; i++)
+    if (lines[i].charAt(0) === "!")
+      out.push({
+        range: { start: { line: i, character: 0 }, end: { line: i, character: lines[i].length } },
+        severity: 1,
+        message: "a bang",
+      });
+  send({ jsonrpc: "2.0", method: "textDocument/publishDiagnostics", params: { uri: uri, diagnostics: out } });
+}
+var OUTPUTS = [
+  { id: "run", title: "Output", triggers: ["run"], kinds: ["text/plain", "text/x-ansi"] },
+  { id: "lines", title: "Lines", triggers: ["change"], kinds: ["application/vnd.playground.table+json"] },
+];
+addEventListener("message", function (event) {
+  var m = JSON.parse(event.data);
+  if (m.method === "textDocument/didOpen") {
+    documents[m.params.textDocument.uri] = m.params.textDocument.text;
+    diagnostics(m.params.textDocument.uri);
+    return;
+  }
+  if (m.method === "textDocument/didChange") {
+    documents[m.params.textDocument.uri] = m.params.contentChanges[0].text;
+    diagnostics(m.params.textDocument.uri);
+    return;
+  }
+  if (m.id === undefined) return;
+  if (m.method === "initialize")
+    return send({
+      jsonrpc: "2.0",
+      id: m.id,
+      result: {
+        capabilities: { textDocumentSync: 1, hoverProvider: true, completionProvider: {}, experimental: { playground: { version: 1, outputs: OUTPUTS } } },
+        serverInfo: { name: "echo" },
+      },
+    });
+  if (m.method === "shutdown") return send({ jsonrpc: "2.0", id: m.id, result: null });
+  if (m.method === "textDocument/hover")
+    return send({ jsonrpc: "2.0", id: m.id, result: { contents: "echo: " + documents[m.params.textDocument.uri].length + " characters" } });
+  if (m.method === "textDocument/completion")
+    return send({ jsonrpc: "2.0", id: m.id, result: [{ label: "echo" }, { label: "shout" }] });
+  if (m.method === "playground/produce") {
+    var text = documents[m.params.textDocument.uri];
+    if (m.params.output === "run")
+      return started.then(function (greeting) {
+        send({ jsonrpc: "2.0", method: "playground/items", params: { request: m.id, items: [{ kind: "text/plain", data: greeting }] } });
+        send({ jsonrpc: "2.0", id: m.id, result: { status: "ok", items: [{ kind: "text/x-ansi", data: { stream: "stdout", text: text } }] } });
+      });
+    return send({
+      jsonrpc: "2.0",
+      id: m.id,
+      result: { status: "ok", items: [{ kind: "application/vnd.playground.table+json", data: { columns: ["line"], rows: text.split("\n").map(function (l) { return [l]; }) } }] },
+    });
+  }
+  send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "unknown " + m.method } });
+});

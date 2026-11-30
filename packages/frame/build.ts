@@ -1,0 +1,121 @@
+/**
+ * Builds the sandbox frame documents (docs/plan.md D6):
+ *
+ *   <out>/frame/wasm.<hash>.html   may compile WebAssembly
+ *   <out>/frame/eval.<hash>.html   may also evaluate JavaScript
+ *   <out>/frames.json              their paths and policies, for the host and the headers
+ *
+ * Each document is one inline script (./main.ts, bundled), allowed by its
+ * sha256, and a `<meta>` policy, so a host that sends no headers still
+ * contains it. The header policy adds what a meta tag cannot carry:
+ * `frame-ancestors` and `sandbox`.
+ *
+ *   node packages/frame/build.ts <out>
+ */
+import { createHash } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { build } from "vite";
+import type { Policy } from "../protocol/manifest.ts";
+
+export interface FrameEntry {
+  /** Relative to the output directory. */
+  path: string;
+  /** The policy in the document's `<meta>` tag. */
+  meta: string;
+  /** The policy for the header, without `frame-ancestors` (the site decides it). */
+  header: string;
+}
+
+export type Frames = Record<Policy, FrameEntry>;
+
+/** The frame's script, bundled into one classic script. */
+export async function bundle(): Promise<string> {
+  const result = await build({
+    configFile: false,
+    logLevel: "warn",
+    build: {
+      write: false,
+      minify: true,
+      target: "es2022",
+      lib: {
+        entry: join(import.meta.dirname, "main.ts"),
+        formats: ["iife"],
+        name: "playgroundFrame",
+        fileName: () => "frame.js",
+      },
+    },
+  });
+  const outputs = Array.isArray(result) ? result : [result];
+  for (const output of outputs) {
+    if (!("output" in output)) continue;
+    for (const chunk of output.output) if (chunk.type === "chunk") return chunk.code;
+  }
+  throw new Error("vite produced no chunk for the frame");
+}
+
+const sha256 = (text: string, encoding: "base64" | "hex") =>
+  createHash("sha256").update(text).digest(encoding);
+
+/** The two policies, in their meta and header forms. */
+export function policies(scriptHash: string): Record<Policy, { meta: string; header: string }> {
+  const base = (evaluates: boolean) =>
+    [
+      "default-src 'none'",
+      `script-src 'sha256-${scriptHash}' blob: 'wasm-unsafe-eval'${evaluates ? " 'unsafe-eval'" : ""}`,
+      "worker-src blob:",
+      "base-uri 'none'",
+      "form-action 'none'",
+    ].join("; ");
+  return {
+    wasm: { meta: base(false), header: `${base(false)}; sandbox allow-scripts` },
+    eval: { meta: base(true), header: `${base(true)}; sandbox allow-scripts` },
+  };
+}
+
+export function documentFor(code: string, meta: string): string {
+  if (/<\/script|<!--/i.test(code))
+    throw new Error("the frame's script contains </script or <!--, which would end it early");
+  return [
+    "<!doctype html>",
+    '<html lang="en">',
+    "<head>",
+    '<meta charset="utf-8">',
+    `<meta http-equiv="Content-Security-Policy" content="${meta}">`,
+    "<title>Playground sandbox</title>",
+    "</head>",
+    "<body>",
+    `<script>${code}</script>`,
+    "</body>",
+    "</html>",
+    "",
+  ].join("\n");
+}
+
+export async function buildFrames(out: string): Promise<Frames> {
+  const code = await bundle();
+  const scriptHash = sha256(code, "base64");
+  const frames = {} as Frames;
+  await mkdir(join(out, "frame"), { recursive: true });
+  for (const [policy, csp] of Object.entries(policies(scriptHash)) as [
+    Policy,
+    { meta: string; header: string },
+  ][]) {
+    const html = documentFor(code, csp.meta);
+    const path = `frame/${policy}.${sha256(html, "hex").slice(0, 12)}.html`;
+    await writeFile(join(out, path), html);
+    frames[policy] = { path, meta: csp.meta, header: csp.header };
+  }
+  await writeFile(join(out, "frames.json"), `${JSON.stringify(frames, null, 2)}\n`);
+  return frames;
+}
+
+if (import.meta.main) {
+  const [out] = process.argv.slice(2);
+  if (!out) {
+    console.error("usage: build.ts <out>");
+    process.exit(2);
+  }
+  const frames = await buildFrames(out);
+  for (const f of Object.values(frames)) console.log(f.path);
+}

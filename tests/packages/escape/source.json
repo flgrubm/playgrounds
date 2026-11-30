@@ -1,0 +1,28 @@
+{
+  "id": "escape",
+  "name": "Escape attempts",
+  "version": "1.0.0",
+  "aliases": [],
+  "extensions": [".escape"],
+  "grammar": { "scopeName": "source.escape", "path": "escape.tmLanguage.json" },
+  "workers": [
+    {
+      "id": "server",
+      "serves": ["lsp", "outputs"],
+      "variants": [
+        { "runtime": "js", "entry": "worker.js", "files": ["worker.js"], "policy": "eval" }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "run",
+      "title": "Attempts",
+      "triggers": ["run"],
+      "timeoutMs": 20000,
+      "kinds": ["application/vnd.playground.table+json"]
+    }
+  ],
+  "examples": [],
+  "license": "GPL-3.0-or-later"
+}

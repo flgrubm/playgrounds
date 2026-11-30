@@ -1,0 +1,43 @@
+/**
+ * The protocol's JSON Schema documents, written to `schemas/` by
+ * `write-schemas.ts`; a unit test holds the committed files equal to these.
+ * For implementers in other languages, and for editors that validate a
+ * manifest as it is written.
+ */
+import { manifestSchema } from "./manifest.ts";
+import {
+  actionParams,
+  clientCapability,
+  DEFS,
+  item,
+  itemsParams,
+  KINDS,
+  produceParams,
+  produceResult,
+  serverCapability,
+} from "./outputs.ts";
+import { document, type JsonSchema, object } from "./schema.ts";
+
+const BASE = "https://playgrounds.invalid/schemas/";
+
+export function jsonSchemas(): Record<string, JsonSchema> {
+  return {
+    "manifest.v1.json": document(`${BASE}manifest.v1.json`, manifestSchema, DEFS),
+    "item.v1.json": document(`${BASE}item.v1.json`, item, DEFS),
+    "kinds.v1.json": document(`${BASE}kinds.v1.json`, object(KINDS), DEFS),
+    "produce.v1.json": document(
+      `${BASE}produce.v1.json`,
+      object({ params: produceParams, result: produceResult }),
+      DEFS,
+    ),
+    "items.v1.json": document(`${BASE}items.v1.json`, itemsParams, DEFS),
+    "action.v1.json": document(`${BASE}action.v1.json`, actionParams, DEFS),
+    "capabilities.v1.json": document(
+      `${BASE}capabilities.v1.json`,
+      object({ client: clientCapability, server: serverCapability }),
+      DEFS,
+    ),
+  };
+}
+
+export const serialise = (schema: JsonSchema): string => `${JSON.stringify(schema, null, 2)}\n`;

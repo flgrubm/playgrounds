@@ -1,0 +1,23 @@
+# playgrounds
+
+> In-browser code playgrounds as a framework: language packages (a manifest, a TextMate
+> grammar, workers speaking LSP plus `playground/*` methods) run sandboxed in the reader's
+> browser. OCaml, OxCaml, Koka, Effekt and Haskell are built on it. Early: the protocol and
+> its conformance kit exist; the rest is being built.
+
+To make a language playable, read the protocol, then check the package with the
+conformance kit. To work on this repository, read AGENTS.md.
+
+## Protocol
+
+- [docs/protocol.md](https://raw.githubusercontent.com/flgrubm/playgrounds/main/docs/protocol.md): the language-package protocol, version 1: manifest, workers, the connection, outputs, items, grammar
+- [schemas/manifest.v1.json](https://raw.githubusercontent.com/flgrubm/playgrounds/main/schemas/manifest.v1.json): the manifest as JSON Schema; the other schemas sit beside it
+
+## Agents
+
+- [AGENTS.md](https://raw.githubusercontent.com/flgrubm/playgrounds/main/AGENTS.md): what the repository is, hard rules, layout, commands
+
+## Optional
+
+- [docs/plan.md](https://raw.githubusercontent.com/flgrubm/playgrounds/main/docs/plan.md): the architecture and every decision, with sources
+- [README.md](https://raw.githubusercontent.com/flgrubm/playgrounds/main/README.md): overview for people

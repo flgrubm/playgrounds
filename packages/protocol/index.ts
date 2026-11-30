@@ -1,0 +1,21 @@
+/**
+ * The protocol between a host and a language package (docs/plan.md D2–D4):
+ * the manifest, JSON-RPC, and the `playground/*` output methods, as
+ * TypeScript types and as validators of untrusted data. `docs/protocol.md`
+ * is the same in prose, for implementers in other languages, and
+ * `schemas/` the same as JSON Schema.
+ */
+export * from "./jsonrpc.ts";
+export * from "./manifest.ts";
+export * from "./outputs.ts";
+export * from "./text.ts";
+export {
+  formatIssues,
+  type Infer,
+  type Issue,
+  is,
+  type JsonSchema,
+  type Result,
+  type Schema,
+  validate,
+} from "./schema.ts";

@@ -1,0 +1,244 @@
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { ErrorCodes, type Item, type Manifest } from "../protocol/index.ts";
+import { type Server, serve } from "../worker/index.ts";
+import { pair } from "./channel.ts";
+import { applyChanges } from "../protocol/text.ts";
+import { Engine, type EngineState } from "./engine.ts";
+import { Client, Timeout } from "./rpc.ts";
+import type { Launched, Launcher } from "./sandbox.ts";
+
+const hex = (s: string) => createHash("sha256").update(s).digest("hex");
+const FILES: Record<string, string> = { "wasm/server.js": "wasm", "js/server.js": "js" };
+
+function manifest(): Manifest {
+  const file = (path: string) => ({
+    path,
+    hash: hex(FILES[path] as string),
+    bytes: 4,
+    compressed: path.startsWith("wasm") ? 100 : 300,
+  });
+  return {
+    manifest: 1,
+    id: "toy",
+    name: "Toy",
+    version: "1",
+    aliases: [],
+    extensions: [".toy"],
+    grammar: { scopeName: "source.toy", path: "g.json" },
+    workers: [
+      {
+        id: "server",
+        serves: ["lsp", "outputs"],
+        variants: [
+          {
+            runtime: "wasm",
+            entry: "wasm/server.js",
+            files: [file("wasm/server.js")],
+            probes: ["gc"],
+            policy: "wasm",
+          },
+          { runtime: "js", entry: "js/server.js", files: [file("js/server.js")], policy: "eval" },
+        ],
+      },
+    ],
+    outputs: [
+      { id: "run", title: "Run", triggers: ["run"], timeoutMs: 100, kinds: ["text/plain"] },
+    ],
+    examples: [],
+    license: "MIT",
+  };
+}
+
+/** Starts `server` in-process for every worker; `unavailable` entries fail to start. */
+function launcher(server: () => Server, unavailable: string[] = []) {
+  const log: string[] = [];
+  const make = (policy: string): Launcher => {
+    log.push(`open ${policy}`);
+    return {
+      start(id, entry, _module, files) {
+        log.push(`start ${id} ${entry} ${Object.keys(files).join(",")}`);
+        const [host, worker] = pair();
+        let stopped = false;
+        if (!unavailable.includes(entry))
+          serve(server(), {
+            post: (m) => {
+              if (!stopped) worker.send(m);
+            },
+            listen: (h) => worker.subscribe((m) => stopped || h(m)),
+          });
+        const launched: Launched = {
+          channel: host,
+          ready: unavailable.includes(entry)
+            ? Promise.reject(new Error("no gc here"))
+            : Promise.resolve(),
+          onFailed: () => {},
+          refused: [],
+          stop: () => {
+            stopped = true;
+            log.push(`stop ${id}`);
+          },
+        };
+        launched.ready.catch(() => {});
+        return launched;
+      },
+      close: () => log.push(`close ${policy}`),
+    };
+  };
+  return { log, launch: async (policy: "wasm" | "eval") => make(policy) };
+}
+
+const fetchFiles = async (url: URL) => {
+  const path = url.pathname.replace(/^\//, "");
+  const body = FILES[path];
+  return body === undefined ? new Response("", { status: 404 }) : new Response(body);
+};
+
+const base = new URL("https://packages.invalid/");
+const uri = "playground:///p1/main.toy";
+
+describe("engine", () => {
+  it("takes the first variant whose probes pass, and says its download", () => {
+    const { launch } = launcher(() => ({ name: "toy" }));
+    const options = { manifest: manifest(), base, launch, fetch: fetchFiles };
+    expect(new Engine({ ...options, missing: () => [] }).download).toEqual({
+      variant: 0,
+      runtime: "wasm",
+      bytes: 100,
+    });
+    expect(new Engine({ ...options, missing: (p) => p }).download).toMatchObject({
+      variant: 1,
+      runtime: "js",
+    });
+  });
+
+  it("falls back to the next variant when one will not start, in a frame of its policy", async () => {
+    const { log, launch } = launcher(() => ({ name: "toy" }), ["wasm/server.js"]);
+    const engine = new Engine({
+      manifest: manifest(),
+      base,
+      launch,
+      fetch: fetchFiles,
+      missing: () => [],
+    });
+    const states: EngineState["kind"][] = [];
+    engine.onState((s) => states.push(s.kind));
+    await engine.activate();
+    expect(engine.state).toEqual({ kind: "ready", variant: 1, fallback: "no gc here" });
+    expect(log).toEqual([
+      "open wasm",
+      "start server wasm/server.js wasm/server.js",
+      "stop server",
+      "close wasm",
+      "open eval",
+      "start server js/server.js js/server.js",
+    ]);
+    expect(states).toContain("loading");
+  });
+
+  it("refuses a file whose sha256 is not the manifest's", async () => {
+    const { launch } = launcher(() => ({ name: "toy" }));
+    const engine = new Engine({
+      manifest: manifest(),
+      base,
+      launch,
+      missing: () => [],
+      fetch: async () => new Response("tampered"),
+    });
+    await expect(engine.activate()).rejects.toThrow(/sha256 differs/);
+    expect(engine.state.kind).toBe("failed");
+  });
+
+  it("streams items, and restarts and replays after a timeout", async () => {
+    let initialized = 0;
+    const seen: string[] = [];
+    const server = (): Server => ({
+      name: "toy",
+      outputs: manifest().outputs,
+      requests: { "test/wait": () => new Promise(() => {}) },
+      produce: {
+        run: async ({ document, emit, signal }) => {
+          seen.push(document.text);
+          if (document.text.includes("loop")) await new Promise(() => {});
+          if (signal.aborted) return "error";
+          emit([{ kind: "text/plain", data: "streamed" }]);
+          return { status: "ok", items: [{ kind: "text/plain", data: document.text }] };
+        },
+      },
+      diagnose: () => {
+        return [];
+      },
+      capabilities: { initializedHere: ++initialized },
+    });
+    const { launch, log } = launcher(server);
+    const engine = new Engine({
+      manifest: manifest(),
+      base,
+      launch,
+      fetch: fetchFiles,
+      missing: () => [],
+    });
+    await engine.activate();
+
+    // The editor's client initialises and opens a document through the engine.
+    const editor = new Client(engine.channel);
+    await editor.request("initialize", { capabilities: {} }).result;
+    editor.notify("textDocument/didOpen", {
+      textDocument: { uri, languageId: "toy", version: 1, text: "hello" },
+    });
+    editor.notify("textDocument/didChange", {
+      textDocument: { uri, version: 2 },
+      contentChanges: [
+        {
+          range: { start: { line: 0, character: 5 }, end: { line: 0, character: 5 } },
+          text: " world",
+        },
+      ],
+    });
+    expect(engine.text(uri)).toBe("hello world");
+
+    const streamed: Item[] = [];
+    const result = await engine.produce(
+      { output: "run", textDocument: { uri }, trigger: "run" },
+      (i) => streamed.push(...i),
+    );
+    expect(streamed).toEqual([{ kind: "text/plain", data: "streamed" }]);
+    expect(result).toEqual({ status: "ok", items: [{ kind: "text/plain", data: "hello world" }] });
+
+    // A runaway: the engine cancels, waits, restarts, and replays.
+    editor.notify("textDocument/didChange", {
+      textDocument: { uri, version: 3 },
+      contentChanges: [{ text: "loop" }],
+    });
+    const waiting = editor.request("test/wait", {});
+    await expect(
+      engine.produce({ output: "run", textDocument: { uri }, trigger: "run" }),
+    ).rejects.toBeInstanceOf(Timeout);
+    await expect(waiting.result).rejects.toMatchObject({ code: ErrorCodes.ContentModified });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(engine.state.kind).toBe("ready");
+    expect(log.filter((l) => l.startsWith("start"))).toHaveLength(2);
+    expect(initialized).toBe(2);
+
+    // The replayed document is the current text, and the workers answer again.
+    editor.notify("textDocument/didChange", {
+      textDocument: { uri, version: 4 },
+      contentChanges: [{ text: "again" }],
+    });
+    expect(await engine.produce({ output: "run", textDocument: { uri }, trigger: "run" })).toEqual({
+      status: "ok",
+      items: [{ kind: "text/plain", data: "again" }],
+    });
+    expect(seen).toEqual(["hello world", "loop", "again"]);
+  });
+
+  it("applies LSP changes as servers do", () => {
+    const r = (sl: number, sc: number, el: number, ec: number) => ({
+      start: { line: sl, character: sc },
+      end: { line: el, character: ec },
+    });
+    expect(applyChanges("ab\ncd", [{ range: r(1, 0, 1, 1), text: "X" }])).toBe("ab\nXd");
+    expect(applyChanges("ab\ncd", [{ range: r(0, 1, 1, 1), text: "" }])).toBe("ad");
+    expect(applyChanges("ab", [{ text: "new" }, { range: r(0, 3, 0, 3), text: "!" }])).toBe("new!");
+  });
+});

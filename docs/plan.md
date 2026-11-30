@@ -1,0 +1,758 @@
+# playgrounds: the plan
+
+In-browser code playgrounds as a general framework. Five languages are built on it: OCaml,
+OxCaml, Koka, Effekt and Haskell. Any custom language plugs in through the same interface.
+This file records the architecture, each decision with its date and reason, the research
+behind it, and the open questions.
+
+Written 2026-11-30 from the author's brief and two earlier playground implementations.
+Decisions are numbered **D1, D2, …** and keep their numbers. A decision marked *(asks the author)* waits for their answer before anything is
+built on it (§9).
+
+## 1. Starting points
+
+Two earlier implementations, built as parts of other sites, show what works:
+
+| | A: four languages | B: OCaml cells |
+|---|---|---|
+| Containment | Workers on the page's own origin, under a path with its own CSP (`'unsafe-eval'`) | A worker in an `<iframe sandbox="allow-scripts">` (opaque origin, no `connect-src`). The page fetches the engine and hands it over as Blobs; `postMessage` shapes are checked on both sides. |
+| Runtime | js_of_ocaml (OCaml, OxCaml); Effekt's Scala.js compiler; Koka's compiler on GHC's wasm backend | wasm_of_ocaml 6.5 toplevel, js_of_ocaml fallback chosen by feature probes |
+| Editor | Full LSP: Merlin in js_of_ocaml; Effekt's own server; Koka's `koka-lsp-wasm` (needs SharedArrayBuffer, so the page is cross-origin isolated) | Types while typing from the toplevel's typechecker, plus a signature index |
+| Highlighting | Hand-written tokenizers in the editor; Shiki with TextMate grammars on pages | Shiki on pages; a tokenizer in the editor |
+| Other | Vi keys; one JSON-RPC message per `postMessage` | Fresh environment per run; a 5 s timeout restarts the worker; exercises with hidden checks; every cell tested in both runtimes under Node |
+
+**Kept:** B's containment, whole (D5); B's wasm-first runtime with probes and fallback; A's
+language servers and engine builds; CodeMirror in a shadow root; Node checks of every engine;
+an escape test in the browser.
+
+**Replaced:** hand-written tokenizers, by one TextMate grammar per language (D9); A's
+same-origin engines, by the sandbox frame; Koka's SharedArrayBuffer stdin (D7).
+
+## 2. Architecture at a glance
+
+```
+page (any site, its own CSP)                      sandboxed frame, one per language per page
+┌──────────────────────────────────────────┐       <iframe sandbox="allow-scripts" src=".../frame/<policy>.<hash>.html">
+│ <code-playground> or Solid <Playground>  │       opaque origin, no network, its own CSP
+│   editor: CodeMirror 6 in a shadow root  │       ┌──────────────────────────────────────────┐
+│   output panes, driven by the manifest   │       │ frame script: checks every message,      │
+│ core:                                    │ Port  │ starts the package's workers from Blobs, │
+│   manifest loader, activation            │◀────▶│ answers their fetches from the handed-   │
+│   engine registry: one per language      │       │ over files, relays JSON-RPC strings      │
+│   JSON-RPC client: LSP + playground/*    │       │   worker "lsp"  (e.g. Merlin, wasm/js)   │
+│   router across a package's workers      │       │   worker "run"  (e.g. toplevel, wasm/js) │
+│   timeouts, restart, replay of documents │       └──────────────────────────────────────────┘
+│   storage adapter                        │
+└──────────────────────────────────────────┘
+```
+
+- A **language package** is a directory: `manifest.json`, a TextMate grammar, one or more
+  workers, each with WebAssembly and/or JavaScript variants, plus the files they need (a
+  standard library, `.cmi` files). Every file is named by its content hash (D2).
+- Workers speak **JSON-RPC 2.0**: standard **LSP** for the editor, plus this repo's
+  **`playground/*` methods** for running code and producing other outputs (D3, D4).
+- The **page** never runs a package's code. It fetches the package (same origin, or an
+  engine origin of its choice) and hands it to the frame.
+
+## 3. The language package (D1–D4)
+
+### D1. One interface; the five languages are instances (2026-11-30)
+The UI knows only the manifest and the protocol. No language name appears in the core, the
+UI or the frame. Reason: the author's first requirement. A test enforces it: a grep check over
+`packages/` for the built-in language ids.
+
+### D2. The manifest (2026-11-30) *(asks the author, with D3–D4)*
+A JSON document with a published JSON Schema (`schemas/manifest.v1.json`). `mkLanguage`
+writes it, computing the sizes and hashes; the author of a package writes only the source
+parts. Sketch:
+
+```ts
+interface Manifest {
+  manifest: 1;                       // schema version; additive changes keep 1
+  id: string;                        // "ocaml", "sequents"; [a-z][a-z0-9-]*
+  name: string;                      // "OCaml"
+  version: string;                   // the package's own version
+  aliases: string[];                 // code-fence labels: ["ml", "ocaml"]
+  extensions: string[];              // [".ml", ".mli"]
+  grammar: { scopeName: string; path: string; embedded?: string[] };  // TextMate (D9)
+  editor?: {
+    comments?: { line?: string; block?: [string, string] };
+    brackets?: [string, string][];
+    indentUnit?: string;
+    module?: string;                 // optional CodeMirror LanguageSupport module (D9)
+  };
+  workers: WorkerDecl[];             // usually one or two
+  outputs: OutputDecl[];             // what the UI can show before activation
+  examples: { name: string; path: string; expected?: string }[];
+  license: string;                   // SPDX; the frame credits it
+}
+
+interface WorkerDecl {
+  id: string;                        // "lsp", "run", or one id for a single-worker package
+  serves: ("lsp" | "outputs")[];     // the router (D4) sends each method to its worker
+  variants: Variant[];               // tried in order; the first whose probes pass is used
+}
+
+interface Variant {
+  runtime: "wasm" | "js";
+  entry: string;                     // the worker script, by content hash
+  files: { path: string; hash: string; bytes: number; compressed: number }[];
+  probes?: ("gc" | "exceptions" | "exnref" | "tail-calls" | "jspi" | "simd" | "memory64" | "threads")[];
+  policy: "wasm" | "eval";           // which frame it needs (D6)
+  module?: boolean;                  // module worker vs classic
+}
+```
+
+- **Sizes** are the compressed bytes of the variant the reader's browser would take. The
+  activation button says "Activate OCaml (2.8 MB)" from them before anything downloads (D12).
+- **Isolation** is not a manifest field. The sandbox frame cannot be cross-origin isolated
+  (D7), so no package may require SharedArrayBuffer.
+
+### D3. Editor intelligence: standard LSP over JSON-RPC (2026-11-30)
+One JSON-RPC message per `postMessage`, as a string. the earlier convention, and the shape
+of `vscode-jsonrpc/browser`'s `BrowserMessageReader`/`Writer`.
+- The client is `@codemirror/lsp-client` 6.3.1 (2026-11-16). It covers diagnostics, hover,
+  completion, signature help, definition, references, rename and formatting [G1].
+- It has **no semantic tokens** [G1]. The core adds a small CodeMirror extension for
+  `textDocument/semanticTokens/full`, mapping token types onto the same classes as the TextMate
+  scopes (D9).
+- Its GitHub repository was archived 2026-04-15 and moved to code.haverbeke.berlin. npm
+  releases continue [G1]. Watch this; the transport interface is three functions, so swapping
+  clients is cheap.
+
+### D4. Outputs: `playground/*` methods on the same connection (2026-11-30) *(asks the author)*
+rust-analyzer's model [P2]: tool-specific methods under a prefix, negotiated through
+`experimental` capabilities.
+- Not `$/…`: LSP lets a receiver ignore `$/` methods [P3].
+- One server per language serves both the editor and the outputs. A package may still split
+  them over several workers, and the router hides that.
+
+**Negotiation.** `initialize` carries `capabilities.experimental.playground = { version: 1,
+kinds: [...] }`, the item kinds the host renders. The server answers with
+`experimental.playground = { version: 1, outputs: OutputDecl[] }`. The conformance kit checks
+that this matches the manifest.
+
+```ts
+interface OutputDecl {
+  id: string;                         // "run", "check", "desugar", "ir", "graph"
+  title: string;                      // the tab's label
+  triggers: ("run" | "change" | "demand")[];  // Run button / debounced edits / on request
+  needs?: "selection" | "position";   // for "demand" outputs: run on the selection
+  timeoutMs?: number;                 // default 5000 for "run", 2000 for "change"
+  kinds: string[];                    // item kinds it may produce
+}
+```
+
+**Methods.**
+
+| Method | Direction | Meaning |
+|---|---|---|
+| `playground/produce` | request | Params: `{ output, textDocument, trigger, range?, context? }`. The response comes when the output is complete: `{ status: "ok" \| "error", items? }`. |
+| `playground/items` | notification, server → host | `{ request: <id of the produce request>, items: Item[] }`, streamed while the request runs |
+| `$/cancelRequest` | notification | LSP's own. The server answers the request with `RequestCancelled` (-32800). |
+| `playground/action` | request | `{ output, item, action, args? }` from a button an item offers (below). Answered like `produce`. |
+| `playground/release` | notification | `{ refs }`: the host dropped items that held server-side state |
+| `playground/reset` | request | Forget sessions and environments; the next run starts fresh |
+
+- **`context`** carries the page author's hidden files:
+  `[{ name, text, role: "prelude" | "setup" | "tests" }]`.
+  - This makes exercises (a visible prelude, a hidden setup, hidden tests)
+    a generic feature.
+  - A language that offers a `check` output runs the tests and answers with a verdict table.
+  - Solutions never go to the page.
+- **Streaming** uses a notification of our own, not LSP's partial results. Those require an
+  empty final response and append-only data [P3]; a run also wants `replace` (a progress line)
+  and a final status.
+- **Timeouts** are the host's, from `timeoutMs`. On expiry the host:
+  1. sends `$/cancelRequest`;
+  2. waits 250 ms;
+  3. terminates that worker and starts it again;
+  4. replays `initialize` and every open document.
+
+  Reason: single-threaded WebAssembly cannot see a cancel while it computes. the earlier 5 s
+  restart, generalised.
+- **Superseding.** A new `change`-triggered request for the same output and document cancels
+  the old one.
+
+**Items.** Kinds are MIME-like strings, as Jupyter's `display_data` and VS Code's notebook
+output items are [P1][P5]. The host falls back to `text/plain`.
+
+```ts
+interface Item {
+  id?: string;                    // a later item with the same id replaces it ("op")
+  op?: "append" | "replace" | "clear";
+  kind: string;                   // see the table
+  data: unknown;                  // shape fixed by the kind, validated by the host
+  ref?: string;                   // server-side state the item stands for (a prover's proof session)
+  actions?: { id: string; title: string; args?: unknown }[];  // buttons -> playground/action
+  source?: Range;                 // the part of the document it came from
+}
+```
+
+| Kind | Data | Rendered by the host as |
+|---|---|---|
+| `text/plain` | string | text |
+| `text/x-ansi` | `{ stream: "stdout" \| "stderr", text }` | text with SGR colours as classes, never inline styles |
+| `application/vnd.playground.code+json` | `{ language, text, mappings?: { from: Range, to: Range }[] }` | highlighted with that language's grammar; a mapping links output to source, as Compiler Explorer does [P4] |
+| `…tree+json` | `{ label, kind?, range?, children }` | a collapsible tree; `range` highlights the source |
+| `…graph+json` | `{ nodes: { id, label, kind? }[], edges: { from, to, label? }[], layout?: "layered" \| "tree" \| "force" }` | laid out by the host (D14), drawn as SVG with classes |
+| `…table+json` | `{ columns, rows }` | a table |
+| `…diagnostics+json` | LSP `Diagnostic[]` | a list linked to the editor. Live diagnostics still use `publishDiagnostics`. |
+| `…verdicts+json` | `{ name, ok, message? }[]` | exercise check results |
+| `image/svg+xml` | string | an `<img>` from a `blob:` URL: scripts in it never run |
+| `text/html` and `application/vnd.<package>.<name>+json` | anything | a **custom renderer**: a module from the package, run in a sandboxed render frame of its own (D13) |
+
+**The prover test** (§8) is why items carry `ref` and `actions`. A proof under construction
+is server-side state, and "apply this rule here" is a button on a node of the tree.
+
+### D5. Containment: the sandboxed frame, generalised (2026-11-30) *(asks the author)*
+- **The frame.** Each language on a page gets one `<iframe sandbox="allow-scripts">`. It is
+  hidden, and its origin is opaque.
+  - The frame document comes from the site's own path (default) or from a dedicated engine
+    origin (an option for apps and for a shared playground subdomain).
+  - **Never `allow-same-origin`.** A check fails on the word in any bundled script.
+- **Its contents.** The frame is one static HTML file whose one inline script is allowed by
+  hash.
+  - It starts the package's workers from `blob:` URLs. Such a worker takes the frame's policy.
+  - It answers their `fetch` of their own files with the handed-over Blobs (generalised
+    to a file map). Unmodified loaders, such as wasm_of_ocaml's,
+    therefore work, and the frame needs no `connect-src`.
+- **Messages.** Page and frame talk over a `MessageChannel` port, handed over with the first
+  message, after checking `event.source`.
+  - Each side validates every message's shape.
+  - The page also validates every item against its kind's schema, and treats all text as text.
+- **When code runs.** Nothing runs on load. Code in a URL (a shared link) is shown and never
+  run by itself (D16).
+- **Opened directly.** The frame refuses to start unless `self.origin === "null"`, so a frame
+  opened on its own, or served without the sandbox, runs nothing.
+- **Sharing and isolation.** All playgrounds of one language on a page share one engine (one
+  frame and its workers). Each playground is its own document, `playground:///<id>/main.ml`.
+  - One frame per *language*, not per page, so that each policy is minimal and a runaway
+    language restarts alone.
+  - A chat page with many code blocks shares engines this way.
+
+### D6. Two frame policies, chosen by the variant (2026-11-30)
+- `frame/wasm.<hash>.html`: `default-src 'none'; script-src '<hash>' 'wasm-unsafe-eval';
+  worker-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors <ancestors>;
+  sandbox allow-scripts`.
+- `frame/eval.<hash>.html`: the same with `'unsafe-eval'` as well. It is for variants that
+  evaluate JavaScript at run time: the jsoo toplevels, Koka's and Effekt's generated
+  JavaScript.
+- These are the sandbox's own, minimal policies, on separate paths so that no rule of one
+  reaches the other.
+- The same policy is also in the document as a `<meta http-equiv>`, minus what a meta tag
+  cannot carry (`frame-ancestors`, `sandbox`). So on a host that sets no headers, the frame is
+  still opaque (the attribute), has no network (meta `default-src 'none'`), and evaluates
+  nothing it should not. Headers add `frame-ancestors` and `sandbox` on top. Whether a `blob:`
+  worker inherits a meta-delivered policy in all three engines is to be tested (O3).
+- Effekt's and Koka's generated JavaScript could run as `import(blobURL)` under
+  `script-src blob:` instead of `new Function`. That is no safer inside this frame, so it is
+  not worth a patch.
+
+### D7. No cross-origin isolation; Koka's server loses its SharedArrayBuffer (2026-11-30) *(asks the author)*
+- **Isolation in the frame.** An opaque-origin sandboxed frame is, by the available evidence,
+  never `crossOriginIsolated`. A Chromium report with COOP, COEP and
+  `allow="cross-origin-isolated"` still had `false` until the sandbox was removed [W5a].
+  Isolation needs the whole chain of documents isolated [W5b]. So SharedArrayBuffer and the
+  sandbox exclude each other, and "isolation as a capability" cannot be offered without
+  giving up D5.
+- **The alternative, and why not now.** Chromium's Document-Isolation-Policy (Chrome 137,
+  2025-05) isolates one document [W5c]. Mozilla is positive but has not implemented it, and
+  WebKit has raised concerns (2026-09-26) [W5d]. Not usable across browsers.
+- **Why Koka's server needs it.** Only to block on stdin: GHC's RTS polls `fd_read`, so another
+  thread must fill a shared buffer (`lsp-server.mjs`).
+- **The fix.** Build `koka-lsp-wasm` as a **reactor**:
+  - a `foreign export javascript` function `handle :: JSString -> IO ()` puts each message
+    into an `MVar`;
+  - replies leave through a JSFFI import that calls `postMessage`;
+  - GHC's wasm backend runs its scheduler between JavaScript events, so no thread blocks
+    [W3c].
+
+  It is a patch to Koka's server entry point (`koka-lsp-wasm`'s `main`), not to the server.
+- **The fallback**, if that fails: Koka without its language server, with diagnostics from the
+  compiler on `change` (a `playground/produce` of kind diagnostics). 
+
+**Confirmed 2026-11-30 by a prototype.** GHC 9.12.4, the version Koka's workflow pins, from
+ghc-wasm-meta:
+- A reactor module (`-no-hs-main -optl-mexec-model=reactor`) with a JSFFI export
+  `handleMessage :: JSString -> IO ()` feeds a channel.
+- A forked thread runs the server on it, through the lsp fork's `runServerWithConfig`
+  (`inwards`/`outwards`), and replies through a `postMessage` import.
+- Threads blocked on the channel resume on each call, and `threadDelay` becomes a
+  `setTimeout`.
+
+What it takes:
+- **The patch** replaces the `KOKA_WASM` block of
+  `src/Main/langserver/LanguageServer/Run.hs`, plus link flags in `koka.cabal`.
+- **The worker** loads `post-link.mjs`'s JSFFI glue, and needs a `setImmediate` polyfill,
+  since the glue calls it and workers lack it.
+- **No preemption.** A long compile still blocks until it yields, as it does today; the
+  host's timeout restarts it.
+
+### D8. WebAssembly first, JavaScript by feature detection (2026-11-30)
+The earlier probes, generalised: each variant names its probes, each a WebAssembly module of
+a few dozen bytes that must validate. The first variant whose probes pass is fetched. A frame
+that reports a variant `unavailable` before it was ready (it did not compile or instantiate)
+moves the engine to the next variant for the page's life, and the UI says "JavaScript
+fallback" with the reason.
+
+| Language | WebAssembly | JavaScript | Notes |
+|---|---|---|---|
+| OCaml | wasm_of_ocaml 6.5.0 toplevel, `--effects=cps` [W1a][W1b] | js_of_ocaml toplevel | Merlin: js_of_ocaml in the earlier build. Try it on wasm_of_ocaml; it needs no eval. Chrome 119, Firefox 122, Safari 18.2 [W1c]. |
+| OxCaml | wasm_of_ocaml from OxCaml's opam repository, if its `+ox` release supports the toplevel (6.4.0 added "initial OxCaml support" [W1a]) | jsoo 6.3.2+ox with a patch for rigid ids | To test. jsoo stays the default until the wasm build passes the same checks. |
+| Koka | the compiler (GHC wasm) and the server (GHC wasm, D7) | none needed (the compiler emits JavaScript, which runs in the eval frame) | Pinned to a `dev` commit |
+| Effekt | Scala.js's WebAssembly backend is stable since 1.22, but needs Wasm 3.0 (GC, exnref), Safari 26, and drops `@JSExport` [W4] | the Scala.js build effekt-lang.org runs | JS now. A wasm build from source is a later experiment: it could speed up overload resolution (examples take ~3–9 min in Node). |
+| Haskell | see D15 | | |
+
+### D9. One grammar per language: TextMate (2026-11-30)
+- **Each consumer.**
+  - Shiki (Astro's highlighter) reads only TextMate.
+  - VS Code and GitHub Linguist read TextMate.
+  - Shiki's JavaScript regex engine (`@shikijs/engine-javascript` 4.6, 12 kB) runs it in the
+    browser with no WebAssembly. It matches Oniguruma on 237 of 238 bundled grammars,
+    including OCaml and Haskell [G2].
+  - That gives static code at build time, client-side colouring in apps, and the editor before
+    activation, all from one file.
+- **Not tree-sitter.** It needs WebAssembly per grammar and `'wasm-unsafe-eval'` on the page
+  (or a frame), and has no CodeMirror or Shiki bridge [G3].
+- **Not Lezer** as the canonical format. Nothing outside CodeMirror reads it, and a TextMate
+  converter is not planned [G4].
+- **In the editor.** The core's `textmate()` extension is a CodeMirror `StreamLanguage` whose
+  per-line state is the TextMate rule stack (immutable, so copyable). Each line is tokenised
+  with Shiki's JavaScript engine and re-tokenised only from the first changed line.
+  `codemirror-shiki` exists, but re-tokenises without per-line state [G2].
+- **More than colour.** A package that wants folding or indentation by structure may add a
+  CodeMirror `LanguageSupport` module (`editor.module`). The grammar still serves everything
+  else.
+- **Colours.** One scope-to-class table in the core (`keyword`, `type`, `string`,
+  `comment`, …, prefixed `pg-t-`). It is used by the editor, by a Shiki transformer for build
+  time, and by the semantic-tokens extension. Classes are themed by custom properties (D11).
+  No inline styles anywhere.
+- **Sources.**
+
+  | Language | Grammar |
+  |---|---|
+  | OCaml, Haskell | Shiki's bundled grammars |
+  | Koka | Koka's own grammar (MIT) |
+  | Effekt | Effekt's grammar (MIT) |
+  | OxCaml | OCaml's, plus modes, unboxed types and their keywords |
+
+### D10. The core and its front ends (2026-11-30)
+- **`@playgrounds/core`**: framework-free TypeScript.
+  - Manifests, probes and activation; the engine registry; the frame host.
+  - The JSON-RPC client, router and restarts; the editor; the output renderers; storage;
+    headers as data.
+  - State is exposed as small observable stores, so it stays framework-free.
+  - Built by Nix into one ES module, plus the frame documents.
+- **`@playgrounds/solid`**: Solid 1.9 components (`<Playground>`, `<Editor>`, `<Outputs>`,
+  one per item kind) and a headless `createPlayground()` returning signals.
+  - Shipped as **source** with `solid-js` a peer dependency, so a Solid site uses its own Solid
+    and builds its own panes.
+  - Written to Solid's rules: read props, never destructure; components
+    run once; `<Show>`/`<For>`.
+  - Renders a static shell on the server; workers and the editor start in `onMount`.
+- **`<code-playground>`**: the Solid UI with Solid bundled inside, as a custom element with a
+  shadow root, for any page, apps included.
+  - Attributes: `language`, `src` (a package base URL), `output`, `readonly`, `storage-key`.
+  - The code is the element's text content, so it is readable and indexable before upgrade.
+  - Element name per the brief. The spec calls this "a custom element" (§3.4 Small scripts),
+    so no framework is needed on the page.
+- **Bundling.** Vite library mode, since Vite is already in every consumer's tree through
+  Astro.
+- **Packages in this repo.** One `package.json` at the root, no npm workspaces: it keeps
+  `importNpmLock` simple. The JS packages are directories under `packages/`. The flake
+  exposes each built one as an npm package directory. Consumers depend on it as `file:` and
+  point `importNpmLock`'s `packageSourceOverrides` at the store path. To verify on a consumer's
+  layout (O6).
+
+### D11. Styling (2026-11-30)
+- **Tokens.** CSS custom properties are the tokens: colours, as roles such as `--pg-bg`,
+  `--pg-fg`, `--pg-accent`, `--pg-error` and `--pg-t-keyword`, plus fonts, spacing and radii.
+  Light and dark both work by `prefers-color-scheme`, and by a `data-theme` on any ancestor.
+- **The element.** Its parts are exposed with `::part()` (`toolbar`, `run`, `editor`,
+  `output`, `tab`, …). Its stylesheet is a constructed one, so CSP is never involved.
+- **The Solid version.** The UI is in the page's own DOM with `class` props, so Tailwind
+  works. CodeMirror still sits in a shadow root of its own (both sites' technique), themed from
+  the same tokens.
+- **No `@codemirror/lint`.** Its wave is a `data:` image that `img-src 'self'` refuses
+  (found in earlier work). The core draws diagnostics itself.
+- **Custom renderers** get the resolved tokens by message (as a theme message).
+
+### D12. Activation (2026-11-30)
+- **Before activation.** A playground is highlighted code, plus an editor once visible: core,
+  CodeMirror and the grammar are a few hundred kB, shared by every playground on the page.
+- **The button.** It names the language and the download, "Run (OCaml, 2.8 MB)", taken from
+  the manifest for the variant the probes pick.
+- **One click per language.** Activating one playground activates its language for the whole
+  page. The others show plain "Run" from then on.
+- **Optional.** A per-reader "activate OCaml on this site from now on" in `localStorage`
+  (a convenience, wrapped in try/catch).
+
+### D13. Custom renderers run sandboxed (2026-11-30)
+A kind the host does not know, and `text/html`, are rendered by a module the package declares.
+It runs in a second sandboxed frame of the package (its "render" policy: no eval, no
+`'wasm-unsafe-eval'`, `style-src 'unsafe-inline'` allowed inside). It gets the item data and
+the tokens by message, and reports its height. This is VS Code's notebook-renderer model [P5]
+and a chat app's widget frames, and it keeps the page's policy strict.
+
+### D14. Graph layout by the host (2026-11-30)
+- Graph items are node/edge JSON, so a language never ships a layout engine.
+- The host lays them out on the first graph, lazily: `@dagrejs/dagre` (MIT) for `layered`
+  and `tree`, `d3-force` (ISC) for `force`.
+- Not elkjs (changed 2026-11-30): it is EPL-2.0, which GPL-3.0 code cannot include.
+- Positions become SVG attributes, never inline styles.
+- Not Graphviz-in-wasm: it would need `'wasm-unsafe-eval'` on the page.
+- Not Mermaid: too heavy.
+
+### D15. Haskell: which route (2026-11-30) *(asks the author)*
+An assessment of 2026-10-21 said only a 220 MB container2wasm GHCi existed. **That is
+out of date.** GHC itself has run in the browser since 2025-10-25 [H1].
+
+| | GHC 9.14 (wasm backend), GHC API in the browser | MicroHs 0.17 (emscripten) |
+|---|---|---|
+| Runs in a browser today | yes, a demo (one commit, 2025-11-01) [H2] | yes, `microhs.org/web-mhs/` [H3] |
+| Download | 49 MB (rootfs, zstd; measured 2026-11-30) | 1.8 MB wasm + 98 kB JS (uncompressed; measured) |
+| Start | seconds; one Chromebook over 2 minutes; Safari unreported [H1] | fast; near native per its docs [H4] |
+| Language | all of GHC's type system; code runs in the bytecode interpreter. No cabal, CPP or plugins. Libraries beyond `ghc`'s closure must be precompiled with `wasm32-wasi-cabal`; no recipe yet. | Haskell 2010 plus common extensions (MPTC, FunDeps, GADTs, record dot); no LinearTypes; misses some errors GHC reports [H4] |
+| Language server | none exists. Diagnostics and hover types are feasible as a small server around the GHC API. | none. Errors and types feasible from its typechecker, with changes to its source. |
+| Upkeep | tech preview, outside official bindists | very active (push 2026-11-30, v0.17 2026-11-17) |
+
+- **Not HLS.** It needs cabal or hie-bios, processes and a C compiler.
+- **Options for the author:**
+  - (a) MicroHs only;
+  - (b) GHC only, after a one-day spike measuring size, start, memory and Template Haskell;
+  - (c) **recommended:** MicroHs as `haskell` now, with a small server (diagnostics, hover),
+    and the GHC spike as a separate package `ghc` for pages that need GHC's verdicts
+    (linearity, for example);
+  - (d) no Haskell yet.
+- **Decided (2026-11-30): GHC only (§9).** MicroHs stays in the table as the record of what
+  was weighed.
+- **The route (2026-11-30, from a spike).** The published ghc-in-browser build:
+  - **What it is:** GHC 9.14 (snapshot 2025-10-31) as the GHC API in WebAssembly, with a
+    41 kB driver module. It is linked by `dyld.mjs` into one memory, and runs code in the
+    bytecode interpreter.
+  - **Its fit:** it uses no SharedArrayBuffer, threads, JSPI or COOP/COEP, so it fits the
+    frame.
+  - **Size:** the rootfs is 49 MB compressed and 255 MB unpacked; `libHSghc` is 135 MB of
+    that.
+  - **Pinned by sha256 (author's choice)** from gh-pages commit `c57d8b6`. The repository
+    has no licence file; its parts are GHC's (BSD-3) and the boot libraries' and LLVM's
+    runtimes (BSD, MIT, Apache-2.0 with exceptions), all GPL-3.0-compatible.
+  - **Changes:**
+    - replace the three runtime fetches (the WASI shim from esm.sh, bsdtar, Monaco);
+    - unpack the rootfs at build time into package files, instead of bsdtar in the browser;
+    - rebuild the driver with ghc-wasm-meta against the pinned libdir: structured
+      diagnostics through a log hook, a typecheck-only entry, and type at a position (from
+      the typechecked AST, as GHCi's `:type-at`, or from `.hie` files).
+  - **Unmeasured:** startup time and memory. Safari worked after a WebKit workaround (GHC's
+    testsuite README).
+
+### D21. More languages: Python, JavaScript, TypeScript, Rust, Rocq, Agda, Lean (2026-11-30)
+The author asked for these on 2026-11-30: size within reason does not matter (readers opt
+in, for quick experiments), and security stays first. So no route weakens the sandbox (D5,
+D7). Routes from research the same day:
+
+| Language | Run | Editor | Verdict |
+|---|---|---|---|
+| Python | Pyodide 314.0.8 (CPython 3.14; core ~13.5 MB, release tarball pinned by hash) | `ty` (Astral) built to wasm from a pinned ruff tag: diagnostics, hover, completion, semantic tokens | build. No KeyboardInterrupt (it needs SharedArrayBuffer): the host's timeout restarts the worker, as for every language. |
+| JavaScript, TypeScript | the TypeScript 6.0.3 compiler's `transpileModule`, then `import()` of a blob: module (the `wasm` policy suffices: no `'unsafe-eval'`) | TypeScript 6.0.3's language service over `@typescript/vfs`, with the `lib.*.d.ts` files it needs | build: two packages from one worker. TypeScript 7 has no browser build or API yet (7.0, 2026-07-08); revisit at 7.1. |
+| Rust | none reasonable: rustc in wasm needs SharedArrayBuffer (rubrc) or is an unreproducible Miri demo (rubri) | rust-analyzer's `ra_ap_*` crates built to wasm with a fixed crate graph for std, core, alloc (ink! playground's pattern) | check only: diagnostics, hover, completion, no Run. Revisit when a single-threaded rustc.wasm exists. |
+| Rocq | coq-lsp's WebAssembly worker (Rocq 9.1, waCoq's OCaml-to-wasm port), Stdlib | coq-lsp itself (LSP plus `proof/goals`, shown as an output) | build, pinned from a coq-lsp release; measure size and check it needs no SharedArrayBuffer. LGPL-2.1. |
+| Agda | Agda 2.8.0 built by GHC's wasm backend (agda-wasm-dist, MIT) | the Agda Language Server's wasm build | build, pinned; the standard library bundled. Pre-release upstream. |
+| Lean 4 | every browser build found needs threads, so SharedArrayBuffer (Qedium, QED64; Init alone ~100 MB) | — | not now. Revisit when a single-threaded `lean --server` build exists. |
+
+Build order after the five (§6): JavaScript and TypeScript, Python, Rocq, Agda, Rust.
+
+### D16. Storage and sharing (2026-11-30)
+- **The interface is open.** The core defines it and ships three adapters, and a consumer
+  may pass any object that implements it. So a site can store and share programs between
+  its users on a backend of its own, with its own accounts and permissions, and nothing here
+  changes. Asked by the author the same day; written so that nothing impedes it.
+
+  ```ts
+  interface Storage {
+    list(query?: { prefix?: string; cursor?: string }): Promise<{ entries: Entry[]; cursor?: string }>;
+    load(key: string): Promise<Program | undefined>;
+    save(key: string | undefined, program: Program, expected?: string): Promise<Entry>; // a new key when undefined
+    delete(key: string): Promise<void>;
+    share?(key: string): Promise<URL>;   // optional: a link another reader can open
+  }
+  interface Program {
+    language: string;                    // a package id
+    files: { name: string; text: string }[];
+    meta?: Record<string, unknown>;      // the backend's own: title, author, visibility, …; passed through untouched
+  }
+  interface Entry { key: string; updated: string; version?: string; meta?: Record<string, unknown> }
+  ```
+
+  - **Keys are the backend's.** Whether a key names a private draft, a program shared with a
+    group, or a public one is the backend's policy, never the core's.
+  - **`meta` goes through untouched,** so a site's own UI can show titles, authors or
+    visibility. The Solid front end takes the list and the dialogs as slots, so such a UI is
+    the site's.
+  - **`expected`** is the version last loaded, for optimistic concurrency (`If-Match`).
+- **Adapters:**
+  - `none`;
+  - `browser`, IndexedDB on the page's origin, never the frame's;
+  - `http`, a documented JSON API: `GET /programs?prefix=&cursor=`, `POST /programs`,
+    `GET`/`PUT`/`DELETE /programs/{key}`, `POST /programs/{key}/share`, with
+    `ETag`/`If-Match`. Authentication is left to the backend: cookies on the same origin, or
+    headers the host supplies per request. An existing reader-sync backend is
+    the reference.
+- **A reference Cloudflare Worker** only if it stays under ~100 lines (D1 or KV); decided when
+  storage is built.
+- **Shared links** carry either a key (`#program=<key>`, resolved by the site's adapter) or
+  the program itself in the fragment: deflate-raw through `CompressionStream`, then
+  base64url. The fragment never reaches a server.
+- **Another user's code is untrusted input.** A program loaded from a link or from someone
+  else's key pre-fills the editor and never runs by itself (D5), whatever the adapter.
+  It would still run only inside the sandbox once the reader presses Run.
+
+### D17. Headers as data (2026-11-30)
+- **The model.** One TypeScript model of path groups: `{ pattern, set: Record<string,
+  string>, detach: string[] }`. The groups are:
+  - the frame policies (D6);
+  - package files (immutable cache, CORP, `application/wasm`);
+  - the pages' additions: `frame-src` for the frame's origin, and `connect-src` for the
+    engine's, to merge into the site's own CSP.
+- **Renderers** write Cloudflare/Netlify `_headers` (with `!` detach), nginx `location`
+  blocks and a Caddy `header` block. They run at build time in Node, from Nix and from the
+  Astro integration alike, so there is one implementation. A check renders all four for a
+  fixture and compares them with golden files.
+- **Hosts without headers.** The engines still work there (D6's meta policy). What is lost is
+  `frame-ancestors`, `sandbox`-as-a-header and the cache rules.
+
+### D18. Hosts that add `X-Frame-Options: DENY` (2026-11-30) *(asks the author)*
+- **The conflict.** Some hosts add `X-Frame-Options: DENY` to every path and refuse a site's
+  `_headers` that changes or detaches it. The frame must be framed by its own site's pages.
+- **(a) No host change.** The frame's CSP carries `frame-ancestors 'self'`. CSP Level 3 says a
+  browser that enforces `frame-ancestors` ignores `X-Frame-Options`. **Confirmed 2026-11-30**
+  in Chromium, Firefox and WebKit by the e2e tests (`tests/sandbox.spec.ts`, full headers).
+- **(b) A host change.** The host lets a site set `X-Frame-Options: SAMEORIGIN` on named paths.
+- **(c) Serve the frames from a separate engine origin.** For example the "every playground"
+  subdomain. The host's headers then do not reach them, but every site depends on that origin.
+- **Recommendation:** (a), with (b) as the fallback if WebKit fails the test.
+
+### D19. Nix (2026-11-30)
+- **Dendritic.** `flake.nix` holds only inputs:
+  - nixpkgs from the channel tarball, flake-parts, import-tree, devshell and treefmt-nix;
+  - for the languages: opam-nix, opam-repository and oxcaml-opam-repository (OxCaml),
+    koka-dev and ghc-wasm-meta (Koka and Haskell, pinned commits).
+  - Effekt's compiler is a fixed-output fetch; no effekt-nix needed.
+- **Every file under `modules/` is one concern.** `nix flake check` is the gate, and the dev
+  shell's `menu` lists the commands.
+- **For implementers:**
+  - `lib.mkLanguage { id, name, grammar, workers, outputs, examples, … }` builds a package
+    directory from any worker derivation. It hashes and names the files, computes compressed
+    sizes, writes and validates `manifest.json`, and copies the grammar.
+  - `lib.checkLanguage package` is a derivation that runs the conformance kit (D20) under
+    Node.
+  - Built-in engines are functions of what to build in: `lib.mkOcamlEngine { libraries =
+    [ … ]; }`, `mkOxcamlEngine`, `mkKokaEngine { modules = … }`, `mkEffektEngine { modules =
+    … }`. `packages.<lang>` is the default with nothing added.
+- **`flakeModules.default`**, for dendritic consumers:
+
+  ```nix
+  playgrounds = {
+    languages.ocaml = { enable = true; libraries = [ config.packages.optics ]; };
+    languages.koka.enable = true;
+    custom.my-prover = inputs.my-prover.packages.${system}.playground;
+    base = "/playgrounds/";        # where the site serves them
+  };
+  ```
+
+  This gives `packages.playgrounds`, one directory with the core, the frames, the chosen
+  packages, `headers.json` and the rendered header files. Non-dendritic consumers call the
+  same `lib` functions.
+- **OxCaml's opam solve** is import-from-derivation. It is evaluated only when OxCaml is
+  enabled, so a consumer of OCaml alone never pays for it.
+- **npm under Nix:** `importNpmLock`, `.npmrc` with the age gate, and
+  `@playwright/test` equal to nixpkgs' `playwright-driver` (a check).
+
+### D20. Tests (2026-11-30)
+- **Every package under Node,** in every variant: examples against `expected`; for OCaml
+  also errors, a handler, reset, the timeout, and Check/QCheck. Each is a Nix check.
+- **The conformance kit** (`checkLanguage`, a Node program in `packages/conformance`). It
+  checks, in order:
+  1. the manifest against its schema;
+  2. files and hashes;
+  3. `initialize` and the `experimental.playground` capability against the manifest;
+  4. `didOpen` with an error, which must give a diagnostic at a range;
+  5. hover;
+  6. completion;
+  7. each output on each example, its items valid for their kinds;
+  8. cancellation: the server answers `RequestCancelled` or the host restarts it;
+  9. that the worker makes no request (fetch and XHR are trapped).
+
+  It runs on every built-in package and on the toy language.
+- **Playwright** in Chromium, Firefox and WebKit (from nixpkgs):
+  - activation, run, timeout, fallback, LSP features and every output kind;
+  - escape attempts, from the eval variant: origin, cookies, storage, `/api/`,
+    `parent` and `top`;
+  - a page served with no headers (D6);
+  - a host's `X-Frame-Options: DENY` (D18).
+- **Vitest** for the protocol validators, router, storage adapters, header renderers (golden
+  files) and the TextMate adapter.
+
+## 4. Repository layout
+
+```
+flake.nix                 inputs only
+modules/                  dendritic: devshell, treefmt, node-modules, playwright, lib/*,
+                          languages/<id>/*, flake-module, site, checks
+packages/
+  protocol/               TS types + JSON Schemas: manifest, items, playground/* methods
+  core/                   the framework-free core, the editor, renderers, storage, headers
+  frame/                  the frame documents and their one script
+  worker/                 a small TS helper for workers written in TS (JSON-RPC loop,
+                          cancellation, streaming)
+  solid/                  Solid components + createPlayground (source)
+  element/                <code-playground>
+  astro/                  the Astro integration
+  conformance/            the kit
+languages/<id>/           each built-in package's sources: worker glue, grammar, examples
+templates/<impl>/         rust, ocaml, haskell, typescript: a minimal package with LSP + one output
+site/                     the repo's own Astro + Solid site: every language, the docs, a test bed
+tests/                    Playwright
+docs/                     plan.md, protocol.md, guide.md, migrations/<consumer>.md
+.claude/skills/new-language/
+```
+
+## 5. The Astro integration
+
+`@playgrounds/astro`:
+- copies `packages.playgrounds` into the build under `base`;
+- appends the header groups to the site's `public/_headers` copy;
+- exports the page additions (`frame-src`, `connect-src`) for the site's CSP.
+
+**It must work after a site's own CSP-hash integration.**
+- It adds no inline script or style.
+- The frame documents' hashes are already in their own policies.
+- It writes its rules after the site's `/*` rule, so that the hash placeholders stay the
+  site's.
+
+**A remark/rehype plugin** turns fenced blocks labelled with a package alias, with a
+`playground` meta, into `<Playground>` or `<code-playground>`, with Shiki highlighting at build
+time from the same grammar.
+
+## 6. Build order
+
+1. **Skeleton.** Flake, dev shell, treefmt (Biome, nixfmt), node-modules, Playwright and
+   `CLAUDE.md`.
+2. **Protocol.** Types and schemas, written as `docs/protocol.md`; then the conformance kit
+   against a stub server.
+3. **Core and frame.** The sandbox host, router, editor with `textmate()`, the text and code
+   renderers, and the header model.
+4. **OCaml**, ported: the wasm/jsoo toplevel with Check/QCheck, and Merlin.
+   Then `mkOcamlEngine`, its Node checks, the custom element, and the e2e escape tests.
+5. **A toy language in TypeScript**, the second instance: a small untyped λ-calculus.
+   - Outputs: normal form (on Run); reduction steps (stream); de Bruijn form (code, on change);
+     syntax tree (tree, on demand for the selection); the term graph.
+   - Then the Rust template, by building the same toy in Rust.
+6. **Koka** (with D7's reactor), **Effekt**, **OxCaml**, **Haskell** (GHC, per D15); then
+   D21's: JavaScript and TypeScript, Python, Rocq, Agda, Rust (check only).
+7. **Solid front end, Astro integration, the site.**
+8. **Storage.**
+9. **Templates, the guide and the `new-language` skill.**
+10. **The migration notes** (§7), kept current from step 4 on.
+
+## 7. Notes for the projects that use this one
+
+Kept outside this public repository (`private/`, git-ignored). Nothing in other repositories
+is changed from here.
+
+## 8. Does the interface fit a custom language? A prover as the test
+
+A sequent prover (Rust → wasm, wasm-bindgen, crane) reads sequents (`A, A -o B |- B`) and JSON rule
+files. It produces verdicts, proof trees, countermodels, λ-terms, truth tables, tableaux, proof
+nets and exports.
+
+| The prover | Interface | Fit |
+|---|---|---|
+| `describe()`, a self-describing list of calls | the manifest's `outputs`, written once from it | good |
+| `read` errors `{code, kind, message, …}` | `publishDiagnostics` from a thin LSP layer (didOpen/didChange → `read`) | good; hover and completion optional |
+| `prove`, `term`, `ordinary_model`, `ordinary_table` | outputs on `change` or `run`: tree, code (`language: "lambda"`), table, graph | good |
+| proof trees as a stateful session (`start`, `apply`, `undo`) | items with `ref` and `actions`; `playground/action` | fits only because of `ref`/`actions`, which were added for it |
+| `draw` returning SVG | `image/svg+xml` | good |
+| `export_as` text, LaTeX, Typst, Rocq | code items | good; a "download" action is a host feature (O7) |
+| no grammar, no editor today | a small TextMate grammar for sequents | new work for the prover, small |
+| calls cannot be interrupted | host timeout → terminate and restart | good |
+
+The JSON-RPC loop around wasm-bindgen exports is what the Rust template provides. The
+interface needs nothing prover-specific.
+
+## 9. The author's answers (2026-11-30)
+
+1. **The package interface and output protocol (D2–D4): approved as written.**
+2. **Haskell (D15): GHC only** (first "both"; changed the same day: "just go with GHC
+   already, it doesn't really matter anyway").
+   - `haskell` is GHC 9.14 on its WebAssembly backend, driven through the GHC API, with a
+     small server of our own: diagnostics and hover types.
+   - No MicroHs package. The first build still measures size, start, memory and Template
+     Haskell, and records them here.
+3. **The sandbox model (D5–D7): approved.**
+   - One opaque frame per language per page.
+   - No cross-origin isolation anywhere.
+   - Koka's server is rebuilt as a reactor; if that fails, Koka gets compiler diagnostics
+     only.
+4. **Hosts with `X-Frame-Options: DENY` (D18): (a), `frame-ancestors 'self'` in the frame's
+   CSP, with no host change.**
+   - The author adds that the host is flexible if another solution makes a better whole.
+   - Revisit if O4 fails in WebKit, or once the shared playground subdomain exists. Serving
+     every site's frames from there (c) may then be the better whole, with one cache across
+     sites.
+
+## 10. Open questions (to settle while building)
+
+- **O1. Answered 2026-11-30: yes,** by a prototype on GHC 9.12.4 (D7).
+- **O2.** Does Merlin compile with wasm_of_ocaml? Its size and speed against jsoo.
+- **O3. Answered 2026-11-30: yes.** With no headers, a `blob:` worker under the frame's
+  meta policy can reach no network in Chromium, Firefox and WebKit (`tests/sandbox.spec.ts`).
+  WebKit lets it open Cache Storage of the frame's own opaque origin, never the site's.
+- **O4. Answered 2026-11-30: yes** (D18).
+- **O5.** Does Shiki's JavaScript engine pass the Koka, Effekt and OxCaml grammars, and is
+  the `StreamLanguage` adapter fast enough while typing?
+- **O6.** How a consumer's `importNpmLock` takes a `file:` package from a store path
+  (`packageSourceOverrides`), tried on a consumer's layout without changing it.
+- **O7.** Host features beyond the protocol: download an item, copy, full-screen, vi keys
+  (the earlier build had vi keys).
+- **O8.** Which servers offer semantic tokens: Merlin-js, Effekt's, Koka's.
+- **O9.** dagre's and d3-force's real sizes, and whether dagre's layered layout reads well
+  for desugarings and proof trees.
+- **O10.** Does wasm_of_ocaml's toplevel work on OxCaml's `+ox` release?
+
+## Sources
+
+All seen 2026-11-30 unless dated otherwise. Local files are cited in the text.
+
+**Output protocol**
+- [P1] Jupyter messaging, spec 5.5: https://jupyter-client.readthedocs.io/en/stable/messaging.html
+- [P2] rust-analyzer, LSP extensions: https://github.com/rust-lang/rust-analyzer/blob/master/docs/book/src/contributing/lsp-extensions.md
+- [P3] LSP 3.17 specification (`$/` methods, `$/cancelRequest`, partial results): https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/
+- [P4] Compiler Explorer API (not re-read): https://github.com/compiler-explorer/compiler-explorer/blob/main/docs/API.md
+- [P5] VS Code, notebook API and renderers: https://code.visualstudio.com/api/extension-guides/notebook
+- [P6] dagre: https://github.com/dagrejs/dagre; d3-force: https://github.com/d3/d3-force
+
+**Grammars and editor**
+- [G1] `@codemirror/lsp-client` 6.3.1 (2026-11-16), from the npm tarball; repository: https://github.com/codemirror/lsp-client
+- [G2] Shiki, regex engines and JS-engine compatibility: https://shiki.style/guide/regex-engines, https://shiki.style/references/engine-js-compat; `codemirror-shiki` 0.3.0 (2025-07-19) on npm
+- [G3] web-tree-sitter 0.27.2 (2026-11-07) on npm; CSP for wasm: https://sqlite.org/wasm/doc/tip/csp.md
+- [G4] Marijn Haverbeke on TextMate → Lezer (2025-01-05): https://discuss.codemirror.net/t/textmate-lezer-converter/8943
+- CodeMirror view changelog (`cspNonce` 6.17.0, `setRoot` 6.2.0): https://github.com/codemirror/view/blob/main/CHANGELOG.md
+
+**WebAssembly toolchains and isolation**
+- [W1a] js_of_ocaml CHANGES (6.5.0, 2026-10-22; 6.4.0 OxCaml support and wasm toplevel): https://github.com/ocsigen/js_of_ocaml/blob/master/CHANGES.md
+- [W1b] Announcement, js_of_ocaml/wasm_of_ocaml 6.4 (2026-06-23): https://discuss.ocaml.org/t/ann-js-of-ocaml-wasm-of-ocaml-6-4/18282
+- [W1c] wasm_of_ocaml README (browser versions, effects): https://ocaml.org/p/js_of_ocaml/6.4.1/README_wasm_of_ocaml.html; ocaml.org, *wasm_of_ocaml: what changed since 6.1* (2026-04-16): https://ocaml.org/backstage/2026-04-16-wasm-of-ocaml-what-changed-since-6-1
+- [W3c] GHC User's Guide 9.14.1, WebAssembly backend (JSFFI, `foreign export javascript`): https://downloads.haskell.org/~ghc/latest/docs/html/users_guide/wasm.html
+- [W4] Scala.js, WebAssembly backend (stable since 1.22): https://www.scala-js.org/doc/project/webassembly.html
+- [W5a] Chromium extensions group, sandboxed frame not cross-origin isolated (2021-09-30): https://groups.google.com/a/chromium.org/g/chromium-extensions/c/lR1th8cacSk
+- [W5b] web.dev, *Making your website cross-origin isolated*: https://web.dev/articles/coop-coep
+- [W5c] Chrome, Document-Isolation-Policy (2025-05-01): https://developer.chrome.com/blog/document-isolation-policy
+- [W5d] Mozilla standards position #1074 (2026-08-05); WebKit standards position #399 (2026-09-26): https://github.com/mozilla/standards-positions/issues/1074, https://github.com/WebKit/standards-positions/issues/399
+
+**Haskell**
+- [H1] Haskell Discourse, *GHC now runs in your browser* (2025-10-25, with replies to May 2026): https://discourse.haskell.org/t/ghc-now-runs-in-your-browser/13169
+- [H2] ghc-in-browser: https://haskell-wasm.github.io/ghc-in-browser/, https://github.com/haskell-wasm/ghc-in-browser
+- [H3] MicroHs in the browser: https://microhs.org/web-mhs/
+- [H4] MicroHs, docs: https://github.com/augustss/MicroHs/blob/master/doc/MicroHs.md

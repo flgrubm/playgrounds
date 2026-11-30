@@ -1,0 +1,308 @@
+# The language-package protocol, version 1
+
+What a language package provides, and how a host talks to it. Read this to make a language
+playable. Approved by the author 2026-11-30 (`docs/plan.md` D2–D4).
+
+- The TypeScript types and validators are `packages/protocol`.
+- The JSON Schemas generated from them are in `schemas/`.
+- The conformance kit (`packages/conformance`, `lib.checkLanguage` in Nix) checks a package
+  against this document.
+
+## 1. A package
+
+A package is a directory:
+
+```
+manifest.json           written by mkLanguage from what you give it
+<grammar>.tmLanguage.json
+<worker files>          scripts, .wasm modules, data: anything the workers read
+<examples>
+```
+
+Each file is named by its content in the built package. `manifest.json` lists every file
+with its sha256 and sizes. The host fetches the manifest and the grammar on its own origin
+before the reader activates anything. It fetches the worker files only on activation, then
+checks their hashes and hands them to the sandbox frame.
+
+## 2. The manifest
+
+Schema `schemas/manifest.v1.json`. A host ignores keys it does not know, so a field can be
+added without a new version.
+
+| Field | Meaning |
+|---|---|
+| `manifest` | `1` |
+| `id` | `[a-z][a-z0-9-]*`: the package's name, and what code fences say |
+| `name`, `version`, `description?`, `license` | for people; `license` is SPDX |
+| `aliases` | more code-fence labels (`ml` for OCaml) |
+| `extensions` | file extensions, with the dot |
+| `grammar` | `{ scopeName, path, embedded? }`: a TextMate grammar (§6) |
+| `editor?` | `{ comments?, brackets?, indentUnit?, module? }`. `module` is a CodeMirror `LanguageSupport` module that replaces the grammar inside the editor. |
+| `workers` | one or more workers (§3) |
+| `outputs` | what the package can produce (§5): tabs the UI shows before activation |
+| `examples` | `{ name, path, expected? }`. The conformance kit runs each and compares the `run` output's text with `expected`. |
+| `renderers?` | `{ kind, module }` for each kind of your own (§5.4) |
+
+## 3. Workers
+
+```ts
+{ id: "server", serves: ["lsp", "outputs"], variants: [wasmVariant, jsVariant] }
+```
+
+- **`serves`** tells the host's router (§4.3) which methods go to the worker. One worker
+  serving both is the usual case. A package whose language server and runner are separate
+  programs (Merlin and the OCaml toplevel, say) declares two.
+- **`variants`** are tried in order. The host takes the first whose `probes` (WebAssembly
+  features: `gc`, `exceptions`, `exnref`, `tail-calls`, `jspi`, `simd`, `memory64`,
+  `multi-memory`) all validate in the reader's browser. If that variant then fails to
+  start, the host takes the next one for the rest of the page's life.
+- **A variant** has these fields:
+  - `runtime`: `wasm` or `js`.
+  - `entry`: the worker script.
+  - `files`: everything the worker may read, the entry included.
+  - `module?`: a module worker, instead of classic.
+  - `policy`:
+    - `wasm` if it compiles WebAssembly;
+    - `eval` if it also evaluates JavaScript at run time (a js_of_ocaml toplevel, a compiler
+      whose output is JavaScript).
+
+### 3.1 The worker's world
+
+A worker runs in a dedicated Web Worker, started by the sandbox frame from a `blob:` URL.
+The frame's origin is opaque, and its policy allows no request.
+- **No network.** `fetch` answers only the package's own files. `XMLHttpRequest`,
+  `WebSocket` and `EventSource` fail.
+- **No storage.** IndexedDB, caches and cookies are unavailable.
+- **Your files.** Before your entry runs, the frame's bootstrap installs:
+  - `fetch(path)` for any path in your variant's `files`, relative to the package's root
+    (`fetch("stdlib/prims.cmi")`). WebAssembly is served as `application/wasm`, so
+    `WebAssembly.instantiateStreaming(fetch("x.wasm"))` works.
+  - `importScripts(path)` (classic workers) for any of your scripts.
+  - `self.playground.url(path)`: a `blob:` URL of a file, for a loader that wants URLs.
+  - `self.playground.files`: the paths you have.
+
+  `self.location` and `import.meta.url` are `blob:` URLs. Never build a file's URL from
+  them; use `fetch(path)` or `playground.url(path)`.
+- **Messages.** Every message you receive is one JSON-RPC 2.0 message as a string. Every
+  message you send must be one too, sent with `self.postMessage(string)`. Anything else you
+  post is dropped. Messages that arrive before your entry has added its `message` listener
+  are kept and delivered when it does.
+- **Failure.** If your entry throws or rejects before it adds its listener, the frame tells
+  the host that this variant is *unavailable*, and the host tries the next one. Later
+  failures restart the worker (§4.4).
+
+You need no library for this. In TypeScript, `packages/worker` gives you the loop
+(`serve({ … })`). The templates show it in Rust, OCaml and Haskell.
+
+## 4. The connection
+
+One JSON-RPC 2.0 connection per page and language, with LSP's conventions:
+- request ids are numbers or strings;
+- `$/cancelRequest` cancels a request;
+- errors use LSP's codes (`RequestCancelled` -32800, `MethodNotFound` -32601, and so on).
+
+### 4.1 Initialisation
+
+The host sends `initialize`. Its `capabilities` are LSP's, plus:
+
+```json
+"experimental": { "playground": { "version": 1, "kinds": ["text/plain", "text/x-ansi", …] } }
+```
+
+`kinds` lists the item kinds the host renders (§5.3). Answer with your LSP capabilities,
+plus, from the worker that serves `outputs`:
+
+```json
+"experimental": { "playground": { "version": 1, "outputs": [ …the manifest's outputs… ] } }
+```
+
+The conformance kit checks that these equal the manifest's.
+
+### 4.2 Documents
+
+Each playground on a page is one document: `playground:///<id>/<name><extension>`. The
+host sends `textDocument/didOpen`, `didChange` and `didClose` to every worker. Changes use
+full-document sync (`TextDocumentSyncKind.Full`) unless your `initialize` result asks for
+incremental. Many documents may be open at once: they are separate playgrounds, sharing
+your worker.
+
+### 4.3 The router
+
+When a package has several workers, the host routes each message as follows:
+- `initialize`, `shutdown` and document sync go to all workers;
+- every other LSP method goes to the worker that serves `lsp`;
+- `playground/*` goes to the worker that serves `outputs`.
+
+It merges `initialize` results and renumbers requests a worker sends the host, so ids never
+collide. A worker therefore never needs to know about the others.
+
+### 4.4 Timeouts and restarts
+
+The host times every `playground/produce` and `playground/action` request:
+- `timeoutMs` from the output's declaration;
+- otherwise 5 s for `run` and `demand`, and 2 s for `change`.
+
+When the time is up, the host:
+1. sends `$/cancelRequest`;
+2. waits 250 ms;
+3. if there is still no answer, terminates the worker and starts it again;
+4. replays `initialize` and every open document.
+
+A worker that computes without yielding cannot see a cancel, and that is fine: the restart
+is the cancel. Keep nothing a reader would miss in a worker's memory beyond what replay
+restores.
+
+## 5. Outputs
+
+### 5.1 Declarations
+
+```ts
+{ id: "desugar", title: "Desugared", triggers: ["change"], kinds: ["application/vnd.playground.code+json"] }
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | `[a-z][a-z0-9-]*`. By convention, `run` is the program's output and `check` is exercises' verdicts. |
+| `title` | the tab's label |
+| `triggers` | when the host asks for it: `run` (the Run button), `change` (after a pause in typing), `demand` (when the reader asks, such as a selection's tree) |
+| `needs?` | for `demand`: `selection` or `position`, which is then sent as `range` |
+| `timeoutMs?` | the host's limit (§4.4) |
+| `kinds` | the item kinds it may produce |
+
+### 5.2 Methods
+
+**`playground/produce`** (request, host → worker)
+
+```ts
+params: {
+  output: string;                       // a declared id
+  textDocument: { uri: string };
+  trigger: "run" | "change" | "demand";
+  range?: Range;                        // when the output needs one
+  context?: { name: string; text: string; role: "prelude" | "setup" | "tests" }[];
+}
+result: { status: "ok" | "error"; items?: Item[] }
+```
+
+- **`context`** carries hidden files the page's author adds, in order:
+  - a `prelude` runs before the document, and the reader sees it;
+  - a `setup` runs before the document, and the reader does not see it;
+  - `tests` run after the document, for a `check` output.
+- **Status.** `status: "error"` means the program failed, through a compile error or an
+  exception, and the items say how. A JSON-RPC error means the worker failed to produce at
+  all.
+- **Fresh state.** Each `run` starts from a fresh environment: nothing of an earlier run or
+  of another document is visible.
+
+**`playground/items`** (notification, worker → host)
+
+```ts
+params: { request: number | string; items: Item[] }   // request: the produce's id
+```
+
+Stream items while the request runs, then answer it. Any items in the answer come after the
+streamed ones.
+
+**`playground/action`** (request, host → worker)
+
+```ts
+params: { output: string; textDocument: { uri }; item: string; action: string; args?: unknown }
+result: same as produce
+```
+
+This is a button that an item offered (`item.actions`), pressed by the reader. Its items
+update the output, usually by `replace` of the item's `id`.
+
+**`playground/release`** (notification, host → worker)
+
+```ts
+params: { refs: string[] }
+```
+
+The host no longer shows items carrying these `ref`s, so forget the state they stood for.
+
+**`playground/reset`** (request, host → worker, no params, result `null`)
+
+Forget every session and environment. The reader pressed Reset.
+
+`$/cancelRequest` applies to `produce` and `action`. Answer a cancelled request with
+error -32800, or at least stop streaming.
+
+### 5.3 Items
+
+```ts
+interface Item {
+  kind: string;            // below
+  data: unknown;           // shape fixed by kind
+  id?: string;             // a later item with the same id replaces it
+  op?: "append" | "replace" | "clear";   // default append; clear removes the item with this id
+  ref?: string;            // server-side state this item stands for (§5.2 release)
+  actions?: { id: string; title: string; args?: unknown }[];   // buttons
+  source?: Range;          // the part of the document it came from
+}
+```
+
+The host validates every item, and treats every string as text, never as markup.
+
+| Kind | `data` | The host shows |
+|---|---|---|
+| `text/plain` | `string` | text |
+| `text/x-ansi` | `{ stream: "stdout" \| "stderr", text }` | text with SGR colours |
+| `application/vnd.playground.code+json` | `{ language, text, mappings? }` | code highlighted by that package's grammar (`language` is a package id or alias, or `text`). `mappings: { from, to }[]` pairs a range of `text` (`from`) with the document's range it came from (`to`); hovering one highlights the other. |
+| `application/vnd.playground.tree+json` | `{ label, kind?, range?, children? }` | a collapsible tree; a node's `range` highlights the document |
+| `application/vnd.playground.graph+json` | `{ nodes: { id, label, kind?, range? }[], edges: { from, to, label? }[], layout? }` | a graph that the host lays out (`layered`, `tree` or `force`) |
+| `application/vnd.playground.table+json` | `{ columns: string[], rows: (string \| number \| boolean \| null)[][] }` | a table |
+| `application/vnd.playground.diagnostics+json` | LSP `Diagnostic[]` | a list linked to the editor. Live diagnostics while typing still use `textDocument/publishDiagnostics`. |
+| `application/vnd.playground.verdicts+json` | `{ name, ok, message? }[]` | check results |
+| `image/svg+xml` | `string` | an image; its scripts never run |
+| `text/html` | `string` | only through a renderer you declare (§5.4) |
+| `application/vnd.<package>.<name>+json` | anything | only through a renderer you declare (§5.4) |
+
+A `kind` attribute such as a node's `kind` is a class hook for styling (`pg-kind-<kind>`),
+not a colour. Colours are the host's.
+
+### 5.4 Renderers of your own
+
+For a kind the host does not know, declare `renderers: [{ kind, module }]`.
+
+The host runs `module` in a sandboxed frame of its own, separate from your workers. That
+frame has no network, no eval and no WebAssembly, and allows inline styles. The module
+exports:
+
+```ts
+export function render(data: unknown, element: HTMLElement, host: {
+  tokens: Record<string, string>;   // the page's resolved design tokens: --pg-bg, …
+  action(id: string, args?: unknown): void;   // as an item action
+  resize(): void;                   // after a change of height
+}): void | (() => void);            // optional cleanup
+```
+
+Prefer a built-in kind where one fits. A tree or a graph from your language looks like
+everyone else's and follows the page's theme with no work from you.
+
+## 6. The grammar
+
+A TextMate grammar (JSON) with your `scopeName`. It colours everything:
+- the editor before activation;
+- static code blocks at build time (Shiki);
+- client-side colouring of code blocks, in apps without a build step;
+- your code items;
+- VS Code, if you like.
+
+Use the conventional scope names (`keyword.control`, `entity.name.function`,
+`string.quoted`, `comment.line`, `constant.numeric`, …). The host maps scopes to its classes
+by prefix, so the conventional names get colours with no work.
+
+**Regular expressions.** These must work under Shiki's JavaScript engine, which translates
+Oniguruma syntax to JavaScript's. The kit runs your grammar through it on your examples and
+fails on any rule it cannot translate.
+
+After activation, LSP semantic tokens (`textDocument/semanticTokens/full`) refine the
+colours, if your server offers them.
+
+## 7. Versioning
+
+- **This is version 1.** Optional fields and new kinds or probes may be added within it; a
+  host ignores what it does not know.
+- **A breaking change** becomes version 2: `manifest: 2`, `experimental.playground.version:
+  2` and methods under `playground/v2/`. A host may speak both.

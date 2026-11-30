@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://playgrounds.invalid/schemas/capabilities.v1.json",
+  "type": "object",
+  "properties": {
+    "client": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "kinds": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "text/plain",
+                  "text/x-ansi",
+                  "application/vnd.playground.code+json",
+                  "application/vnd.playground.tree+json",
+                  "application/vnd.playground.graph+json",
+                  "application/vnd.playground.table+json",
+                  "application/vnd.playground.diagnostics+json",
+                  "application/vnd.playground.verdicts+json",
+                  "image/svg+xml",
+                  "text/html"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^application\\/vnd\\.[a-z][a-z0-9-]*\\.[a-z][a-z0-9.-]*\\+json$",
+                "maxLength": 128
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "version",
+        "kinds"
+      ]
+    },
+    "server": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,63}$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "triggers": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "run",
+                    "change",
+                    "demand"
+                  ]
+                }
+              },
+              "needs": {
+                "enum": [
+                  "selection",
+                  "position"
+                ]
+              },
+              "timeoutMs": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 600000
+              },
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "text/plain",
+                        "text/x-ansi",
+                        "application/vnd.playground.code+json",
+                        "application/vnd.playground.tree+json",
+                        "application/vnd.playground.graph+json",
+                        "application/vnd.playground.table+json",
+                        "application/vnd.playground.diagnostics+json",
+                        "application/vnd.playground.verdicts+json",
+                        "image/svg+xml",
+                        "text/html"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^application\\/vnd\\.[a-z][a-z0-9-]*\\.[a-z][a-z0-9.-]*\\+json$",
+                      "maxLength": 128
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "triggers",
+              "kinds"
+            ]
+          }
+        }
+      },
+      "required": [
+        "version",
+        "outputs"
+      ]
+    }
+  },
+  "required": [
+    "client",
+    "server"
+  ],
+  "$defs": {
+    "Tree": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "range": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "character": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "line",
+                "character"
+              ]
+            },
+            "end": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "character": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "line",
+                "character"
+              ]
+            }
+          },
+          "required": [
+            "start",
+            "end"
+          ]
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tree"
+          }
+        }
+      },
+      "required": [
+        "label"
+      ]
+    }
+  }
+}
