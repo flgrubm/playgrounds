@@ -32,6 +32,9 @@ site or app, with or without a framework; Solid and Astro get integrations of th
 - Done: the OCaml package (`languages/ocaml`, `modules/languages/ocaml.nix`, D22): a
   wasm_of_ocaml toplevel with a js_of_ocaml fallback, Merlin, Check and QCheck;
   `lib.mkOcamlEngine`; its Node checks and `tests/ocaml.spec.ts`.
+- Done: the Koka package (`languages/koka`, `modules/languages/koka.nix`, D23): compiler and
+  reactor language server, built by GHC's WebAssembly backend; run, diagnostics, hover and
+  completion in all three browsers.
 - Next: the other languages (§6 steps 5–6, D21), the Astro integration, storage.
 
 ## Hard rules
@@ -76,7 +79,8 @@ makes a doc, comment or instruction wrong fixes it in the same commit.
 | `packages/build/` | `assemble` (a package's manifest) and `site` (a playgrounds directory) |
 | `packages/headers/` | headers as data, rendered for `_headers`, nginx and Caddy |
 | `packages/conformance/` | the conformance kit and its echo fixture |
-| `languages/<id>/` | each built-in language package's sources: `ocaml` is a dune project (toplevel, Merlin), a TypeScript glue, a grammar and examples |
+| `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks |
+| `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/` |
 | `tests/` | the Playwright specs, their harness page and test packages |
 | `schemas/` | JSON Schemas generated from `packages/protocol` |
 | `docs/` | plan, protocol, (later) guide and migration notes |

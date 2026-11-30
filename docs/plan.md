@@ -236,8 +236,8 @@ is server-side state, and "apply this rule here" is a button on a node of the tr
   worker-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors <ancestors>;
   sandbox allow-scripts`.
 - `frame/eval.<hash>.html`: the same with `'unsafe-eval'` as well. It is for variants that
-  evaluate JavaScript at run time: the jsoo toplevels, Koka's and Effekt's generated
-  JavaScript.
+  evaluate JavaScript at run time: the jsoo toplevels and Effekt's generated JavaScript.
+  Koka's generated JavaScript runs under `wasm` (D22).
 - These are the sandbox's own, minimal policies, on separate paths so that no rule of one
   reaches the other.
 - The same policy is also in the document as a `<meta http-equiv>`, minus what a meta tag
@@ -245,9 +245,9 @@ is server-side state, and "apply this rule here" is a button on a node of the tr
   still opaque (the attribute), has no network (meta `default-src 'none'`), and evaluates
   nothing it should not. Headers add `frame-ancestors` and `sandbox` on top. Whether a `blob:`
   worker inherits a meta-delivered policy in all three engines is to be tested (O3).
-- Effekt's and Koka's generated JavaScript could run as `import(blobURL)` under
-  `script-src blob:` instead of `new Function`. That is no safer inside this frame, so it is
-  not worth a patch.
+- Generated JavaScript can run as `import(blobURL)` under `script-src blob:` instead of
+  `new Function`. That is no safer inside this frame, but it needs no `'unsafe-eval'`, so the
+  smaller policy suffices. Koka does it (D22); Effekt may.
 
 ### D7. No cross-origin isolation; Koka's server loses its SharedArrayBuffer (2026-11-30) *(asks the author)*
 - **Isolation in the frame.** An opaque-origin sandboxed frame is, by the available evidence,
@@ -289,6 +289,10 @@ What it takes:
 - **No preemption.** A long compile still blocks until it yields, as it does today; the
   host's timeout restarts it.
 
+**Built 2026-11-30** (D22): the server answers initialize, diagnostics, hover and completion
+in Chromium, Firefox and WebKit, in the frame, with no SharedArrayBuffer. The patch is
+`modules/languages/_koka/reactor.patch`.
+
 ### D8. WebAssembly first, JavaScript by feature detection (2026-11-30)
 The earlier probes, generalised: each variant names its probes, each a WebAssembly module of
 a few dozen bytes that must validate. The first variant whose probes pass is fetched. A frame
@@ -300,7 +304,7 @@ fallback" with the reason.
 |---|---|---|---|
 | OCaml | wasm_of_ocaml 6.5.0 toplevel, `--effects=cps` [W1a][W1b] | js_of_ocaml toplevel | Merlin: js_of_ocaml in the earlier build. Try it on wasm_of_ocaml; it needs no eval. Chrome 119, Firefox 122, Safari 18.2 [W1c]. |
 | OxCaml | wasm_of_ocaml from OxCaml's opam repository, if its `+ox` release supports the toplevel (6.4.0 added "initial OxCaml support" [W1a]) | jsoo 6.3.2+ox with a patch for rigid ids | To test. jsoo stays the default until the wasm build passes the same checks. |
-| Koka | the compiler (GHC wasm) and the server (GHC wasm, D7) | none needed (the compiler emits JavaScript, which runs in the eval frame) | Pinned to a `dev` commit |
+| Koka | the compiler (GHC wasm) and the server (GHC wasm, D7) | none needed (the compiler emits JavaScript, which runs from blob: URLs under the `wasm` policy) | Pinned to a `dev` commit. Built: D22. |
 | Effekt | Scala.js's WebAssembly backend is stable since 1.22, but needs Wasm 3.0 (GC, exnref), Safari 26, and drops `@JSExport` [W4] | the Scala.js build effekt-lang.org runs | JS now. A wasm build from source is a later experiment: it could speed up overload resolution (examples take ~3–9 min in Node). |
 | Haskell | see D15 | | |
 
@@ -518,6 +522,51 @@ libraries; }` and `packages.ocaml` follow D19.
   Check and QCheck, hover and completion; and Chromium, Firefox and WebKit, each with the full
   headers and with none: the editor underlines a type error, a program runs, a module that
   does not compile and failing probes each fall back to the JavaScript toplevel.
+
+### D23. The Koka package (2026-11-30)
+`languages/koka` and `modules/languages/koka.nix` (`packages.koka`, `lib.mkKokaEngine`).
+Built from a pinned commit of Koka's `dev` branch and GHC 9.12.4's WebAssembly backend
+(ghc-wasm-meta at the commit Koka's workflow pins).
+
+- **Two workers.**
+  - `compiler` serves `run`: Koka's `koka-playground` executable compiles the document to
+    JavaScript, which the worker imports and runs. Items: `text/x-ansi` for the program's
+    text, streamed; a diagnostics item for compile errors, with status `error`.
+  - `lsp` serves the language features: `koka-lsp-wasm` as a reactor (D7).
+- **Policy `wasm`, not `eval`.** The compiled modules are imported as `blob:` URLs, each
+  module's imports rewritten to the URLs of the modules before it. The frame's `script-src`
+  has `blob:`, so no `'unsafe-eval'`. Each run imports afresh, so runs share no state. Why:
+  the smaller policy, and Koka's runtime keeps state in its modules.
+- **The reactor.** `reactor.patch` makes `LanguageServer/Run.hs` run the server on a thread
+  that reads a channel, fed by an exported `handleMessage :: JSString -> IO ()`, and write
+  through a `foreign import javascript` call. `Main.hs` exports `start` and `handleMessage`.
+  - Link flags: `-no-hs-main -optl-mexec-model=reactor "-optl-Wl,--export=start,--export=handleMessage"`.
+  - `post-link.mjs` writes the JSFFI glue from the unoptimised module; the worker defines
+    `setImmediate` (a `MessageChannel`) for it. The link step itself needs Node.js.
+  - Messages in are framed like stdio (`Content-Length`), out are bare JSON.
+  - Documents are `playground:///…` for the host and `file:///…` for the server; the worker
+    rewrites URIs both ways.
+- **Classic workers, not module workers.** A module worker started from a blob: URL inside
+  the opaque frame fails in Chromium (no message; Firefox and WebKit start it). So both
+  entries are bundled as classic scripts and load in the background; the world queues early
+  messages (docs/protocol.md §3.1).
+- **Files.** `stdlib.json` holds the standard library's sources and every module
+  precompiled by the compiler at build time (a run compiles only the program, about a
+  second); both workers read it. Download, brotli: compiler 2.7 MB (koka.wasm 2.2 MB),
+  language server 3.4 MB (koka-lsp.wasm 2.9 MB), 5.6 MB for both (stdlib 0.4 MB shared);
+  20 MB and 25 MB unpacked.
+- **Grammar.** Koka's own `koka.json` from its source, with its licence (Apache-2.0).
+- **Examples.** `hello`, `handler`, `exceptions` are in the manifest. `type-error` is not:
+  the kit requires status `ok` of an example with `expected`. `languages/koka/check.ts`
+  (`checks.koka-examples`) runs all four, the error one against its diagnostics.
+- **Known limits.** Koka's JavaScript backend on this commit gets some programs wrong
+  (the lens library's `compose`; an exception of a `trees` program escapes its handler);
+  the examples avoid them. A compile cannot be interrupted: the host's timeout restarts the
+  worker. The server completes from the last module that compiled.
+- **`mkKokaEngine pkgs { modules = { "my/lib" = ./lib.kk; }; }`** adds modules to import,
+  precompiled with the standard library.
+- **`flake.lib`** is now an option (`modules/language-lib.nix`) so each language adds its
+  engine builder.
 
 ### D16. Storage and sharing (2026-11-30)
 - **The interface is open.** The core defines it and ships three adapters, and a consumer
@@ -779,6 +828,9 @@ interface needs nothing prover-specific.
   for desugarings and proof trees.
 - **O10.** Does wasm_of_ocaml's toplevel work on OxCaml's `+ox` release?
 - **O11.** Split the element: load `@codemirror/lsp-client` (and `marked`) on activation.
+- **O12. Answered 2026-11-30:** a module worker started from a `blob:` URL in the opaque
+  frame does not start in Chromium; Firefox and WebKit start it. Packages use classic
+  workers (D23). Whether the frame should bridge this is open.
 
 ## Sources
 

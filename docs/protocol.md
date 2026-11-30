@@ -60,8 +60,9 @@ added without a new version.
   - `runtime`: `wasm` or `js`.
   - `entry`: the worker script.
   - `files`: everything the worker may read, the entry included.
-  - `module?`: a module worker, instead of classic. Chromium starts none from the frame's
-    `blob:` URL (the frame's origin is opaque, tested 2026-11-30), so prefer classic.
+  - `module?`: a module worker, instead of classic. Chromium does not start a module
+    worker from the frame's `blob:` URL (Firefox and WebKit do), so prefer a classic script:
+    bundle to one file and load asynchronously; the world queues early messages.
   - `policy`:
     - `wasm` if it compiles WebAssembly;
     - `eval` if it also evaluates JavaScript at run time (a js_of_ocaml toplevel, a compiler
