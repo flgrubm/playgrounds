@@ -6,7 +6,7 @@ This file records the architecture, each decision with its date and reason, the 
 behind it, and the open questions.
 
 Written 2026-11-30 from the author's brief and two earlier playground implementations.
-Decisions are numbered **D1, D2, …** and keep their numbers. A decision marked *(asks the author)* waits for their answer before anything is
+Decisions are numbered **D1, D2, …** and keep their numbers. A decision marked *(the author's, §9)* waits for their answer before anything is
 built on it (§9).
 
 ## 1. Starting points
@@ -54,14 +54,14 @@ page (any site, its own CSP)                      sandboxed frame, one per langu
 - The **page** never runs a package's code. It fetches the package (same origin, or an
   engine origin of its choice) and hands it to the frame.
 
-## 3. The language package (D1–D4)
+## 3. Decisions
 
 ### D1. One interface; the five languages are instances (2026-11-30)
 The UI knows only the manifest and the protocol. No language name appears in the core, the
 UI or the frame. Reason: the author's first requirement. A test enforces it: a grep check over
 `packages/` for the built-in language ids.
 
-### D2. The manifest (2026-11-30) *(asks the author, with D3–D4)*
+### D2. The manifest (2026-11-30) *(the author's, §9)*
 A JSON document with a published JSON Schema (`schemas/manifest.v1.json`). `mkLanguage`
 writes it, computing the sizes and hashes; the author of a package writes only the source
 parts. Sketch:
@@ -120,7 +120,7 @@ of `vscode-jsonrpc/browser`'s `BrowserMessageReader`/`Writer`.
   releases continue [G1]. Watch this; the transport interface is three functions, so swapping
   clients is cheap.
 
-### D4. Outputs: `playground/*` methods on the same connection (2026-11-30) *(asks the author)*
+### D4. Outputs: `playground/*` methods on the same connection (2026-11-30) *(the author's, §9)*
 rust-analyzer's model [P2]: tool-specific methods under a prefix, negotiated through
 `experimental` capabilities.
 - Not `$/…`: LSP lets a receiver ignore `$/` methods [P3].
@@ -205,7 +205,7 @@ interface Item {
 **The prover test** (§8) is why items carry `ref` and `actions`. A proof under construction
 is server-side state, and "apply this rule here" is a button on a node of the tree.
 
-### D5. Containment: the sandboxed frame, generalised (2026-11-30) *(asks the author)*
+### D5. Containment: the sandboxed frame, generalised (2026-11-30) *(the author's, §9)*
 - **The frame.** Each language on a page gets one `<iframe sandbox="allow-scripts">`. It is
   hidden, and its origin is opaque.
   - The frame document comes from the site's own path (default) or from a dedicated engine
@@ -249,7 +249,7 @@ is server-side state, and "apply this rule here" is a button on a node of the tr
   `new Function`. That is no safer inside this frame, but it needs no `'unsafe-eval'`, so the
   smaller policy suffices. Koka (D23) and Effekt (D24) do it.
 
-### D7. No cross-origin isolation; Koka's server loses its SharedArrayBuffer (2026-11-30) *(asks the author)*
+### D7. No cross-origin isolation; Koka's server loses its SharedArrayBuffer (2026-11-30) *(the author's, §9)*
 - **Isolation in the frame.** An opaque-origin sandboxed frame is, by the available evidence,
   never `crossOriginIsolated`. A Chromium report with COOP, COEP and
   `allow="cross-origin-isolated"` still had `false` until the sandbox was removed [W5a].
@@ -415,7 +415,7 @@ and a chat app's widget frames, and it keeps the page's policy strict.
 - Not Graphviz-in-wasm: it would need `'wasm-unsafe-eval'` on the page.
 - Not Mermaid: too heavy.
 
-### D15. Haskell: which route (2026-11-30) *(asks the author)*
+### D15. Haskell: which route (2026-11-30) *(the author's, §9)*
 An assessment of 2026-10-21 said only a 220 MB container2wasm GHCi existed. **That is
 out of date.** GHC itself has run in the browser since 2025-10-25 [H1].
 
@@ -457,6 +457,137 @@ out of date.** GHC itself has run in the browser since 2025-10-25 [H1].
       the typechecked AST, as GHCi's `:type-at`, or from `.hie` files).
   - **Unmeasured:** startup time and memory. Safari worked after a WebKit workaround (GHC's
     testsuite README).
+
+### D16. Storage and sharing (2026-11-30)
+- **The interface is open.** The core defines it and ships three adapters, and a consumer
+  may pass any object that implements it. So a site can store and share programs between
+  its users on a backend of its own, with its own accounts and permissions, and nothing here
+  changes. Asked by the author the same day; written so that nothing impedes it.
+
+  ```ts
+  interface Storage {
+    list(query?: { prefix?: string; cursor?: string }): Promise<{ entries: Entry[]; cursor?: string }>;
+    load(key: string): Promise<Program | undefined>;
+    save(key: string | undefined, program: Program, expected?: string): Promise<Entry>; // a new key when undefined
+    delete(key: string): Promise<void>;
+    share?(key: string): Promise<URL>;   // optional: a link another reader can open
+  }
+  interface Program {
+    language: string;                    // a package id
+    files: { name: string; text: string }[];
+    meta?: Record<string, unknown>;      // the backend's own: title, author, visibility, …; passed through untouched
+  }
+  interface Entry { key: string; updated: string; version?: string; meta?: Record<string, unknown> }
+  ```
+
+  - **Keys are the backend's.** Whether a key names a private draft, a program shared with a
+    group, or a public one is the backend's policy, never the core's.
+  - **`meta` goes through untouched,** so a site's own UI can show titles, authors or
+    visibility. The Solid front end takes the list and the dialogs as slots, so such a UI is
+    the site's.
+  - **`expected`** is the version last loaded, for optimistic concurrency (`If-Match`).
+- **Adapters:**
+  - `none`;
+  - `browser`, IndexedDB on the page's origin, never the frame's;
+  - `http`, a documented JSON API: `GET /programs?prefix=&cursor=`, `POST /programs`,
+    `GET`/`PUT`/`DELETE /programs/{key}`, `POST /programs/{key}/share`, with
+    `ETag`/`If-Match`. Authentication is left to the backend: cookies on the same origin, or
+    headers the host supplies per request. An existing reader-sync backend is
+    the reference.
+- **A reference Cloudflare Worker** only if it stays under ~100 lines (D1 or KV); decided when
+  storage is built.
+- **Shared links** carry either a key (`#program=<key>`, resolved by the site's adapter) or
+  the program itself in the fragment: deflate-raw through `CompressionStream`, then
+  base64url. The fragment never reaches a server.
+- **Another user's code is untrusted input.** A program loaded from a link or from someone
+  else's key pre-fills the editor and never runs by itself (D5), whatever the adapter.
+  It would still run only inside the sandbox once the reader presses Run.
+
+### D17. Headers as data (2026-11-30)
+- **The model.** One TypeScript model of path groups: `{ pattern, set: Record<string,
+  string>, detach: string[] }`. The groups are:
+  - the frame policies (D6);
+  - package files (immutable cache, CORP, `application/wasm`);
+  - the pages' additions: `frame-src` for the frame's origin, and `connect-src` for the
+    engine's, to merge into the site's own CSP.
+- **Renderers** write Cloudflare/Netlify `_headers` (with `!` detach), nginx `location`
+  blocks and a Caddy `header` block. They run at build time in Node, from Nix and from the
+  Astro integration alike, so there is one implementation. A check renders all four for a
+  fixture and compares them with golden files.
+- **Hosts without headers.** The engines still work there (D6's meta policy). What is lost is
+  `frame-ancestors`, `sandbox`-as-a-header and the cache rules.
+
+### D18. Hosts that add `X-Frame-Options: DENY` (2026-11-30) *(the author's, §9)*
+- **The conflict.** Some hosts add `X-Frame-Options: DENY` to every path and refuse a site's
+  `_headers` that changes or detaches it. The frame must be framed by its own site's pages.
+- **(a) No host change.** The frame's CSP carries `frame-ancestors 'self'`. CSP Level 3 says a
+  browser that enforces `frame-ancestors` ignores `X-Frame-Options`. **Confirmed 2026-11-30**
+  in Chromium, Firefox and WebKit by the e2e tests (`tests/sandbox.spec.ts`, full headers).
+- **(b) A host change.** The host lets a site set `X-Frame-Options: SAMEORIGIN` on named paths.
+- **(c) Serve the frames from a separate engine origin.** For example the "every playground"
+  subdomain. The host's headers then do not reach them, but every site depends on that origin.
+- **Recommendation:** (a), with (b) as the fallback if WebKit fails the test.
+
+### D19. Nix (2026-11-30)
+- **Dendritic.** `flake.nix` holds only inputs:
+  - nixpkgs from the channel tarball, flake-parts, import-tree, devshell and treefmt-nix;
+  - for the languages: opam-nix, opam-repository and oxcaml-opam-repository (OxCaml),
+    koka-dev and ghc-wasm-meta (Koka and Haskell, pinned commits).
+  - Effekt's compiler is a fixed-output fetch; no effekt-nix needed.
+- **Every file under `modules/` is one concern.** `nix flake check` is the gate, and the dev
+  shell's `menu` lists the commands.
+- **For implementers:**
+  - `lib.mkLanguage { id, name, grammar, workers, outputs, examples, … }` builds a package
+    directory from any worker derivation. It hashes and names the files, computes compressed
+    sizes, writes and validates `manifest.json`, and copies the grammar.
+  - `lib.checkLanguage package` is a derivation that runs the conformance kit (D20) under
+    Node.
+  - Built-in engines are functions of what to build in: `lib.mkOcamlEngine { libraries =
+    [ … ]; }`, `mkOxcamlEngine`, `mkKokaEngine { modules = … }`, `mkEffektEngine { modules =
+    … }`. `packages.<lang>` is the default with nothing added.
+- **`flakeModules.default`**, for dendritic consumers:
+
+  ```nix
+  playgrounds = {
+    languages.ocaml = { enable = true; libraries = [ config.packages.optics ]; };
+    languages.koka.enable = true;
+    custom.my-prover = inputs.my-prover.packages.${system}.playground;
+    base = "/playgrounds/";        # where the site serves them
+  };
+  ```
+
+  This gives `packages.playgrounds`, one directory with the core, the frames, the chosen
+  packages, `headers.json` and the rendered header files. Non-dendritic consumers call the
+  same `lib` functions.
+- **OxCaml's opam solve** is import-from-derivation. It is evaluated only when OxCaml is
+  enabled, so a consumer of OCaml alone never pays for it.
+- **npm under Nix:** `importNpmLock`, `.npmrc` with the age gate, and
+  `@playwright/test` equal to nixpkgs' `playwright-driver` (a check).
+
+### D20. Tests (2026-11-30)
+- **Every package under Node,** in every variant: examples against `expected`; for OCaml
+  also errors, a handler, reset, the timeout, and Check/QCheck. Each is a Nix check.
+- **The conformance kit** (`checkLanguage`, a Node program in `packages/conformance`). It
+  checks, in order:
+  1. the manifest against its schema;
+  2. files and hashes;
+  3. `initialize` and the `experimental.playground` capability against the manifest;
+  4. `didOpen` with an error, which must give a diagnostic at a range;
+  5. hover;
+  6. completion;
+  7. each output on each example, its items valid for their kinds;
+  8. cancellation: the server answers `RequestCancelled` or the host restarts it;
+  9. that the worker makes no request (fetch and XHR are trapped).
+
+  It runs on every built-in package and on the toy language.
+- **Playwright** in Chromium, Firefox and WebKit (from nixpkgs):
+  - activation, run, timeout, fallback, LSP features and every output kind;
+  - escape attempts, from the eval variant: origin, cookies, storage, `/api/`,
+    `parent` and `top`;
+  - a page served with no headers (D6);
+  - a host's `X-Frame-Options: DENY` (D18).
+- **Vitest** for the protocol validators, router, storage adapters, header renderers (golden
+  files) and the TextMate adapter.
 
 ### D21. More languages: Python, JavaScript, TypeScript, Rust, Rocq, Agda, Lean (2026-11-30)
 The author asked for these on 2026-11-30: size within reason does not matter (readers opt
@@ -660,160 +791,33 @@ notices beside it). No `@typescript/vfs`: the host is a page of code over `libs.
   completion, each example, cancellation), `*-examples`, Vitest for `inspect` and positions,
   and `tests/javascript.spec.ts`, `tests/typescript.spec.ts` in Chromium, Firefox and WebKit.
 
-### D16. Storage and sharing (2026-11-30)
-- **The interface is open.** The core defines it and ships three adapters, and a consumer
-  may pass any object that implements it. So a site can store and share programs between
-  its users on a backend of its own, with its own accounts and permissions, and nothing here
-  changes. Asked by the author the same day; written so that nothing impedes it.
-
-  ```ts
-  interface Storage {
-    list(query?: { prefix?: string; cursor?: string }): Promise<{ entries: Entry[]; cursor?: string }>;
-    load(key: string): Promise<Program | undefined>;
-    save(key: string | undefined, program: Program, expected?: string): Promise<Entry>; // a new key when undefined
-    delete(key: string): Promise<void>;
-    share?(key: string): Promise<URL>;   // optional: a link another reader can open
-  }
-  interface Program {
-    language: string;                    // a package id
-    files: { name: string; text: string }[];
-    meta?: Record<string, unknown>;      // the backend's own: title, author, visibility, …; passed through untouched
-  }
-  interface Entry { key: string; updated: string; version?: string; meta?: Record<string, unknown> }
-  ```
-
-  - **Keys are the backend's.** Whether a key names a private draft, a program shared with a
-    group, or a public one is the backend's policy, never the core's.
-  - **`meta` goes through untouched,** so a site's own UI can show titles, authors or
-    visibility. The Solid front end takes the list and the dialogs as slots, so such a UI is
-    the site's.
-  - **`expected`** is the version last loaded, for optimistic concurrency (`If-Match`).
-- **Adapters:**
-  - `none`;
-  - `browser`, IndexedDB on the page's origin, never the frame's;
-  - `http`, a documented JSON API: `GET /programs?prefix=&cursor=`, `POST /programs`,
-    `GET`/`PUT`/`DELETE /programs/{key}`, `POST /programs/{key}/share`, with
-    `ETag`/`If-Match`. Authentication is left to the backend: cookies on the same origin, or
-    headers the host supplies per request. An existing reader-sync backend is
-    the reference.
-- **A reference Cloudflare Worker** only if it stays under ~100 lines (D1 or KV); decided when
-  storage is built.
-- **Shared links** carry either a key (`#program=<key>`, resolved by the site's adapter) or
-  the program itself in the fragment: deflate-raw through `CompressionStream`, then
-  base64url. The fragment never reaches a server.
-- **Another user's code is untrusted input.** A program loaded from a link or from someone
-  else's key pre-fills the editor and never runs by itself (D5), whatever the adapter.
-  It would still run only inside the sandbox once the reader presses Run.
-
-### D17. Headers as data (2026-11-30)
-- **The model.** One TypeScript model of path groups: `{ pattern, set: Record<string,
-  string>, detach: string[] }`. The groups are:
-  - the frame policies (D6);
-  - package files (immutable cache, CORP, `application/wasm`);
-  - the pages' additions: `frame-src` for the frame's origin, and `connect-src` for the
-    engine's, to merge into the site's own CSP.
-- **Renderers** write Cloudflare/Netlify `_headers` (with `!` detach), nginx `location`
-  blocks and a Caddy `header` block. They run at build time in Node, from Nix and from the
-  Astro integration alike, so there is one implementation. A check renders all four for a
-  fixture and compares them with golden files.
-- **Hosts without headers.** The engines still work there (D6's meta policy). What is lost is
-  `frame-ancestors`, `sandbox`-as-a-header and the cache rules.
-
-### D18. Hosts that add `X-Frame-Options: DENY` (2026-11-30) *(asks the author)*
-- **The conflict.** Some hosts add `X-Frame-Options: DENY` to every path and refuse a site's
-  `_headers` that changes or detaches it. The frame must be framed by its own site's pages.
-- **(a) No host change.** The frame's CSP carries `frame-ancestors 'self'`. CSP Level 3 says a
-  browser that enforces `frame-ancestors` ignores `X-Frame-Options`. **Confirmed 2026-11-30**
-  in Chromium, Firefox and WebKit by the e2e tests (`tests/sandbox.spec.ts`, full headers).
-- **(b) A host change.** The host lets a site set `X-Frame-Options: SAMEORIGIN` on named paths.
-- **(c) Serve the frames from a separate engine origin.** For example the "every playground"
-  subdomain. The host's headers then do not reach them, but every site depends on that origin.
-- **Recommendation:** (a), with (b) as the fallback if WebKit fails the test.
-
-### D19. Nix (2026-11-30)
-- **Dendritic.** `flake.nix` holds only inputs:
-  - nixpkgs from the channel tarball, flake-parts, import-tree, devshell and treefmt-nix;
-  - for the languages: opam-nix, opam-repository and oxcaml-opam-repository (OxCaml),
-    koka-dev and ghc-wasm-meta (Koka and Haskell, pinned commits).
-  - Effekt's compiler is a fixed-output fetch; no effekt-nix needed.
-- **Every file under `modules/` is one concern.** `nix flake check` is the gate, and the dev
-  shell's `menu` lists the commands.
-- **For implementers:**
-  - `lib.mkLanguage { id, name, grammar, workers, outputs, examples, … }` builds a package
-    directory from any worker derivation. It hashes and names the files, computes compressed
-    sizes, writes and validates `manifest.json`, and copies the grammar.
-  - `lib.checkLanguage package` is a derivation that runs the conformance kit (D20) under
-    Node.
-  - Built-in engines are functions of what to build in: `lib.mkOcamlEngine { libraries =
-    [ … ]; }`, `mkOxcamlEngine`, `mkKokaEngine { modules = … }`, `mkEffektEngine { modules =
-    … }`. `packages.<lang>` is the default with nothing added.
-- **`flakeModules.default`**, for dendritic consumers:
-
-  ```nix
-  playgrounds = {
-    languages.ocaml = { enable = true; libraries = [ config.packages.optics ]; };
-    languages.koka.enable = true;
-    custom.my-prover = inputs.my-prover.packages.${system}.playground;
-    base = "/playgrounds/";        # where the site serves them
-  };
-  ```
-
-  This gives `packages.playgrounds`, one directory with the core, the frames, the chosen
-  packages, `headers.json` and the rendered header files. Non-dendritic consumers call the
-  same `lib` functions.
-- **OxCaml's opam solve** is import-from-derivation. It is evaluated only when OxCaml is
-  enabled, so a consumer of OCaml alone never pays for it.
-- **npm under Nix:** `importNpmLock`, `.npmrc` with the age gate, and
-  `@playwright/test` equal to nixpkgs' `playwright-driver` (a check).
-
-### D20. Tests (2026-11-30)
-- **Every package under Node,** in every variant: examples against `expected`; for OCaml
-  also errors, a handler, reset, the timeout, and Check/QCheck. Each is a Nix check.
-- **The conformance kit** (`checkLanguage`, a Node program in `packages/conformance`). It
-  checks, in order:
-  1. the manifest against its schema;
-  2. files and hashes;
-  3. `initialize` and the `experimental.playground` capability against the manifest;
-  4. `didOpen` with an error, which must give a diagnostic at a range;
-  5. hover;
-  6. completion;
-  7. each output on each example, its items valid for their kinds;
-  8. cancellation: the server answers `RequestCancelled` or the host restarts it;
-  9. that the worker makes no request (fetch and XHR are trapped).
-
-  It runs on every built-in package and on the toy language.
-- **Playwright** in Chromium, Firefox and WebKit (from nixpkgs):
-  - activation, run, timeout, fallback, LSP features and every output kind;
-  - escape attempts, from the eval variant: origin, cookies, storage, `/api/`,
-    `parent` and `top`;
-  - a page served with no headers (D6);
-  - a host's `X-Frame-Options: DENY` (D18).
-- **Vitest** for the protocol validators, router, storage adapters, header renderers (golden
-  files) and the TextMate adapter.
-
 ## 4. Repository layout
 
 ```
 flake.nix                 inputs only
-modules/                  dendritic: devshell, treefmt, node-modules, playwright, lib/*,
-                          languages/<id>/*, flake-module, site, checks
+modules/                  dendritic: one concern per file; languages/<id>.nix with helpers
+                          under languages/_<id>/
 packages/
-  protocol/               TS types + JSON Schemas: manifest, items, playground/* methods
-  core/                   the framework-free core, the editor, renderers, storage, headers
-  frame/                  the frame documents and their one script
-  worker/                 a small TS helper for workers written in TS (JSON-RPC loop,
-                          cancellation, streaming)
-  solid/                  Solid components + createPlayground (source)
+  protocol/               types and validators: manifest, JSON-RPC, playground/* methods
+  core/                   the framework-free host: engine, frame host, client, router,
+                          editor, highlighting, registry, items, storage, graph layout
+  frame/                  the frame documents, the worker's bootstrap and world
+  worker/                 serve(), for workers written in TypeScript
+  build/                  assemble (a manifest) and site (a playgrounds directory)
+  headers/                headers as data, rendered for _headers, nginx and Caddy
+  solid/                  createPlayground, <Playground>, item components, playground.css
   element/                <code-playground>
-  astro/                  the Astro integration
-  conformance/            the kit
-languages/<id>/           each built-in package's sources: worker glue, grammar, examples
-templates/<impl>/         rust, ocaml, haskell, typescript: a minimal package with LSP + one output
-site/                     the repo's own Astro + Solid site: every language, the docs, a test bed
-tests/                    Playwright
-docs/                     plan.md, protocol.md, guide.md, migrations/<consumer>.md
-.claude/skills/new-language/
+  astro/                  the Astro integration and its remark plugin
+  conformance/            the conformance kit and its echo fixture
+languages/<id>/           each built-in package's sources
+schemas/                  JSON Schemas generated from packages/protocol
+tests/                    Playwright specs, their harness page and test packages
+docs/                     plan.md, protocol.md
+private/                  notes about the projects that use this one (git-ignored)
 ```
+
+Still to come: `templates/<impl>/` (Rust, OCaml, Haskell, TypeScript), the guide, the
+`new-language` skill, and the repository's own site.
 
 ## 5. The Astro integration
 
@@ -828,9 +832,11 @@ docs/                     plan.md, protocol.md, guide.md, migrations/<consumer>.
 - It writes its rules after the site's `/*` rule, so that the hash placeholders stay the
   site's.
 
-**A remark/rehype plugin** turns fenced blocks labelled with a package alias, with a
-`playground` meta, into `<Playground>` or `<code-playground>`, with Shiki highlighting at build
-time from the same grammar.
+**A remark plugin** turns fenced blocks labelled with a package alias, with a `playground`
+meta, into `<code-playground>`, highlighted at build time with the same grammar.
+
+Built 2026-11-30 as `packages/astro`, typed structurally so the repository needs no `astro`
+package. It appends its rules to the output's `_headers` instead of `public/_headers`.
 
 ## 6. Build order
 
@@ -842,15 +848,16 @@ time from the same grammar.
    renderers, and the header model.
 4. **OCaml**, ported: the wasm/jsoo toplevel with Check/QCheck, and Merlin.
    Then `mkOcamlEngine`, its Node checks, the custom element, and the e2e escape tests.
-   Done 2026-11-30 except the custom element (D22).
+   Done 2026-11-30 (D22).
 5. **A toy language in TypeScript**, the second instance: a small untyped λ-calculus.
    - Outputs: normal form (on Run); reduction steps (stream); de Bruijn form (code, on change);
      syntax tree (tree, on demand for the selection); the term graph.
    - Then the Rust template, by building the same toy in Rust.
 6. **Koka** (with D7's reactor), **Effekt**, **OxCaml**, **Haskell** (GHC, per D15); then
-   D21's: JavaScript and TypeScript, Python, Rocq, Agda, Rust (check only).
-7. **Solid front end, Astro integration, the site.**
-8. **Storage.**
+   D21's: JavaScript and TypeScript, Python, Rocq, Agda, Rust (check only). Done 2026-11-30:
+   Koka (D23), Effekt (D24), JavaScript and TypeScript (D27).
+7. **Solid front end, Astro integration, the site.** Done 2026-11-30 but the site.
+8. **Storage.** Done 2026-11-30 (D16): adapters, share links, kept edits.
 9. **Templates, the guide and the `new-language` skill.**
 10. **The migration notes** (§7), kept current from step 4 on.
 
