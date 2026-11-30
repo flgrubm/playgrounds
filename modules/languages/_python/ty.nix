@@ -15,8 +15,6 @@
 # other versions only, so it is built here from its crates.io release.
 { pkgs, inputs }:
 let
-  inherit (pkgs) lib;
-
   rust = pkgs.extend inputs.rust-overlay.overlays.default;
   # The toolchain ruff pins (rust-toolchain.toml), with the wasm target.
   toolchain = rust.rust-bin.stable."1.100.0".minimal.override {

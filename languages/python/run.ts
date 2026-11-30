@@ -58,11 +58,7 @@ function load(path: string): Promise<unknown> {
   if (!vm) return import(/* @vite-ignore */ url);
   // Node has no WorkerGlobalScope, by which Pyodide knows a worker.
   const scope = globalThis as unknown as Record<string, unknown>;
-  scope["WorkerGlobalScope"] ??= class {
-    static [Symbol.hasInstance]() {
-      return true;
-    }
-  };
+  scope["WorkerGlobalScope"] ??= { [Symbol.hasInstance]: () => true };
   return vm.runInThisContext("(url) => import(url)", {
     importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
   })(url);
