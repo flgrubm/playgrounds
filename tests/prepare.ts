@@ -32,6 +32,7 @@ await buildFrames(out);
 const packages: Record<string, string> = {
   echo: join(root, "packages", "conformance", "fixtures", "echo"),
   escape: join(root, "tests", "packages", "escape"),
+  checker: join(root, "tests", "packages", "checker"),
 };
 const index: { id: string; aliases: string[]; path: string }[] = [];
 for (const [id, dir] of Object.entries(packages)) {
@@ -73,6 +74,10 @@ await writeFile(
     '<code-playground id="second" language="echo" base="/" storage="browser">',
     '  echo "two"',
     "  !wrong",
+    "</code-playground>",
+    '<code-playground id="third" language="checker" base="/">',
+    "  done",
+    "  TODO later",
     "</code-playground>",
     "</main></body>",
     "</html>",

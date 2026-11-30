@@ -1,0 +1,1 @@
+{ "name": "checker", "scopeName": "source.checker", "patterns": [{ "match": "TODO", "name": "keyword.control.checker" }] }

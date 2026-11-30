@@ -59,12 +59,17 @@ export function Playground(props: PlaygroundProps) {
   });
   const [selected, setSelected] = createSignal<string | undefined>();
   const current = () => selected() ?? playground.outputs()[0]?.id;
+  /** Whether the package can run code; a check-only one just activates its server. */
+  const runs = () => playground.outputs().some((o) => o.triggers.includes("run"));
   const runLabel = () => {
     const bytes = playground.download();
     const name = playground.language()?.manifest.name ?? props.language;
     if (playground.state().kind === "loading") return `Loading ${name}…`;
-    return bytes === undefined ? "Run" : `Run (${name}, ${formatBytes(bytes)})`;
+    const verb = runs() ? "Run" : "Activate";
+    return bytes === undefined ? verb : `${verb} (${name}, ${formatBytes(bytes)})`;
   };
+  /** A check-only package's button goes once its server runs. */
+  const showButton = () => runs() || playground.state().kind !== "ready";
   let host!: HTMLDivElement;
 
   onMount(() => {
@@ -77,20 +82,29 @@ export function Playground(props: PlaygroundProps) {
     <div class={`pg ${props.class ?? ""}`} data-language={props.language}>
       <div class="pg-toolbar" part="toolbar">
         <span class="pg-language">{playground.language()?.manifest.name ?? props.language}</span>
-        <button
-          type="button"
-          class="pg-run"
-          part="run"
-          disabled={playground.status(current() ?? "run") === "running"}
-          onClick={() => {
-            const c = current();
-            const output = c === undefined ? "run" : runOutput(c);
-            setSelected(output);
-            void playground.run(output);
-          }}
-        >
-          {runLabel()}
-        </button>
+        <Show when={showButton()}>
+          <button
+            type="button"
+            class="pg-run"
+            part="run"
+            disabled={
+              playground.status(current() ?? "run") === "running" ||
+              playground.state().kind === "loading"
+            }
+            onClick={() => {
+              if (!runs()) {
+                void playground.activate();
+                return;
+              }
+              const c = current();
+              const output = c === undefined ? "run" : runOutput(c);
+              setSelected(output);
+              void playground.run(output);
+            }}
+          >
+            {runLabel()}
+          </button>
+        </Show>
         <button type="button" class="pg-reset" part="reset" onClick={() => void playground.reset()}>
           Reset
         </button>

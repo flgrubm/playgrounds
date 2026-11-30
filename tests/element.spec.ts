@@ -93,3 +93,13 @@ test("a share link pre-fills one playground and runs nothing", async ({ page }) 
   await page.waitForTimeout(500);
   expect(await page.locator("iframe").count()).toBe(0);
 });
+
+test("a check-only language activates instead of running", async ({ page }) => {
+  await page.goto(`${FULL}/element.html`);
+  const third = page.locator("#third");
+  await expect(third.locator(".pg-run")).toHaveText(/^Activate \(Checker, \d+ (B|kB)\)$/);
+  await expect(third.locator(".pg-tabs")).toHaveCount(0);
+  await third.locator(".pg-run").click();
+  await expect(third.locator(".pg-run")).toHaveCount(0);
+  await expect(third.locator(".cm-lintRange-warning")).toHaveCount(1);
+});

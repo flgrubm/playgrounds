@@ -1,0 +1,18 @@
+{
+  "id": "checker",
+  "name": "Checker",
+  "version": "1.0.0",
+  "aliases": [],
+  "extensions": [".chk"],
+  "grammar": { "scopeName": "source.checker", "path": "checker.tmLanguage.json" },
+  "workers": [
+    {
+      "id": "server",
+      "serves": ["lsp"],
+      "variants": [{ "runtime": "js", "entry": "worker.js", "files": ["worker.js"], "policy": "wasm" }]
+    }
+  ],
+  "outputs": [],
+  "examples": [],
+  "license": "GPL-3.0-or-later"
+}
