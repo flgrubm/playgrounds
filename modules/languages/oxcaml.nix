@@ -37,7 +37,6 @@
 # (remove-references-to), so that a site that serves the package does not
 # carry the compiler's closure.
 {
-  config,
   inputs,
   lib,
   self,
@@ -48,7 +47,7 @@ let
   ocamlRoot = ../../languages/ocaml;
 
   toolchain =
-    pkgs: libraries: import ./_oxcaml/toolchain.nix { inherit inputs lib pkgs; } { inherit libraries; };
+    pkgs: libraries: import ./_oxcaml/toolchain.nix { inherit inputs pkgs; } { inherit libraries; };
 
   mkOxcamlEngine =
     pkgs:

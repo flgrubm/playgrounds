@@ -39,7 +39,6 @@
 # which opam-nix does not map to a package: nixpkgs' binaryen stands in.
 {
   inputs,
-  lib,
   pkgs,
 }:
 {
