@@ -237,7 +237,7 @@ is server-side state, and "apply this rule here" is a button on a node of the tr
   sandbox allow-scripts`.
 - `frame/eval.<hash>.html`: the same with `'unsafe-eval'` as well. It is for variants that
   evaluate JavaScript at run time: the jsoo toplevels and Effekt's generated JavaScript.
-  Koka's generated JavaScript runs under `wasm` (D22).
+  Koka's generated JavaScript runs under `wasm` (D23).
 - These are the sandbox's own, minimal policies, on separate paths so that no rule of one
   reaches the other.
 - The same policy is also in the document as a `<meta http-equiv>`, minus what a meta tag
@@ -247,7 +247,7 @@ is server-side state, and "apply this rule here" is a button on a node of the tr
   worker inherits a meta-delivered policy in all three engines is to be tested (O3).
 - Generated JavaScript can run as `import(blobURL)` under `script-src blob:` instead of
   `new Function`. That is no safer inside this frame, but it needs no `'unsafe-eval'`, so the
-  smaller policy suffices. Koka does it (D22); Effekt may.
+  smaller policy suffices. Koka does it (D23); Effekt may.
 
 ### D7. No cross-origin isolation; Koka's server loses its SharedArrayBuffer (2026-11-30) *(asks the author)*
 - **Isolation in the frame.** An opaque-origin sandboxed frame is, by the available evidence,
@@ -289,7 +289,7 @@ What it takes:
 - **No preemption.** A long compile still blocks until it yields, as it does today; the
   host's timeout restarts it.
 
-**Built 2026-11-30** (D22): the server answers initialize, diagnostics, hover and completion
+**Built 2026-11-30** (D23): the server answers initialize, diagnostics, hover and completion
 in Chromium, Firefox and WebKit, in the frame, with no SharedArrayBuffer. The patch is
 `modules/languages/_koka/reactor.patch`.
 
@@ -304,7 +304,7 @@ fallback" with the reason.
 |---|---|---|---|
 | OCaml | wasm_of_ocaml 6.5.0 toplevel, `--effects=cps` [W1a][W1b] | js_of_ocaml toplevel | Merlin: js_of_ocaml in the earlier build. Try it on wasm_of_ocaml; it needs no eval. Chrome 119, Firefox 122, Safari 18.2 [W1c]. |
 | OxCaml | wasm_of_ocaml from OxCaml's opam repository, if its `+ox` release supports the toplevel (6.4.0 added "initial OxCaml support" [W1a]) | jsoo 6.3.2+ox with a patch for rigid ids | To test. jsoo stays the default until the wasm build passes the same checks. |
-| Koka | the compiler (GHC wasm) and the server (GHC wasm, D7) | none needed (the compiler emits JavaScript, which runs from blob: URLs under the `wasm` policy) | Pinned to a `dev` commit. Built: D22. |
+| Koka | the compiler (GHC wasm) and the server (GHC wasm, D7) | none needed (the compiler emits JavaScript, which runs from blob: URLs under the `wasm` policy) | Pinned to a `dev` commit. Built: D23. |
 | Effekt | Scala.js's WebAssembly backend is stable since 1.22, but needs Wasm 3.0 (GC, exnref), Safari 26, and drops `@JSExport` [W4] | the Scala.js build effekt-lang.org runs | JS now. A wasm build from source is a later experiment: it could speed up overload resolution (examples take ~3–9 min in Node). |
 | Haskell | see D15 | | |
 
