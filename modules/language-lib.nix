@@ -10,6 +10,9 @@
 #       A derivation that runs the conformance kit (packages/conformance) on
 #       `package' under Node.js and fails if anything does.
 #
+# `flake.lib' is declared here as an attribute set that every module may add
+# to (languages/*.nix add lib.mkOcamlEngine and the like).
+#
 # Both run plain Node.js on this repo's TypeScript (Node strips the types):
 # the builder and the kit import nothing from npm, so no node_modules.
 #
@@ -64,9 +67,15 @@ let
       '';
 in
 {
-  flake.lib = { inherit mkLanguage checkLanguage; };
+  options.flake.lib = lib.mkOption {
+    type = lib.types.lazyAttrsOf lib.types.raw;
+    default = { };
+    description = "Functions this flake offers to others, as its `lib' output.";
+  };
 
-  perSystem =
+  config.flake.lib = { inherit mkLanguage checkLanguage; };
+
+  config.perSystem =
     { pkgs, ... }:
     let
       echoDir = ../packages/conformance/fixtures/echo;

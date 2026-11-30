@@ -118,14 +118,6 @@ in
 {
   imports = [ inputs.flake-parts.flakeModules.flakeModules ];
 
-  # Declared so that each module can add its functions (language-lib.nix,
-  # this file, each language's module).
-  options.flake.lib = lib.mkOption {
-    type = lib.types.lazyAttrsOf lib.types.raw;
-    default = { };
-    description = "Functions for other flakes: mkLanguage, checkLanguage, mkPlaygrounds, each language's engine.";
-  };
-
   options.flake.playgroundEngines = lib.mkOption {
     type = lib.types.lazyAttrsOf lib.types.raw;
     default = { };

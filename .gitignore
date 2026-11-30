@@ -10,6 +10,9 @@
 /dist-*/
 /.astro/
 /playwright-report/
+
+# dune's build directory.
+_build/
 /test-results/
 
 # direnv's entry point is the repo's own, kept against a global ignore.

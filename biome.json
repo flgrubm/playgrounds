@@ -13,6 +13,7 @@
       "!!**/test-results",
       "!!**/package-lock.json",
       "!!**/vendor",
+      "!!**/_build",
       "!!**/*.md",
       "!!schemas",
       "!!packages/conformance/fixtures",

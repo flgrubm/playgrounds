@@ -1,0 +1,313 @@
+# The OCaml language package (languages/ocaml, docs/plan.md D8, D19, D20):
+#
+#   lib.mkOcamlEngine pkgs { libraries ? [ ]; }
+#       The package directory built by `lib.mkLanguage', with the extra
+#       libraries linked into the toplevel and visible to the language
+#       server. A library is a derivation that installs a findlib package
+#       (nixpkgs' ocamlPackages.*, or your own); its findlib names are its
+#       `passthru.libraries', else its `pname'.
+#   packages.ocaml
+#       That, with no extra library.
+#   checks.ocaml-conformance
+#       The conformance kit on it, with a diagnostic, a hover and a completion.
+#   checks.ocaml-examples
+#       Every example in both toplevel variants, under Node, against its
+#       `.expected' file (the kit's output step).
+#   checks.ocaml-behaviour
+#       What the kit does not ask (languages/ocaml/behaviour.check.ts): fresh
+#       environments, context files, errors with their places, exceptions,
+#       Check and QCheck, what Merlin answers.
+#
+# What is built, from languages/ocaml (a dune project; its dune files say how):
+#   - the toplevel twice: wasm_of_ocaml (`--effects=cps': effects without JSPI)
+#     and js_of_ocaml, whole-program, with QCheck, Check and the extra
+#     libraries linked in. `--toplevel' embeds the interfaces of the units
+#     `--export' names, so the toplevel fetches nothing;
+#   - the language server: nixpkgs' merlin-lib compiled by js_of_ocaml, with
+#     the interfaces of the standard library, QCheck, Check and the extra
+#     libraries (and what those need) embedded;
+#   - the toplevel worker's glue (JSON-RPC, packages/worker), bundled by Vite
+#     (`packages.ocaml-glue', one module per system, whatever the libraries).
+# The OCaml compiler's store path is blanked out of the output
+# (remove-references-to), so that a site that serves the package does not
+# carry the compiler's closure.
+{ lib, self, ... }:
+let
+  root = ../../languages/ocaml;
+
+  # What behaviour.check.ts imports, and itself: the kit's own sources
+  # (language-lib.nix), which need no npm.
+  behaviourSources = lib.fileset.toSource {
+    root = ../..;
+    fileset =
+      lib.fileset.difference
+        (lib.fileset.unions [
+          ../../packages/protocol
+          ../../packages/core
+          ../../packages/frame/world.ts
+          ../../packages/conformance
+          (root + "/behaviour.check.ts")
+        ])
+        (
+          lib.fileset.fileFilter (f: lib.hasSuffix ".test.ts" f.name || f.name == "fixtures") ../../packages
+        );
+  };
+
+  # The findlib names a library installs.
+  findlibNames = library: library.passthru.libraries or [ (library.pname or library.name) ];
+
+  mkOcamlEngine =
+    pkgs:
+    {
+      libraries ? [ ],
+    }:
+    let
+      inherit (pkgs) ocamlPackages;
+      names = lib.concatMap findlibNames libraries;
+
+      dune = lib.fileset.toSource {
+        inherit root;
+        fileset = lib.fileset.unions [
+          (root + "/dune-project")
+          (root + "/libraries.txt")
+          (root + "/session")
+          (root + "/check")
+          (root + "/program")
+          (root + "/toplevel")
+          (root + "/toplevel-wasm")
+          (root + "/lsp")
+        ];
+      };
+
+      engine = pkgs.stdenv.mkDerivation {
+        pname = "playground-ocaml-engine";
+        version = "0.1.0";
+        src = dune;
+        strictDeps = true;
+        nativeBuildInputs = [
+          ocamlPackages.ocaml
+          ocamlPackages.findlib
+          ocamlPackages.dune_3
+          ocamlPackages.js_of_ocaml-compiler
+          ocamlPackages.js_of_ocaml-toplevel # jsoo_listunits
+          ocamlPackages.wasm_of_ocaml-compiler
+          pkgs.binaryen # wasm_of_ocaml runs its tools
+          pkgs.removeReferencesTo
+        ];
+        buildInputs = [
+          ocamlPackages.js_of_ocaml
+          ocamlPackages.js_of_ocaml-toplevel
+          ocamlPackages.wasm_of_ocaml-compiler
+          ocamlPackages.qcheck-core
+          ocamlPackages.merlin-lib
+        ]
+        ++ libraries;
+        postPatch = ''
+          install -m644 ${
+            pkgs.writeText "libraries.txt" (lib.concatMapStrings (n: "${n}\n") names)
+          } libraries.txt
+          substituteInPlace toplevel/dune toplevel-wasm/dune \
+            --replace-fail '; @libraries@' ${lib.escapeShellArg (lib.concatStringsSep " " names)}
+        '';
+        DUNE_CACHE = "disabled";
+        buildPhase = ''
+          runHook preBuild
+          export HOME=$TMPDIR
+          dune build --profile release --root . \
+            ./toplevel/toplevel.js ./toplevel-wasm/ocaml-wasm.js ./lsp/lsp.js
+          runHook postBuild
+        '';
+        installPhase = ''
+          runHook preInstall
+          built=_build/default
+          mkdir -p $out
+          install -m644 $built/toplevel/toplevel.js $out/ocaml-js.js
+          install -m644 $built/toplevel-wasm/ocaml-wasm.js $out/ocaml-wasm.js
+          mkdir $out/ocaml-wasm.assets
+          install -m644 $built/toplevel-wasm/ocaml-wasm.assets/*.wasm $out/ocaml-wasm.assets/
+          install -m644 $built/lsp/lsp.js $out/lsp.js
+          find $out -type f -exec remove-references-to -t ${ocamlPackages.ocaml} {} +
+          runHook postInstall
+        '';
+      };
+
+      source = {
+        id = "ocaml";
+        name = "OCaml";
+        version = ocamlPackages.ocaml.version;
+        description = "OCaml in the page: a toplevel with effect handlers, Check and QCheck, and Merlin's types, errors and completion.";
+        aliases = [ "ml" ];
+        extensions = [ ".ml" ];
+        grammar = {
+          scopeName = "source.ocaml";
+          path = "ocaml.tmLanguage.json";
+        };
+        editor = {
+          comments.block = [
+            "(*"
+            "*)"
+          ];
+          brackets = [
+            [
+              "("
+              ")"
+            ]
+            [
+              "["
+              "]"
+            ]
+            [
+              "{"
+              "}"
+            ]
+          ];
+          indentUnit = "  ";
+        };
+        workers = [
+          {
+            id = "lsp";
+            serves = [ "lsp" ];
+            variants = [
+              {
+                runtime = "js";
+                entry = "lsp.js";
+                files = [ "lsp.js" ];
+                policy = "wasm";
+              }
+            ];
+          }
+          {
+            id = "toplevel";
+            serves = [ "outputs" ];
+            variants = [
+              {
+                runtime = "wasm";
+                entry = "toplevel.js";
+                files = [
+                  "toplevel.js"
+                  "ocaml-wasm.js"
+                  "ocaml-wasm.assets/*.wasm"
+                ];
+                probes = [
+                  "gc"
+                  "exceptions"
+                  "tail-calls"
+                ];
+                policy = "wasm";
+              }
+              {
+                runtime = "js";
+                entry = "toplevel.js";
+                files = [
+                  "toplevel.js"
+                  "ocaml-js.js"
+                ];
+                policy = "eval";
+              }
+            ];
+          }
+        ];
+        outputs = lib.importJSON (root + "/outputs.json");
+        examples = [
+          {
+            name = "Hello, world";
+            path = "examples/hello.ml";
+            expected = "examples/hello.expected";
+          }
+          {
+            name = "A recursive function";
+            path = "examples/recursion.ml";
+            expected = "examples/recursion.expected";
+          }
+          {
+            name = "An effect handler";
+            path = "examples/effect.ml";
+            expected = "examples/effect.expected";
+          }
+          {
+            name = "A type error";
+            path = "examples/type-error.ml";
+            expected = "examples/type-error.expected";
+            status = "error";
+          }
+        ];
+        # The package's own code, OCaml's runtime (LGPL with its linking
+        # exception), Merlin (MIT), QCheck (BSD-2-Clause) and the grammar (MIT).
+        license = "GPL-3.0-or-later AND LGPL-2.1-only WITH OCaml-LGPL-linking-exception AND MIT AND BSD-2-Clause";
+      };
+
+      src = pkgs.runCommand "playground-ocaml-files" { } ''
+        mkdir $out
+        cp -r ${engine}/. $out/
+        cp ${self.packages.${pkgs.stdenv.hostPlatform.system}.ocaml-glue}/toplevel.js $out/
+        cp ${root}/ocaml.tmLanguage.json $out/
+        cp ${root}/LICENSE $out/LICENSE.grammar
+        cp -r ${root}/examples $out/
+      '';
+    in
+    self.lib.mkLanguage pkgs {
+      id = "ocaml";
+      inherit src source;
+    };
+in
+{
+  flake.lib = { inherit mkOcamlEngine; };
+
+  perSystem =
+    {
+      config,
+      pkgs,
+      ...
+    }:
+    let
+      ocaml = mkOcamlEngine pkgs { };
+    in
+    {
+      packages = {
+        inherit ocaml;
+
+        ocaml-glue = config.npmTask {
+          name = "ocaml-glue";
+          sources = lib.fileset.unions [
+            config.fileSets.npm
+            config.fileSets.packages
+          ];
+          files = [
+            (root + "/build.ts")
+            (root + "/toplevel.ts")
+            (root + "/run.ts")
+            (root + "/outputs.json")
+          ];
+          script = "node languages/ocaml/build.ts $TMPDIR/glue";
+          installPhase = "cp -r $TMPDIR/glue $out";
+        };
+      };
+
+      checks = {
+        ocaml-conformance = self.lib.checkLanguage pkgs ocaml {
+          diagnostic.text = ''let x : int = "no"'';
+          hover = {
+            text = "let x = 1 + 2\n";
+            line = 0;
+            character = 4;
+            contains = "int";
+          };
+          completion = {
+            text = "let _ = List.ma";
+            line = 0;
+            character = 15;
+            label = "map";
+          };
+        };
+
+        ocaml-examples = self.lib.checkLanguage pkgs ocaml { };
+
+        ocaml-behaviour =
+          pkgs.runCommand "check-ocaml-behaviour" { nativeBuildInputs = [ pkgs.nodejs_24 ]; }
+            ''
+              node ${behaviourSources}/languages/ocaml/behaviour.check.ts ${ocaml}
+              touch $out
+            '';
+      };
+    };
+}

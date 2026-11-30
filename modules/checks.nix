@@ -8,7 +8,7 @@
 #   deadnix     no unused nix bindings or arguments
 #
 # Elsewhere: claude-hooks (claude-hooks.nix), e2e (e2e.nix), echo-conformance
-# (language-lib.nix).
+# (language-lib.nix), and each language's own (languages/ocaml.nix).
 {
   perSystem =
     {
@@ -50,6 +50,8 @@
       typescriptSources = lib.fileset.unions [
         fileSets.npm
         ../packages
+        # The TypeScript and JSON of the language packages, not their OCaml.
+        (lib.fileset.fileFilter (f: f.hasExt "ts" || f.hasExt "json") ../languages)
         ../schemas
         ../tests
         ../vitest.config.ts
