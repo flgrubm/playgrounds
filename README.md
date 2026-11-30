@@ -31,6 +31,8 @@ built (`docs/plan.md` §6).
 | Koka | Koka's compiler on GHC's WebAssembly backend | Koka's language server, rebuilt to need no SharedArrayBuffer | built (`nix build .#koka`: 5.6 MB) |
 | JavaScript, TypeScript | TypeScript 6.0.3's `transpileModule`, then the program imported from a `blob:` URL | TypeScript's language service | built (`nix build .#typescript`, `.#javascript`: 1.2 MB each) |
 | Effekt | Effekt's compiler (Scala.js) | Effekt's language server | built (`nix build .#effekt`: 0.5 MB) |
+| Python | Pyodide 314.0.8 (CPython 3.14), the standard library | ty, Astral's type checker, built to WebAssembly | built (`nix build .#python`: 12 MB) |
+| Rust | none: check only (every browser rustc needs threads) | rust-analyzer built to WebAssembly, over the standard library's sources; a macro expanded at the cursor | built (`nix build .#rust`: 4.5 MB) |
 | Rocq | coq-lsp 0.2.4's WebAssembly build (Rocq 9.1, Stdlib) | the same, with the goals at the cursor | built (`nix build .#rocq`: 27 MB) |
 | Haskell | GHC 9.14 on its WebAssembly backend, in the bytecode interpreter | diagnostics from GHC (no hover) | built (`nix build .#haskell`: 35 MB) |
 | Agda | Agda 2.8.0 on GHC's WebAssembly backend, one run per request, with part of the standard library | goals, types and diagnostics from Agda itself | built (`nix build .#agda`: 29 MB) |

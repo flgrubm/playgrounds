@@ -50,7 +50,12 @@ site or app, with or without a framework; Solid and Astro get integrations of th
   as WebAssembly from a pinned published build; run and diagnostics in all three browsers.
 - Done: the Agda package (`languages/agda`, `modules/languages/agda.nix`, D30): Agda 2.8.0 as
   WebAssembly, one run per request; check, goals, normalise, diagnostics and hover.
-- Next: the other languages (§6 steps 5–6, D21), the Astro integration, storage.
+- Done: the Python package (`languages/python`, `modules/languages/python.nix`, D28): Pyodide
+  for running, ty built to WebAssembly for the editor; all three browsers.
+- Done: the Rust package (`languages/rust`, `modules/languages/rust.nix`, D31): rust-analyzer
+  as WebAssembly, check only; diagnostics, hover, completion, macro expansion.
+- Not built: Lean (D21: every browser build needs threads).
+- Next: the Rust template (`docs/plan.md` §6 step 5), the repository's own site (step 7).
 
 ## Hard rules
 

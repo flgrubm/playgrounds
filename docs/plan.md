@@ -939,7 +939,8 @@ aliases `py`, `python3`, extensions `.py`, `.pyi`). D21's route, in two workers.
   is built in.
 - **Two workers, not one,** so a runaway program restarts the runner and not the editor.
 - **Grammar:** Shiki's Python grammar (MIT).
-- **Size:** 36 MB on disk, most of it Pyodide's standard library and ty's module.
+- **Size:** 12 MB brotli (36 MB on disk), most of it Pyodide's standard library and ty's
+  module.
 - **Licences:** Pyodide MPL-2.0, CPython PSF-2.0, ty MIT; all compatible.
 - **Checks:** `python-conformance` (a diagnostic, hover, completion, every example,
   cancellation) and `python-examples`; `tests/python.spec.ts` in three browsers.
@@ -1096,7 +1097,7 @@ threads.
   every crate by hash; salsa 0.28.5 and unicode-properties 0.1.4, which rust-analyzer is
   built against. One patch: `Path::is_absolute` is false on this target, and
   rust-analyzer asserts absolute paths.
-- **Size:** 26 MB on disk.
+- **Size:** 4.5 MB brotli (26 MB on disk).
 - **Licences:** rust-analyzer, wasm-bindgen, hashbrown and the standard library are
   MIT OR Apache-2.0; `crates.txt` lists every linked crate's licence. Grammar: Shiki's (MIT).
 - **Checks:** `rust-conformance`, `rust-examples` (with a macro expanded),
@@ -1166,12 +1167,14 @@ package. It appends its rules to the output's `_headers` instead of `public/_hea
    - Outputs: normal form (on Run); reduction steps (stream); de Bruijn form (code, on change);
      syntax tree (tree, on demand for the selection); the term graph.
    - Then the Rust template, by building the same toy in Rust.
+   Done 2026-11-30 but the Rust template (`templates/typescript`).
 6. **Koka** (with D7's reactor), **Effekt**, **OxCaml**, **Haskell** (GHC, per D15); then
-   D21's: JavaScript and TypeScript, Python, Rocq, Agda, Rust (check only). Done 2026-11-30:
-   Koka (D23), Effekt (D24), JavaScript and TypeScript (D27).
+   D21's: JavaScript and TypeScript, Python, Rocq, Agda, Rust (check only). Done 2026-11-30
+   (D23–D31). Lean is not built (D21: every browser build needs threads).
 7. **Solid front end, Astro integration, the site.** Done 2026-11-30 but the site.
 8. **Storage.** Done 2026-11-30 (D16): adapters, share links, kept edits.
-9. **Templates, the guide and the `new-language` skill.**
+9. **Templates, the guide and the `new-language` skill.** Done 2026-11-30 but the Rust
+   template (step 5).
 10. **The migration notes** (§7), kept current from step 4 on.
 
 ## 7. Notes for the projects that use this one
