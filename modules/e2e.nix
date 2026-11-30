@@ -1,12 +1,18 @@
-# The browser tests (tests/sandbox.spec.ts) in Chromium, Firefox and WebKit
-# from nixpkgs (playwright.nix):
+# The browser tests (tests/*.spec.ts) in Chromium, Firefox and WebKit from
+# nixpkgs (playwright.nix):
 #
-#   checks.e2e   tests/prepare.ts builds the frames, the test packages and
-#                the harness page; Playwright serves them twice (full headers,
-#                none) and checks that a package runs contained and that a
-#                hostile one cannot get out.
+#   checks.e2e         tests/prepare.ts builds the frames, the test packages,
+#                      the built language packages and the harness page;
+#                      Playwright serves them twice (full headers, none) and
+#                      checks that a package runs contained, that a hostile
+#                      one cannot get out, the editor, and each language
+#                      package that is built in.
+#   packages.e2e-packages
+#                      The built language packages the tests use, one
+#                      directory each (PLAYGROUND_PACKAGES for prepare.ts).
 #
-# The dev shell's `e2e' runs the same against .cache/e2e.
+# The dev shell's `e2e' runs the same against .cache/e2e; it builds the
+# language packages first (a minute, once), unless PLAYGROUND_PACKAGES is set.
 {
   perSystem =
     {
@@ -33,6 +39,13 @@
       };
     in
     {
+      packages.e2e-packages = pkgs.linkFarm "e2e-packages" [
+        {
+          name = "ocaml";
+          path = config.packages.ocaml;
+        }
+      ];
+
       checks.e2e = config.npmTask {
         name = "e2e";
         sources = lib.fileset.unions [
@@ -52,7 +65,9 @@
             exit 1
           }
         '';
-        env = playwrightEnv;
+        env = playwrightEnv // {
+          PLAYGROUND_PACKAGES = config.packages.e2e-packages;
+        };
       };
 
       devshells.default.commands = [
@@ -62,6 +77,8 @@
           help = "Playwright in Chromium, Firefox and WebKit (a file or --project narrows them)";
           command = ''
             cd "$PRJ_ROOT"
+            : "''${PLAYGROUND_PACKAGES:=$(nix build --no-link --print-out-paths ".#e2e-packages")}"
+            export PLAYGROUND_PACKAGES
             node tests/prepare.ts .cache/e2e && exec playwright test "$@"
           '';
         }

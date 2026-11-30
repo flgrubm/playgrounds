@@ -4,8 +4,12 @@
  * manifests), and the harness page with its bundled script.
  *
  *   node tests/prepare.ts [out]
+ *
+ * PLAYGROUND_PACKAGES, if set, is a directory of built language packages
+ * (one subdirectory each, named by id), copied beside the test packages.
  */
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { build } from "vite";
 import { assemble, type ManifestSource } from "../packages/build/assemble.ts";
@@ -54,6 +58,18 @@ await writeFile(
     "",
   ].join("\n"),
 );
+
+// Built language packages: each subdirectory of PLAYGROUND_PACKAGES is one,
+// named by its id (Nix's `e2e-packages'). Without it, their specs skip.
+const built = process.env["PLAYGROUND_PACKAGES"];
+if (built) {
+  for (const id of await readdir(built)) {
+    const target = join(out, "packages", id);
+    await cp(join(built, id), target, { recursive: true, dereference: true });
+    // Store files are read-only; a later prepare removes this directory.
+    execFileSync("chmod", ["-R", "u+w", target]);
+  }
+}
 
 await build({
   configFile: false,

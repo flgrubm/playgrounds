@@ -25,17 +25,40 @@ const editors = new Map<string, Editor>();
 const trace: string[] = [];
 let frames: Frames | undefined;
 
-async function load(id: string) {
+/**
+ * Loads a package's engine. `jsFallback` makes every probe fail, as in a
+ * browser without the WebAssembly features, so that the engine takes each
+ * worker's last variant. `brokenWasm` serves every `.wasm` file as bytes that
+ * are not a module (and lists their hash), as in a browser that passes the
+ * probes but cannot compile the module: the engine must fall back at start.
+ */
+async function load(id: string, options: { jsFallback?: boolean; brokenWasm?: boolean } = {}) {
   frames ??= (await (await fetch("/frames.json")).json()) as Frames;
   const base = new URL(`/packages/${id}/`, location.href);
   const raw: unknown = await (await fetch(new URL("manifest.json", base))).json();
   const result = validate(manifestSchema, raw);
   if (!result.ok) throw new Error(formatIssues(result.issues));
   const known = frames;
+  const garbage = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 255]);
+  if (options.brokenWasm) {
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", garbage));
+    const hash = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+    for (const worker of result.value.workers)
+      for (const variant of worker.variants)
+        for (const file of variant.files)
+          if (file.path.endsWith(".wasm")) Object.assign(file, { hash, bytes: garbage.length });
+  }
   const engine = new Engine({
     manifest: result.value,
     base,
+    ...(options.brokenWasm
+      ? {
+          fetch: async (url: URL) =>
+            url.pathname.endsWith(".wasm") ? new Response(garbage) : fetch(url),
+        }
+      : {}),
     launch: (policy) => openFrame(new URL(known[policy].path, location.href).href),
+    ...(options.jsFallback ? { missing: (probes: readonly string[]) => probes } : {}),
   });
   const client = new Client(engine.channel);
   const send = engine.channel.send;
@@ -102,10 +125,15 @@ const harness = {
       language: grammar.name,
       onRun: () => {
         // The editor's client batches changes: send them before the run.
+        const streamed: Item[] = [];
         void (client ? flush(client) : Promise.resolve())
-          .then(() => engine.produce({ output: "run", textDocument: { uri }, trigger: "run" }))
-          .then((r) => {
-            host.dataset["ran"] = JSON.stringify(r);
+          .then(() =>
+            engine.produce({ output: "run", textDocument: { uri }, trigger: "run" }, (items) =>
+              streamed.push(...items),
+            ),
+          )
+          .then((result) => {
+            host.dataset["ran"] = JSON.stringify({ streamed, result });
           });
       },
     });
