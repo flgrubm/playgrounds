@@ -5,7 +5,8 @@
 #       libraries linked into the toplevel and visible to the language
 #       server. A library is a derivation that installs a findlib package
 #       (nixpkgs' ocamlPackages.*, or your own); its findlib names are its
-#       `passthru.libraries', else its `pname'.
+#       `passthru.libraries', else its `pname'
+#       (without nixpkgs' `ocaml<version>-' prefix).
 #   packages.ocaml
 #       That, with no extra library.
 #   checks.ocaml-conformance
@@ -53,8 +54,13 @@ let
         );
   };
 
-  # The findlib names a library installs.
-  findlibNames = library: library.passthru.libraries or [ (library.pname or library.name) ];
+  # The findlib names a library installs: its `passthru.libraries', else its
+  # pname without nixpkgs' `ocaml<version>-' prefix (`ocaml5.5.2-fmt' is `fmt').
+  findlibNames =
+    library:
+    library.passthru.libraries or [
+      (builtins.elemAt (builtins.match "(ocaml[0-9.]+-)?(.*)" (library.pname or library.name)) 1)
+    ];
 
   mkOcamlEngine =
     pkgs:
