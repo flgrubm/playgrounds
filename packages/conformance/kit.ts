@@ -7,7 +7,8 @@
  *   3. initialize, and the playground capability equal to the manifest's outputs;
  *   4. diagnostics, hover and completion, where the server offers them;
  *   5. every output on every example, every item valid for its kind, and
- *      each example's `run` text equal to its `expected` file;
+ *      each example's `run` text (its text, ANSI and code items) equal to its
+ *      `expected` file, with the status the example declares (default ok);
  *   6. cancellation: an answer (or RequestCancelled) soon after a cancel,
  *      or else a worker the host would restart, which is said, not failed;
  *   7. no request outside the package's files, ever.
@@ -55,13 +56,21 @@ export interface KitOptions {
   patienceMs?: number;
 }
 
-const TEXT_KINDS = new Set(["text/plain", "text/x-ansi"]);
+const TEXT_KINDS = new Set(["text/plain", "text/x-ansi", "application/vnd.playground.code+json"]);
 
-/** The text an output's items print: plain and ANSI text, in order, as the host shows them. */
+/**
+ * The text an output's items print, in order, replaced and cleared as the host
+ * does: plain and ANSI text, and code, which is a block of its own (it ends
+ * its line).
+ */
 export function printedText(items: Item[]): string {
   return applyItems([], items)
     .filter((i) => TEXT_KINDS.has(i.kind))
-    .map((i) => (i.kind === "text/plain" ? String(i.data) : (i.data as { text: string }).text))
+    .map((i) => {
+      if (i.kind === "text/plain") return String(i.data);
+      const { text } = i.data as { text: string };
+      return i.kind === "text/x-ansi" || text.endsWith("\n") ? text : `${text}\n`;
+    })
     .join("");
 }
 
@@ -358,13 +367,14 @@ async function checkVariant(
           if (output.id === "run" && example.expected) {
             const expected = await readFile(join(dir, example.expected), "utf8");
             const got = printedText(items);
+            const status = example.status ?? "ok";
             note(
               check,
-              got === expected && result.status === "ok",
+              got === expected && result.status === status,
               got === expected
-                ? result.status === "ok"
+                ? result.status === status
                   ? undefined
-                  : "status error"
+                  : `status ${result.status}, expected ${status}`
                 : `printed ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`,
             );
           } else note(check, true);

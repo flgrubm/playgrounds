@@ -40,7 +40,7 @@ added without a new version.
 | `editor?` | `{ comments?, brackets?, indentUnit?, module? }`. `module` is a CodeMirror `LanguageSupport` module that replaces the grammar inside the editor. |
 | `workers` | one or more workers (§3) |
 | `outputs` | what the package can produce (§5): tabs the UI shows before activation |
-| `examples` | `{ name, path, expected? }`. The conformance kit runs each and compares the `run` output's text with `expected`. |
+| `examples` | `{ name, path, expected?, status? }`. The conformance kit runs each and compares the `run` output's text (text, ANSI and code items) with `expected`, and its status with `status` (default `ok`; `error` for an example that shows an error). |
 | `renderers?` | `{ kind, module }` for each kind of your own (§5.4) |
 
 ## 3. Workers

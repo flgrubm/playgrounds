@@ -137,6 +137,8 @@ export const manifestSchema = refine(
         path: packagePath,
         /** What the `run` output prints for it, as text: the conformance kit compares. */
         expected: optional(packagePath),
+        /** The status `run` answers with: `ok` unless the example shows an error (default `ok`). */
+        status: optional(oneOf(["ok", "error"] as const)),
       }),
     ),
     /** Custom renderers (D13): an item kind, and the module that draws it. */

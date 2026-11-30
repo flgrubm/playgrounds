@@ -64,6 +64,37 @@ describe("the conformance kit", () => {
     expect(text).toMatch(/FAIL server:js: start: [\s\S]*no luck/);
   });
 
+  it("expects the status an example declares, ok by default", async () => {
+    const wrong = await echo((s, source) => {
+      source.examples[0] = { ...(source.examples[0] as object), status: "error" } as never;
+      return s;
+    });
+    expect(report(await checkPackage(wrong, options))).toMatch(
+      /FAIL server:js: run on world: status ok, expected error/,
+    );
+    const right = await echo((s, source) => {
+      source.examples[0] = { ...(source.examples[0] as object), status: "ok" } as never;
+      return s;
+    });
+    expect(report(await checkPackage(right, options))).not.toContain("FAIL");
+  });
+
+  it("prints code as a block of its own", () => {
+    expect(
+      printedText([
+        { kind: "text/x-ansi", data: { stream: "stdout", text: "out\n" } },
+        {
+          kind: "application/vnd.playground.code+json",
+          data: { language: "text", text: "val x : int = 1" },
+        },
+        {
+          kind: "application/vnd.playground.code+json",
+          data: { language: "text", text: "val y : int = 2\n" },
+        },
+      ]),
+    ).toBe("out\nval x : int = 1\nval y : int = 2\n");
+  });
+
   it("prints text as the host shows it", () => {
     expect(
       printedText([
