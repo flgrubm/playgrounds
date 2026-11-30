@@ -1,7 +1,7 @@
 /**
  * A package's worker in a Node.js worker thread, in the world the sandbox
  * frame gives it in a browser (../frame/world.ts): `self`, `postMessage`,
- * message events, its own files and nothing else. No network: `fetch`
+ * message events, its own files and nothing else (no `process` either). No network: `fetch`
  * answers only the package's files, and `XMLHttpRequest`, `WebSocket` and
  * `EventSource` are taken away. A request the world refused is reported to
  * the kit, which fails the package on it.
@@ -27,6 +27,9 @@ if (!port) throw new Error("node-worker.ts runs as a worker thread");
 const scope = globalThis as unknown as WorldScope & Record<string, unknown>;
 scope["self"] = globalThis;
 for (const name of ["XMLHttpRequest", "WebSocket", "EventSource"]) delete scope[name];
+// A browser worker has no `process`: a loader that finds one takes Node's
+// file system, not the world's `fetch`, and so is not tested as it runs there.
+Object.defineProperty(globalThis, "process", { value: undefined, configurable: true });
 
 const target = new EventTarget();
 scope.addEventListener = target.addEventListener.bind(target) as WorldScope["addEventListener"];
