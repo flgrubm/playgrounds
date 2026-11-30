@@ -159,6 +159,7 @@ in
             config.packages.lambda
             config.packages.python
             config.packages.rocq
+            config.packages.haskell
           ];
         };
 
@@ -192,6 +193,7 @@ in
                       lambda.enable = true;
                       python.enable = true;
                       rocq.enable = true;
+                      haskell.enable = true;
                     };
                   };
                 };

@@ -80,6 +80,10 @@
           name = "rocq";
           path = config.packages.rocq;
         }
+        {
+          name = "haskell";
+          path = config.packages.haskell;
+        }
       ];
     in
     {
