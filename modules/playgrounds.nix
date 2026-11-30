@@ -155,6 +155,7 @@ in
             config.packages.javascript
             config.packages.typescript
             config.packages.effekt
+            config.packages.lambda
           ];
         };
 
@@ -184,6 +185,7 @@ in
                       javascript.enable = true;
                       typescript.enable = true;
                       effekt.enable = true;
+                      lambda.enable = true;
                     };
                   };
                 };

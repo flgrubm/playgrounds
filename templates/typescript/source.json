@@ -1,0 +1,85 @@
+{
+  "id": "lambda",
+  "name": "λ-calculus",
+  "version": "1.0.0",
+  "description": "The untyped λ-calculus: normal forms, reduction steps, de Bruijn form, syntax trees and graphs. The TypeScript template.",
+  "aliases": ["lam"],
+  "extensions": [".lam"],
+  "grammar": { "scopeName": "source.lambda", "path": "lambda.tmLanguage.json" },
+  "editor": { "comments": { "line": "--" }, "brackets": [["(", ")"]], "indentUnit": "  " },
+  "workers": [
+    {
+      "id": "server",
+      "serves": ["lsp", "outputs"],
+      "variants": [
+        { "runtime": "js", "entry": "server.js", "files": ["server.js"], "policy": "wasm" }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "run",
+      "title": "Normal form",
+      "triggers": ["run"],
+      "kinds": [
+        "application/vnd.playground.code+json",
+        "text/plain",
+        "application/vnd.playground.diagnostics+json"
+      ]
+    },
+    {
+      "id": "steps",
+      "title": "Steps",
+      "triggers": ["demand"],
+      "kinds": [
+        "application/vnd.playground.code+json",
+        "text/plain",
+        "application/vnd.playground.diagnostics+json"
+      ]
+    },
+    {
+      "id": "debruijn",
+      "title": "De Bruijn",
+      "triggers": ["change"],
+      "kinds": [
+        "application/vnd.playground.code+json",
+        "application/vnd.playground.diagnostics+json"
+      ]
+    },
+    {
+      "id": "tree",
+      "title": "Syntax tree",
+      "triggers": ["demand"],
+      "needs": "selection",
+      "kinds": [
+        "application/vnd.playground.tree+json",
+        "text/plain",
+        "application/vnd.playground.diagnostics+json"
+      ]
+    },
+    {
+      "id": "graph",
+      "title": "Graph",
+      "triggers": ["demand"],
+      "kinds": [
+        "application/vnd.playground.graph+json",
+        "text/plain",
+        "application/vnd.playground.diagnostics+json"
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "name": "Identity",
+      "path": "examples/identity.lam",
+      "expected": "examples/identity.expected"
+    },
+    {
+      "name": "Church numerals",
+      "path": "examples/church.lam",
+      "expected": "examples/church.expected"
+    },
+    { "name": "A syntax error", "path": "examples/error.lam", "status": "error" }
+  ],
+  "license": "GPL-3.0-or-later"
+}

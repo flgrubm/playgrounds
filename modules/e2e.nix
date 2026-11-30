@@ -53,6 +53,10 @@
           path = config.packages.koka;
         }
         {
+          name = "lambda";
+          path = config.packages.lambda;
+        }
+        {
           name = "javascript";
           path = config.packages.javascript;
         }
