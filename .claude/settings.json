@@ -55,10 +55,16 @@
       "Bash(nix run .#deploy *)",
       "Bash(jj git remote *)",
       "Bash(gh repo *)",
-      "Bash(gh api *)",
       "Bash(gh pr *)",
       "Bash(gh release *)",
-      "Bash(npm publish *)"
+      "Bash(npm publish *)",
+      "Bash(gh api * -X *)",
+      "Bash(gh api * --method *)",
+      "Bash(gh api * -f *)",
+      "Bash(gh api * -F *)",
+      "Bash(gh api * --field *)",
+      "Bash(gh api * --raw-field *)",
+      "Bash(gh api * --input *)"
     ],
     "allow": [
       "Bash(jj status *)",
@@ -104,7 +110,8 @@
       "Bash(biome lint *)",
       "Bash(biome format *)",
       "Bash(node packages/protocol/write-schemas.ts)",
-      "Bash(node packages/conformance/cli.ts *)"
+      "Bash(node packages/conformance/cli.ts *)",
+      "Bash(gh api *)"
     ]
   },
   "hooks": {
