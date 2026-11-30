@@ -1,0 +1,41 @@
+import haskell from "@shikijs/langs/haskell";
+import ocaml from "@shikijs/langs/ocaml";
+import { describe, expect, it } from "vitest";
+import { escapeHtml, type Grammar, Highlighter } from "./highlight.ts";
+
+const grammars = [...ocaml, ...haskell] as unknown as Grammar[];
+const h = new Highlighter(grammars);
+
+describe("highlighting", () => {
+  it("finds grammars by name and scope name", () => {
+    expect(h.language("ocaml")).toBe("ocaml");
+    expect(h.language("source.ocaml")).toBe("ocaml");
+    expect(h.language("cobol")).toBeUndefined();
+  });
+
+  it("gives classes, never colours", () => {
+    const tokens = h.tokenize("ocaml", 'let x = "hi" (* note *)');
+    const at = (text: string) =>
+      tokens.find((t) => 'let x = "hi" (* note *)'.slice(t.from, t.to).includes(text));
+    expect(at("let")?.classes).toMatch(/pg-t-keyword/);
+    expect(at("hi")?.classes).toMatch(/pg-t-string/);
+    expect(at("note")?.classes).toMatch(/pg-t-comment/);
+    for (const t of tokens) expect(t.classes).toMatch(/^(pg-t-[a-z-]+( |$))*$/);
+  });
+
+  it("carries state across lines, as the editor does line by line", () => {
+    const first = h.tokenizeLine("ocaml", "(* a comment", undefined);
+    const second = h.tokenizeLine("ocaml", "   still a comment *) let y = 1", first.state);
+    expect(second.tokens[0]?.classes).toMatch(/pg-t-comment/);
+    const whole = h.tokenize("haskell", "{- one\n two -}\nmain = pure ()");
+    expect(whole.find((t) => t.from === 7)?.classes).toMatch(/pg-t-comment/);
+  });
+
+  it("writes HTML with classes, escaped, without style attributes", () => {
+    const html = h.toHtml("ocaml", 'let lt = "<b>" && true');
+    expect(html).toContain("&lt;b&gt;");
+    expect(html).not.toMatch(/style=/);
+    expect(html).toContain('class="pg-t-keyword"');
+    expect(escapeHtml("a<b&c>")).toBe("a&lt;b&amp;c&gt;");
+  });
+});

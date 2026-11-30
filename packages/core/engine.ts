@@ -13,7 +13,9 @@
  *   `initialize` request and every open document's text from what passes
  *   through it, so that it can restart the workers and replay both.
  * - **Outputs.** `produce` and `action` stream items, time out (cancel, wait
- *   250 ms, restart), and fail with `Timeout` when they do.
+ *   250 ms, restart), and fail with `Timeout` when they do. The editor's
+ *   `LSPClient` batches document changes: `await flush(client)` (./lsp.ts)
+ *   before `produce`, so the worker has the text the reader sees.
  */
 import {
   checkItem,
