@@ -920,6 +920,30 @@ notices beside it). No `@typescript/vfs`: the host is a page of code over `libs.
   completion, each example, cancellation), `*-examples`, Vitest for `inspect` and positions,
   and `tests/javascript.spec.ts`, `tests/typescript.spec.ts` in Chromium, Firefox and WebKit.
 
+### D28. The Python package (2026-11-30)
+`languages/python` and `modules/languages/python.nix`: `packages.python` (id `python`,
+aliases `py`, `python3`, extensions `.py`, `.pyi`). D21's route, in two workers.
+
+- **`run`: Pyodide 314.0.8** (CPython 3.14 on WebAssembly), from its `pyodide-core` release
+  tarball, pinned by hash. Loaded offline from the package's files: no package index, so the
+  standard library only. Its loader is an ES module; the classic worker imports it with
+  `import()` of `self.playground.url(…)`. `runner.py` runs each program in a fresh namespace
+  and streams stdout and stderr as `text/x-ansi`. An exception ends the run with its
+  traceback, status `error` and a diagnostic at its line.
+- **No interrupt.** `KeyboardInterrupt` needs SharedArrayBuffer (D7). A program that never
+  ends is the host's timeout, which restarts the run worker.
+- **`lsp`: ty** (Astral's type checker and language server, MIT), built to WebAssembly from
+  the ruff monorepo at tag 0.17.6 (`_python/ty.nix`; every crate by its Cargo.lock checksum,
+  wasm-bindgen's tool at the crate's exact version). Diagnostics, hover, completion and
+  semantic tokens (modules show as namespaces, which the grammar cannot tell). Its typeshed
+  is built in.
+- **Two workers, not one,** so a runaway program restarts the runner and not the editor.
+- **Grammar:** Shiki's Python grammar (MIT).
+- **Size:** 36 MB on disk, most of it Pyodide's standard library and ty's module.
+- **Licences:** Pyodide MPL-2.0, CPython PSF-2.0, ty MIT; all compatible.
+- **Checks:** `python-conformance` (a diagnostic, hover, completion, every example,
+  cancellation) and `python-examples`; `tests/python.spec.ts` in three browsers.
+
 ### D29. The Rocq package (2026-11-30)
 `languages/rocq` and `modules/languages/rocq.nix`: `packages.rocq` (id `rocq`, aliases `coq`,
 `v`, extension `.v`). D21's route: coq-lsp's WebAssembly worker, with Rocq 9.1.0 and its
@@ -997,6 +1021,33 @@ Stdlib.
   Chromium, Firefox and WebKit, which also asserts that `SharedArrayBuffer` is undefined there.
   Each browser starts the worker, checks a document and answers in under four seconds, the
   package being served from the same machine.
+
+### D31. The Rust package (2026-11-30)
+`languages/rust` and `modules/languages/rust.nix`: `packages.rust` (id `rust`, alias `rs`,
+extension `.rs`). Check only, as D21 says: diagnostics, hover, completion, and `expand`
+(the macro at the cursor, expanded). No Run: every rustc built for the browser needs
+threads.
+
+- **rust-analyzer as a library.** Its `ra_ap_*` crates 0.0.358 from crates.io, behind
+  `languages/rust/analyzer`, built by crane for `wasm32-unknown-unknown` and bound by
+  wasm-bindgen (`no-modules`). One classic worker, `server.js`, holds the glue and the
+  server.
+- **A fixed crate graph,** as the ink! playground's: the document is the root of crate
+  `main`, which depends on `std`, `core` and `alloc`, loaded from `sysroot.json` (the
+  toolchain's `rust-src`, plus `hashbrown`, which std depends on). Nothing reads a file
+  system, calls rustc or runs cargo. Left out: `core_arch`, `portable-simd`, `backtrace`
+  and tests, which are most of the size and of the first analysis' time.
+- **Pinned:** rust-overlay's stable 1.100.1 for the build and the sources, so they agree;
+  every crate by hash; salsa 0.28.5 and unicode-properties 0.1.4, which rust-analyzer is
+  built against. One patch: `Path::is_absolute` is false on this target, and
+  rust-analyzer asserts absolute paths.
+- **Size:** 26 MB on disk.
+- **Licences:** rust-analyzer, wasm-bindgen, hashbrown and the standard library are
+  MIT OR Apache-2.0; `crates.txt` lists every linked crate's licence. Grammar: Shiki's (MIT).
+- **Checks:** `rust-conformance`, `rust-examples` (with a macro expanded),
+  `rust-wasm-bindgen` (the tool's version equals the crate's); `tests/rust.spec.ts` in three
+  browsers.
+- **Revisit** when a single-threaded `rustc.wasm` exists: Run then fits.
 
 ## 4. Repository layout
 
