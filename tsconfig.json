@@ -23,5 +23,5 @@
     "jsxImportSource": "solid-js"
   },
   "include": ["packages", "languages", "tests", "*.ts"],
-  "exclude": ["node_modules", "dist", "result", "**/vendor"]
+  "exclude": ["node_modules", "dist", "result", "**/vendor", "languages/typescript/examples"]
 }
