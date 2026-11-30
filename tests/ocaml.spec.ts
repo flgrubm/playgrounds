@@ -5,11 +5,12 @@
  * fail, the JavaScript toplevel does the same in the frame that allows eval.
  * Skipped where the package was not built in (PLAYGROUND_PACKAGES).
  */
+import { FULL, NONE } from "./sites.ts";
 import { expect, type Page, test } from "@playwright/test";
 
 const SITES = {
-  "full headers": "http://127.0.0.1:4310",
-  "no headers": "http://127.0.0.1:4311",
+  "full headers": FULL,
+  "no headers": NONE,
 } as const;
 
 const URI = "playground:///ocaml/main.ml";

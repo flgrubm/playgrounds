@@ -4,9 +4,10 @@
  * frame) shared by two playgrounds, outputs, and the second editor's
  * diagnostics once the first activated the language.
  */
+import { FULL } from "./sites.ts";
 import { expect, test } from "@playwright/test";
 
-const SITE = "http://127.0.0.1:4310";
+const SITE = FULL;
 
 test("two playgrounds share one engine, and break no policy", async ({ page }) => {
   const violations: string[] = [];
@@ -42,6 +43,11 @@ test("two playgrounds share one engine, and break no policy", async ({ page }) =
   // The other output, as a table.
   await second.locator(".pg-tab", { hasText: "Lines" }).click();
   await expect(second.locator(".pg-item-table td").first()).toHaveText('echo "two"');
+
+  // A graph, laid out by the host and drawn as SVG.
+  await second.locator(".pg-tab", { hasText: "Graph" }).click();
+  await expect(second.locator("svg.pg-item-graph .pg-graph-node")).toHaveCount(2);
+  await expect(second.locator("svg.pg-item-graph .pg-graph-edge")).toHaveCount(1);
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

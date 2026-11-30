@@ -10,9 +10,10 @@
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { FULL } from "./sites.ts";
 import { expect, test } from "@playwright/test";
 
-const SITE = "http://127.0.0.1:4310";
+const SITE = FULL;
 const URI = "playground:///koka/main.kk";
 const PROGRAM = 'fun main()\n  println("Hello from Koka")\n';
 

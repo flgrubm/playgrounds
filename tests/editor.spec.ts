@@ -4,9 +4,10 @@
  * from the package's grammar before activation, and diagnostics and Run from
  * its server after (docs/plan.md D9–D11).
  */
+import { FULL } from "./sites.ts";
 import { expect, test } from "@playwright/test";
 
-const SITE = "http://127.0.0.1:4310";
+const SITE = FULL;
 const URI = "playground:///ed/main.echo";
 
 test("highlights, shows the server's diagnostics, runs on Mod+Enter, and breaks no policy", async ({

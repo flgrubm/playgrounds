@@ -4,6 +4,7 @@
 // the full headers, one with none, since the frame must be contained on a
 // host that sends no headers (docs/plan.md D6).
 import { defineConfig, devices } from "@playwright/test";
+import { FULL, NONE, PORTS } from "./tests/sites.ts";
 
 const dir = process.env["E2E_DIR"] ?? ".cache/e2e";
 
@@ -21,13 +22,13 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `node tests/server.ts ${dir} 4310 full`,
-      url: "http://127.0.0.1:4310/frames.json",
+      command: `node tests/server.ts ${dir} ${PORTS.full} full`,
+      url: `${FULL}/frames.json`,
       reuseExistingServer: !process.env["CI"],
     },
     {
-      command: `node tests/server.ts ${dir} 4311 none`,
-      url: "http://127.0.0.1:4311/frames.json",
+      command: `node tests/server.ts ${dir} ${PORTS.none} none`,
+      url: `${NONE}/frames.json`,
       reuseExistingServer: !process.env["CI"],
     },
   ],

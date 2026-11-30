@@ -4,11 +4,12 @@
  * with none; a hostile package's every attempt to get out is refused, and
  * the server sees no request it did not expect.
  */
+import { FULL, NONE } from "./sites.ts";
 import { expect, type Page, test } from "@playwright/test";
 
 const SITES = {
-  "full headers": "http://127.0.0.1:4310",
-  "no headers": "http://127.0.0.1:4311",
+  "full headers": FULL,
+  "no headers": NONE,
 } as const;
 
 /** Attempts that may succeed inside the frame's own opaque origin, never the site's. */
