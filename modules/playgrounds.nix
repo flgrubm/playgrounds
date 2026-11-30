@@ -1,0 +1,201 @@
+# Playgrounds for a site, and the flake module other flakes use to get them
+# (docs/plan.md D17, D19).
+#
+#   lib.mkPlaygrounds { pkgs, base ? "/playgrounds/", packages }
+#       A directory to serve at `base`: the frame documents, the element,
+#       each package in a directory named by its content, index.json, and
+#       headers/{_headers,nginx.conf,Caddyfile} (packages/build/site.ts).
+#   flake.playgroundEngines.<id> = pkgs: args: package
+#       How a language's package is built with arguments (such as OCaml's
+#       `libraries'); a language's module adds its own.
+#   flakeModules.default
+#       For dendritic consumers, per system:
+#         playgrounds.languages.<id> = { enable = true; …args };
+#         playgrounds.custom.<id> = <a package from lib.mkLanguage>;
+#         playgrounds.base = "/playgrounds/";
+#       gives packages.playgrounds.
+#
+#   packages.echo           the conformance kit's echo language, as a demo
+#   packages.playgrounds    this flake's own, with every language it builds
+#   checks.playgrounds      it assembles, and index.json lists each package
+#   checks.flake-module     a consumer flake that enables echo through
+#                           flakeModules.default gets the same packages
+{
+  config,
+  inputs,
+  lib,
+  withSystem,
+  ...
+}:
+let
+  tools = lib.fileset.toSource {
+    root = ../.;
+    fileset = lib.fileset.difference (lib.fileset.unions [
+      ../packages/protocol
+      ../packages/build
+      ../packages/headers
+    ]) (lib.fileset.fileFilter (f: lib.hasSuffix ".test.ts" f.name || f.name == "golden") ../packages);
+  };
+
+  mkPlaygrounds =
+    {
+      pkgs,
+      base ? "/playgrounds/",
+      packages,
+    }:
+    withSystem pkgs.stdenv.hostPlatform.system (
+      { config, ... }:
+      pkgs.runCommand "playgrounds" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
+        node ${tools}/packages/build/site.ts $out ${lib.escapeShellArg base} \
+          ${config.packages.frame} ${config.packages.element} ${lib.escapeShellArgs packages}
+      ''
+    );
+
+  engines = config.flake.playgroundEngines;
+  self = inputs.self;
+
+  # What a consumer's flake imports.
+  flakeModule =
+    { flake-parts-lib, lib, ... }:
+    {
+      options.perSystem = flake-parts-lib.mkPerSystemOption (
+        {
+          config,
+          pkgs,
+          system,
+          ...
+        }:
+        let
+          cfg = config.playgrounds;
+          builtIn =
+            id: args:
+            if engines ? ${id} then
+              engines.${id} pkgs args
+            else if args == { } && self.packages.${system} ? ${id} then
+              self.packages.${system}.${id}
+            else
+              throw "playgrounds: no built-in language ${id}${
+                lib.optionalString (args != { }) " that takes arguments"
+              }";
+          enabled = lib.filterAttrs (_: l: l.enable) cfg.languages;
+          packages =
+            lib.mapAttrsToList (id: l: builtIn id (removeAttrs l [ "enable" ])) enabled
+            ++ lib.attrValues cfg.custom;
+        in
+        {
+          options.playgrounds = {
+            base = lib.mkOption {
+              type = lib.types.str;
+              default = "/playgrounds/";
+              description = "Where the site serves the playgrounds.";
+            };
+            languages = lib.mkOption {
+              type = lib.types.attrsOf (
+                lib.types.submodule {
+                  freeformType = lib.types.attrsOf lib.types.raw;
+                  options.enable = lib.mkEnableOption "this built-in language";
+                }
+              );
+              default = { };
+              description = "Built-in languages, by id, with the arguments of their engine (such as `libraries`).";
+            };
+            custom = lib.mkOption {
+              type = lib.types.attrsOf lib.types.package;
+              default = { };
+              description = "Packages of other languages, made with `lib.mkLanguage`.";
+            };
+          };
+          config.packages = lib.mkIf (packages != [ ]) {
+            playgrounds = self.lib.mkPlaygrounds {
+              inherit pkgs packages;
+              inherit (cfg) base;
+            };
+          };
+        }
+      );
+    };
+in
+{
+  imports = [ inputs.flake-parts.flakeModules.flakeModules ];
+
+  # Declared so that each module can add its functions (language-lib.nix,
+  # this file, each language's module).
+  options.flake.lib = lib.mkOption {
+    type = lib.types.lazyAttrsOf lib.types.raw;
+    default = { };
+    description = "Functions for other flakes: mkLanguage, checkLanguage, mkPlaygrounds, each language's engine.";
+  };
+
+  options.flake.playgroundEngines = lib.mkOption {
+    type = lib.types.lazyAttrsOf lib.types.raw;
+    default = { };
+    description = "Per language id, `pkgs: args: package`: its package built with arguments.";
+  };
+
+  config = {
+    flake.lib.mkPlaygrounds = mkPlaygrounds;
+    flake.flakeModules.default = flakeModule;
+
+    perSystem =
+      {
+        config,
+        pkgs,
+        system,
+        ...
+      }:
+      let
+        echoDir = ../packages/conformance/fixtures/echo;
+        echo = inputs.self.lib.mkLanguage pkgs {
+          id = "echo";
+          src = echoDir;
+          source = lib.importJSON (echoDir + "/source.json");
+        };
+      in
+      {
+        packages.echo = echo;
+        packages.playgrounds = mkPlaygrounds {
+          inherit pkgs;
+          packages = [ echo ];
+        };
+
+        checks.flake-module =
+          let
+            consumer =
+              inputs.flake-parts.lib.mkFlake
+                {
+                  inputs = {
+                    inherit (inputs) nixpkgs flake-parts;
+                    self = {
+                      outPath = ./.;
+                      inputs = { };
+                    };
+                  };
+                }
+                {
+                  systems = [ system ];
+                  imports = [ inputs.self.flakeModules.default ];
+                  perSystem = {
+                    _module.args.pkgs = pkgs;
+                    playgrounds.languages.echo.enable = true;
+                  };
+                };
+          in
+          pkgs.runCommand "check-flake-module" { } ''
+            diff ${consumer.packages.${system}.playgrounds}/index.json ${config.packages.playgrounds}/index.json
+            touch $out
+          '';
+
+        checks.playgrounds = pkgs.runCommand "check-playgrounds" { nativeBuildInputs = [ pkgs.jq ]; } ''
+          dir=${config.packages.playgrounds}
+          for f in frames.json index.json element/code-playground.js headers/_headers headers/nginx.conf headers/Caddyfile; do
+            [ -s "$dir/$f" ] || { echo "missing $f" >&2; exit 1; }
+          done
+          path=$(jq -r '.packages[] | select(.id == "echo") | .path' "$dir/index.json")
+          [[ "$path" =~ ^packages/echo\.[0-9a-f]{12}/$ ]] || { echo "bad path $path" >&2; exit 1; }
+          [ -s "$dir/$path/manifest.json" ] || { echo "no manifest at $path" >&2; exit 1; }
+          grep -q "frame-ancestors 'self'" "$dir/headers/_headers"
+          touch $out
+        '';
+      };
+  };
+}
