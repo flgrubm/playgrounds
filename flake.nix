@@ -76,6 +76,16 @@
       url = "github:oxcaml/opam-repository/afddc8337950dbc02863fe30ae58735a1cf2719f";
       flake = false;
     };
+
+    # Python's language server, ty, built to WebAssembly from Astral's ruff
+    # monorepo (modules/languages/python.nix): a Rust toolchain with the wasm
+    # target, and crane to build the workspace from its Cargo.lock.
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    crane.url = "github:ipetkov/crane";
   };
 
   outputs = inputs: inputs.flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules);
