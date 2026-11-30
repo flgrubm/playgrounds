@@ -99,10 +99,13 @@ const harness = {
       textDocument: { uri, languageId: id, version: 1, text },
     });
   },
-  async run(id: string, uri: string, output = "run") {
+  /** An output's result: a run, or with a position an output on demand there. */
+  async run(id: string, uri: string, output = "run", at?: { line: number; character: number }) {
     const streamed: Item[] = [];
     const result = await get(id).engine.produce(
-      { output, textDocument: { uri }, trigger: "run" },
+      at
+        ? { output, textDocument: { uri }, trigger: "demand", range: { start: at, end: at } }
+        : { output, textDocument: { uri }, trigger: "run" },
       (items) => streamed.push(...items),
     );
     return { streamed, result };
