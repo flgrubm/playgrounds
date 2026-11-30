@@ -32,7 +32,7 @@ built (`docs/plan.md` §6).
 | JavaScript, TypeScript | TypeScript 6.0.3's `transpileModule`, then the program imported from a `blob:` URL | TypeScript's language service | built (`nix build .#typescript`, `.#javascript`: 1.2 MB each) |
 | Effekt | Effekt's compiler (Scala.js) | Effekt's language server | built (`nix build .#effekt`: 0.5 MB) |
 | Rocq | coq-lsp 0.2.4's WebAssembly build (Rocq 9.1, Stdlib) | the same, with the goals at the cursor | built (`nix build .#rocq`: 27 MB) |
-| Haskell | GHC on its WebAssembly backend | diagnostics and types from GHC | planned |
+| Haskell | GHC 9.14 on its WebAssembly backend, in the bytecode interpreter | diagnostics from GHC (no hover) | built (`nix build .#haskell`: 35 MB) |
 
 The OCaml package is built from `languages/ocaml` by `modules/languages/ocaml.nix`;
 `lib.mkOcamlEngine pkgs { libraries = [ … ]; }` adds findlib libraries to its toplevel and to

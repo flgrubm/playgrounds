@@ -817,6 +817,62 @@ Effekt 0.82.0.
   using `local_` and `stack_` runs, and a module that does not compile and failing probes each
   fall back to the JavaScript toplevel. The OCaml package's `behaviour` check is not repeated.
 
+### D26. The Haskell package (2026-11-30)
+`languages/haskell` and `modules/languages/haskell.nix` (`packages.haskell`,
+`lib.mkHaskellEngine`): the route of D15, built.
+
+- **What runs.** The published GHC 9.14 build (snapshot 2025-10-31): the GHC API and a 41 kB
+  driver module, linked by `dyld.mjs` into one memory, running the program in GHC's bytecode
+  interpreter. Pinned by sha256 (`dyld.mjs`, `prelude.mjs`, `post-link.mjs`, `rootfs.tar.zst`)
+  from commit `c57d8b6` of haskell-wasm/ghc-in-browser's `gh-pages`. No SharedArrayBuffer,
+  threads or JSPI.
+- **One worker, `ghc`, serving `lsp` and `outputs`.** GHC's session is not reentrant, so
+  requests queue (a typecheck that a newer edit has superseded is skipped); a second worker
+  would double the memory. Policy `eval`: the linker builds the driver's imports with
+  `new Function`. A classic worker; the linker, which uses top-level `await`, is bundled into
+  `ghc.mjs` and imported from a `blob:` URL.
+- **Changes to the build's files.**
+  - `dyld.mjs` imported the WASI shim from a CDN at run time. The shim
+    (haskell-wasm/browser_wasi_shim, commit `f340f01`, the last before that build; MIT OR
+    Apache-2.0) is pinned by hash, bundled from its source, and the one import line is
+    patched (`build.ts` fails if the line changes).
+  - The root file system is unpacked at build time (`rootfs.ts`): each of the 42 libraries is a
+    file of its own, and the other 1129 files are one pack with an index. The worker compiles
+    a library straight from its download (a `fetchWasm` that answers from the file), so a
+    134 MB library is never copied into JavaScript memory. The interface files of the `ghc`
+    package are left out (37 MB; only a program importing `GHC.*` reads them); nothing else
+    needed excluding (there is no Cabal).
+  - The shim's `lineBuffered` holds the last line until a newline; the worker replaces it so
+    that a program's `putStr "x"` appears in its own run.
+- **`run`.** `status: "ok"` with `text/x-ansi` items (the program's stdout streamed, its
+  stderr). A compile error gives `status: "error"` and a diagnostics item, from
+  `-fdiagnostics-as-json` (GHC 9.14 has it: one JSON object per stderr line, with span, code
+  and message). An exception the program does not catch ends the run with `status: "error"`;
+  GHC reports it as a panic, which the worker unwraps to the exception's text. GHC's
+  `[1 of 2] Compiling` line is dropped. Hidden context files are not used (a prelude would
+  break a module header). `timeoutMs` is 120 s.
+- **Diagnostics while typing** are the same call with `-fno-code -Wall` (a typecheck, 20 to
+  100 ms once GHC is up).
+- **No hover, no completion.** They need the typechecked tree at a position, which the driver
+  does not offer. The driver is tied by ABI to exactly this GHC snapshot, so rebuilding it
+  needs ghc-wasm-meta's matching toolchain, which is not pinned here. Open question: pin
+  that toolchain and rebuild the driver with an entry for a type at a position.
+- **Grammar.** Shiki's `haskell` (`@shikijs/langs` 4.6.0, from the language-haskell extension,
+  BSD-3-Clause; Shiki is MIT), as JSON with both licences. Licences of the parts of the build:
+  `languages/haskell/LICENSES.md` (GHC and the boot libraries BSD-3-Clause, wasi-libc and
+  libc++ Apache-2.0 with LLVM exception, libffi MIT).
+- **Size.** 35 MB brotli (the library of GHC itself 21.8 MB, the pack 4.4 MB), 216 MB unpacked.
+- **Measured** (the e2e spec, on a busy 16-core machine, local server, Chromium / Firefox /
+  WebKit): GHC ready 3.6 s / 3.7 s / 9.7 s after the load began (Node.js: 3 s); the first run
+  then takes 0.8 s / 0.1 s / 0.3 s, a later one 20 to 60 ms. Peak resident memory of the
+  browser's processes: 0.7 GB / 3.7 GB / 3.6 GB (Node.js worker: 1.5 GB). Firefox and WebKit
+  start and run hello.
+- **Examples:** `hello`, `classes` (a type class) in the manifest; `type-error` (status `error`)
+  runs in `languages/haskell/check.ts` (`checks.haskell-examples`), which also runs an
+  exception, a program without `main`, a syntax error and output without a newline.
+- **Tested:** `checks.haskell-conformance`, `haskell-examples`, `tests/haskell.spec.ts` in the
+  three browsers (run, then a type error underlined while typing).
+
 ### D27. The JavaScript and TypeScript packages (2026-11-30)
 `languages/typescript` and `modules/languages/typescript.nix`: `packages.javascript` and
 `packages.typescript` (ids `javascript`, alias `js`; `typescript`, alias `ts`) from one

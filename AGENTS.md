@@ -46,6 +46,8 @@ site or app, with or without a framework; Solid and Astro get integrations of th
   modes in the grammar and in hover.
 - Done: the Rocq package (`languages/rocq`, `modules/languages/rocq.nix`, D29): coq-lsp's
   WebAssembly worker with Stdlib behind one adapter worker; run, goals, diagnostics and hover.
+- Done: the Haskell package (`languages/haskell`, `modules/languages/haskell.nix`, D26): GHC 9.14
+  as WebAssembly from a pinned published build; run and diagnostics in all three browsers.
 - Next: the other languages (§6 steps 5–6, D21), the Astro integration, storage.
 
 ## Hard rules
