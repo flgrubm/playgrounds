@@ -177,7 +177,11 @@ in
               };
             }
             ''
-              node $tools/languages/effekt/check.ts ${effekt} $tools/languages/effekt/examples
+              # The kit highlights with Shiki: node_modules beside the sources.
+              cp -r $tools src
+              chmod -R u+w src
+              ln -s ${config.packages.node-modules}/node_modules src/node_modules
+              node src/languages/effekt/check.ts ${effekt} src/languages/effekt/examples
               touch $out
             '';
       };
