@@ -102,6 +102,8 @@ export const EDITOR_CSS = `
 .cm-lintRange-warning { text-decoration-color: var(--pg-warning, #9a6700); }
 .cm-lintRange-info, .cm-lintRange-hint { text-decoration-color: var(--pg-info, #0969da); }
 ${ROLES.map((r) => `.pg-t-${r} { color: var(--pg-token-${r}, var(--pg-token-default-${r})); }`).join("\n")}
+.pg-t-type { color: var(--pg-token-type, var(--pg-token-default-function)); }
+.pg-t-variable { color: var(--pg-token-variable, inherit); }
 :host { --pg-token-default-keyword: #cf222e; --pg-token-default-string: #0a3069;
   --pg-token-default-string-expression: #0a3069; --pg-token-default-comment: #6e7781;
   --pg-token-default-constant: #0550ae; --pg-token-default-parameter: #953800;

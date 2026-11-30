@@ -45,13 +45,29 @@ addEventListener("message", function (event) {
       jsonrpc: "2.0",
       id: m.id,
       result: {
-        capabilities: { textDocumentSync: 1, hoverProvider: true, completionProvider: {}, experimental: { playground: { version: 1, outputs: OUTPUTS } } },
+        capabilities: { textDocumentSync: 1, hoverProvider: true, completionProvider: {}, semanticTokensProvider: { legend: { tokenTypes: ["type"], tokenModifiers: [] }, full: true }, experimental: { playground: { version: 1, outputs: OUTPUTS } } },
         serverInfo: { name: "echo" },
       },
     });
   if (m.method === "shutdown") return send({ jsonrpc: "2.0", id: m.id, result: null });
   if (m.method === "textDocument/hover")
     return send({ jsonrpc: "2.0", id: m.id, result: { contents: "echo: " + documents[m.params.textDocument.uri].length + " characters" } });
+  if (m.method === "textDocument/semanticTokens/full") {
+    // Capitalised words are types: something only the server says.
+    var data = [];
+    var prevLine = 0;
+    var prevStart = 0;
+    documents[m.params.textDocument.uri].split("\n").forEach(function (line, n) {
+      var re = /\b[A-Z][A-Za-z]*\b/g;
+      var hit;
+      while ((hit = re.exec(line))) {
+        data.push(n - prevLine, n === prevLine ? hit.index - prevStart : hit.index, hit[0].length, 0, 0);
+        prevLine = n;
+        prevStart = hit.index;
+      }
+    });
+    return send({ jsonrpc: "2.0", id: m.id, result: { data: data } });
+  }
   if (m.method === "textDocument/completion")
     return send({ jsonrpc: "2.0", id: m.id, result: [{ label: "echo" }, { label: "shout" }] });
   if (m.method === "playground/produce") {

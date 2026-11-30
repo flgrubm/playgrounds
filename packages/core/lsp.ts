@@ -6,6 +6,7 @@
  */
 import { LSPClient, languageServerExtensions } from "@codemirror/lsp-client";
 import { KINDS, PROTOCOL_VERSION } from "../protocol/index.ts";
+import { semanticTokens } from "./semantic-tokens.ts";
 import type { Engine } from "./engine.ts";
 
 /**
@@ -48,6 +49,7 @@ export function languageClient(engine: Engine, options: { timeoutMs?: number } =
     sanitizeHTML: sanitize,
     extensions: [
       ...languageServerExtensions(),
+      semanticTokens(),
       {
         clientCapabilities: {
           experimental: { playground: { version: PROTOCOL_VERSION, kinds: Object.keys(KINDS) } },

@@ -998,7 +998,10 @@ interface needs nothing prover-specific.
   (`packageSourceOverrides`), tried on a consumer's layout without changing it.
 - **O7.** Host features beyond the protocol: download an item, copy, full-screen, vi keys
   (the earlier build had vi keys).
-- **O8.** Which servers offer semantic tokens: Merlin-js, Effekt's, Koka's.
+- **O8. Host side done 2026-11-30.** The editor asks for `textDocument/semanticTokens/full`
+  when the server offers it (`core/semantic-tokens.ts`) and marks tokens with the grammar's
+  classes, plus `pg-t-type` and `pg-t-variable`. Which built-in servers offer them is per
+  package (their D sections).
 - **O9.** dagre's and d3-force's real sizes, and whether dagre's layered layout reads well
   for desugarings and proof trees.
 - **O10. Answered 2026-11-30: yes,** on `6.3.2+ox`, once its runtime reads OxCaml's rigid-variable ids (D25).

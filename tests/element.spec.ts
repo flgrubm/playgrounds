@@ -33,6 +33,9 @@ test("two playgrounds share one engine, and break no policy", async ({ page }) =
   await expect(first.locator(".pg-run")).toHaveText("Run");
   expect(await page.locator("iframe").count()).toBe(1);
 
+  // Semantic tokens from the server: a class the grammar never gives.
+  await expect(first.locator(".pg-t-type")).toHaveText("Shout");
+
   // The second shares the engine: no download, and its editor gets diagnostics.
   await expect(second.locator(".pg-run")).toHaveText("Run");
   await expect(second.locator(".cm-lintRange-error")).toHaveCount(1);

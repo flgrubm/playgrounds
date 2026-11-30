@@ -70,6 +70,7 @@ await writeFile(
     "<body><main>",
     '<code-playground id="first" language="echo" base="/">',
     '  echo "one"',
+    "  Shout",
     "</code-playground>",
     '<code-playground id="second" language="echo" base="/" storage="browser">',
     '  echo "two"',
