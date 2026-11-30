@@ -161,7 +161,10 @@ const IMPORT = /^import \* as (\$[\w$]+) from '\.\/([\w$]+\.mjs)';\s*$/gm;
  * directory and imported from it through the main context's loader.
  */
 export async function evaluate(modules: Map<string, string>, entry: string): Promise<void> {
-  const node = (globalThis as { process?: typeof process }).process?.getBuiltinModule;
+  // Under the conformance kit's Node world (docs/protocol.md §3.1); never in a browser.
+  const node = (
+    globalThis as { playground?: { node?: { getBuiltinModule: typeof process.getBuiltinModule } } }
+  ).playground?.node?.getBuiltinModule;
   const fs = node?.("node:fs");
   const vm = node?.("node:vm");
   const dir = fs?.mkdtempSync(`${node?.("node:os")?.tmpdir() ?? "/tmp"}/koka-`);

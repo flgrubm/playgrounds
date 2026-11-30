@@ -29,6 +29,9 @@ scope["self"] = globalThis;
 for (const name of ["XMLHttpRequest", "WebSocket", "EventSource"]) delete scope[name];
 // A browser worker has no `process`: a loader that finds one takes Node's
 // file system, not the world's `fetch`, and so is not tested as it runs there.
+// Code that must work differently under Node (it cannot import a blob: URL)
+// gets Node's modules from `self.playground.node` instead.
+const getBuiltinModule = process.getBuiltinModule.bind(process);
 Object.defineProperty(globalThis, "process", { value: undefined, configurable: true });
 
 const target = new EventTarget();
@@ -52,6 +55,7 @@ const started = installWorld(scope, {
     runInThisContext(readFileSync(path, "utf8"), { filename: path });
   },
   refused: (what) => port.postMessage({ type: "refused", what }),
+  node: { getBuiltinModule },
 });
 
 port.on("message", (data: unknown) => {

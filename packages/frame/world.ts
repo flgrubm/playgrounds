@@ -20,6 +20,8 @@ export interface WorldScope {
     files: readonly string[];
     url(path: string): string;
     starting(promise: PromiseLike<unknown>): void;
+    /** Only in the conformance kit's Node world (docs/protocol.md §3.1). */
+    node?: { getBuiltinModule(id: string): unknown };
   };
 }
 
@@ -32,6 +34,8 @@ export interface WorldOptions {
   importScripts?: (url: string) => void;
   /** A fetch the worker attempted that the world refused: the kit fails on it. */
   refused(what: string): void;
+  /** Node's module loader, under the conformance kit only: `self.playground.node`. */
+  node?: { getBuiltinModule(id: string): unknown };
 }
 
 /**
@@ -111,6 +115,7 @@ export function installWorld(scope: WorldScope, options: WorldOptions): () => Pr
     starting: (promise: PromiseLike<unknown>) => {
       starting.push(promise);
     },
+    ...(options.node ? { node: options.node } : {}),
   });
 
   // Messages: only strings (JSON-RPC) reach the worker's listeners, and those

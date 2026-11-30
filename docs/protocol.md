@@ -82,6 +82,10 @@ The frame's origin is opaque, and its policy allows no request.
   - `importScripts(path)` (classic workers) for any of your scripts.
   - `self.playground.url(path)`: a `blob:` URL of a file, for a loader that wants URLs.
   - `self.playground.files`: the paths you have.
+  - `self.playground.node`, only under the conformance kit in Node.js, never in a browser:
+    `{ getBuiltinModule }`, for code that must work differently there (Node cannot
+    `import()` a `blob:` URL). The kit's world has no `process`, as a browser worker has
+    none.
   - `self.playground.starting(promise)`: your worker is not ready until every promise given
     to it resolves, and is *unavailable* if one rejects. For a runtime that loads after your
     entry returned (a WebAssembly module): without it the host would call the worker ready
