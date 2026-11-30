@@ -49,6 +49,12 @@ interface Workspace {
   checkFile(handle: Handle): TyDiagnostic[];
   hover(handle: Handle, position: TyPosition): { markdown: string } | undefined;
   completions(handle: Handle, position: TyPosition): Completion[];
+  semanticTokens(handle: Handle): SemanticToken[];
+}
+interface SemanticToken {
+  readonly kind: number;
+  readonly range: Range;
+  free(): void;
 }
 interface TyModule {
   (options: { module_or_path: Response }): Promise<unknown>;
@@ -60,6 +66,30 @@ interface TyModule {
 
 importScripts("ty_wasm.js");
 declare const wasm_bindgen: TyModule;
+
+/**
+ * ty's semantic token kinds, in its enum's order (SemanticTokenKind in
+ * ty_wasm.js), as LSP's standard token types: the legend.
+ */
+const TOKEN_TYPES = [
+  "namespace",
+  "class",
+  "parameter",
+  "parameter",
+  "parameter",
+  "variable",
+  "property",
+  "function",
+  "method",
+  "keyword",
+  "string",
+  "number",
+  "decorator",
+  "enumMember",
+  "typeParameter",
+  "operator",
+  "regexp",
+];
 
 /** ty's severities (Info, Warning, Error, Fatal, Hint), as LSP's. */
 const SEVERITY = [3, 2, 1, 1, 4] as const;
@@ -104,7 +134,51 @@ async function start() {
   serve({
     name: "ty",
     version: wasm_bindgen.version(),
-    capabilities: { completionProvider: { triggerCharacters: ["."] } },
+    capabilities: {
+      completionProvider: { triggerCharacters: ["."] },
+      semanticTokensProvider: {
+        legend: { tokenTypes: TOKEN_TYPES, tokenModifiers: [] },
+        full: true,
+      },
+    },
+    requests: {
+      // LSP's relative encoding; a token over several lines is left out.
+      "textDocument/semanticTokens/full": (params) => {
+        const uri = (params as { textDocument?: { uri?: string } }).textDocument?.uri;
+        const known = uri === undefined ? undefined : files.get(uri);
+        if (!known) return { data: [] };
+        const tokens = workspace
+          .semanticTokens(known.handle)
+          .map((t) => {
+            const token = {
+              line: t.range.start.line - 1,
+              start: t.range.start.column - 1,
+              length: t.range.end.column - t.range.start.column,
+              single: t.range.start.line === t.range.end.line,
+              kind: t.kind,
+            };
+            t.free();
+            return token;
+          })
+          .filter((t) => t.single && t.length > 0)
+          .sort((a, b) => a.line - b.line || a.start - b.start);
+        const data: number[] = [];
+        let line = 0;
+        let start = 0;
+        for (const t of tokens) {
+          data.push(
+            t.line - line,
+            t.line === line ? t.start - start : t.start,
+            t.length,
+            t.kind,
+            0,
+          );
+          line = t.line;
+          start = t.start;
+        }
+        return { data };
+      },
+    },
     diagnose: (document) => {
       const handle = sync(document);
       const found: Diagnostic[] = [];

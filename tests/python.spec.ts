@@ -56,6 +56,8 @@ test("Python runs a program, answers hover, and shows a type error", async ({ pa
   const editor = page.locator("#editor-python");
   // The grammar colours the text before and after activation.
   await expect(editor.locator(".pg-t-keyword, .pg-t-storage").first()).toBeAttached();
+  // ty's semantic tokens: the module is a namespace, which the grammar cannot tell.
+  await expect(editor.locator(".pg-t-type").first()).toHaveText("asyncio", { timeout: 30_000 });
 
   // Run: Pyodide executes it (a top-level asyncio.run included) and it prints.
   await editor.locator(".cm-content").click();

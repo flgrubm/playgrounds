@@ -48,7 +48,7 @@ export async function openFrame(
       window.removeEventListener("message", onMessage);
       iframe.remove();
       reject(new FrameError(`the sandbox frame did not answer (${url})`));
-    }, options.timeoutMs ?? 15_000);
+    }, options.timeoutMs ?? 30_000);
     const onMessage = (event: MessageEvent) => {
       if (event.source !== iframe.contentWindow || !is(listening, event.data)) return;
       window.removeEventListener("message", onMessage);
