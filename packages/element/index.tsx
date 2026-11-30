@@ -1,0 +1,88 @@
+/// <reference types="vite/client" />
+/**
+ * `<code-playground>`: the Solid UI as a custom element, Solid bundled
+ * inside, for any page (docs/plan.md D10–D11).
+ *
+ *   <script type="module" src="/playgrounds/element/code-playground.js"></script>
+ *   <code-playground language="ocaml">let x = 1</code-playground>
+ *
+ * Attributes: `language` (a package id or alias), `base` (where the
+ * packages are; default `/playgrounds/`), `label` (the editor's accessible
+ * name), `readonly`. The code is the element's text, so it shows before the
+ * script runs and without it. The UI lives in a shadow root with a
+ * constructed stylesheet, so no page policy is involved; restyle it with
+ * `--pg-*` custom properties and `::part(toolbar|run|reset|editor|tabs|tab|output)`.
+ */
+import { render } from "solid-js/web";
+import { Registry } from "../core/registry.ts";
+import css from "../solid/playground.css?raw";
+import { Playground } from "../solid/Playground.tsx";
+
+const registries = new Map<string, Registry>();
+function registryFor(base: string): Registry {
+  const url = new URL(base, location.href).href;
+  let r = registries.get(url);
+  if (!r) {
+    r = new Registry(url);
+    registries.set(url, r);
+  }
+  return r;
+}
+
+let sheet: CSSStyleSheet | undefined;
+function stylesheet(): CSSStyleSheet {
+  if (!sheet) {
+    sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+  }
+  return sheet;
+}
+
+/** Code as written inside the element: common indentation and blank edges removed. */
+export function dedent(text: string): string {
+  const lines = text
+    .replace(/^\s*\n/, "")
+    .replace(/\n\s*$/, "")
+    .split("\n");
+  const indents = lines.filter((l) => l.trim()).map((l) => /^[ \t]*/.exec(l)?.[0].length ?? 0);
+  const common = indents.length ? Math.min(...indents) : 0;
+  return lines.map((l) => l.slice(common)).join("\n");
+}
+
+export class CodePlayground extends HTMLElement {
+  #dispose: (() => void) | undefined;
+
+  connectedCallback(): void {
+    if (this.#dispose) return;
+    const root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
+    root.adoptedStyleSheets = [stylesheet()];
+    const mount = document.createElement("div");
+    root.replaceChildren(mount);
+    const code = dedent(this.textContent ?? "");
+    const language = this.getAttribute("language") ?? "";
+    const registry = registryFor(this.getAttribute("base") ?? "/playgrounds/");
+    const label = this.getAttribute("label") ?? undefined;
+    const readOnly = this.hasAttribute("readonly");
+    this.#dispose = render(
+      () => (
+        <Playground
+          language={language}
+          code={code}
+          registry={registry}
+          {...(label ? { label } : {})}
+          readOnly={readOnly}
+        />
+      ),
+      mount,
+    );
+  }
+
+  disconnectedCallback(): void {
+    this.#dispose?.();
+    this.#dispose = undefined;
+    this.shadowRoot?.replaceChildren();
+  }
+}
+
+if (!customElements.get("code-playground"))
+  customElements.define("code-playground", CodePlayground);
