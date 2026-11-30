@@ -132,9 +132,7 @@ for (const name of names.sort()) {
   const got = await run(`def main() = {\n  val n = "x"\n  println("${interpolation}")\n}\n`);
   expect(
     "a warning comes with a program that runs",
-    got.status === "ok" &&
-      got.text === "x\n" &&
-      got.diagnostics.some((d) => d.includes("warning")),
+    got.status === "ok" && got.text === "x\n" && got.diagnostics.some((d) => d.includes("warning")),
     () => JSON.stringify(got),
   );
 }
