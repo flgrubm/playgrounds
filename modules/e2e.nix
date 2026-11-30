@@ -84,6 +84,10 @@
           name = "haskell";
           path = config.packages.haskell;
         }
+        {
+          name = "agda";
+          path = config.packages.agda;
+        }
       ];
     in
     {

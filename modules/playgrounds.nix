@@ -156,6 +156,7 @@ in
             config.packages.typescript
             config.packages.effekt
             config.packages.rust
+            config.packages.agda
             config.packages.lambda
             config.packages.python
             config.packages.rocq
@@ -190,6 +191,7 @@ in
                       typescript.enable = true;
                       effekt.enable = true;
                       rust.enable = true;
+                      agda.enable = true;
                       lambda.enable = true;
                       python.enable = true;
                       rocq.enable = true;
