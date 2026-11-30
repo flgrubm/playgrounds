@@ -48,6 +48,8 @@ site or app, with or without a framework; Solid and Astro get integrations of th
   WebAssembly worker with Stdlib behind one adapter worker; run, goals, diagnostics and hover.
 - Done: the Haskell package (`languages/haskell`, `modules/languages/haskell.nix`, D26): GHC 9.14
   as WebAssembly from a pinned published build; run and diagnostics in all three browsers.
+- Done: the Agda package (`languages/agda`, `modules/languages/agda.nix`, D30): Agda 2.8.0 as
+  WebAssembly, one run per request; check, goals, normalise, diagnostics and hover.
 - Next: the other languages (§6 steps 5–6, D21), the Astro integration, storage.
 
 ## Hard rules

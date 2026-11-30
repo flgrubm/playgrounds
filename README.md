@@ -33,6 +33,7 @@ built (`docs/plan.md` §6).
 | Effekt | Effekt's compiler (Scala.js) | Effekt's language server | built (`nix build .#effekt`: 0.5 MB) |
 | Rocq | coq-lsp 0.2.4's WebAssembly build (Rocq 9.1, Stdlib) | the same, with the goals at the cursor | built (`nix build .#rocq`: 27 MB) |
 | Haskell | GHC 9.14 on its WebAssembly backend, in the bytecode interpreter | diagnostics from GHC (no hover) | built (`nix build .#haskell`: 35 MB) |
+| Agda | Agda 2.8.0 on GHC's WebAssembly backend, one run per request, with part of the standard library | goals, types and diagnostics from Agda itself | built (`nix build .#agda`: 29 MB) |
 
 The OCaml package is built from `languages/ocaml` by `modules/languages/ocaml.nix`;
 `lib.mkOcamlEngine pkgs { libraries = [ … ]; }` adds findlib libraries to its toplevel and to
