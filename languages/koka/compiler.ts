@@ -68,41 +68,41 @@ function toDiagnostic(m: Message, text: string, skip: number): Diagnostic {
 function start(module: WebAssembly.Module, bundle: Bundle) {
   const files = filesOf(bundle);
   serve({
-  name: "koka",
-  version: bundle.version,
-  outputs: OUTPUTS,
-  produce: {
-    run: async ({ document, context, emit }) => {
-      // Hidden and visible context files come first, as one source: the
-      // document's own lines are `skip` lines further down.
-      const before = context.filter((c) => c.role === "prelude" || c.role === "setup");
-      const prefix = before.map((c) => `${c.text}\n`).join("");
-      const skip = prefix === "" ? 0 : prefix.split("\n").length - 1;
+    name: "koka",
+    version: bundle.version,
+    outputs: OUTPUTS,
+    produce: {
+      run: async ({ document, context, emit }) => {
+        // Hidden and visible context files come first, as one source: the
+        // document's own lines are `skip` lines further down.
+        const before = context.filter((c) => c.role === "prelude" || c.role === "setup");
+        const prefix = before.map((c) => `${c.text}\n`).join("");
+        const skip = prefix === "" ? 0 : prefix.split("\n").length - 1;
 
-      let pending = "";
-      let flushed = performance.now();
-      const flush = () => {
-        if (pending === "") return;
-        const item: Item = { kind: "text/x-ansi", data: { stream: "stdout", text: pending } };
-        pending = "";
-        flushed = performance.now();
-        emit([item]);
-      };
-      const outcome = await run(module, files, prefix + document.text, (text) => {
-        pending += text;
-        if (performance.now() - flushed > 40) flush();
-      });
-      flush();
+        let pending = "";
+        let flushed = performance.now();
+        const flush = () => {
+          if (pending === "") return;
+          const item: Item = { kind: "text/x-ansi", data: { stream: "stdout", text: pending } };
+          pending = "";
+          flushed = performance.now();
+          emit([item]);
+        };
+        const outcome = await run(module, files, prefix + document.text, (text) => {
+          pending += text;
+          if (performance.now() - flushed > 40) flush();
+        });
+        flush();
 
-      const diagnostics = outcome.messages.map((m) => toDiagnostic(m, document.text, skip));
-      const items: Item[] =
-        diagnostics.length === 0
-          ? []
-          : [{ kind: "application/vnd.playground.diagnostics+json", data: diagnostics }];
-      return { status: outcome.ok ? "ok" : "error", items };
+        const diagnostics = outcome.messages.map((m) => toDiagnostic(m, document.text, skip));
+        const items: Item[] =
+          diagnostics.length === 0
+            ? []
+            : [{ kind: "application/vnd.playground.diagnostics+json", data: diagnostics }];
+        return { status: outcome.ok ? "ok" : "error", items };
+      },
     },
-  },
-});
+  });
 }
 
 Promise.all([

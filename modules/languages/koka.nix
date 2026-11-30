@@ -101,18 +101,16 @@ let
 
       # The standard library and the modules, as sources and precompiled, by
       # the compiler itself.
-      stdlib =
-        pkgs.runCommand "koka-stdlib" { nativeBuildInputs = [ pkgs.nodejs_24 ]; }
-          ''
-            cp -r ${stdlibSources} work
-            chmod -R u+w work
-            mkdir -p work/languages/koka/node_modules/@bjorn3
-            ln -s ${
-              self.packages.${system}.koka-shim
-            } work/languages/koka/node_modules/@bjorn3/browser_wasi_shim
-            node work/languages/koka/stdlib.ts ${koka-compiler}/koka.wasm ${inputs.koka-dev}/lib \
-              ${modulesDir} ${lib.escapeShellArg engineVersion} $out
-          '';
+      stdlib = pkgs.runCommand "koka-stdlib" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
+        cp -r ${stdlibSources} work
+        chmod -R u+w work
+        mkdir -p work/languages/koka/node_modules/@bjorn3
+        ln -s ${
+          self.packages.${system}.koka-shim
+        } work/languages/koka/node_modules/@bjorn3/browser_wasi_shim
+        node work/languages/koka/stdlib.ts ${koka-compiler}/koka.wasm ${inputs.koka-dev}/lib \
+          ${modulesDir} ${lib.escapeShellArg engineVersion} $out
+      '';
 
       src = pkgs.runCommand "koka-package-src" { } ''
         mkdir -p $out/examples

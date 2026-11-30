@@ -67,47 +67,49 @@ async function loadModule(path: string): Promise<WebAssembly.Module> {
 }
 
 async function main(): Promise<void> {
-const [module, bundle] = await Promise.all([
-  loadModule("koka-lsp.wasm"),
-  fetch("stdlib.json").then((r) => r.json() as Promise<Bundle>),
-]);
-// The glue defines `globalThis.kokaJsffi`.
-scope.importScripts("jsffi.js");
+  const [module, bundle] = await Promise.all([
+    loadModule("koka-lsp.wasm"),
+    fetch("stdlib.json").then((r) => r.json() as Promise<Bundle>),
+  ]);
+  // The glue defines `globalThis.kokaJsffi`.
+  scope.importScripts("jsffi.js");
 
-const wasi = new WASI(
-  ["koka-lsp", "--language-server", "--lsstdio", ...FLAGS, "-v0"],
-  [],
-  [
-    new OpenFile(new File([])),
-    ConsoleStdout.lineBuffered(() => {}),
-    ConsoleStdout.lineBuffered(() => {}),
-    new PreopenDirectory("/", tree(filesOf(bundle))),
-  ],
-  { debug: false },
-);
-const exports: Record<string, unknown> = {};
-const instance = await WebAssembly.instantiate(module, {
-  ghc_wasm_jsffi: scope.kokaJsffi(exports),
-  wasi_snapshot_preview1: wasi.wasiImport as WebAssembly.ModuleImports,
-});
-Object.assign(exports, instance.exports);
-wasi.initialize(instance);
-
-scope.kokaPost = (message) => {
-  scope.postMessage(JSON.stringify(rewrite(JSON.parse(message), SERVER, HOST)));
-};
-const { start, handleMessage } = instance.exports as unknown as {
-  start(): Promise<void>;
-  handleMessage(message: string): Promise<void>;
-};
-await start();
-
-scope.addEventListener("message", (event) => {
-  if (typeof event.data !== "string") return;
-  handleMessage(JSON.stringify(rewrite(JSON.parse(event.data), HOST, SERVER))).catch((error: unknown) => {
-    console.error(error);
+  const wasi = new WASI(
+    ["koka-lsp", "--language-server", "--lsstdio", ...FLAGS, "-v0"],
+    [],
+    [
+      new OpenFile(new File([])),
+      ConsoleStdout.lineBuffered(() => {}),
+      ConsoleStdout.lineBuffered(() => {}),
+      new PreopenDirectory("/", tree(filesOf(bundle))),
+    ],
+    { debug: false },
+  );
+  const exports: Record<string, unknown> = {};
+  const instance = await WebAssembly.instantiate(module, {
+    ghc_wasm_jsffi: scope.kokaJsffi(exports),
+    wasi_snapshot_preview1: wasi.wasiImport as WebAssembly.ModuleImports,
   });
-});
+  Object.assign(exports, instance.exports);
+  wasi.initialize(instance);
+
+  scope.kokaPost = (message) => {
+    scope.postMessage(JSON.stringify(rewrite(JSON.parse(message), SERVER, HOST)));
+  };
+  const { start, handleMessage } = instance.exports as unknown as {
+    start(): Promise<void>;
+    handleMessage(message: string): Promise<void>;
+  };
+  await start();
+
+  scope.addEventListener("message", (event) => {
+    if (typeof event.data !== "string") return;
+    handleMessage(JSON.stringify(rewrite(JSON.parse(event.data), HOST, SERVER))).catch(
+      (error: unknown) => {
+        console.error(error);
+      },
+    );
+  });
 }
 
 void main();
