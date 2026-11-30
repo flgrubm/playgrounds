@@ -77,9 +77,15 @@
       flake = false;
     };
 
-    # Python's language server, ty, built to WebAssembly from Astral's ruff
-    # monorepo (modules/languages/python.nix): a Rust toolchain with the wasm
-    # target, and crane to build the workspace from its Cargo.lock.
+    # Rust toolchains for WebAssembly: Python's language server, ty, built
+    # from Astral's ruff monorepo (modules/languages/python.nix), and the Rust
+    # package's rust-analyzer (modules/languages/rust.nix). rust-overlay gives
+    # a pinned stable compiler with the wasm32 target and `rust-src` (the
+    # standard library's sources, which rust-analyzer reads); nixpkgs' rustc
+    # has neither at a fixed version. crane builds a Cargo workspace in two
+    # steps, the locked dependencies and then the crate, so that an edit to
+    # the crate does not rebuild its dependencies. Neither has a channel
+    # tarball; the lock pins both.
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";

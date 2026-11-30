@@ -155,6 +155,7 @@ in
             config.packages.javascript
             config.packages.typescript
             config.packages.effekt
+            config.packages.rust
             config.packages.lambda
             config.packages.python
           ];
@@ -186,6 +187,7 @@ in
                       javascript.enable = true;
                       typescript.enable = true;
                       effekt.enable = true;
+                      rust.enable = true;
                       lambda.enable = true;
                       python.enable = true;
                     };

@@ -72,6 +72,10 @@
           name = "python";
           path = config.packages.python;
         }
+        {
+          name = "rust";
+          path = config.packages.rust;
+        }
       ];
     in
     {
