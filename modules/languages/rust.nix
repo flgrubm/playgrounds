@@ -301,18 +301,16 @@ in
         # `target_features' section is about `strip = true' in Cargo.toml, and
         # harmless: wasm-opt would shrink the module by 10% and grow what is
         # downloaded by as much (brotli does better on the unoptimised one).
-        rust-glue =
-          pkgs.runCommand "rust-glue" { nativeBuildInputs = [ pkgs.wasm-bindgen-cli ]; }
-            ''
-              [ "$(wasm-bindgen --version)" = "wasm-bindgen ${lockedBindgen}" ] || {
-                echo "wasm-bindgen-cli is $(wasm-bindgen --version), Cargo.lock has ${lockedBindgen}" >&2
-                exit 1
-              }
-              mkdir work $out
-              wasm-bindgen --target no-modules --no-typescript --out-dir work \
-                ${config.packages.rust-analysis}/rust_analysis.wasm
-              cp work/rust_analysis.js work/rust_analysis_bg.wasm $out/
-            '';
+        rust-glue = pkgs.runCommand "rust-glue" { nativeBuildInputs = [ pkgs.wasm-bindgen-cli ]; } ''
+          [ "$(wasm-bindgen --version)" = "wasm-bindgen ${lockedBindgen}" ] || {
+            echo "wasm-bindgen-cli is $(wasm-bindgen --version), Cargo.lock has ${lockedBindgen}" >&2
+            exit 1
+          }
+          mkdir work $out
+          wasm-bindgen --target no-modules --no-typescript --out-dir work \
+            ${config.packages.rust-analysis}/rust_analysis.wasm
+          cp work/rust_analysis.js work/rust_analysis_bg.wasm $out/
+        '';
 
         rust-sysroot =
           pkgs.runCommand "rust-sysroot"

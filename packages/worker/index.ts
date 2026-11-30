@@ -94,10 +94,7 @@ export interface Server {
   /** Diagnostics of a document, published after each open and change. */
   diagnose?(document: Document): Diagnostic[] | Promise<Diagnostic[]>;
   hover?(document: Document, position: Position): string | null | Promise<string | null>;
-  completion?(
-    document: Document,
-    position: Position,
-  ): CompletionItem[] | Promise<CompletionItem[]>;
+  completion?(document: Document, position: Position): CompletionItem[] | Promise<CompletionItem[]>;
   /** One function per output id. */
   produce?: Record<string, (ctx: ProduceContext) => Produced | Promise<Produced>>;
   action?(ctx: ActionContext): Produced | Promise<Produced>;

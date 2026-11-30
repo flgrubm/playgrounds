@@ -87,7 +87,7 @@ const macros = await read("macros.rs");
 }
 for (const [name, text] of Object.entries({
   "hash maps infer through their types":
-    "use std::collections::{HashMap, HashSet};\nfn main() {\n    let mut m = HashMap::new();\n    m.insert(1, \"a\");\n    let s: HashSet<String> = HashSet::new();\n    let n: HashMap<String, Vec<u8>> = HashMap::default();\n    let _ = (m, s, n);\n}\n",
+    'use std::collections::{HashMap, HashSet};\nfn main() {\n    let mut m = HashMap::new();\n    m.insert(1, "a");\n    let s: HashSet<String> = HashSet::new();\n    let n: HashMap<String, Vec<u8>> = HashMap::default();\n    let _ = (m, s, n);\n}\n',
   "shared state and threads":
     "use std::sync::{Arc, Mutex, mpsc};\nuse std::{cell::RefCell, rc::Rc, thread};\nfn main() {\n    let c = Arc::new(Mutex::new(0));\n    let c2 = Arc::clone(&c);\n    let h = thread::spawn(move || *c2.lock().unwrap() += 1);\n    h.join().unwrap();\n    let (tx, rx) = mpsc::channel();\n    tx.send(1).unwrap();\n    let _: i32 = rx.recv().unwrap();\n    let r = Rc::new(RefCell::new(vec![1]));\n    r.borrow_mut().push(2);\n}\n",
   "errors and traits":
@@ -118,7 +118,9 @@ for (const [name, text] of Object.entries({
   // The column counts UTF-16 units: an astral character is two.
   const { diagnostics } = await open('fn main() {\n    let s = "😀"; let n: i32 = "x";\n}\n');
   const d = diagnostics.find((x) => x.code === "E0308");
-  expect("columns in UTF-16 units", d?.range.start.character === 31, () => show(diagnostics).join("\n"));
+  expect("columns in UTF-16 units", d?.range.start.character === 31, () =>
+    show(diagnostics).join("\n"),
+  );
 }
 
 // Hover shows the standard library's documentation.
