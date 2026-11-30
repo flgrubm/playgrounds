@@ -50,6 +50,20 @@ export interface Diagnostic {
   code?: string | number;
 }
 
+/** An LSP completion item: the label, and optionally what inserting it edits. */
+export interface CompletionItem {
+  label: string;
+  kind?: number;
+  detail?: string;
+  documentation?: string | { kind: "markdown" | "plaintext"; value: string };
+  filterText?: string;
+  sortText?: string;
+  insertText?: string;
+  textEdit?: { range: Range; newText: string };
+  additionalTextEdits?: { range: Range; newText: string }[];
+  deprecated?: boolean;
+}
+
 export interface ProduceContext {
   document: Document;
   trigger: Trigger;
@@ -83,9 +97,7 @@ export interface Server {
   completion?(
     document: Document,
     position: Position,
-  ):
-    | { label: string; kind?: number; detail?: string }[]
-    | Promise<{ label: string; kind?: number; detail?: string }[]>;
+  ): CompletionItem[] | Promise<CompletionItem[]>;
   /** One function per output id. */
   produce?: Record<string, (ctx: ProduceContext) => Produced | Promise<Produced>>;
   action?(ctx: ActionContext): Produced | Promise<Produced>;
