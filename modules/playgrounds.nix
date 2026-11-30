@@ -153,6 +153,7 @@ in
             config.packages.koka
             config.packages.javascript
             config.packages.typescript
+            config.packages.effekt
           ];
         };
 
@@ -180,6 +181,7 @@ in
                       koka.enable = true;
                       javascript.enable = true;
                       typescript.enable = true;
+                      effekt.enable = true;
                     };
                   };
                 };

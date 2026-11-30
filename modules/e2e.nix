@@ -56,6 +56,10 @@
           name = "typescript";
           path = config.packages.typescript;
         }
+        {
+          name = "effekt";
+          path = config.packages.effekt;
+        }
       ];
     in
     {
