@@ -5,9 +5,9 @@ a Run button, and outputs such as the program's output, an intermediate form, a 
 graph. Any language can plug in through one interface. OCaml, OxCaml, Koka, Effekt and
 Haskell are built on it.
 
-**Status:** early. The protocol, the sandbox, the editor and the `<code-playground>` element
-work, tested in Chromium, Firefox and WebKit; the languages are being built
-(`docs/plan.md` §6).
+**Status:** early. The protocol, the sandbox, the editor, the `<code-playground>` element and
+the OCaml package work, tested in Chromium, Firefox and WebKit; the other languages are being
+built (`docs/plan.md` §6).
 
 ## How it works
 
@@ -24,15 +24,17 @@ work, tested in Chromium, Firefox and WebKit; the languages are being built
 
 ## Languages
 
-| Language | Runs on | Editor |
-|---|---|---|
-| OCaml | wasm_of_ocaml toplevel (js_of_ocaml fallback) | Merlin |
-| OxCaml | js_of_ocaml toplevel | Merlin |
-| Koka | Koka's compiler on GHC's WebAssembly backend | Koka's language server |
-| Effekt | Effekt's compiler (Scala.js) | Effekt's language server |
-| Haskell | GHC on its WebAssembly backend | diagnostics and types from GHC |
+| Language | Runs on | Editor | State |
+|---|---|---|---|
+| OCaml | wasm_of_ocaml toplevel (js_of_ocaml fallback), with Check and QCheck | Merlin | built (`nix build .#ocaml`: 4.2 MB, 3.3 MB for the fallback) |
+| OxCaml | js_of_ocaml toplevel | Merlin | planned |
+| Koka | Koka's compiler on GHC's WebAssembly backend | Koka's language server | planned |
+| Effekt | Effekt's compiler (Scala.js) | Effekt's language server | planned |
+| Haskell | GHC on its WebAssembly backend | diagnostics and types from GHC | planned |
 
-All planned; none is built here yet.
+The OCaml package is built from `languages/ocaml` by `modules/languages/ocaml.nix`;
+`lib.mkOcamlEngine pkgs { libraries = [ … ]; }` adds findlib libraries to its toplevel and to
+Merlin. Sizes are what a reader downloads (brotli).
 
 ## Using it on a site
 

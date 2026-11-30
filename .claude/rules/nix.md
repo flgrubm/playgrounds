@@ -19,6 +19,10 @@ The dendritic pattern: flake-parts, import-tree, one module per concern.
   `npmTask`, `playwrightBrowsers`), never by importing another module's file.
 - **Sources are filesets of exactly what a derivation reads** (`lib.fileset.toSource`), so an
   edit elsewhere rebuilds nothing. A new file a check reads goes into its fileset.
+- **A language package** is one module, `modules/languages/<id>.nix`: it builds the package
+  with `lib.mkLanguage`, offers `lib.mk<Lang>Engine pkgs { … }` and `packages.<id>`, and adds
+  `<id>-conformance` and `<id>-examples` (`lib.checkLanguage`). Add the package to
+  `packages.e2e-packages` (`modules/e2e.nix`) so that the browser tests see it.
 - **Checks** are named after what they check (`unit`, `typecheck`, `lint`, `claude-hooks`).
   Every check runs in `nix flake check`.
 - **Nix sees only what jj has snapshotted.** A hook snapshots before each `nix` command; if

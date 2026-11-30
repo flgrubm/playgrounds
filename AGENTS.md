@@ -25,11 +25,14 @@ site or app, with or without a framework; Solid and Astro get integrations of th
 
 - Done: plan; flake; `packages/protocol`, `worker`, `core` (client, router, probes, frame
   host, engine, highlighting, editor, LSP glue, registry, items, ANSI), `frame`, `build`,
-  `conformance`, `solid` (`createPlayground`, `<Playground>`, item components), `element`
-  (`<code-playground>`); browser tests of the sandbox, the editor and the element in
+  `conformance`, `headers`, `solid` (`createPlayground`, `<Playground>`, item components),
+  `element` (`<code-playground>`); `lib.mkPlaygrounds`, `flakeModules.default`,
+  `packages.playgrounds`; browser tests of the sandbox, the editor and the element in
   Chromium, Firefox and WebKit.
-- Done too: `lib.mkPlaygrounds`, `flakeModules.default`, `packages.playgrounds`.
-- Next: the languages (§6 steps 4–6), the Astro integration, storage.
+- Done: the OCaml package (`languages/ocaml`, `modules/languages/ocaml.nix`, D22): a
+  wasm_of_ocaml toplevel with a js_of_ocaml fallback, Merlin, Check and QCheck;
+  `lib.mkOcamlEngine`; its Node checks and `tests/ocaml.spec.ts`.
+- Next: the other languages (§6 steps 5–6, D21), the Astro integration, storage.
 
 ## Hard rules
 
@@ -63,7 +66,7 @@ makes a doc, comment or instruction wrong fixes it in the same commit.
 
 | Path | What |
 |---|---|
-| `flake.nix`, `modules/` | the Nix flake, one concern per module (dendritic) |
+| `flake.nix`, `modules/` | the Nix flake, one concern per module (dendritic); `modules/languages/` builds each language package |
 | `packages/protocol/` | the manifest, JSON-RPC and `playground/*`: types and validators |
 | `packages/core/` | the framework-free host: engine, frame host, client, router, editor, highlighting, registry |
 | `packages/frame/` | the sandbox frame and the worker's world |
@@ -73,6 +76,8 @@ makes a doc, comment or instruction wrong fixes it in the same commit.
 | `packages/build/` | `assemble` (a package's manifest) and `site` (a playgrounds directory) |
 | `packages/headers/` | headers as data, rendered for `_headers`, nginx and Caddy |
 | `packages/conformance/` | the conformance kit and its echo fixture |
+| `languages/<id>/` | each built-in language package's sources: `ocaml` is a dune project (toplevel, Merlin), a TypeScript glue, a grammar and examples |
+| `tests/` | the Playwright specs, their harness page and test packages |
 | `schemas/` | JSON Schemas generated from `packages/protocol` |
 | `docs/` | plan, protocol, (later) guide and migration notes |
 
@@ -89,6 +94,8 @@ them.
 | `nix fmt` | format everything (a hook formats each edited file) |
 | `node packages/protocol/write-schemas.ts` | regenerate `schemas/` after a protocol change |
 | `node packages/conformance/cli.ts <dir>` | check a built language package |
+| `e2e [file]` | Playwright in three browsers; builds the language packages first (`PLAYGROUND_PACKAGES` skips that) |
+| `nix build .#ocaml` | the built OCaml package (checks: `ocaml-conformance`, `ocaml-examples`, `ocaml-behaviour`) |
 | `python3 .claude/hooks/test_hooks.py` | test this repo's agent hooks |
 
 ## Conventions

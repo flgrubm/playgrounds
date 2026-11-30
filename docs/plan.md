@@ -470,6 +470,55 @@ D7). Routes from research the same day:
 
 Build order after the five (§6): JavaScript and TypeScript, Python, Rocq, Agda, Rust.
 
+### D22. The OCaml package (2026-11-30)
+Built as `languages/ocaml` and `modules/languages/ocaml.nix`; `lib.mkOcamlEngine pkgs {
+libraries; }` and `packages.ocaml` follow D19.
+
+- **Two workers.** `lsp`: nixpkgs' merlin-lib 5.9.1 compiled by js_of_ocaml, a plain JavaScript
+  worker, for any number of documents, with the `.cmi`, `.cmti` and `.cmt` files of the
+  standard library, QCheck, Check and the extra libraries (and what they need) embedded.
+  `toplevel`: OCaml 5.5.2's toplevel, in the variants of D8. Both come from one `toplevel.ml`:
+  - `wasm`: wasm_of_ocaml 6.5.0, `--effects=cps`, probes `gc`, `exceptions`, `tail-calls`,
+    policy `wasm`;
+  - `js`: js_of_ocaml 6.5.0, policy `eval`.
+- **Sizes** (brotli, what a reader downloads): WebAssembly variant 4.2 MB (Merlin 2.2 MB,
+  toplevel 1.9 MB), JavaScript variant 3.3 MB (Merlin 2.2 MB, toplevel 1.0 MB). Merlin is
+  js_of_ocaml's in both: it needs no eval and no WebAssembly. O2 (Merlin on wasm_of_ocaml) is
+  not tried; Merlin's size is the interfaces, not its code.
+- **Classic workers, and `playground.starting`.** Chromium starts no module worker from the
+  frame's `blob:` URL (opaque origin; Firefox and WebKit do). wasm_of_ocaml's loader returns
+  before its module is compiled, so the frame called the worker ready too early and a module
+  that does not compile could not fall back. `self.playground.starting(promise)` holds readiness
+  (`docs/protocol.md` §3.1); `packages/frame/world.ts` returns the function that awaits them.
+- **The loader's fetch needs no change to the world.** The loader fetches
+  `ocaml-wasm.assets/code-<hash>.wasm`, a path relative to the package, which `fetch(path)`
+  answers. The conformance kit's Node world has no `process` now, as a browser worker has none:
+  the loader otherwise reads the file through Node's file system. `assemble` takes a `*` in the
+  last segment of a variant's file name, for that hashed name.
+- **Outputs.** `run` (trigger `run`): per phrase, stdout and stderr as `text/x-ansi`, then the
+  toplevel's answer as a `code` item (`language: "ocaml"`, with the phrase's `source`), and at the
+  end a `diagnostics` item (errors, warnings, an exception at its phrase) with positions in
+  UTF-16 units. An error or an exception makes the status `error`. `check` (trigger `demand`):
+  the `tests` files run after the document; a `verdicts` item (`Check.equal`, `Check.holds`,
+  `Check.property` over QCheck from a fixed seed), and the document's diagnostics. `prelude` and
+  `setup` files run before the document and print nothing; one that fails is an error.
+  A document's own error does not stop its phrases: each runs, as in a toplevel.
+- **Each run starts from a fresh environment** (`Session.reset`), so
+  `playground/reset` has nothing to do. A runaway phrase is the host's timeout and restart.
+- **The manifest's `examples` gain `status`** (additive, version 1): the type-error example
+  expects `error`. The kit counts `code` items as printed text, each ending its line.
+- **Merlin does not see context files**: a name a prelude or setup defines is unbound there.
+  Revisit when a page needs it (the language server would have to take them from `initialize`).
+- **`mkOcamlEngine`'s `libraries`** are derivations that install findlib packages;
+  their names are `passthru.libraries`, else `pname`. They are linked into the toplevel,
+  exported to it, and embedded for Merlin. The compiler's store path is blanked from the output
+  so that the package carries no OCaml closure.
+- **Tested** (`checks.ocaml-conformance`, `ocaml-examples`, `ocaml-behaviour`, `tests/ocaml.spec.ts`):
+  the kit in both variants under Node; fresh environments, context files, errors with places,
+  Check and QCheck, hover and completion; and Chromium, Firefox and WebKit, each with the full
+  headers and with none: the editor underlines a type error, a program runs, a module that
+  does not compile and failing probes each fall back to the JavaScript toplevel.
+
 ### D16. Storage and sharing (2026-11-30)
 - **The interface is open.** The core defines it and ships three adapters, and a consumer
   may pass any object that implements it. So a site can store and share programs between
@@ -652,6 +701,7 @@ time from the same grammar.
    renderers, and the header model.
 4. **OCaml**, ported: the wasm/jsoo toplevel with Check/QCheck, and Merlin.
    Then `mkOcamlEngine`, its Node checks, the custom element, and the e2e escape tests.
+   Done 2026-11-30 except the custom element (D22).
 5. **A toy language in TypeScript**, the second instance: a small untyped λ-calculus.
    - Outputs: normal form (on Run); reduction steps (stream); de Bruijn form (code, on change);
      syntax tree (tree, on demand for the selection); the term graph.
@@ -712,7 +762,8 @@ interface needs nothing prover-specific.
 ## 10. Open questions (to settle while building)
 
 - **O1. Answered 2026-11-30: yes,** by a prototype on GHC 9.12.4 (D7).
-- **O2.** Does Merlin compile with wasm_of_ocaml? Its size and speed against jsoo.
+- **O2.** Does Merlin compile with wasm_of_ocaml? Its size and speed against jsoo. Merlin compiles
+  with js_of_ocaml (D22: 2.2 MB compressed, mostly the embedded interfaces); wasm_of_ocaml not tried.
 - **O3. Answered 2026-11-30: yes.** With no headers, a `blob:` worker under the frame's
   meta policy can reach no network in Chromium, Firefox and WebKit (`tests/sandbox.spec.ts`).
   WebKit lets it open Cache Storage of the frame's own opaque origin, never the site's.
