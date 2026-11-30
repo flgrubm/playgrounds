@@ -24,6 +24,7 @@ function diagnostics(uri) {
 var OUTPUTS = [
   { id: "run", title: "Output", triggers: ["run"], kinds: ["text/plain", "text/x-ansi"] },
   { id: "lines", title: "Lines", triggers: ["change"], kinds: ["application/vnd.playground.table+json"] },
+  { id: "graph", title: "Graph", triggers: ["demand"], kinds: ["application/vnd.playground.graph+json"] },
 ];
 addEventListener("message", function (event) {
   var m = JSON.parse(event.data);
@@ -59,6 +60,13 @@ addEventListener("message", function (event) {
         send({ jsonrpc: "2.0", method: "playground/items", params: { request: m.id, items: [{ kind: "text/plain", data: greeting }] } });
         send({ jsonrpc: "2.0", id: m.id, result: { status: "ok", items: [{ kind: "text/x-ansi", data: { stream: "stdout", text: text } }] } });
       });
+    if (m.params.output === "graph") {
+      var lines = text.split("\n").filter(function (l) { return l !== ""; });
+      var nodes = lines.map(function (l, i) { return { id: "n" + i, label: l }; });
+      var edges = [];
+      for (var i = 1; i < lines.length; i++) edges.push({ from: "n" + (i - 1), to: "n" + i });
+      return send({ jsonrpc: "2.0", id: m.id, result: { status: "ok", items: [{ kind: "application/vnd.playground.graph+json", data: { nodes: nodes, edges: edges, layout: "layered" } }] } });
+    }
     return send({
       jsonrpc: "2.0",
       id: m.id,

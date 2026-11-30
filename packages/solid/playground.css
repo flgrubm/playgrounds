@@ -154,6 +154,27 @@
 .pg-place {
   color: var(--pg-muted);
 }
+.pg-item-graph {
+  max-width: 100%;
+  height: auto;
+  font-family: var(--pg-font-mono);
+  font-size: 13px;
+}
+.pg-graph-node rect {
+  fill: var(--pg-code-bg);
+  stroke: var(--pg-border);
+}
+.pg-graph-node text,
+.pg-graph-edge text {
+  fill: var(--pg-fg);
+}
+.pg-graph-edge path {
+  fill: none;
+  stroke: var(--pg-muted);
+}
+.pg-graph-arrow {
+  fill: var(--pg-muted);
+}
 .pg-item-svg {
   max-width: 100%;
 }

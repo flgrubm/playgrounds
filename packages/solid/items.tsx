@@ -6,6 +6,7 @@
  */
 import { createMemo, createResource, For, Match, onCleanup, Show, Switch } from "solid-js";
 import { parseAnsi } from "../core/ansi.ts";
+import { layoutGraph } from "../core/graph.ts";
 import { escapeHtml } from "../core/highlight.ts";
 import type { Registry } from "../core/registry.ts";
 import type { Diagnostic, Item, KindData, KnownKind, Tree } from "../protocol/index.ts";
@@ -142,20 +143,69 @@ export function SvgItem(props: { svg: string }) {
   return <img class="pg-item pg-item-svg" src={url()} alt="" />;
 }
 
-/** A graph, until the host lays it out: its nodes and edges as a list. */
+/** A graph, laid out by the host (core/graph.ts) and drawn as SVG with classes. */
 export function GraphItem(props: { data: Data<"application/vnd.playground.graph+json"> }) {
-  const label = (id: string) => props.data.nodes.find((n) => n.id === id)?.label ?? id;
+  const [layout] = createResource(() => props.data, layoutGraph);
+  const path = (points: { x: number; y: number }[]) =>
+    points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
   return (
-    <ul class="pg-item pg-item-graph">
-      <For each={props.data.edges}>
-        {(e) => (
-          <li>
-            {label(e.from)} → {label(e.to)}
-            <Show when={e.label}> ({e.label})</Show>
-          </li>
-        )}
-      </For>
-    </ul>
+    <Show when={layout()} fallback={<p class="pg-item pg-item-graph">Laying out the graph…</p>}>
+      {(l) => (
+        <svg
+          class="pg-item pg-item-graph"
+          viewBox={`0 0 ${l().width} ${l().height}`}
+          width={l().width}
+          height={l().height}
+          role="img"
+          aria-label={`A graph of ${l().nodes.length} nodes`}
+        >
+          <defs>
+            <marker
+              id="pg-arrow"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="6"
+              markerHeight="6"
+              orient="auto-start-reverse"
+            >
+              <path class="pg-graph-arrow" d="M0,0 L10,5 L0,10 z" />
+            </marker>
+          </defs>
+          <For each={l().edges}>
+            {(e) => (
+              <g class="pg-graph-edge">
+                <path d={path(e.points)} marker-end="url(#pg-arrow)" />
+                <Show when={e.label}>
+                  <text
+                    x={e.points[Math.floor(e.points.length / 2)]?.x}
+                    y={e.points[Math.floor(e.points.length / 2)]?.y}
+                  >
+                    {e.label}
+                  </text>
+                </Show>
+              </g>
+            )}
+          </For>
+          <For each={l().nodes}>
+            {(n) => (
+              <g class={`pg-graph-node${n.kind ? ` pg-kind-${n.kind}` : ""}`}>
+                <rect
+                  x={n.x - n.width / 2}
+                  y={n.y - n.height / 2}
+                  width={n.width}
+                  height={n.height}
+                  rx="4"
+                />
+                <text x={n.x} y={n.y} text-anchor="middle" dominant-baseline="central">
+                  {n.label}
+                </text>
+              </g>
+            )}
+          </For>
+        </svg>
+      )}
+    </Show>
   );
 }
 
