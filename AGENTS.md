@@ -24,9 +24,10 @@ site or app, with or without a framework; Solid and Astro get integrations of th
 ## Status
 
 - Done: plan; flake; `packages/protocol`, `worker`, `core` (client, router, probes, frame
-  host, engine), `frame` (documents, bootstrap, world), `build`, `conformance`; browser
-  tests of the sandbox in Chromium, Firefox and WebKit.
-- Next: `docs/plan.md` §6, step 4: the editor and OCaml.
+  host, engine, TextMate highlighting, CodeMirror editor, LSP client glue), `frame`
+  (documents, bootstrap, world), `build`, `conformance`; browser tests of the sandbox and
+  the editor in Chromium, Firefox and WebKit.
+- Next: `docs/plan.md` §6, step 4: the OCaml package.
 
 ## Hard rules
 

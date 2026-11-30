@@ -4,7 +4,10 @@
  * Playwright to drive. It is the page's only script, served as a file, so
  * the page's strict CSP holds.
  */
+import { createEditor, type Editor } from "../../packages/core/editor.ts";
 import { Engine } from "../../packages/core/engine.ts";
+import { type Grammar, Highlighter } from "../../packages/core/highlight.ts";
+import { flush, languageClient } from "../../packages/core/lsp.ts";
 import { Client } from "../../packages/core/rpc.ts";
 import { openFrame } from "../../packages/core/sandbox.ts";
 import {
@@ -17,6 +20,9 @@ import {
 type Frames = Record<"wasm" | "eval", { path: string }>;
 
 const engines = new Map<string, { engine: Engine; client: Client }>();
+const editors = new Map<string, Editor>();
+/** What the page sent each engine, by method: for tests. */
+const trace: string[] = [];
 let frames: Frames | undefined;
 
 async function load(id: string) {
@@ -32,6 +38,13 @@ async function load(id: string) {
     launch: (policy) => openFrame(new URL(known[policy].path, location.href).href),
   });
   const client = new Client(engine.channel);
+  const send = engine.channel.send;
+  engine.channel.send = (message: string) => {
+    trace.push(
+      String((JSON.parse(message) as { method?: string; id?: unknown }).method ?? "response"),
+    );
+    send(message);
+  };
   engines.set(id, { engine, client });
   return engine.download;
 }
@@ -68,6 +81,46 @@ const harness = {
       (items) => streamed.push(...items),
     );
     return { streamed, result };
+  },
+  /**
+   * An editor for a document of the package: highlighted at once, then
+   * connected to the language server once the engine is active.
+   */
+  async editor(id: string, uri: string, text: string) {
+    const { engine } = get(id);
+    const grammar = (await (
+      await fetch(new URL(engine.manifest.grammar.path, new URL(`/packages/${id}/`, location.href)))
+    ).json()) as Grammar;
+    let client: ReturnType<typeof languageClient> | undefined;
+    const host = document.createElement("div");
+    host.id = `editor-${id}`;
+    document.body.append(host);
+    const editor: Editor = createEditor({
+      host,
+      doc: text,
+      highlighter: new Highlighter([grammar]),
+      language: grammar.name,
+      onRun: () => {
+        // The editor's client batches changes: send them before the run.
+        void (client ? flush(client) : Promise.resolve())
+          .then(() => engine.produce({ output: "run", textDocument: { uri }, trigger: "run" }))
+          .then((r) => {
+            host.dataset["ran"] = JSON.stringify(r);
+          });
+      },
+    });
+    editors.set(id, editor);
+    await engine.activate();
+    client = languageClient(engine);
+    editor.setLanguageServer(client.plugin(uri, id));
+    await client.initializing;
+    return true;
+  },
+  text: (id: string) => editors.get(id)?.text(),
+  trace: () => [...trace],
+  focused: () => {
+    const host = document.activeElement;
+    return `${host?.tagName}#${host?.id} > ${host?.shadowRoot?.activeElement?.className ?? "-"}`;
   },
   state: (id: string) => get(id).engine.state,
   frames: () => document.querySelectorAll("iframe").length,

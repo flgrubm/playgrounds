@@ -1,5 +1,18 @@
 {
-  "name": "Echo",
+  "name": "echo",
   "scopeName": "source.echo",
-  "patterns": [{ "match": "^!.*$", "name": "invalid.illegal.echo" }]
+  "patterns": [
+    {
+      "match": "^!.*$",
+      "name": "invalid.illegal.echo"
+    },
+    {
+      "match": "\\b(echo|shout)\\b",
+      "name": "keyword.control.echo"
+    },
+    {
+      "match": "\"[^\"]*\"",
+      "name": "string.quoted.double.echo"
+    }
+  ]
 }
