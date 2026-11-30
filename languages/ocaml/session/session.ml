@@ -30,6 +30,8 @@ let place_of (loc : Location.t) =
    each is renamed by its first appearance, from '_weak1. *)
 let weak = Hashtbl.create 8
 
+let is_digit = function '0' .. '9' -> true | _ -> false
+
 let renumber s =
   let n = String.length s and b = Buffer.create (String.length s) in
   let prefix = "'_weak" in
@@ -37,10 +39,10 @@ let renumber s =
   let rec go i =
     if i >= n then ()
     else if
-      i + p < n && String.sub s i p = prefix && Char.Ascii.is_digit s.[i + p]
+      i + p < n && String.sub s i p = prefix && is_digit s.[i + p]
     then begin
       let j = ref (i + p) in
-      while !j < n && Char.Ascii.is_digit s.[!j] do
+      while !j < n && is_digit s.[!j] do
         incr j
       done;
       let k = String.sub s (i + p) (!j - i - p) in

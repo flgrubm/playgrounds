@@ -102,7 +102,8 @@ export interface Executed {
 /**
  * Runs `text` after the context's `prelude` and `setup` files, in a fresh
  * environment, and (for a check) the `tests` files after it. `onItems` gets
- * each phrase's items as it ends.
+ * each phrase's items as it ends. `language` names the grammar of the
+ * printed answers and the source of the diagnostics.
  */
 export function execute(
   toplevel: Toplevel,
@@ -110,6 +111,7 @@ export function execute(
   context: readonly { name: string; text: string; role: "prelude" | "setup" | "tests" }[],
   mode: "run" | "check",
   onItems: (items: Item[]) => void,
+  language = "ocaml",
 ): Executed {
   const lines = text.split("\n");
   const setup = context
@@ -133,7 +135,7 @@ export function execute(
         diagnostics.push({
           range: WHOLE,
           severity: 1,
-          source: "ocaml",
+          source: language,
           message: `In the prelude or setup: ${why}`,
         });
       }
@@ -144,7 +146,7 @@ export function execute(
       diagnostics.push({
         range: d.line === undefined ? range : lspRange(lines, d as Required<typeof d>),
         severity: d.kind === "error" ? 1 : 2,
-        source: "ocaml",
+        source: language,
         message: d.message,
       });
     }
@@ -154,7 +156,7 @@ export function execute(
         diagnostics.push({
           range,
           severity: 1,
-          source: "ocaml",
+          source: language,
           message: phrase.printed.trim() || "the phrase failed",
         });
     }
@@ -173,7 +175,7 @@ export function execute(
     if (answer)
       items.push({
         kind: "application/vnd.playground.code+json",
-        data: { language: "ocaml", text: answer },
+        data: { language, text: answer },
         source: range,
       });
     if (items.length > 0) {

@@ -8,7 +8,10 @@
 
    The protocol is LSP's without its Content-Length framing: each postMessage
    carries one JSON-RPC 2.0 message as a JSON string, in both directions
-   (docs/protocol.md §3.1). It does:
+   (docs/protocol.md §3.1). What differs between the Merlins this file is
+   compiled against (OCaml's, and OxCaml's for the OxCaml package) is in
+   lsp_toolchain.ml: the server's name, Merlin's version, and the modes hover
+   shows, which only OxCaml has. It does:
 
    - initialize, initialized, shutdown, exit;
    - textDocument/didOpen, didChange (full sync; a change with a range is
@@ -17,7 +20,8 @@
      document has been still for [debounce_ms] (at once after an open):
      Merlin's lexer, parser and type errors and the compiler's warnings;
    - textDocument/hover: the type of the identifier or expression under the
-     position, in an OCaml code block, and its doc comment if it has one;
+     position, in an OCaml code block (with its modes on a line below, in
+     OxCaml), and its doc comment if it has one;
    - textDocument/completion: the values, constructors, fields, modules,
      module types and types in scope that start with the identifier before
      the cursor, after [Module.] those of the module, each with its kind and
@@ -456,8 +460,22 @@ let hover offset =
               | _ -> None
               | exception _ -> None
             in
+            (* The modes of that same expression, if the toolchain has
+               them: "@ local once ...", on a line of its own. *)
+            let modes =
+              match
+                List.find_opt
+                  (fun ((l : Location.t), _) ->
+                    l.loc_start.pos_cnum = loc.loc_start.pos_cnum
+                    && l.loc_end.pos_cnum = loc.loc_end.pos_cnum)
+                  (Lsp_toolchain.modes pipeline offset)
+              with
+              | Some (_, m) when m <> "" -> "\n" ^ m
+              | _ -> ""
+              | exception _ -> ""
+            in
             let value =
-              "```ocaml\n" ^ typ ^ "\n```"
+              "```ocaml\n" ^ typ ^ modes ^ "\n```"
               ^ match doc with Some d when d <> "" -> "\n\n---\n\n" ^ d | _ -> ""
             in
             obj
@@ -543,11 +561,11 @@ let capabilities =
 let server_info =
   obj
     [
-      ("name", str "ocaml-playground-merlin");
+      ("name", str Lsp_toolchain.server_name);
       ( "version",
         str
           (Printf.sprintf "Merlin %s, OCaml %s, js_of_ocaml %s"
-             Merlin_config.version Sys.ocaml_version
+             Lsp_toolchain.merlin_version Sys.ocaml_version
              Sys_js.js_of_ocaml_version) );
     ]
 

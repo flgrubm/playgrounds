@@ -118,13 +118,15 @@ let run setup code tests (on_phrase : Js.Unsafe.any) =
     ]
 
 let () =
-  (* The backend-neutral toplevel (JsooTop until js_of_ocaml 6.5.0): each
-     backend's dynlink library, linked beside it, compiles the phrases. *)
-  Js_of_ocaml_toplevel_common.Direct.initialize ();
+  (* Init is init.common.ml or init.jsoo.ml, by the js_of_ocaml in use
+     (dune). *)
+  Init.initialize ();
   Sys.interactive := false;
   Session.start ();
-  Sys_js.set_channel_flusher stdout (Buffer.add_string out);
-  Sys_js.set_channel_flusher stderr (Buffer.add_string err);
+  (* Eta-expanded: OxCaml reads a partial application as local, and a
+     flusher must be global. *)
+  Sys_js.set_channel_flusher stdout (fun s -> Buffer.add_string out s);
+  Sys_js.set_channel_flusher stderr (fun s -> Buffer.add_string err s);
   Js.Unsafe.set Js.Unsafe.global "playgroundOcaml"
     (obj [ ("run", Js.Unsafe.inject (Js.wrap_callback run)) ]);
   let ready = Js.Unsafe.get Js.Unsafe.global "playgroundReady" in

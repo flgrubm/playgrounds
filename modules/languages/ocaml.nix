@@ -283,6 +283,7 @@ in
           files = [
             (root + "/build.ts")
             (root + "/toplevel.ts")
+            (root + "/glue.ts")
             (root + "/run.ts")
             (root + "/outputs.json")
           ];
