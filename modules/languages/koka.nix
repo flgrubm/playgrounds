@@ -1,0 +1,230 @@
+# The Koka language package (languages/koka, docs/plan.md D7, D8):
+#
+#   packages.koka            the package directory: manifest.json, the workers,
+#                            Koka's compiler and language server for
+#                            WebAssembly, the precompiled standard library,
+#                            Koka's TextMate grammar with its licence, and the
+#                            examples. `lib.mkKokaEngine pkgs { modules }` with
+#                            no modules.
+#   packages.koka-compiler   koka.wasm, GHC's WebAssembly backend's build of the
+#                            compiler (_koka/compiler.nix)
+#   packages.koka-lsp        koka-lsp.wasm and jsffi.mjs, the language server as
+#                            a reactor (_koka/lsp.nix)
+#   packages.koka-workers    compiler.js and lsp.js, the two workers bundled
+#   lib.mkKokaEngine pkgs { modules ? { }; }
+#                            the package with Koka modules of your own to
+#                            import, `{ "my/lib" = ./lib.kk; }` for `import
+#                            my/lib`. They are precompiled with the standard
+#                            library, so a run compiles only the program.
+#   checks.koka-conformance  the conformance kit on the package: a diagnostic,
+#                            hover and completion, every example, cancellation
+#   checks.koka-examples     the examples again, with the type error and other
+#                            programs the kit cannot take (languages/koka/check.ts)
+#
+# Two workers (docs/protocol.md §3):
+#   compiler  serves `run`. It compiles the document to JavaScript with Koka's
+#             compiler and runs it by importing blob: URLs, which the frame's
+#             `script-src blob:' allows, so the package needs policy `wasm',
+#             not `eval'. Its output is `text/x-ansi' for the program's text
+#             and a diagnostics item for compile errors (status `error').
+#   lsp       serves the language features. Koka's own server, rebuilt as a
+#             reactor: it blocks on nothing, so it needs no SharedArrayBuffer
+#             and no cross-origin isolation (D7).
+#
+# Pinned: Koka's `dev' branch at the commit of the koka-dev input, and
+# ghc-wasm-meta at the commit Koka's workflow pins (both in flake.nix). No Koka
+# release has the in-browser compiler (3.2.9 is the newest).
+#
+# The grammar is Koka's own (support/vscode), copied from the source with its
+# licence (Apache-2.0). The WASI implementation the workers run on is
+# browser_wasi_shim (MIT OR Apache-2.0), fetched by hash and bundled into the
+# workers; it is not an npm dependency of this repository, and
+# languages/koka/shim.d.ts declares the part of it the workers use.
+#
+# Koka's JavaScript backend on this commit gets some programs wrong: a
+# generated `compose' that reads a variable its code has set to null (the
+# lens libraries' optics fail with "Cannot read properties of null"), and an
+# exception of a `trees' program escapes the handler that should catch it.
+# The examples avoid such programs.
+#
+# To move to a newer commit of Koka: change koka-dev's rev in flake.nix and
+# `nix flake lock', adjust _koka/hackage.nix to what its koka.cabal needs (the
+# solve is redone outside the sandbox: copy Koka's source and the lsp fork's
+# lsp/ and lsp-types/ to a scratch folder, write a cabal.project naming the
+# three, `constraints: lsp -websockets' and ghc-wasm-meta's
+# cabal.project.local, then `cabal update' and `cabal build --dry-run
+# exe:koka-lsp-wasm --with-compiler=wasm32-wasi-ghc …'; the plan lists each
+# package, and `nix store prefetch-file' gives the hashes), check that
+# _koka/reactor.patch still applies, and run `nix flake check'. Moving
+# ghc-wasm-meta follows Koka's workflow (GHC_WASM_META_COMMIT).
+{
+  config,
+  inputs,
+  lib,
+  self,
+  ...
+}:
+let
+  kokaSupport = "${inputs.koka-dev}/support/vscode/koka.language-koka";
+  short = builtins.substring 0 7 inputs.koka-dev.rev;
+  engineVersion = "3.3.0 (dev ${short})";
+  source = lib.importJSON ../../languages/koka/source.json // {
+    version = "3.3.0-dev-${short}";
+  };
+
+  # What stdlib.ts reads.
+  stdlibSources = lib.fileset.toSource {
+    root = ../..;
+    fileset = lib.fileset.unions (
+      map (f: ../../languages/koka + "/${f}") [
+        "engine.ts"
+        "messages.ts"
+        "stdlib.ts"
+      ]
+    );
+  };
+
+  mkKokaEngine =
+    pkgs:
+    {
+      modules ? { },
+    }:
+    let
+      system = pkgs.stdenv.hostPlatform.system;
+      inherit (self.packages.${system}) koka-compiler koka-lsp koka-workers;
+      modulesDir = pkgs.linkFarm "koka-modules" (
+        lib.mapAttrsToList (name: path: {
+          name = "${name}.kk";
+          inherit path;
+        }) modules
+      );
+
+      # The standard library and the modules, as sources and precompiled, by
+      # the compiler itself.
+      stdlib =
+        pkgs.runCommand "koka-stdlib" { nativeBuildInputs = [ pkgs.nodejs_24 ]; }
+          ''
+            cp -r ${stdlibSources} work
+            chmod -R u+w work
+            mkdir -p work/languages/koka/node_modules/@bjorn3
+            ln -s ${
+              self.packages.${system}.koka-shim
+            } work/languages/koka/node_modules/@bjorn3/browser_wasi_shim
+            node work/languages/koka/stdlib.ts ${koka-compiler}/koka.wasm ${inputs.koka-dev}/lib \
+              ${modulesDir} ${lib.escapeShellArg engineVersion} $out
+          '';
+
+      src = pkgs.runCommand "koka-package-src" { } ''
+        mkdir -p $out/examples
+        cp ${koka-workers}/{compiler,lsp}.js $out/
+        cp ${koka-compiler}/koka.wasm $out/
+        cp ${koka-lsp}/koka-lsp.wasm $out/
+        # The worker is a classic script: the glue, an ES module that exports a
+        # function, defines `globalThis.kokaJsffi' instead, for `importScripts'.
+        sed 's/^export default /globalThis.kokaJsffi = /' ${koka-lsp}/jsffi.mjs > $out/jsffi.js
+        grep -q '^globalThis.kokaJsffi = ' $out/jsffi.js
+        cp ${stdlib} $out/stdlib.json
+        cp ${kokaSupport}/syntaxes/koka.json $out/koka.tmLanguage.json
+        cp ${kokaSupport}/LICENSE.md $out/koka.tmLanguage.LICENSE.md
+        cp ${self.packages.${system}.koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
+        cp ${../../languages/koka/examples}/*.{kk,expected} $out/examples/
+      '';
+    in
+    config.flake.lib.mkLanguage pkgs {
+      id = "koka";
+      inherit src source;
+    };
+in
+{
+  flake.lib = { inherit mkKokaEngine; };
+
+  perSystem =
+    {
+      config,
+      pkgs,
+      ...
+    }:
+    let
+      toolchain = import ./_koka/toolchain.nix { inherit inputs lib pkgs; };
+
+      # browser_wasi_shim: its sources as published, for the bundler and Node.js
+      # to resolve as a node_modules package (languages/koka/shim.d.ts types it).
+      shim = pkgs.runCommand "browser_wasi_shim-0.4.2" {
+        src = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/@bjorn3/browser_wasi_shim/-/browser_wasi_shim-0.4.2.tgz";
+          hash = "sha512-/iHkCVUG3VbcbmEHn5iIUpIrh7a7WPiwZ3sHy4HZKZzBdSadwdddYDZAII2zBvQYV0Lfi8naZngPCN7WPHI/hA==";
+        };
+      } "mkdir $out && tar xzf $src --strip-components=1 -C $out";
+
+      linkShim = ''
+        mkdir -p languages/koka/node_modules/@bjorn3
+        ln -s ${shim} languages/koka/node_modules/@bjorn3/browser_wasi_shim
+      '';
+
+      koka = self.lib.mkKokaEngine pkgs { };
+    in
+    {
+      packages = {
+        koka-compiler = import ./_koka/compiler.nix {
+          inherit inputs pkgs toolchain;
+        };
+        koka-lsp = import ./_koka/lsp.nix {
+          inherit inputs pkgs toolchain;
+        };
+        koka-shim = shim;
+        koka-workers = config.npmTask {
+          name = "koka-workers";
+          files = [
+            (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) ../../languages/koka)
+          ];
+          script = ''
+            ${linkShim}
+            node languages/koka/build.ts $TMPDIR/workers
+          '';
+          installPhase = "cp -r $TMPDIR/workers $out";
+        };
+        inherit koka;
+      };
+
+      checks = {
+        koka-conformance = self.lib.checkLanguage pkgs koka {
+          diagnostic.text = "fun main()\n  println(1 + \"one\")\n";
+          hover = {
+            text = "fun main()\n  println(\"hi\")\n";
+            line = 1;
+            character = 4;
+            contains = "println";
+          };
+          completion = {
+            # The server completes from the last module that compiled, so the
+            # document is one that does.
+            text = "fun main()\n  println(\"x\")\n";
+            line = 1;
+            character = 9;
+            label = "println";
+          };
+        };
+
+        koka-examples =
+          pkgs.runCommand "check-koka-examples"
+            {
+              nativeBuildInputs = [ pkgs.nodejs_24 ];
+              tools = lib.fileset.toSource {
+                root = ../..;
+                fileset = lib.fileset.unions [
+                  ../../packages/protocol
+                  ../../packages/core
+                  ../../packages/conformance
+                  ../../packages/frame/world.ts
+                  ../../languages/koka/check.ts
+                  ../../languages/koka/examples
+                ];
+              };
+            }
+            ''
+              node $tools/languages/koka/check.ts ${koka} $tools/languages/koka/examples
+              touch $out
+            '';
+      };
+    };
+}

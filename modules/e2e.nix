@@ -37,14 +37,21 @@
         EGL_PLATFORM = "surfaceless";
         LIBGL_ALWAYS_SOFTWARE = "1";
       };
-    in
-    {
-      packages.e2e-packages = pkgs.linkFarm "e2e-packages" [
+
+      # The built language packages the specs of each language need.
+      e2ePackages = pkgs.linkFarm "e2e-packages" [
         {
           name = "ocaml";
           path = config.packages.ocaml;
         }
+        {
+          name = "koka";
+          path = config.packages.koka;
+        }
       ];
+    in
+    {
+      packages.e2e-packages = e2ePackages;
 
       checks.e2e = config.npmTask {
         name = "e2e";
