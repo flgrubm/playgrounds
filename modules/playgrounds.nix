@@ -150,6 +150,7 @@ in
           packages = [
             echo
             config.packages.ocaml
+            config.packages.oxcaml
             config.packages.koka
             config.packages.javascript
             config.packages.typescript
@@ -178,6 +179,7 @@ in
                     playgrounds.languages = {
                       echo.enable = true;
                       ocaml.enable = true;
+                      oxcaml.enable = true;
                       koka.enable = true;
                       javascript.enable = true;
                       typescript.enable = true;

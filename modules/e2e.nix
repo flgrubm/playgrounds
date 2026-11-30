@@ -45,6 +45,10 @@
           path = config.packages.ocaml;
         }
         {
+          name = "oxcaml";
+          path = config.packages.oxcaml;
+        }
+        {
           name = "koka";
           path = config.packages.koka;
         }
