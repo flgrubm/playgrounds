@@ -76,6 +76,10 @@
           name = "rust";
           path = config.packages.rust;
         }
+        {
+          name = "rocq";
+          path = config.packages.rocq;
+        }
       ];
     in
     {

@@ -158,6 +158,7 @@ in
             config.packages.rust
             config.packages.lambda
             config.packages.python
+            config.packages.rocq
           ];
         };
 
@@ -190,6 +191,7 @@ in
                       rust.enable = true;
                       lambda.enable = true;
                       python.enable = true;
+                      rocq.enable = true;
                     };
                   };
                 };
