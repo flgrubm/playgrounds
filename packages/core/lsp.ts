@@ -56,15 +56,3 @@ export function languageClient(engine: Engine, options: { timeoutMs?: number } =
     ],
   }).connect(engine.channel);
 }
-
-/**
- * Sends the editor's pending changes and resolves once they are on the
- * connection. `LSPClient.sync()` queues each notification behind
- * `initializing.then(…)`, a microtask later; awaiting `initializing` after it
- * runs our continuation after theirs. Call before `engine.produce`, so the
- * worker has the text the reader sees.
- */
-export async function flush(client: LSPClient): Promise<void> {
-  client.sync();
-  await client.initializing;
-}

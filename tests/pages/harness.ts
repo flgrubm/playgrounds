@@ -7,7 +7,8 @@
 import { createEditor, type Editor } from "../../packages/core/editor.ts";
 import { Engine } from "../../packages/core/engine.ts";
 import { type Grammar, Highlighter } from "../../packages/core/highlight.ts";
-import { flush, languageClient } from "../../packages/core/lsp.ts";
+import { flush } from "../../packages/core/flush.ts";
+import { languageClient } from "../../packages/core/lsp.ts";
 import { Client } from "../../packages/core/rpc.ts";
 import { openFrame } from "../../packages/core/sandbox.ts";
 import {

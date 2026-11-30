@@ -1002,7 +1002,8 @@ interface needs nothing prover-specific.
 - **O9.** dagre's and d3-force's real sizes, and whether dagre's layered layout reads well
   for desugarings and proof trees.
 - **O10. Answered 2026-11-30: yes,** on `6.3.2+ox`, once its runtime reads OxCaml's rigid-variable ids (D25).
-- **O11.** Split the element: load `@codemirror/lsp-client` (and `marked`) on activation.
+- **O11. Done 2026-11-30.** The element loads `@codemirror/lsp-client` (and `marked`) on
+  activation and dagre on the first graph: 215 kB gzipped before activation, down from 237 kB.
 - **O12. Answered 2026-11-30:** a module worker started from a `blob:` URL in the opaque
   frame does not start in Chromium; Firefox and WebKit start it. Packages use classic
   workers (D23). Whether the frame should bridge this is open.

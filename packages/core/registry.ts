@@ -14,7 +14,6 @@ import type { LSPClient } from "@codemirror/lsp-client";
 import { formatIssues, type Manifest, manifestSchema, validate } from "../protocol/index.ts";
 import { Engine } from "./engine.ts";
 import { type Grammar, Highlighter } from "./highlight.ts";
-import { languageClient } from "./lsp.ts";
 import { openFrame } from "./sandbox.ts";
 
 export interface IndexEntry {
@@ -130,6 +129,9 @@ export class Registry {
       engine,
       client: () => {
         client ??= engine.activate().then(async () => {
+          // Loaded on activation: the client and its Markdown renderer are
+          // not needed before (O11).
+          const { languageClient } = await import("./lsp.ts");
           const c = languageClient(engine);
           await c.initializing;
           return c;

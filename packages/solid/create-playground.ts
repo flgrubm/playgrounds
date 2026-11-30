@@ -13,7 +13,7 @@ import { createResource, createSignal, onCleanup, type Resource } from "solid-js
 import { createEditor, type Editor } from "../core/editor.ts";
 import type { EngineState } from "../core/engine.ts";
 import { applyItems, releasedRefs } from "../core/items.ts";
-import { flush } from "../core/lsp.ts";
+import { flush } from "../core/flush.ts";
 import { type Language, type Registry, registry as pageRegistry } from "../core/registry.ts";
 import { Timeout } from "../core/rpc.ts";
 import { decodeProgram, encodeProgram, type Storage } from "../core/storage.ts";
