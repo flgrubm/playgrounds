@@ -1,0 +1,6 @@
+; The checks a package's `tests` context files run after the document, each
+; with its verdict.
+
+(library
+ (name check)
+ (libraries qcheck-core))
