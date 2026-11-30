@@ -48,6 +48,14 @@
           name = "koka";
           path = config.packages.koka;
         }
+        {
+          name = "javascript";
+          path = config.packages.javascript;
+        }
+        {
+          name = "typescript";
+          path = config.packages.typescript;
+        }
       ];
     in
     {

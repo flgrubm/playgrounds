@@ -151,6 +151,8 @@ in
             echo
             config.packages.ocaml
             config.packages.koka
+            config.packages.javascript
+            config.packages.typescript
           ];
         };
 
@@ -176,6 +178,8 @@ in
                       echo.enable = true;
                       ocaml.enable = true;
                       koka.enable = true;
+                      javascript.enable = true;
+                      typescript.enable = true;
                     };
                   };
                 };
