@@ -27,10 +27,11 @@ export interface FrameEntry {
   header: string;
 }
 
-export type Frames = Record<Policy, FrameEntry>;
+/** The worker frames by policy, and the renderer frame (D13). */
+export type Frames = Record<Policy | "render", FrameEntry>;
 
-/** The frame's script, bundled into one classic script. */
-export async function bundle(): Promise<string> {
+/** A frame's script, bundled into one classic script. */
+export async function bundle(entry = "main.ts"): Promise<string> {
   const result = await build({
     configFile: false,
     logLevel: "warn",
@@ -39,7 +40,7 @@ export async function bundle(): Promise<string> {
       minify: true,
       target: "es2022",
       lib: {
-        entry: join(import.meta.dirname, "main.ts"),
+        entry: join(import.meta.dirname, entry),
         formats: ["iife"],
         name: "playgroundFrame",
         fileName: () => "frame.js",
@@ -71,6 +72,24 @@ export function policies(scriptHash: string): Record<Policy, { meta: string; hea
     wasm: { meta: base(false), header: `${base(false)}; sandbox allow-scripts` },
     eval: { meta: base(true), header: `${base(true)}; sandbox allow-scripts` },
   };
+}
+
+/**
+ * The renderer frame's policy: its script and the renderer module (blob:);
+ * styles, images and fonts from inside it; nothing over the network, no
+ * eval, no WebAssembly.
+ */
+export function renderPolicy(scriptHash: string): { meta: string; header: string } {
+  const meta = [
+    "default-src 'none'",
+    `script-src 'sha256-${scriptHash}' blob:`,
+    "style-src 'unsafe-inline'",
+    "img-src data: blob:",
+    "font-src data:",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+  return { meta, header: `${meta}; sandbox allow-scripts` };
 }
 
 export function documentFor(code: string, meta: string): string {
@@ -106,6 +125,12 @@ export async function buildFrames(out: string): Promise<Frames> {
     await writeFile(join(out, path), html);
     frames[policy] = { path, meta: csp.meta, header: csp.header };
   }
+  const renderCode = await bundle("render-main.ts");
+  const render = renderPolicy(sha256(renderCode, "base64"));
+  const renderHtml = documentFor(renderCode, render.meta);
+  const renderPath = `frame/render.${sha256(renderHtml, "hex").slice(0, 12)}.html`;
+  await writeFile(join(out, renderPath), renderHtml);
+  frames.render = { path: renderPath, meta: render.meta, header: render.header };
   await writeFile(join(out, "frames.json"), `${JSON.stringify(frames, null, 2)}\n`);
   return frames;
 }

@@ -36,7 +36,7 @@ export interface Language {
   client(): Promise<LSPClient>;
 }
 
-type Frames = Record<"wasm" | "eval", { path: string }>;
+type Frames = Record<"wasm" | "eval" | "render", { path: string }>;
 
 export class Registry {
   readonly base: URL;
@@ -52,6 +52,33 @@ export class Registry {
     const response = await fetch(url);
     if (!response.ok) throw new Error(`${url.pathname}: HTTP ${response.status}`);
     return response.json();
+  }
+
+  #renderers = new Map<string, Promise<Blob>>();
+
+  /** The renderer frame document's URL (D13). */
+  async rendererFrame(): Promise<string> {
+    this.#frames ??= this.#json(new URL("frames.json", this.base)) as Promise<Frames>;
+    return new URL((await this.#frames).render.path, this.base).href;
+  }
+
+  /**
+   * The renderer module for an item kind, from a language's package (its
+   * manifest's `renderers`), or undefined if it declares none.
+   */
+  async renderer(language: Language, kind: string): Promise<Blob | undefined> {
+    const entry = language.manifest.renderers?.find((r) => r.kind === kind);
+    if (!entry) return undefined;
+    const url = new URL(entry.module, language.base).href;
+    let module = this.#renderers.get(url);
+    if (!module) {
+      module = fetch(url).then(async (r) => {
+        if (!r.ok) throw new Error(`${entry.module}: HTTP ${r.status}`);
+        return new Blob([await r.arrayBuffer()], { type: "text/javascript" });
+      });
+      this.#renderers.set(url, module);
+    }
+    return module;
   }
 
   /** The packages this base offers. */

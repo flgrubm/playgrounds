@@ -4,11 +4,21 @@
  * HTML the host's own highlighter writes from escaped text. Colours are
  * classes, never inline styles.
  */
-import { createMemo, createResource, For, Match, onCleanup, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  For,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+} from "solid-js";
 import { parseAnsi } from "../core/ansi.ts";
 import { layoutGraph } from "../core/graph.ts";
 import { escapeHtml } from "../core/highlight.ts";
-import type { Registry } from "../core/registry.ts";
+import type { Language, Registry } from "../core/registry.ts";
+import { htmlRenderer, renderInFrame } from "../core/render-host.ts";
 import type { Diagnostic, Item, KindData, KnownKind, Tree } from "../protocol/index.ts";
 
 type Data<K extends KnownKind> = KindData<K>;
@@ -209,10 +219,59 @@ export function GraphItem(props: { data: Data<"application/vnd.playground.graph+
   );
 }
 
+/**
+ * An item the page cannot draw itself (`text/html`, or a package's own
+ * kind), drawn by its renderer in a sandboxed frame (D13).
+ */
+export function CustomItem(props: {
+  item: Item;
+  registry: Registry;
+  language?: Language | undefined;
+  onAction?: (action: string, args?: unknown) => void;
+}) {
+  const [module] = createResource(
+    () => ({ kind: props.item.kind, language: props.language }),
+    async ({ kind, language }) =>
+      kind === "text/html"
+        ? htmlRenderer()
+        : language
+          ? props.registry.renderer(language, kind)
+          : undefined,
+  );
+  let container!: HTMLDivElement;
+  let dispose: (() => void) | undefined;
+  const draw = async (blob: Blob) => {
+    dispose?.();
+    dispose = renderInFrame({
+      container,
+      frameUrl: await props.registry.rendererFrame(),
+      module: blob,
+      data: props.item.data,
+      ...(props.onAction ? { onAction: props.onAction } : {}),
+    });
+  };
+  createEffect(() => {
+    const blob = module();
+    if (blob) void draw(blob);
+  });
+  onCleanup(() => dispose?.());
+  return (
+    <div class="pg-item pg-item-custom" ref={container}>
+      <Show when={module.state === "ready" && !module()}>
+        <p class="pg-item-unknown">
+          This output needs a renderer the page does not have ({props.item.kind}).
+        </p>
+      </Show>
+    </div>
+  );
+}
+
 /** Any item, by its kind; `onAction` for the buttons it offers. */
 export function ItemView(props: {
   item: Item;
   registry: Registry;
+  /** The language that produced it, whose renderers draw its own kinds. */
+  language?: Language | undefined;
   onAction?: (action: string, args?: unknown) => void;
 }) {
   const i = () => props.item;
@@ -220,9 +279,12 @@ export function ItemView(props: {
     <div class="pg-item-frame">
       <Switch
         fallback={
-          <p class="pg-item pg-item-unknown">
-            This output needs a renderer the page does not have ({i().kind}).
-          </p>
+          <CustomItem
+            item={i()}
+            registry={props.registry}
+            language={props.language}
+            {...(props.onAction ? { onAction: props.onAction } : {})}
+          />
         }
       >
         <Match when={i().kind === "text/plain"}>

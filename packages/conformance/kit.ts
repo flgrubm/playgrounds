@@ -105,6 +105,7 @@ export async function checkPackage(dir: string, options: KitOptions = {}): Promi
 
   // 2. The files.
   const paths = new Set<string>([manifest.grammar.path]);
+  for (const r of manifest.renderers ?? []) paths.add(r.module);
   for (const e of manifest.examples) {
     paths.add(e.path);
     if (e.expected) paths.add(e.expected);

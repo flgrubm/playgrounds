@@ -62,6 +62,17 @@
       "kinds": [
         "application/vnd.playground.graph+json"
       ]
+    },
+    {
+      "id": "rich",
+      "title": "Rich",
+      "triggers": [
+        "demand"
+      ],
+      "kinds": [
+        "text/html",
+        "application/vnd.echo.shout+json"
+      ]
     }
   ],
   "examples": [
@@ -71,5 +82,11 @@
       "expected": "examples/world.out"
     }
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "renderers": [
+    {
+      "kind": "application/vnd.echo.shout+json",
+      "module": "renderers/shout.js"
+    }
+  ]
 }

@@ -1,0 +1,94 @@
+/**
+ * The renderer frame's script (docs/plan.md D13). A page loads the renderer
+ * document in an `<iframe sandbox="allow-scripts">` for each item of a kind
+ * it cannot draw itself: `text/html`, or a package's own kind with a
+ * renderer module. The frame's policy allows no network, no eval and no
+ * WebAssembly; styles inside it are free, since nothing there is the page's.
+ *
+ * It takes one `connect` with a MessagePort, then one `render` message:
+ * `{ module: Blob, data, tokens }`. It imports the module from a blob: URL
+ * and calls its `render(data, element, host)`. It tells the page only its
+ * height and an item's actions.
+ */
+import { is, literal, object, record, string, unknown, instance } from "../protocol/schema.ts";
+import { FRAME_PROTOCOL } from "./messages.ts";
+
+const connect = object(
+  { type: literal("connect"), protocol: literal(FRAME_PROTOCOL) },
+  { strict: true },
+);
+const renderMessage = object(
+  {
+    type: literal("render"),
+    module: instance(Blob, "Blob"),
+    data: unknown(),
+    tokens: record(string({ maxLength: 200 })),
+  },
+  { strict: true },
+);
+
+export interface Host {
+  tokens: Record<string, string>;
+  action(id: string, args?: unknown): void;
+  resize(): void;
+}
+
+export function serveRenderer(frame: Window): void {
+  if (frame.origin !== "null" || frame.parent === frame) return;
+  const parent = frame.parent;
+  let port: MessagePort | undefined;
+  let rendered = false;
+
+  const height = () => {
+    const h = Math.ceil(frame.document.documentElement.getBoundingClientRect().height);
+    port?.postMessage({ type: "height", value: Math.min(Math.max(h, 16), 4000) });
+  };
+
+  const onPage = async (event: MessageEvent) => {
+    if (rendered || !is(renderMessage, event.data)) return;
+    rendered = true;
+    const { module, data, tokens } = event.data;
+    const root = frame.document.documentElement;
+    for (const [name, value] of Object.entries(tokens))
+      if (/^--pg-[a-z0-9-]+$/.test(name)) root.style.setProperty(name, value);
+    const element = frame.document.createElement("div");
+    frame.document.body.append(element);
+    const host: Host = {
+      tokens,
+      action: (id, args) => port?.postMessage({ type: "action", id: String(id), args }),
+      resize: height,
+    };
+    const url = URL.createObjectURL(module);
+    try {
+      const mod = (await import(/* @vite-ignore */ url)) as {
+        render?: (data: unknown, element: HTMLElement, host: Host) => unknown;
+      };
+      if (typeof mod.render !== "function") throw new Error("the renderer exports no render()");
+      await mod.render(data, element, host);
+    } catch (error) {
+      element.textContent = `This output could not be drawn: ${error instanceof Error ? error.message : String(error)}`;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    new ResizeObserver(height).observe(frame.document.documentElement);
+    height();
+  };
+
+  frame.addEventListener("message", (event: MessageEvent) => {
+    if (port || event.source !== parent) return;
+    if (!is(connect, event.data) || event.ports.length !== 1) return;
+    port = event.ports[0] as MessagePort;
+    port.onmessage = (e) => void onPage(e);
+  });
+  parent.postMessage({ type: "listening", protocol: FRAME_PROTOCOL }, "*");
+}
+
+/**
+ * The built-in renderer for `text/html`: the HTML set inside the renderer
+ * frame, where its scripts never run (innerHTML) and it can reach nothing.
+ * Handed to the frame as a module's source.
+ */
+export const HTML_RENDERER = `export function render(data, element) {
+  element.innerHTML = typeof data === "string" ? data : "";
+}
+`;

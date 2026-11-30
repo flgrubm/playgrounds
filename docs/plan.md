@@ -405,6 +405,12 @@ It runs in a second sandboxed frame of the package (its "render" policy: no eval
 `'wasm-unsafe-eval'`, `style-src 'unsafe-inline'` allowed inside). It gets the item data and
 the tokens by message, and reports its height. This is VS Code's notebook-renderer model [P5]
 and a chat app's widget frames, and it keeps the page's policy strict.
+- **Built 2026-11-30.** The renderer frame is a third frame document (`frame/render.<hash>.html`),
+  with the policy `default-src 'none'; script-src <hash> blob:; style-src 'unsafe-inline';
+  img-src data: blob:; font-src data:` plus `sandbox` and `frame-ancestors` as headers. It
+  imports the renderer from a `blob:` URL and may say only its height and an item's action.
+  `text/html` has a built-in renderer that sets the HTML inside that frame, so its scripts
+  never run. The page gives each such item a frame of its own (`core/render-host.ts`).
 
 ### D14. Graph layout by the host (2026-11-30)
 - Graph items are node/edge JSON, so a language never ships a layout engine.

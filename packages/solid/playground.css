@@ -175,6 +175,11 @@
 .pg-graph-arrow {
   fill: var(--pg-muted);
 }
+.pg-render-frame {
+  display: block;
+  width: 100%;
+  border: 0;
+}
 .pg-item-svg {
   max-width: 100%;
 }

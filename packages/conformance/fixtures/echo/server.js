@@ -25,6 +25,7 @@ var OUTPUTS = [
   { id: "run", title: "Output", triggers: ["run"], kinds: ["text/plain", "text/x-ansi"] },
   { id: "lines", title: "Lines", triggers: ["change"], kinds: ["application/vnd.playground.table+json"] },
   { id: "graph", title: "Graph", triggers: ["demand"], kinds: ["application/vnd.playground.graph+json"] },
+  { id: "rich", title: "Rich", triggers: ["demand"], kinds: ["text/html", "application/vnd.echo.shout+json"] },
 ];
 addEventListener("message", function (event) {
   var m = JSON.parse(event.data);
@@ -59,6 +60,18 @@ addEventListener("message", function (event) {
       return started.then(function (greeting) {
         send({ jsonrpc: "2.0", method: "playground/items", params: { request: m.id, items: [{ kind: "text/plain", data: greeting }] } });
         send({ jsonrpc: "2.0", id: m.id, result: { status: "ok", items: [{ kind: "text/x-ansi", data: { stream: "stdout", text: text } }] } });
+      });
+    if (m.params.output === "rich")
+      return send({
+        jsonrpc: "2.0",
+        id: m.id,
+        result: {
+          status: "ok",
+          items: [
+            { kind: "text/html", data: "<p><b>bold</b> echo</p><script>window.ran = true</script>" },
+            { kind: "application/vnd.echo.shout+json", data: { text: text.split("\n")[0] }, id: "shout", actions: [] },
+          ],
+        },
       });
     if (m.params.output === "graph") {
       var lines = text.split("\n").filter(function (l) { return l !== ""; });

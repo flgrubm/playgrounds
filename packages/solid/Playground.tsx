@@ -154,6 +154,7 @@ export function Playground(props: PlaygroundProps) {
               <ItemView
                 item={item}
                 registry={registryOf() ?? defaultRegistry()}
+                language={playground.language()}
                 onAction={(action, args) =>
                   void playground.act(current() ?? "run", item, action, args)
                 }
