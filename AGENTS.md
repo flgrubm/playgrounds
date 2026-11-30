@@ -28,7 +28,8 @@ site or app, with or without a framework; Solid and Astro get integrations of th
   `conformance`, `solid` (`createPlayground`, `<Playground>`, item components), `element`
   (`<code-playground>`); browser tests of the sandbox, the editor and the element in
   Chromium, Firefox and WebKit.
-- Next: `docs/plan.md` §6, step 4: the OCaml package.
+- Done too: `lib.mkPlaygrounds`, `flakeModules.default`, `packages.playgrounds`.
+- Next: the languages (§6 steps 4–6), the Astro integration, storage.
 
 ## Hard rules
 
@@ -69,7 +70,8 @@ makes a doc, comment or instruction wrong fixes it in the same commit.
 | `packages/solid/` | the Solid front end: `createPlayground()`, `<Playground>`, item components, `playground.css` |
 | `packages/element/` | `<code-playground>`, the Solid UI as a custom element |
 | `packages/worker/` | `serve()`, for workers written in TypeScript |
-| `packages/build/` | `assemble`: a package's manifest from its source spec |
+| `packages/build/` | `assemble` (a package's manifest) and `site` (a playgrounds directory) |
+| `packages/headers/` | headers as data, rendered for `_headers`, nginx and Caddy |
 | `packages/conformance/` | the conformance kit and its echo fixture |
 | `schemas/` | JSON Schemas generated from `packages/protocol` |
 | `docs/` | plan, protocol, (later) guide and migration notes |

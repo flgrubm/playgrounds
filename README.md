@@ -5,8 +5,9 @@ a Run button, and outputs such as the program's output, an intermediate form, a 
 graph. Any language can plug in through one interface. OCaml, OxCaml, Koka, Effekt and
 Haskell are built on it.
 
-**Status:** early. The protocol and its conformance kit exist; the editor, the sandbox frame
-and the languages are being built (`docs/plan.md` §6). Nothing is usable on a page yet.
+**Status:** early. The protocol, the sandbox, the editor and the `<code-playground>` element
+work, tested in Chromium, Firefox and WebKit; the languages are being built
+(`docs/plan.md` §6).
 
 ## How it works
 
@@ -32,6 +33,38 @@ and the languages are being built (`docs/plan.md` §6). Nothing is usable on a p
 | Haskell | GHC on its WebAssembly backend | diagnostics and types from GHC |
 
 All planned; none is built here yet.
+
+## Using it on a site
+
+In a flake built with flake-parts, import the module and choose languages:
+
+```nix
+{
+  imports = [ inputs.playgrounds.flakeModules.default ];
+  perSystem.playgrounds = {
+    base = "/playgrounds/";
+    languages.ocaml.enable = true;
+  };
+}
+```
+
+`packages.playgrounds` is then a directory to serve at `base`. It contains the sandbox
+frames, the element, the packages, and response headers for Cloudflare or Netlify
+(`headers/_headers`), nginx and Caddy. Merge those headers into your host's configuration.
+Your pages' CSP needs `frame-src 'self'` and `connect-src 'self'`. Without flake-parts, call
+`inputs.playgrounds.lib.mkPlaygrounds { pkgs; packages = [ … ]; }`.
+
+On a page:
+
+```html
+<script type="module" src="/playgrounds/element/code-playground.js"></script>
+<code-playground language="ocaml">
+  let () = print_endline "Hello"
+</code-playground>
+```
+
+Restyle it with `--pg-*` custom properties and `::part()`. Solid sites can use
+`packages/solid` instead: `<Playground>` and a headless `createPlayground()`.
 
 ## Adding a language
 
