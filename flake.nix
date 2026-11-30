@@ -50,6 +50,32 @@
       url = "gitlab:haskell-wasm/ghc-wasm-meta/8079eb96bbc63823d99ad8acaff0765532625474?host=gitlab.haskell.org";
       flake = false;
     };
+
+    # OxCaml's toolchain (modules/languages/oxcaml.nix). nixpkgs has none of
+    # it: OxCaml ships as an opam repository layered over the official one,
+    # and tweag's opam-nix runs opam's own solver over both. Each is pinned
+    # to the commit the toolchain was built from; moving one is a decision
+    # (the solve and the compiler build again), not an update.
+    opam-nix = {
+      url = "github:tweag/opam-nix/c6a5487ee20d976bb4eb08c0c92a693178206eb4";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        nixpkgs-llvm17.follows = "nixpkgs";
+        nixpkgs-python38.follows = "nixpkgs";
+        nixpkgs-python39.follows = "nixpkgs";
+        opam-repository.follows = "opam-repository";
+      };
+    };
+
+    opam-repository = {
+      url = "github:ocaml/opam-repository/1d0a8160d1276eb67821c3c42a91ce8bf4e8476e";
+      flake = false;
+    };
+
+    oxcaml-opam-repository = {
+      url = "github:oxcaml/opam-repository/afddc8337950dbc02863fe30ae58735a1cf2719f";
+      flake = false;
+    };
   };
 
   outputs = inputs: inputs.flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules);
