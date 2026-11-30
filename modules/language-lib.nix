@@ -13,11 +13,13 @@
 # `flake.lib' is declared here as an attribute set that every module may add
 # to (languages/*.nix add lib.mkOcamlEngine and the like).
 #
-# Both run plain Node.js on this repo's TypeScript (Node strips the types):
-# the builder and the kit import nothing from npm, so no node_modules.
+# Both run Node.js on this repo's TypeScript (Node strips the types). The
+# builder imports nothing from npm; the kit highlights each example with the
+# grammar under Shiki's JavaScript regex engine, as pages do, so it runs with
+# this flake's node_modules beside it.
 #
 #   checks.echo-conformance   the kit on its own hand-written fixture
-{ lib, ... }:
+{ lib, withSystem, ... }:
 let
   # Only what the builder and the kit import, without tests.
   tools = lib.fileset.toSource {
@@ -55,16 +57,23 @@ let
 
   checkLanguage =
     pkgs: package: options:
-    pkgs.runCommand "check-${package.name}"
-      {
-        nativeBuildInputs = [ pkgs.nodejs_24 ];
-        optionsJson = builtins.toJSON options;
-        passAsFile = [ "optionsJson" ];
-      }
-      ''
-        node ${tools}/packages/conformance/cli.ts ${package} $optionsJsonPath
-        touch $out
-      '';
+    withSystem pkgs.stdenv.hostPlatform.system (
+      { config, ... }:
+      pkgs.runCommand "check-${package.name}"
+        {
+          nativeBuildInputs = [ pkgs.nodejs_24 ];
+          optionsJson = builtins.toJSON options;
+          passAsFile = [ "optionsJson" ];
+        }
+        ''
+          # ES modules find packages beside them, not through NODE_PATH.
+          cp -r ${tools} kit
+          chmod -R u+w kit
+          ln -s ${config.packages.node-modules}/node_modules kit/node_modules
+          node kit/packages/conformance/cli.ts ${package} $optionsJsonPath
+          touch $out
+        ''
+    );
 in
 {
   options.flake.lib = lib.mkOption {

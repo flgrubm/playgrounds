@@ -76,9 +76,13 @@ export class Highlighter {
   readonly #shiki: HighlighterCore;
   readonly #names = new Map<string, string>();
 
-  constructor(grammars: readonly Grammar[]) {
+  /**
+   * `strict` refuses a grammar with a rule the JavaScript engine cannot
+   * translate (the conformance kit); pages are forgiving and skip such rules.
+   */
+  constructor(grammars: readonly Grammar[], options: { strict?: boolean } = {}) {
     this.#shiki = createHighlighterCoreSync({
-      engine: createJavaScriptRegexEngine({ forgiving: true }),
+      engine: createJavaScriptRegexEngine({ forgiving: !options.strict }),
       themes: [createCssVariablesTheme({ name: THEME, variablePrefix: PREFIX, fontStyle: true })],
       langs: grammars.map((g) => ({ ...g })) as never,
     });

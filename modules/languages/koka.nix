@@ -222,7 +222,11 @@ in
               };
             }
             ''
-              node $tools/languages/koka/check.ts ${koka} $tools/languages/koka/examples
+              # The kit highlights with Shiki: node_modules beside the sources.
+              cp -r $tools src
+              chmod -R u+w src
+              ln -s ${config.packages.node-modules}/node_modules src/node_modules
+              node src/languages/koka/check.ts ${koka} src/languages/koka/examples
               touch $out
             '';
       };

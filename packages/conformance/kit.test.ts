@@ -95,6 +95,19 @@ describe("the conformance kit", () => {
     ).toBe("out\nval x : int = 1\nval y : int = 2\n");
   });
 
+  it("fails a grammar the JavaScript regex engine cannot take", async () => {
+    const dir = await echo();
+    await writeFile(
+      join(dir, "echo.tmLanguage.json"),
+      JSON.stringify({
+        name: "echo",
+        scopeName: "source.echo",
+        patterns: [{ match: "(unclosed", name: "x" }],
+      }),
+    );
+    expect(report(await checkPackage(dir, options))).toMatch(/FAIL grammar: /);
+  });
+
   it("prints text as the host shows it", () => {
     expect(
       printedText([

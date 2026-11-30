@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { type Grammar, Highlighter } from "../core/highlight.ts";
 import { applyItems } from "../core/items.ts";
 import { Client, RpcError, Timeout } from "../core/rpc.ts";
 import { Router } from "../core/router.ts";
@@ -142,6 +143,15 @@ export async function checkPackage(dir: string, options: KitOptions = {}): Promi
         ? undefined
         : `its scopeName is ${String(grammar.scopeName)}, the manifest says ${manifest.grammar.scopeName}`,
     );
+    // Pages highlight with Shiki's JavaScript regex engine: every rule must
+    // translate, and every example tokenize.
+    const highlighter = new Highlighter([grammar as Grammar], { strict: true });
+    for (const example of manifest.examples)
+      highlighter.tokenize(
+        (grammar as Grammar).name,
+        await readFile(join(dir, example.path), "utf8"),
+      );
+    note("grammar in the JavaScript regex engine", true);
   } catch (error) {
     note("grammar", false, String(error));
   }

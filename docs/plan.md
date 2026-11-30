@@ -817,8 +817,10 @@ interface needs nothing prover-specific.
   meta policy can reach no network in Chromium, Firefox and WebKit (`tests/sandbox.spec.ts`).
   WebKit lets it open Cache Storage of the frame's own opaque origin, never the site's.
 - **O4. Answered 2026-11-30: yes** (D18).
-- **O5.** Does Shiki's JavaScript engine pass the Koka, Effekt and OxCaml grammars, and is
-  the `StreamLanguage` adapter fast enough while typing?
+- **O5. Answered 2026-11-30: yes** for OCaml's, Koka's and the echo grammar. The
+  conformance kit now translates every grammar strictly with Shiki's JavaScript engine and
+  tokenizes each example; a rule it cannot translate fails the package. The editor's
+  line-by-line adapter keeps up with typing in the e2e tests.
 - **O6.** How a consumer's `importNpmLock` takes a `file:` package from a store path
   (`packageSourceOverrides`), tried on a consumer's layout without changing it.
 - **O7.** Host features beyond the protocol: download an item, copy, full-screen, vi keys
