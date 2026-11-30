@@ -365,6 +365,13 @@ fallback" with the reason.
   point `importNpmLock`'s `packageSourceOverrides` at the store path. To verify on a consumer's
   layout (O6).
 
+- **Solid 1.9 for now (2026-11-30).** `solid-js` 2.0.4 is published, but under the 14-day age
+  gate, and Astro's Solid integration does not accept 2.x yet. The UI is written to 1.9's
+  rules and ports once both 2.x and the integration have aged.
+- **The element's size (2026-11-30):** 845 kB, 237 kB gzipped, for CodeMirror, the LSP client,
+  Shiki's core and regex engine, Solid and the core. Loading the LSP client and its Markdown
+  renderer only on activation would cut it (O11).
+
 ### D11. Styling (2026-11-30)
 - **Tokens.** CSS custom properties are the tokens: colours, as roles such as `--pg-bg`,
   `--pg-fg`, `--pg-accent`, `--pg-error` and `--pg-t-keyword`, plus fonts, spacing and radii.
@@ -720,6 +727,7 @@ interface needs nothing prover-specific.
 - **O9.** dagre's and d3-force's real sizes, and whether dagre's layered layout reads well
   for desugarings and proof trees.
 - **O10.** Does wasm_of_ocaml's toplevel work on OxCaml's `+ox` release?
+- **O11.** Split the element: load `@codemirror/lsp-client` (and `marked`) on activation.
 
 ## Sources
 

@@ -24,9 +24,10 @@ site or app, with or without a framework; Solid and Astro get integrations of th
 ## Status
 
 - Done: plan; flake; `packages/protocol`, `worker`, `core` (client, router, probes, frame
-  host, engine, TextMate highlighting, CodeMirror editor, LSP client glue), `frame`
-  (documents, bootstrap, world), `build`, `conformance`; browser tests of the sandbox and
-  the editor in Chromium, Firefox and WebKit.
+  host, engine, highlighting, editor, LSP glue, registry, items, ANSI), `frame`, `build`,
+  `conformance`, `solid` (`createPlayground`, `<Playground>`, item components), `element`
+  (`<code-playground>`); browser tests of the sandbox, the editor and the element in
+  Chromium, Firefox and WebKit.
 - Next: `docs/plan.md` §6, step 4: the OCaml package.
 
 ## Hard rules
@@ -63,8 +64,10 @@ makes a doc, comment or instruction wrong fixes it in the same commit.
 |---|---|
 | `flake.nix`, `modules/` | the Nix flake, one concern per module (dendritic) |
 | `packages/protocol/` | the manifest, JSON-RPC and `playground/*`: types and validators |
-| `packages/core/` | the framework-free host: client, router (frame host and editor to come) |
+| `packages/core/` | the framework-free host: engine, frame host, client, router, editor, highlighting, registry |
 | `packages/frame/` | the sandbox frame and the worker's world |
+| `packages/solid/` | the Solid front end: `createPlayground()`, `<Playground>`, item components, `playground.css` |
+| `packages/element/` | `<code-playground>`, the Solid UI as a custom element |
 | `packages/worker/` | `serve()`, for workers written in TypeScript |
 | `packages/build/` | `assemble`: a package's manifest from its source spec |
 | `packages/conformance/` | the conformance kit and its echo fixture |
