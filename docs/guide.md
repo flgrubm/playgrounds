@@ -1,0 +1,141 @@
+# Adding a language
+
+How to make a language playable: an editor with diagnostics, hover and completion, a Run
+button, and any other outputs, in any page that uses these playgrounds. The protocol is
+`docs/protocol.md`; this guide is the route through it.
+
+A complete example is the λ-calculus in `templates/typescript/`: about 250 lines of
+TypeScript, five outputs. Copy it to start.
+
+## What you build
+
+A **language package**, a directory:
+
+| File | What |
+|---|---|
+| `source.json` | the manifest without hashes: id, name, extensions, grammar, workers, outputs, examples, licence |
+| `<name>.tmLanguage.json` | a TextMate grammar |
+| worker scripts and their files | your compiler, interpreter or checker, compiled for the browser |
+| `examples/` | programs, each with the text its run prints (`.expected`) |
+
+`lib.mkLanguage` turns it into a package (it adds hashes and sizes); `lib.checkLanguage` tests
+it; `flakeModules.default` puts it on a site.
+
+## 1. Choose a runtime
+
+Your code runs in a Web Worker inside a sandboxed frame: no network, no storage, no
+SharedArrayBuffer.
+
+- **WebAssembly** if your toolchain compiles to it: Rust (`wasm32-unknown-unknown`,
+  wasm-bindgen), OCaml (wasm_of_ocaml), Haskell (GHC's WebAssembly backend), C and C++
+  (Emscripten or wasi-sdk).
+- **JavaScript** otherwise, or as a fallback: TypeScript, js_of_ocaml, Scala.js.
+- **One classic script per worker.** Chromium starts no module worker from the frame's
+  `blob:` URL. Bundle to one file (Vite, esbuild) and load more with `importScripts` or
+  `import()` of `self.playground.url(path)`.
+- **No blocking reads.** Nothing can block waiting for input. A server that reads stdin must
+  instead take messages from a function your glue calls, as Koka's does
+  (`docs/plan.md` D7).
+
+## 2. Speak the protocol
+
+Each message, both ways, is one JSON-RPC 2.0 message as a string, through `postMessage`.
+
+| You receive | You answer |
+|---|---|
+| `initialize` | your LSP capabilities, plus `experimental.playground = { version: 1, outputs }` |
+| `textDocument/didOpen`, `didChange`, `didClose` | nothing; publish `textDocument/publishDiagnostics` |
+| `textDocument/hover`, `completion`, … | as LSP says |
+| `playground/produce { output, textDocument, trigger, range?, context? }` | `{ status, items }`; stream earlier items with `playground/items` |
+| `$/cancelRequest` | stop if you can; the host restarts you after a timeout anyway |
+
+**Items** are typed: `text/plain`, `text/x-ansi` (stdout and stderr), `code` (highlighted
+by a grammar), `tree`, `graph`, `table`, `diagnostics`, `verdicts`, `image/svg+xml`. The
+host draws them in the page's style. Prefer them to a renderer of your own.
+
+**In TypeScript**, `serve()` from `packages/worker` does all of this: you write the handlers
+(`templates/typescript/src/server.ts`).
+
+**In another language**, write a function `handle(message: string)` and a JavaScript
+glue of a few lines:
+
+```js
+self.addEventListener("message", (e) => instance.handle(e.data));
+// and from your code: self.postMessage(responseString)
+```
+
+- Rust: `#[wasm_bindgen] pub fn handle(msg: &str)`, with a `post` import that calls
+  `postMessage`.
+- OCaml: `Js_of_ocaml.Js.export`, or the toplevel's own glue (`languages/ocaml`).
+- Haskell: `foreign export javascript "handle"` with GHC's JSFFI (`languages/koka`).
+
+## 3. Your files
+
+Before your entry runs, the frame's bootstrap gives the worker its world:
+- `fetch("path/in/package")` answers your package's files, and only those.
+- `self.playground.url(path)` is a `blob:` URL of a file, for a loader that wants a URL.
+- `self.playground.starting(promise)` holds readiness, if your loader finishes
+  asynchronously.
+
+`self.location` is a `blob:` URL. Never build a file's URL from it.
+
+## 4. A grammar
+
+A TextMate grammar colours your code everywhere: the editor before anything loads, static
+pages (Shiki), apps, and VS Code. Use the conventional scope names (`keyword.control`,
+`string.quoted`, `comment.line`, `entity.name.function`, `variable.parameter`).
+
+Regular expressions must work under Shiki's JavaScript engine. The kit checks every rule and
+tokenizes every example.
+
+## 5. Build it with Nix
+
+In your project's flake, with this repository as an input `playgrounds`:
+
+```nix
+packages.my-language = inputs.playgrounds.lib.mkLanguage pkgs {
+  id = "my-language";
+  src = myWorkers;                       # a derivation with the files source.json lists
+  source = lib.importJSON ./playground/source.json;
+};
+checks.my-language-playground = inputs.playgrounds.lib.checkLanguage pkgs
+  config.packages.my-language {
+    diagnostic.text = "an erroneous program";
+    hover = { text = "a program"; line = 0; character = 4; contains = "its type"; };
+    completion = { text = "pre"; line = 0; character = 3; label = "prelude"; };
+  };
+```
+
+`checkLanguage` runs the conformance kit under Node.js. It checks:
+- the manifest, the files and the grammar;
+- `initialize`;
+- diagnostics, hover and completion;
+- every output on every example, with each `run` against its expected text;
+- cancellation;
+- that the worker requested nothing outside its files.
+
+## 6. Put it on a site
+
+A site whose flake imports `flakeModules.default`:
+
+```nix
+perSystem = { inputs', ... }: {
+  playgrounds.custom.my-language = inputs'.my-language.packages.my-language;
+};
+```
+
+On a page:
+
+```html
+<code-playground language="my-language">your example</code-playground>
+```
+
+## Checklist
+
+- [ ] Every worker is one classic script and loads its files through the world.
+- [ ] `initialize` answers the manifest's outputs exactly.
+- [ ] Each `run` starts fresh; a runaway program is the host's timeout, not a hang of the
+      editor (put the language server in a worker of its own if runs can be long).
+- [ ] Positions are UTF-16 code units, as LSP and the editor count.
+- [ ] The grammar passes the kit; examples cover an error (`"status": "error"`).
+- [ ] Every file's licence is compatible with the sites that will serve it.

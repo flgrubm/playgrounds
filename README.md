@@ -71,8 +71,8 @@ Restyle it with `--pg-*` custom properties and `::part()`. Solid sites can use
 
 ## Adding a language
 
-Read `docs/protocol.md`. A package needs a grammar, a worker that answers `initialize` and
-`playground/produce`, and a manifest. Check it with the conformance kit:
+Read `docs/guide.md`, then copy `templates/typescript/` (the λ-calculus, a complete package).
+`docs/protocol.md` is the full protocol. Check a package with the conformance kit:
 
 ```bash
 node packages/conformance/cli.ts path/to/package

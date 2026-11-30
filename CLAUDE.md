@@ -9,6 +9,8 @@ what only Claude Code uses. -->
 - **Rules** in `.claude/rules/` load when you read or edit a matching file: `writing.md`
   (every Markdown file), `nix.md`, `typescript.md`, `protocol.md`, `sandbox.md`,
   `claude-infra.md` (this setup).
+- **Skills**: `new-language` makes a language playable (also usable from a language's own
+  project, copied there).
 - **Hooks** (`.claude/settings.json`): each edited file is formatted with treefmt; commands
   that reach outside the machine (push, bookmarks, deploys) ask first. The machine adds its
   own jj hooks (snapshot before nix, signing, git-write guard).

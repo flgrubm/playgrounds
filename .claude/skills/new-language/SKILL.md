@@ -1,0 +1,57 @@
+---
+name: new-language
+description: Makes a programming language playable in the browser with the playgrounds framework (an editor with diagnostics, hover and completion, a Run button, and other outputs, sandboxed). Use when asked to add a playground, a browser editor or an in-browser runner for a language, from this repository or from the language's own project.
+---
+
+# Make a language playable
+
+Follow these steps in order. The protocol is `docs/protocol.md` and the route is
+`docs/guide.md` in the playgrounds repository (`github.com/flgrubm/playgrounds`); read both
+first. Working in another project? Copy this skill into its `.claude/skills/`.
+
+## 1. Find the route
+
+1. Find what runs the language in a browser, with no network, no SharedArrayBuffer, and no
+   JSPI: a WebAssembly build (preferred) or a JavaScript build. Check the toolchain's current
+   docs and releases; never rely on memory.
+2. Find what can answer the editor: the language's own server built the same way, or its
+   checker behind a small LSP layer.
+3. List what the readers should see besides Run (an intermediate form, a desugaring, a
+   tree, a graph, goals). Each becomes an output with a trigger: `run`, `change` or `demand`.
+4. Check every file's licence. Say plainly if a part is missing or blocked, and ask before
+   choosing a route that drops a promised feature.
+
+## 2. Start from the template
+
+1. Copy `templates/typescript/` (the λ-calculus) into the project as `playground/`.
+2. Replace `src/lambda.ts` with calls into your compiler; keep `src/server.ts`'s shape:
+   `serve({ outputs, diagnose, hover, completion, produce })`.
+3. For a server in another language, write `handle(message)` in that language and a few
+   lines of JavaScript glue instead (`docs/guide.md` §2).
+4. Bundle each worker into one classic script.
+
+## 3. Grammar, examples, manifest
+
+1. Write or adopt a TextMate grammar; conventional scope names.
+2. Write three or more examples with `.expected` output, one an error with
+   `"status": "error"`.
+3. Fill in `source.json`: id, aliases (code-fence labels), extensions, workers and variants
+   (`probes` for WebAssembly features, `policy` `wasm` unless the runtime evaluates
+   JavaScript), outputs as `serve()` declares them.
+
+## 4. Build and check
+
+1. Add `lib.mkLanguage` and `lib.checkLanguage` to the project's flake (`docs/guide.md` §5).
+2. Run the check until it passes: `nix build .#checks.<system>.<name>`.
+3. Fix what it reports; never weaken the check.
+
+## 5. Try it in a page
+
+1. Add the package to a site with `playgrounds.custom.<id>` (or to the playgrounds
+   repository's own `packages.playgrounds` and its e2e packages).
+2. Open a page with `<code-playground language="<id>">`. Run, hover, and introduce an
+   error. Try Chromium, Firefox and WebKit.
+
+## 6. Report
+
+Say what works, what does not, the download size (brotli), and every decision with its reason.

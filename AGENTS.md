@@ -92,7 +92,8 @@ makes a doc, comment or instruction wrong fixes it in the same commit.
 | `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/` |
 | `tests/` | the Playwright specs, their harness page and test packages |
 | `schemas/` | JSON Schemas generated from `packages/protocol` |
-| `docs/` | plan, protocol, (later) guide and migration notes |
+| `docs/` | `plan.md`, `protocol.md`, `guide.md` (adding a language) |
+| `templates/typescript/` | the λ-calculus: a complete package, the template for new languages |
 
 ## Commands
 
