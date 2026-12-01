@@ -1145,6 +1145,22 @@ Answers O7 and the rest of O12.
   module graph itself. Every package bundles its worker into one classic script instead
   (D23, `docs/guide.md`), which every browser starts.
 
+### D34. Narrow screens and touch (2026-12-01)
+The playground's layout is this repository's (`playground.css`, the editor's own styles), so
+it must work at every width. Checked at 320 CSS px, the narrowest common phone, in three
+browsers (`tests/narrow.spec.ts`, on a page with a viewport meta).
+
+- **Wrap, never squeeze.** The toolbar and the tabs wrap; a button's label stays on one line.
+- **Scroll inside, never the page.** Long code scrolls inside the editor (no line wrapping,
+  so indentation stays readable); tables and `pre` outputs scroll in their own box; graphs and
+  SVG scale to the width.
+- **Touch.** With a coarse pointer, controls are 44 px tall (Apple's and Material's target;
+  WCAG 2.2's minimum, 24 px, holds everywhere), and code is at least 16 px, since iOS zooms in
+  on focus into smaller text.
+- **The page's part:** a site needs `<meta name="viewport" content="width=device-width,
+  initial-scale=1">`, and must not put a playground in a flex or grid item that cannot shrink
+  (`min-width: 0`).
+
 ## 4. Repository layout
 
 ```
