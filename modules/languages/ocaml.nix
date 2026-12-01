@@ -36,7 +36,7 @@
 let
   root = ../../languages/ocaml;
 
-  # What behaviour.check.ts imports, and itself: the kit's own sources
+  # What behaviour.check.ts imports (harness.ts too, shared with OxCaml's checks), and itself: the kit's own sources
   # (language-lib.nix), which need no npm.
   behaviourSources = lib.fileset.toSource {
     root = ../..;
@@ -48,6 +48,7 @@ let
           ../../packages/frame/world.ts
           ../../packages/conformance
           (root + "/behaviour.check.ts")
+          (root + "/harness.ts")
         ])
         (
           lib.fileset.fileFilter (f: lib.hasSuffix ".test.ts" f.name || f.name == "fixtures") ../../packages

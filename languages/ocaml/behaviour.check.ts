@@ -8,158 +8,17 @@
  *   node languages/ocaml/behaviour.check.ts <built package>
  */
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { startNodeWorker } from "../../packages/conformance/node-host.ts";
-import { Router } from "../../packages/core/router.ts";
-import { Client } from "../../packages/core/rpc.ts";
-import {
-  checkItem,
-  type Item,
-  type Manifest,
-  METHODS,
-  type ProduceResult,
-  type Variant,
-} from "../../packages/protocol/index.ts";
+import { checker, type Context, loadPackage, session } from "./harness.ts";
 
-const dir = process.argv[2];
-if (!dir) {
-  console.error("usage: behaviour.check.ts <package-dir>");
-  process.exit(2);
-}
-const packageDir: string = dir;
-const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as Manifest;
-
-type Context = { name: string; text: string; role: "prelude" | "setup" | "tests" }[];
-
-async function session(variantIndex: number) {
-  const started = manifest.workers.map((worker) => ({
-    worker,
-    node: startNodeWorker(
-      packageDir,
-      worker.variants[Math.min(variantIndex, worker.variants.length - 1)] as Variant,
-    ),
-  }));
-  await Promise.all(started.map((s) => s.node.ready));
-  const router = new Router(
-    started.map((s) => ({ id: s.worker.id, serves: s.worker.serves, channel: s.node.channel })),
-  );
-  const client = new Client(router);
-  await client.request(
-    "initialize",
-    {
-      processId: null,
-      rootUri: null,
-      capabilities: { experimental: { playground: { version: 1, kinds: [] } } },
-    },
-    { timeoutMs: 60_000 },
-  ).result;
-  client.notify("initialized", {});
-  const streamed = new Map<string | number, Item[]>();
-  client.onNotification(METHODS.items, (p) => {
-    const { request, items } = p as { request: string | number; items: unknown[] };
-    const list = streamed.get(request) ?? [];
-    for (const raw of items) {
-      const item = checkItem(raw);
-      assert.ok(typeof item !== "string", `a malformed item: ${String(item)}`);
-      list.push(item as Item);
-    }
-    streamed.set(request, list);
-  });
-  const diagnostics = new Map<
-    string,
-    Promise<{ range: unknown; severity: number; message: string }[]>
-  >();
-  let counter = 0;
-  const open = (text: string) => {
-    const uri = `playground:///behaviour/doc${++counter}.ml`;
-    const waiting = new Promise<{ range: unknown; severity: number; message: string }[]>(
-      (resolve) => {
-        const off = client.onNotification("textDocument/publishDiagnostics", (p) => {
-          const params = p as { uri: string; diagnostics: never[] };
-          if (params.uri !== uri) return;
-          off();
-          resolve(params.diagnostics);
-        });
-      },
-    );
-    diagnostics.set(uri, waiting);
-    client.notify("textDocument/didOpen", {
-      textDocument: { uri, languageId: "ocaml", version: 1, text },
-    });
-    return uri;
-  };
-  const produce = async (output: string, text: string, context?: Context) => {
-    const uri = open(text);
-    const pending = client.request<ProduceResult>(
-      METHODS.produce,
-      {
-        output,
-        textDocument: { uri },
-        trigger: output === "run" ? "run" : "demand",
-        ...(context ? { context } : {}),
-      },
-      { timeoutMs: 60_000 },
-    );
-    const result = await pending.result;
-    const items = [...(streamed.get(pending.id) ?? []), ...((result.items ?? []) as Item[])];
-    return { status: result.status, items };
-  };
-  const text = (items: Item[]) =>
-    items
-      .map((i) =>
-        i.kind === "text/x-ansi" || i.kind === "application/vnd.playground.code+json"
-          ? (i.data as { text: string }).text
-          : "",
-      )
-      .join("");
-  const diagnosticsItem = (items: Item[]) =>
-    items.find((i) => i.kind === "application/vnd.playground.diagnostics+json")?.data as
-      | {
-          range: {
-            start: { line: number; character: number };
-            end: { line: number; character: number };
-          };
-          severity: number;
-          message: string;
-        }[]
-      | undefined;
-  const verdicts = (items: Item[]) =>
-    items.find((i) => i.kind === "application/vnd.playground.verdicts+json")?.data as
-      | { name: string; ok: boolean; message?: string }[]
-      | undefined;
-  return {
-    produce,
-    open,
-    client,
-    text,
-    diagnosticsItem,
-    verdicts,
-    published: (uri: string) =>
-      diagnostics.get(uri) as Promise<{ severity: number; message: string }[]>,
-    close: async () => {
-      client.close();
-      router.close();
-      await Promise.all(started.map((s) => s.node.terminate()));
-    },
-  };
-}
+const { packageDir, manifest } = await loadPackage(process.argv[2], "behaviour.check.ts");
 
 const failures: string[] = [];
-async function check(name: string, f: () => Promise<void>) {
-  try {
-    await f();
-    console.log(`ok   ${name}`);
-  } catch (error) {
-    failures.push(name);
-    console.log(`FAIL ${name}: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
+const check = checker(failures);
 
 const count = Math.max(...manifest.workers.map((w) => w.variants.length));
 for (let i = 0; i < count; i++) {
   const label = `variant ${i}`;
-  const s = await session(i);
+  const s = await session(packageDir, manifest, i);
   try {
     await check(`${label}: each run starts from a fresh environment`, async () => {
       const first = await s.produce("run", "let x = 41\n");
