@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { copyInto, remarkPlaygrounds } from "./index.ts";
+import { copyInto, joinBase, remarkPlaygrounds, serve } from "./index.ts";
 
 /** A playgrounds directory with the echo language. */
 async function playgroundsDir(): Promise<string> {
@@ -71,5 +71,48 @@ describe("the build hook", () => {
     const headers = await readFile(join(site, "_headers"), "utf8");
     expect(headers.startsWith("/*\n  X-Frame-Options: DENY\n")).toBe(true);
     expect(headers).toContain("# Playgrounds (packages/headers)\n/playgrounds/frame/x.html");
+  });
+});
+
+describe("the integration's helpers", () => {
+  it("joins Astro's base and the playgrounds' into one URL path", () => {
+    expect(joinBase("/", "/playgrounds/")).toBe("/playgrounds/");
+    expect(joinBase("/sub", "playgrounds")).toBe("/sub/playgrounds/");
+    expect(joinBase("/sub/", "/playgrounds/")).toBe("/sub/playgrounds/");
+  });
+
+  it("copies read-only files as writable ones", async () => {
+    const from = await playgroundsDir();
+    await chmod(join(from, "index.json"), 0o444);
+    const site = await mkdtemp(join(tmpdir(), "pg-site-"));
+    await copyInto(from, site, "/playgrounds/", false);
+    expect((await stat(join(site, "playgrounds", "index.json"))).mode & 0o200).toBe(0o200);
+  });
+
+  it("serves the directory under its URL on the dev server, and nothing outside it", async () => {
+    const handler = serve(await playgroundsDir(), "/sub/playgrounds/");
+    const call = (url: string) =>
+      new Promise<{ body?: string; type?: string; next?: boolean }>((resolve) => {
+        const headers: Record<string, string> = {};
+        handler(
+          { url } as never,
+          {
+            setHeader: (name: string, value: string) => {
+              headers[name] = value;
+            },
+            end: (body: Buffer) =>
+              resolve({
+                body: body.toString(),
+                ...(headers["Content-Type"] ? { type: headers["Content-Type"] } : {}),
+              }),
+          } as never,
+          () => resolve({ next: true }),
+        );
+      });
+    const index = await call("/sub/playgrounds/index.json");
+    expect(index.type).toBe("application/json");
+    expect(index.body).toContain('"echo"');
+    expect(await call("/other/index.json")).toEqual({ next: true });
+    expect(await call("/sub/playgrounds/../../../etc/passwd")).toEqual({ next: true });
   });
 });

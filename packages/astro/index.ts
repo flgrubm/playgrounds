@@ -10,16 +10,24 @@
  *   with Sätteri, Astro 7's default Markdown processor (./satteri.ts), or the
  *   unified one (./remark.ts), whichever the site uses.
  * - Build: copies the playgrounds directory (`packages.playgrounds`) into
- *   the output at `base`, and appends its header rules to the output's
- *   `_headers` (created if absent). It adds no inline script or style, so a
- *   site's CSP-hash step is unaffected, whichever runs first.
+ *   the output at `base`, writable, and appends its header rules to the
+ *   output's `_headers` (created if absent). It adds no inline script or
+ *   style, so a site's CSP-hash step is unaffected, whichever runs first.
+ * - Dev server: serves the directory at `base` (`astro dev`).
+ * - Astro's own `base` (a site served at /sub/) prefixes the URLs only: the
+ *   pages load /sub/playgrounds/…, the copy goes to <output>/playgrounds/.
+ *   Build the playgrounds directory with that full URL base, so that its
+ *   header rules name it.
  * - The site's own pages need `frame-src 'self'` and `connect-src 'self'`
  *   in their CSP: `pageAdditions()` and `mergeCsp()` from packages/headers.
  *
- * Typed structurally, so this repository needs no `astro` package.
+ * Typed structurally, so this repository needs no `astro` package; the
+ * hooks' parameters are loose enough that Astro's own contexts fit them
+ * (`astro check` over tests/consumer, in `checks.consumer`).
  */
-import { appendFile, cp, readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { appendFile, chmod, cp, readdir, readFile, stat } from "node:fs/promises";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remarkPlaygrounds } from "./remark.ts";
 import { satteriPlaygrounds } from "./satteri.ts";
@@ -34,32 +42,79 @@ export interface Options {
 }
 
 interface SetupContext {
-  config: { markdown?: { processor?: { name?: string; options?: { mdastPlugins?: unknown[] } } } };
-  updateConfig(config: { markdown: { remarkPlugins: unknown[] } }): void;
+  config: {
+    base?: string;
+    markdown?: { processor?: { name?: string; options?: { mdastPlugins?: unknown } } };
+  };
+  updateConfig(config: never): unknown;
+}
+interface ServerContext {
+  server: { middlewares: { use(...handler: never[]): unknown } };
 }
 interface BuildDoneContext {
   dir: URL;
 }
+type Handler = (request: IncomingMessage, response: ServerResponse, next: () => void) => void;
+
+/** `/a/` and `/b/` as `/a/b/`, with one slash at each end. */
+export function joinBase(...parts: string[]): string {
+  const inner = parts.map((p) => p.replace(/^\/+|\/+$/g, "")).filter(Boolean);
+  return inner.length ? `/${inner.join("/")}/` : "/";
+}
 
 export default function playgrounds(options: Options) {
-  const base = options.base ?? "/playgrounds/";
+  const base = joinBase(options.base ?? "/playgrounds/");
+  let url = base;
   return {
     name: "playgrounds",
     hooks: {
       "astro:config:setup": ({ config, updateConfig }: SetupContext) => {
+        url = joinBase(config.base ?? "/", base);
+        const plugin = { dir: options.dir, base: url };
         const processor = config.markdown?.processor;
+        const mdast = processor?.options?.mdastPlugins;
         // Sätteri's options are the processor's own, for integrations to extend.
-        if (processor?.name === "satteri" && processor.options?.mdastPlugins)
-          processor.options.mdastPlugins.push(satteriPlaygrounds({ dir: options.dir, base }));
+        if (processor?.name === "satteri" && Array.isArray(mdast))
+          (mdast as unknown[]).push(satteriPlaygrounds(plugin));
         else
           updateConfig({
-            markdown: { remarkPlugins: [[remarkPlaygrounds, { dir: options.dir, base }]] },
-          });
+            markdown: { remarkPlugins: [[remarkPlaygrounds, plugin]] },
+          } as never);
+      },
+      "astro:server:setup": ({ server }: ServerContext) => {
+        (server.middlewares.use as (handler: Handler) => unknown)(serve(options.dir, url));
       },
       "astro:build:done": async ({ dir }: BuildDoneContext) => {
         await copyInto(options.dir, fileURLToPath(dir), base, options.headers ?? true);
       },
     },
+  };
+}
+
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript",
+  ".mjs": "text/javascript",
+  ".json": "application/json",
+  ".wasm": "application/wasm",
+  ".css": "text/css",
+  ".svg": "image/svg+xml",
+};
+
+/** The dev server's handler: the playgrounds directory's files under `url`. */
+export function serve(dir: string, url: string): Handler {
+  return (request, response, next) => {
+    const path = decodeURIComponent((request.url ?? "/").split("?")[0] ?? "/");
+    if (!path.startsWith(url)) return next();
+    const file = join(dir, normalize(path.slice(url.length)).replace(/^(\.\.[/\\])+/, ""));
+    readFile(file).then(
+      (body) => {
+        response.setHeader("Content-Type", TYPES[extname(file)] ?? "application/octet-stream");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.end(body);
+      },
+      () => next(),
+    );
   };
 }
 
@@ -72,6 +127,10 @@ export async function copyInto(
 ): Promise<void> {
   const target = join(site, base);
   await cp(from, target, { recursive: true, dereference: true });
+  // The store's files are read-only; a later build must be able to empty the output.
+  await chmod(target, 0o755);
+  for (const entry of await readdir(target, { recursive: true, withFileTypes: true }))
+    await chmod(join(entry.parentPath, entry.name), entry.isDirectory() ? 0o755 : 0o644);
   if (!headers) return;
   const rules = await readFile(join(from, "headers", "_headers"), "utf8");
   const file = join(site, "_headers");
