@@ -2,15 +2,18 @@
  * The Haskell package's one worker: GHC 9.14 compiled to WebAssembly (the GHC
  * API, linked by `dyld.mjs`, plus a small driver module) behind the host's
  * JSON-RPC. It serves `run` (compile and run `Main` in GHC's bytecode
- * interpreter) and diagnostics while typing (the same driver with `-fno-code`).
- * A classic worker (a module worker made from a blob: URL does not start in
- * Chromium inside the frame's opaque origin) that loads the compiler in the
- * background and holds readiness until it is up (`playground.starting`).
+ * interpreter), diagnostics while typing (the same driver with `-fno-code`),
+ * hover (the type at a position) and completion (the names in scope, with
+ * their types). A classic worker (a module worker made from a blob: URL does
+ * not start in Chromium inside the frame's opaque origin) that loads the
+ * compiler in the background and holds readiness until it is up
+ * (`playground.starting`).
  *
- * The driver is `myMain(libdir)`, which answers an async function
- * `(ghcArgs, source) => …`: it writes `/tmp/Main.hs`, loads it with GHC's
- * arguments, and runs `Main.main`. GHC's messages come out of its stderr, one
- * JSON object per line under `-fdiagnostics-as-json`. One GHC session serves
+ * The driver (./driver/Playground.hs) is `myMain(libdir)`, which answers an
+ * object of async functions, `run`, `hover` and `complete`: each writes
+ * `/tmp/Main.hs`, loads it with GHC's arguments, and runs `Main.main` or
+ * answers from the typechecked module. GHC's messages come out of its stderr,
+ * one JSON object per line under `-fdiagnostics-as-json`. One GHC session serves
  * every request, one at a time (the queue below): the compiler is not
  * reentrant. A compile cannot be interrupted; the host's timeout restarts the
  * worker (docs/protocol.md §4.4).
@@ -20,7 +23,7 @@
  * and are compiled straight from it.
  */
 import type { Diagnostic, Item, OutputDecl } from "../../packages/protocol/index.ts";
-import { serve } from "../../packages/worker/index.ts";
+import { type CompletionItem, serve } from "../../packages/worker/index.ts";
 import { diagnosticsOf, type GhcDiagnostic, lineMessage, programError } from "./messages.ts";
 
 const OUTPUTS: OutputDecl[] = [
@@ -66,7 +69,17 @@ interface Ghc extends Shim {
     isIserv: boolean;
   }): Promise<{ exportFuncs: { myMain(libdir: string): Promise<Driver> } }>;
 }
-type Driver = (ghcArgs: string, source: string) => Promise<void>;
+/**
+ * The driver's functions (languages/haskell/driver/Playground.hs), all async
+ * and not to be called at once. Lines and columns count from 0.
+ */
+interface Driver {
+  run(ghcArgs: string, source: string): Promise<void>;
+  /** Markdown: the type at a position, or "". */
+  hover(ghcArgs: string, source: string, line: number, column: number): Promise<string>;
+  /** A JSON array of `{ label, kind, detail? }`. */
+  complete(ghcArgs: string, source: string, line: number, column: number): Promise<string>;
+}
 
 const scope = globalThis as unknown as {
   playground: { url(path: string): string };
@@ -146,7 +159,8 @@ async function start(): Promise<Driver> {
     stderr: (text) => sink?.stderr(text),
   });
   rpc.fetchWasm = async (path) => {
-    const blob = libraries.get(path);
+    // A package's entry names its library directory as `${pkgroot}/../lib/…`.
+    const blob = libraries.get(new URL(path, "file:///").pathname);
     if (blob === undefined) throw new Error(`no library ${path}`);
     return new Response(blob, { headers: { "Content-Type": "application/wasm" } });
   };
@@ -156,8 +170,8 @@ async function start(): Promise<Driver> {
   const dyld = await ghc.main({
     rpc,
     searchDirs: ["/tmp/clib", ghcLib.slice(0, ghcLib.lastIndexOf("/"))],
-    mainSoPath: "/tmp/libplayground001.so",
-    args: ["libplayground001.so", "+RTS", "-c", "-RTS"],
+    mainSoPath: "/tmp/libplayground.so",
+    args: ["libplayground.so", "+RTS", "-c", "-RTS"],
     isIserv: false,
   });
   return dyld.exportFuncs.myMain(LIBDIR);
@@ -183,17 +197,24 @@ interface Outcome {
   diagnostics: GhcDiagnostic[];
   /** Why the driver stopped, when it threw something other than a compile error. */
   failure: string | undefined;
+  /** What the driver's function answered. */
+  value: unknown;
 }
 
-/** Run the driver on `text` with `args`, giving stdout lines to `onOut` and stderr text to `onErr`. */
+/**
+ * Call the driver (`call`, by default `run`) on `text` with GHC's flags `args`,
+ * giving stdout lines to `onOut` and stderr text to `onErr`.
+ */
 function ghc(
   args: string[],
   text: string,
   onOut: (line: string) => void,
   onErr: (line: string) => void,
+  call: (api: Driver, flags: string, text: string) => Promise<unknown> = (api, flags, source) =>
+    api.run(flags, source),
 ): Promise<Outcome> {
   return exclusive(async () => {
-    const run = await driver;
+    const api = await driver;
     const diagnostics: GhcDiagnostic[] = [];
     // stderr arrives in pieces; GHC's messages are whole lines.
     let partial = "";
@@ -215,8 +236,9 @@ function ghc(
       },
     };
     let failure: string | undefined;
+    let value: unknown;
     try {
-      await run([...FLAGS, ...args].join(" "), text);
+      value = await call(api, [...FLAGS, ...args].join(" "), text);
     } catch (error) {
       failure = String(error instanceof Error ? error.message : error);
     } finally {
@@ -224,11 +246,21 @@ function ghc(
       if (partial !== "") line(partial);
     }
     const errors = diagnostics.some((d) => d.severity === "error");
-    return { ok: failure === undefined && !errors, diagnostics, failure };
+    return { ok: failure === undefined && !errors, diagnostics, failure, value };
   });
 }
 
 const latest = new Map<string, number>();
+
+/**
+ * A module that is `Main` must define `main`, or GHC stops before it answers;
+ * a document being written often does not yet. Add one at the end, so that no
+ * position moves.
+ */
+function withMain(text: string): string {
+  const named = /^module\s+(?!Main\b)/m.test(text);
+  return named || /^main\b/m.test(text) ? text : `${text}\nmain :: IO ()\nmain = undefined\n`;
+}
 
 serve({
   name: "ghc",
@@ -244,6 +276,33 @@ serve({
     // A newer version arrived while this one waited its turn.
     if (latest.get(document.uri) !== document.version) return [];
     return diagnosticsOf(outcome.diagnostics, document.text);
+  },
+  // The type at a position, from the typechecked module's interface-file tree.
+  hover: async (document, position) => {
+    const outcome = await ghc(
+      ["-fno-code"],
+      withMain(document.text),
+      () => {},
+      () => {},
+      (api, flags, text) => api.hover(flags, text, position.line, position.character),
+    );
+    return typeof outcome.value === "string" && outcome.value !== "" ? outcome.value : null;
+  },
+  // The names in scope there, each with its type.
+  completion: async (document, position) => {
+    const outcome = await ghc(
+      ["-fno-code"],
+      withMain(document.text),
+      () => {},
+      () => {},
+      (api, flags, text) => api.complete(flags, text, position.line, position.character),
+    );
+    if (typeof outcome.value !== "string") return [];
+    try {
+      return JSON.parse(outcome.value) as CompletionItem[];
+    } catch {
+      return [];
+    }
   },
   produce: {
     run: async ({ document, emit }) => {

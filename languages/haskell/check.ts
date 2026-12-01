@@ -12,91 +12,17 @@
  * line, as `line:column severity: first line of the message`. (The
  * conformance kit takes only examples that run, so these are checked here.)
  * The fixed programs after that cover warnings, an exception the program does
- * not handle, and a program without `main`.
+ * not handle, a program without `main`, one importing `text`, and hover and
+ * completion.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Client } from "../../packages/core/rpc.ts";
-import { printedText } from "../../packages/conformance/kit.ts";
-import { startNodeWorker } from "../../packages/conformance/node-host.ts";
-import {
-  checkItem,
-  type Item,
-  type Manifest,
-  METHODS,
-  type ProduceResult,
-} from "../../packages/protocol/index.ts";
+import { openPackage } from "./harness.ts";
 
 const [dir, examples] = process.argv.slice(2);
 if (!dir || !examples) throw new Error("usage: check.ts <package-dir> <examples-dir>");
 
-const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as Manifest;
-const compiler = manifest.workers.find((w) => w.serves.includes("outputs"));
-const variant = compiler?.variants[0];
-if (!variant) throw new Error("the package has no worker serving outputs");
-
-const worker = startNodeWorker(dir, variant);
-await worker.ready;
-const client = new Client(worker.channel);
-const streamed = new Map<string | number, Item[]>();
-client.onNotification(METHODS.items, (p) => {
-  const params = p as { request: string | number; items: unknown[] };
-  const list = streamed.get(params.request) ?? [];
-  for (const raw of params.items) {
-    const item = checkItem(raw);
-    if (typeof item === "string") throw new Error(`a malformed item: ${item}`);
-    list.push(item);
-  }
-  streamed.set(params.request, list);
-});
-await client.request(
-  "initialize",
-  { processId: null, rootUri: null, capabilities: {} },
-  {
-    timeoutMs: 120_000,
-  },
-).result;
-
-interface Run {
-  status: string;
-  text: string;
-  diagnostics: string[];
-}
-
-let count = 0;
-async function run(code: string): Promise<Run> {
-  const uri = `playground:///check/p${++count}.hs`;
-  client.notify("textDocument/didOpen", {
-    textDocument: { uri, languageId: "haskell", version: 1, text: code },
-  });
-  const pending = client.request<ProduceResult>(
-    METHODS.produce,
-    { output: "run", textDocument: { uri }, trigger: "run" },
-    { timeoutMs: 120_000 },
-  );
-  const result = await pending.result;
-  const items = [...(streamed.get(pending.id) ?? [])];
-  for (const raw of result.items ?? []) {
-    const item = checkItem(raw);
-    if (typeof item === "string") throw new Error(`a malformed item: ${item}`);
-    items.push(item);
-  }
-  const diagnostics = items
-    .filter((i) => i.kind === "application/vnd.playground.diagnostics+json")
-    .flatMap(
-      (i) =>
-        i.data as {
-          range: { start: { line: number; character: number } };
-          severity: number;
-          message: string;
-        }[],
-    )
-    .map(
-      (d) =>
-        `${d.range.start.line + 1}:${d.range.start.character + 1} ${d.severity === 1 ? "error" : "warning"}: ${d.message.split("\n")[0]}`,
-    );
-  return { status: result.status, text: printedText(items), diagnostics };
-}
+const { run, terminate, hover: hoverOf, complete } = await openPackage(dir);
 
 let failed = 0;
 function expect(name: string, condition: boolean, detail: () => string) {
@@ -160,8 +86,33 @@ for (const name of names.sort()) {
     JSON.stringify(got),
   );
 }
+{
+  // `text` links the C++ library (system-cxx-std-lib).
+  const got = await run(
+    'import qualified Data.Text as T\nmain :: IO ()\nmain = putStrLn (T.unpack (T.toUpper (T.pack "hello")))\n',
+  );
+  expect("a program using text", got.status === "ok" && got.text === "HELLO\n", () =>
+    JSON.stringify(got),
+  );
+}
+{
+  const hover = await hoverOf('main :: IO ()\nmain = putStrLn (show (length "abc"))\n', 1, 8);
+  expect("hover: the type of a name", hover.includes("putStrLn :: String -> IO ()"), () =>
+    JSON.stringify(hover),
+  );
+}
+{
+  const items = await complete("f :: Int -> Int\nf xyz = xyz + 1\n", 1, 14);
+  const local = items.find((i) => i.label === "xyz");
+  const global = items.find((i) => i.label === "putStrLn");
+  expect(
+    "completion: a local binder and a name of the Prelude, with types",
+    local?.detail === "Int" && global?.detail === "String -> IO ()",
+    () => JSON.stringify({ local, global }),
+  );
+}
 
-await worker.terminate();
+await terminate();
 if (failed > 0) {
   console.log(`${failed} failed`);
   process.exit(1);

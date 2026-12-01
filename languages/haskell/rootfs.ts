@@ -1,6 +1,5 @@
 /**
- * Splits GHC's unpacked root file system (the published `rootfs.tar.zst`,
- * extracted) into what the Haskell package ships:
+ * Splits GHC's root file system (modules/languages/_haskell/rootfs.nix lays it out) into what the Haskell package ships:
  *
  *   so/<name>.so   every WebAssembly library, a file of its own, so that the
  *                  worker can compile it from the download without copying it
@@ -10,19 +9,10 @@
  *                    files: [{ path, offset, length }, …] }`: where each
  *                  one goes in the worker's file system (paths absolute)
  *
- * Files a playground never reads are left out (`EXCLUDE`).
- *
  *   node languages/haskell/rootfs.ts <unpacked-root> <out-dir>
  */
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-
-/**
- * Interface files of the `ghc` package (the compiler's own modules, 37 MB):
- * only a program that imports `GHC.*` reads them. The library itself stays:
- * the driver is linked against it.
- */
-const EXCLUDE = /^\/tmp\/hslib\/lib\/[^/]+\/ghc-\d[^/]*-inplace\//;
 
 const [root, out] = process.argv.slice(2);
 if (!root || !out) throw new Error("usage: rootfs.ts <unpacked-root> <out-dir>");
@@ -41,7 +31,6 @@ const files: { path: string; offset: number; length: number }[] = [];
 const chunks: Buffer[] = [];
 let offset = 0;
 for (const path of walk()) {
-  if (EXCLUDE.test(path)) continue;
   const bytes = readFileSync(join(root, path));
   if (path.endsWith(".so")) {
     const file = `so/${basename(path)}`;

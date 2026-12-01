@@ -5,57 +5,91 @@
 #                             libraries and interface files), the driver
 #                             module, Shiki's Haskell grammar with its
 #                             licence, the licence notes and the examples.
-#                             `lib.mkHaskellEngine pkgs { }`.
-#   packages.haskell-rootfs   the published root file system, unpacked and split
-#                             into libraries (one file each) and a pack of the
-#                             rest (languages/haskell/rootfs.ts)
+#                             `lib.mkHaskellEngine pkgs { packages }'.
+#   lib.mkHaskellEngine pkgs { packages ? (hs: [ ]) }
+#                             the package with Hackage packages of your own to
+#                             import, as names or as a function of
+#                             `pkgs.haskellPackages': `[ "lens" ]' or
+#                             `hs: [ hs.lens hs.optics ]'. Each is built, with
+#                             its dependencies, at the version and from the
+#                             source nixpkgs has, by the compiler below
+#                             (_haskell/packages.nix).
 #   packages.haskell-workers  worker.js and ghc.mjs, bundled
 #   checks.haskell-conformance  the conformance kit on the package: diagnostics
-#                             while typing and every example
+#                             while typing, hover, completion and every example
 #   checks.haskell-examples   the examples again, with the type error and other
 #                             programs the kit cannot take (languages/haskell/check.ts)
+#   checks.haskell-packages   a program per library in a package with `lens'
+#                             and `optics' (languages/haskell/packages.check.ts)
 #
-# One worker serves `lsp` and `outputs`: GHC's session is not reentrant, so
+# One worker serves `lsp' and `outputs': GHC's session is not reentrant, so
 # requests queue, and a second worker would double the 255 MB of memory. Its
-# policy is `eval`: the linker (dyld.mjs) turns the driver's JavaScript
+# policy is `eval': the linker (dyld.mjs) turns the driver's JavaScript
 # imports into functions with `new Function'.
 #
-# Pinned by hash: the files of the published build (GHC 9.14 snapshot of
-# 2025-10-31, as the GHC API in WebAssembly and a 41 kB driver module, on the
-# gh-pages branch of haskell-wasm/ghc-in-browser at commit c57d8b6), and the
-# WASI shim that dyld.mjs fetched from a CDN at run time
-# (haskell-wasm/browser_wasi_shim, commit f340f01, the last before that build;
-# MIT OR Apache-2.0). The shim is bundled by Vite from its source; it is not
-# an npm dependency of this repository. The repository of the build has no
-# licence file; the parts are GHC's, the boot libraries', wasi-libc's, libc++'s
-# and libffi's (languages/haskell/LICENSES.md).
+# Everything comes from one pinned compiler: GHC's WebAssembly backend at 9.14
+# (ghc-wasm-meta, the input of that name; _haskell/toolchain.nix). Its library
+# directory holds the boot libraries' shared objects and interface files and
+# the linker's scripts (dyld.mjs, prelude.mjs, post-link.mjs); the same
+# compiler builds the driver (languages/haskell/driver/Playground.hs, GHC's
+# `playground001' test with more entry points), and the Hackage packages. The
+# rootfs (_haskell/rootfs.nix) is these, trimmed as GHC's own packaging script
+# trims them.
 #
-# The driver is not rebuilt: it is tied by ABI to exactly that GHC snapshot,
-# which needs ghc-wasm-meta's matching toolchain. So there is no hover (it
-# needs the typechecked tree at a position), only diagnostics from a
-# typecheck-only call (`-fno-code') of the same driver. Open question: pin
-# the toolchain and rebuild the driver with a hover entry.
+# Pinned by hash: ghc-wasm-meta's commit (flake.nix) and the WASI shim that
+# dyld.mjs fetched from a CDN at run time (haskell-wasm/browser_wasi_shim,
+# commit f340f01; MIT OR Apache-2.0). The shim is bundled by Vite from its
+# source; it is not an npm dependency of this repository. The parts are GHC's,
+# the boot libraries', wasi-libc's, libc++'s and libffi's
+# (languages/haskell/LICENSES.md).
 #
-# To move to a newer build: change the rev and hashes below and the shim's.
+# To move to a newer compiler: move ghc-wasm-meta in flake.nix, then run
+# `nix flake check': the driver is rebuilt against the new `ghc' package.
 {
   config,
+  inputs,
   lib,
   self,
   ...
 }:
 let
-  buildRev = "c57d8b6e37737d662aed05cab88f867918307053";
-
   mkHaskellEngine =
     pkgs:
-    { }:
+    {
+      packages ? (_: [ ]),
+    }:
     let
       system = pkgs.stdenv.hostPlatform.system;
-      inherit (self.packages.${system}) haskell-rootfs haskell-workers;
+      inherit (self.packages.${system}) haskell-workers;
+
+      requested = if lib.isFunction packages then packages pkgs.haskellPackages else packages;
+      toolchain = import ./_haskell/toolchain.nix { inherit inputs pkgs; };
+      closure = import ./_haskell/closure.nix { inherit lib pkgs; } requested;
+      names = map (p: if lib.isString p then p else p.pname) requested;
+      hackage = lib.optionalAttrs (requested != [ ]) {
+        hackage = import ./_haskell/packages.nix {
+          inherit
+            inputs
+            lib
+            pkgs
+            toolchain
+            closure
+            ;
+          requested = names;
+        };
+      };
+      rootfs = import ./_haskell/rootfs.nix (
+        {
+          inherit lib pkgs toolchain;
+          driver = ../../languages/haskell/driver;
+          split = ../../languages/haskell/rootfs.ts;
+        }
+        // hackage
+      );
 
       src = pkgs.runCommand "haskell-package-src" { } ''
         mkdir -p $out/examples
-        cp -r ${haskell-rootfs}/. $out/
+        cp -r ${rootfs}/. $out/
         cp ${haskell-workers}/{worker.js,ghc.mjs} $out/
         chmod -R u+w $out
         cp ${../../languages/haskell/haskell.tmLanguage.json} $out/haskell.tmLanguage.json
@@ -63,6 +97,7 @@ let
         cp ${../../languages/haskell/LICENSES.md} $out/LICENSES.md
         cp ${self.packages.${system}.haskell-shim}/LICENSE-{MIT,APACHE} $out/
         cp ${../../languages/haskell/examples}/*.{hs,expected} $out/examples/
+        ${lib.optionalString (hackage ? hackage) "cp -r ${hackage.hackage}/licenses $out/licenses"}
       '';
     in
     config.flake.lib.mkLanguage pkgs {
@@ -83,26 +118,44 @@ in
       ...
     }:
     let
-      upstream = pkgs.linkFarm "ghc-in-browser-${builtins.substring 0 7 buildRev}" (
-        lib.mapAttrsToList
-          (name: sha256: {
-            inherit name;
-            path = pkgs.fetchurl {
-              url = "https://raw.githubusercontent.com/haskell-wasm/ghc-in-browser/${buildRev}/${name}";
-              inherit sha256;
-            };
-          })
-          {
-            "dyld.mjs" = "f84b006738629bd222cb79f30b3995e0a82a63bada0a0fac6a9964e6096fdc5c";
-            "prelude.mjs" = "6858d915bc1850264ffe558aef9da2e3a0e569416439ee7dcf19932befd550e3";
-            "post-link.mjs" = "7189504ba5946eaaafd0154b95b220e8acd851865e59c32766029d63a64a7d2f";
-          }
-      );
+      toolchain = import ./_haskell/toolchain.nix { inherit inputs pkgs; };
 
-      rootfsArchive = pkgs.fetchurl {
-        url = "https://raw.githubusercontent.com/haskell-wasm/ghc-in-browser/${buildRev}/rootfs.tar.zst";
-        sha256 = "35f68f56fdb72111f150ba05ad31efed2f6fc77ee7026fb4b197ae7901a67adf";
-      };
+      # A script of languages/haskell, run by Node.js on a built package.
+      nodeCheck =
+        name: script:
+        pkgs.runCommand name
+          {
+            nativeBuildInputs = [ pkgs.nodejs_24 ];
+            tools = lib.fileset.toSource {
+              root = ../..;
+              fileset = lib.fileset.unions [
+                ../../packages/protocol
+                ../../packages/core
+                ../../packages/conformance
+                ../../packages/frame/world.ts
+                (lib.fileset.fileFilter (
+                  f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name
+                ) ../../languages/haskell)
+                ../../languages/haskell/examples
+              ];
+            };
+          }
+          ''
+            # The kit highlights with Shiki: node_modules beside the sources.
+            cp -r $tools src
+            chmod -R u+w src
+            ln -s ${config.packages.node-modules}/node_modules src/node_modules
+            ${script}
+            touch $out
+          '';
+
+      # The linker's three scripts, from the compiler's library directory.
+      upstream = pkgs.runCommand "ghc-linker-scripts" { nativeBuildInputs = [ toolchain.ghcWasm ]; } ''
+        mkdir $out
+        for f in dyld prelude post-link; do
+          cp "$(wasm32-wasi-ghc --print-libdir)/$f.mjs" $out/
+        done
+      '';
     in
     {
       packages = {
@@ -112,21 +165,6 @@ in
           rev = "f340f01bec8e6b630d1863a75651c6705adaf070";
           hash = "sha256-JRAVKfgI7+clUN+XUxOMOAc81lTta52MxxIVgMIqGrQ=";
         };
-
-        haskell-rootfs =
-          pkgs.runCommand "haskell-rootfs"
-            {
-              nativeBuildInputs = [
-                pkgs.zstd
-                pkgs.gnutar
-                config.nodejs
-              ];
-            }
-            ''
-              mkdir root
-              zstd -dc ${rootfsArchive} | tar -x --no-same-owner -C root
-              node ${../../languages/haskell/rootfs.ts} root $out
-            '';
 
         haskell-workers = config.npmTask {
           name = "haskell-workers";
@@ -142,37 +180,40 @@ in
         };
 
         haskell = self.lib.mkHaskellEngine pkgs { };
+
+        # The package with lens and optics: what `haskell-packages' checks.
+        haskell-lens-optics = self.lib.mkHaskellEngine pkgs {
+          packages = hs: [
+            hs.lens
+            hs.optics
+          ];
+        };
       };
 
       checks = {
         haskell-conformance = self.lib.checkLanguage pkgs config.packages.haskell {
           diagnostic.text = "main :: IO ()\nmain = putStrLn (1 + \"one\")\n";
+          hover = {
+            text = "main :: IO ()\nmain = putStrLn (show (length \"abc\"))\n";
+            line = 1;
+            character = 8;
+            contains = "putStrLn";
+          };
+          completion = {
+            text = "main :: IO ()\nmain = putStrL\n";
+            line = 1;
+            character = 14;
+            label = "putStrLn";
+          };
         };
 
-        haskell-examples =
-          pkgs.runCommand "check-haskell-examples"
-            {
-              nativeBuildInputs = [ pkgs.nodejs_24 ];
-              tools = lib.fileset.toSource {
-                root = ../..;
-                fileset = lib.fileset.unions [
-                  ../../packages/protocol
-                  ../../packages/core
-                  ../../packages/conformance
-                  ../../packages/frame/world.ts
-                  ../../languages/haskell/check.ts
-                  ../../languages/haskell/examples
-                ];
-              };
-            }
-            ''
-              # The kit highlights with Shiki: node_modules beside the sources.
-              cp -r $tools src
-              chmod -R u+w src
-              ln -s ${config.packages.node-modules}/node_modules src/node_modules
-              node src/languages/haskell/check.ts ${config.packages.haskell} src/languages/haskell/examples
-              touch $out
-            '';
+        haskell-examples = nodeCheck "check-haskell-examples" ''
+          node src/languages/haskell/check.ts ${config.packages.haskell} src/languages/haskell/examples
+        '';
+
+        haskell-packages = nodeCheck "check-haskell-packages" ''
+          node src/languages/haskell/packages.check.ts ${config.packages.haskell-lens-optics}
+        '';
       };
     };
 }

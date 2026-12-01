@@ -65,12 +65,16 @@ export function lineMessage(line: string): GhcDiagnostic | undefined {
   return result;
 }
 
-/** The text of GHC's rendering without its leading `file:line:col: error:` line. */
+/**
+ * The text of GHC's rendering without its leading `file:line:col: error:`
+ * line, and without the bullet GHC 9.14.1 puts before the first paragraph.
+ */
 function body(message: string): string {
   const lines = message.split("\n");
-  return /^\S+:\d+:\d+(-\d+)?: (error|warning)/.test(lines[0] ?? "")
+  const text = /^\S+:\d+:\d+(-\d+)?: (error|warning)/.test(lines[0] ?? "")
     ? lines.slice(1).join("\n").replace(/^ {4}/gm, "").trim()
     : message;
+  return text.replace(/^• /, "");
 }
 
 /** GHC's diagnostics as LSP's, in a document of `text`. */

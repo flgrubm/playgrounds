@@ -1,6 +1,6 @@
 {
   "name": "Haskell",
-  "version": "9.14.0",
+  "version": "9.14.1",
   "description": "Haskell: GHC 9.14 compiled to WebAssembly runs in your browser. It compiles your program and runs it in its bytecode interpreter.",
   "aliases": ["hs"],
   "extensions": [".hs"],

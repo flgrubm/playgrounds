@@ -1,8 +1,8 @@
 # Licences of the Haskell package
 
-The package ships the published build of GHC for WebAssembly
-(haskell-wasm/ghc-in-browser, commit c57d8b6, which has no licence file of its own).
-Its parts and their licences:
+The package ships GHC 9.14 for WebAssembly (ghc-wasm-meta's binary distribution of
+the compiler) and, when a site asks for them, Hackage packages: each one's licence
+file is in `licenses/<package>/`. The parts and their licences:
 
 | Part | Licence (SPDX) |
 |---|---|
@@ -12,7 +12,8 @@ Its parts and their licences:
 | `libc.so`, `libdl.so` (wasi-libc) | Apache-2.0 WITH LLVM-exception AND Apache-2.0 AND MIT |
 | `libc++.so`, `libc++abi.so` (LLVM) | Apache-2.0 WITH LLVM-exception |
 | `libffi.so` | MIT |
-| `libplayground001.so` (the 41 kB driver module) | BSD-3-Clause (built from GHC's API with the same toolchain) |
+| `libplayground.so` (the driver module) | BSD-3-Clause (from GHC's `playground001` test, built with the same toolchain) |
+| Hackage packages (`libHS<package>-….so`, `.dyn_hi`; none unless requested) | each package's own: `licenses/` |
 | `browser_wasi_shim` (bundled into `ghc.mjs`; `LICENSE-MIT`, `LICENSE-APACHE`) | MIT OR Apache-2.0 |
 | `dyld.mjs`, `prelude.mjs`, `post-link.mjs` (bundled into `ghc.mjs`) | GHC's (BSD-3-Clause) |
 | `worker.js` and the rest of this package | GPL-3.0-or-later |

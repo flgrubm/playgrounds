@@ -61,6 +61,20 @@ test("Haskell runs a program and shows a diagnostic", async ({ page }) => {
   const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
   expect(ran.status).toBe("ok");
 
+  // Hover: the type of `putStrLn`, from the typechecked module.
+  const hover = await page.evaluate((uri) => window.harness.hover("haskell", uri, 1, 8), URI);
+  expect(JSON.stringify(hover)).toContain("putStrLn :: String -> IO ()");
+
+  // Completion: the names in scope, with their types.
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("use :: IO ()\nuse = putStrL");
+  await page.keyboard.press("Control+Space");
+  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("putStrLn", {
+    timeout: 120_000,
+  });
+  await page.keyboard.press("Escape");
+  await page.keyboard.insertText('n "x"\n');
+
   // A type error: GHC's diagnostic under the text, while typing.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText('bad :: Int\nbad = 1 + "one"\n');
