@@ -29,6 +29,57 @@ describe("manifest", () => {
     expect(wasm && downloadSize(wasm)).toBe(30400);
   });
 
+  describe("a file in parts", () => {
+    const h = (c: string) => c.repeat(64);
+    const parted = (edit: (file: Loose) => void = () => {}) => {
+      const m = toyManifest() as Loose;
+      const file = m.workers[0].variants[0].files[1];
+      Object.assign(file, {
+        bytes: 100000,
+        compressed: 30000,
+        parts: [
+          { path: "wasm/server.wasm.part0", hash: h("1"), bytes: 60000, compressed: 20000 },
+          { path: "wasm/server.wasm.part1", hash: h("2"), bytes: 40000, compressed: 10000 },
+        ],
+      });
+      edit(file);
+      return m;
+    };
+
+    it("is accepted, and its download counts each byte once", () => {
+      const m = parted();
+      expect(check(m)).toBe("ok");
+      expect(downloadSize(m.workers[0].variants[0])).toBe(30400);
+    });
+
+    it.each([
+      ["parts whose bytes do not add up", (f: Loose) => (f.parts[1].bytes = 1), "do not add up"],
+      [
+        "parts whose compressed sizes do not add up",
+        (f: Loose) => (f.parts[1].compressed = 1),
+        "compressed",
+      ],
+      ["no parts", (f: Loose) => (f.parts = []), "parts is empty"],
+      ["a part path used twice", (f: Loose) => (f.parts[1].path = f.parts[0].path), "share a path"],
+      ["a part with the file's path", (f: Loose) => (f.parts[0].path = f.path), "own path"],
+      ["a part path out of the package", (f: Loose) => (f.parts[0].path = "../x"), "path"],
+      ["a part with a short hash", (f: Loose) => (f.parts[0].hash = "ab"), "hash"],
+    ])("rejects %s", (_name, edit, expected) => {
+      expect(check(parted(edit))).toContain(expected);
+    });
+
+    it("rejects a part path that another file uses", () => {
+      const m = parted((f) => (f.parts[0].path = "wasm/server.js"));
+      expect(check(m)).toContain("share a path");
+    });
+
+    it("rejects an entry stored in parts", () => {
+      const m = parted();
+      m.workers[0].variants[0].entry = "wasm/server.wasm";
+      expect(check(m)).toContain("must be whole");
+    });
+  });
+
   it.each([
     ["a version it does not know", (m: Loose) => (m.manifest = 2), "manifest"],
     ["an id with capitals", (m: Loose) => (m.id = "OCaml"), "id"],

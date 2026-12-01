@@ -183,6 +183,38 @@
                       "compressed": {
                         "type": "integer",
                         "minimum": 0
+                      },
+                      "parts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.?(?:\\/|$))[A-Za-z0-9._@+-]+(?:\\/[A-Za-z0-9._@+-]+)*$",
+                              "maxLength": 512
+                            },
+                            "hash": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{64}$"
+                            },
+                            "bytes": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "compressed": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "path",
+                            "hash",
+                            "bytes",
+                            "compressed"
+                          ]
+                        },
+                        "maxItems": 1024
                       }
                     },
                     "required": [

@@ -59,14 +59,51 @@ export type Probe = (typeof PROBES)[number];
 export const POLICIES = ["wasm", "eval"] as const;
 export type Policy = (typeof POLICIES)[number];
 
-export const fileEntry = object({
+/**
+ * One piece of a file too large to serve whole (docs/protocol.md §1): its own
+ * file in the package, with its own hash and sizes.
+ */
+export const partEntry = object({
   path: packagePath,
-  /** sha256 of the file, hex: the host checks it before handing the file over. */
+  /** sha256 of the part, hex. */
   hash: string({ pattern: /^[0-9a-f]{64}$/ }),
   bytes: number({ integer: true, minimum: 0 }),
-  /** Its size compressed (brotli), what the reader's browser downloads. */
+  /** Its size compressed (brotli). */
   compressed: number({ integer: true, minimum: 0 }),
 });
+export type PartEntry = Infer<typeof partEntry>;
+
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+export const fileEntry = refine(
+  object({
+    path: packagePath,
+    /** sha256 of the whole file, hex: the host checks it before handing the file over. */
+    hash: string({ pattern: /^[0-9a-f]{64}$/ }),
+    bytes: number({ integer: true, minimum: 0 }),
+    /** Its size compressed (brotli), what the reader's browser downloads. */
+    compressed: number({ integer: true, minimum: 0 }),
+    /**
+     * Present when the file is stored as pieces: the host fetches these, in
+     * order, instead of `path`, and joins them into the file. The file's own
+     * `hash`, `bytes` and `compressed` are the whole's: `bytes` is the pieces'
+     * sizes added up, and so is `compressed`.
+     */
+    parts: optional(array(partEntry, { maxItems: 1024 })),
+  }),
+  (f) => {
+    if (f.parts === undefined) return undefined;
+    if (f.parts.length === 0) return "parts is empty";
+    const paths = f.parts.map((p) => p.path);
+    if (new Set(paths).size !== paths.length) return "two parts share a path";
+    if (paths.includes(f.path)) return "a part has the file's own path";
+    if (sum(f.parts.map((p) => p.bytes)) !== f.bytes)
+      return "the parts' bytes do not add up to bytes";
+    if (sum(f.parts.map((p) => p.compressed)) !== f.compressed)
+      return "the parts' compressed sizes do not add up to compressed";
+    return undefined;
+  },
+);
 export type FileEntry = Infer<typeof fileEntry>;
 
 export const variant = refine(
@@ -80,10 +117,15 @@ export const variant = refine(
     /** A module worker (`type: "module"`), or classic. */
     module: optional(boolean()),
   }),
-  (v) =>
-    v.files.some((f) => f.path === v.entry)
-      ? undefined
-      : `entry ${v.entry} is not among the variant's files`,
+  (v) => {
+    if (!v.files.some((f) => f.path === v.entry))
+      return `entry ${v.entry} is not among the variant's files`;
+    const paths = v.files.flatMap((f) => [f.path, ...(f.parts ?? []).map((p) => p.path)]);
+    if (new Set(paths).size !== paths.length) return "two files or parts share a path";
+    if (v.files.some((f) => f.path === v.entry && f.parts))
+      return `entry ${v.entry} is stored in parts; a worker's script must be whole`;
+    return undefined;
+  },
 );
 export type Variant = Infer<typeof variant>;
 

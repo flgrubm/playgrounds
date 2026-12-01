@@ -24,13 +24,18 @@ with its sha256 and sizes. The host fetches the manifest and the grammar on its 
 before the reader activates anything. It fetches the worker files only on activation, then
 checks their hashes and hands them to the sandbox frame.
 
-**No file is larger than 25 MiB** (26 214 400 bytes). `mkLanguage` (`assemble`) fails the
-build, naming the file and its size, for a larger one; a file of exactly 25 MiB passes. Why:
-Cloudflare Workers static assets refuse a larger file, so a site that serves the package from
-there could not deploy it. Split large data into several files (a language server's
-interfaces, a standard library) and load them with `fetch(path)`; a script's embedded data
-takes more room than the data (js_of_ocaml's `--file` about 2.5 times). A build that cannot
-split a file yet lists its path in the spec's `oversize` (docs/plan.md D19).
+**No file in the built package is larger than 25 MiB** (26 214 400 bytes). Why: Cloudflare
+Workers static assets refuse a larger file, so a site that serves the package from there could
+not deploy it. `mkLanguage` (`assemble`) stores a larger file as parts: `<path>.part0`,
+`<path>.part1`, … of at most 24 MiB each, and removes the original. A file of exactly 25 MiB
+stays whole. The worker is not affected: the host joins the parts, so `fetch(path)` and
+`self.playground.files` give the whole file under its own path. A script's embedded data
+takes more room than the data (js_of_ocaml's `--file` about 2.5 times).
+
+A file's manifest entry then carries `parts`: `{ path, hash, bytes, compressed }` for
+each piece, in order. The entry's own `hash` and `bytes` are the whole file's, and `compressed`
+is the pieces' added up. The host fetches each part, checks its sha256, joins them, and checks
+the whole file's sha256. A worker's entry script is never stored in parts.
 
 ## 2. The manifest
 
@@ -325,3 +330,6 @@ colours, if your server offers them.
   host ignores what it does not know.
 - **A breaking change** becomes version 2: `manifest: 2`, `experimental.playground.version:
   2` and methods under `playground/v2/`. A host may speak both.
+- **`parts` (§1) is such an addition.** A host that does not know it fetches the file's own
+  path, which a package with parts does not have, and fails with `HTTP 404` for it. It never
+  loads part of a file.
