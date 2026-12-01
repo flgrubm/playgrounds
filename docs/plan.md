@@ -624,8 +624,8 @@ libraries; }` and `packages.ocaml` follow D19.
   - `js`: js_of_ocaml 6.5.0, policy `eval`.
 - **Sizes** (brotli, what a reader downloads): WebAssembly variant 4.2 MB (Merlin 2.2 MB,
   toplevel 1.9 MB), JavaScript variant 3.3 MB (Merlin 2.2 MB, toplevel 1.0 MB). Merlin is
-  js_of_ocaml's in both: it needs no eval and no WebAssembly. O2 (Merlin on wasm_of_ocaml) is
-  not tried; Merlin's size is the interfaces, not its code.
+  js_of_ocaml's in both: it needs no eval and no WebAssembly. O2: Merlin builds with
+  wasm_of_ocaml 6.5.0 and passes the kit, but is no better, so it stays js_of_ocaml's.
 - **Classic workers, and `playground.starting`.** Chromium starts no module worker from the
   frame's `blob:` URL (opaque origin; Firefox and WebKit do). wasm_of_ocaml's loader returns
   before its module is compiled, so the frame called the worker ready too early and a module
@@ -791,8 +791,8 @@ Effekt 0.82.0.
   stops at its first interface. Written for this repository; the idea is the same.
 - **Variants** as the OCaml package (D8): the toplevel as `wasm` (probes `gc`, `exceptions`,
   `tail-calls`, policy `wasm`) and `js` (policy `eval`), Merlin as js_of_ocaml (`wasm` policy).
-  O10 is answered: wasm_of_ocaml 6.3.2+ox runs the toplevel. Merlin on wasm_of_ocaml is not
-  tried (O2).
+  O10 is answered: wasm_of_ocaml 6.3.2+ox runs the toplevel. Merlin stays js_of_ocaml's, as in
+  D22 (O2, tried on the OCaml package only).
 - **Sizes** (brotli): WebAssembly variant 5.2 MB (Merlin 2.7 MB, toplevel 2.6 MB: module
   2.1 MB, loader 0.4 MB), JavaScript variant 4.0 MB (Merlin 2.7 MB, toplevel 1.3 MB). Merlin is
   larger than the OCaml package's (2.2 MB) because OxCaml's interfaces are.
@@ -1250,9 +1250,15 @@ interface needs nothing prover-specific.
 ## 10. Open questions (to settle while building)
 
 - **O1. Answered 2026-11-30: yes,** by a prototype on GHC 9.12.4 (D7).
-- **O2.** Does Merlin compile with wasm_of_ocaml? Its size and speed against jsoo. Merlin compiles
-  with js_of_ocaml (D22: 2.2 MB compressed, mostly the embedded interfaces; D25: OxCaml's, 2.7 MB);
-  wasm_of_ocaml not tried.
+- **O2. Answered 2026-12-01: yes, but it is no better, so Merlin stays js_of_ocaml's** (D22).
+  The unchanged language server compiles with wasm_of_ocaml 6.5.0 (`--effects=disabled`, the
+  embedded interfaces through `--file`) and passes the kit, with a small entry script that waits
+  for `playgroundReady`. Brotli: 2.29 MB (loader and interfaces 1.76 MB, module 0.53 MB) against
+  js_of_ocaml's 2.23 MB; the interfaces are most of both. Under Node, to a first answer:
+  WebAssembly 430 ms to start, then 18 ms to the first diagnostics; JavaScript 130 ms, then
+  36 ms (about 450 against 165 ms). A warm hover or completion takes 0.19 ms against 0.28 ms.
+  The 300 ms the module costs to start outweighs that, and the build links dummies for the unix
+  primitives Merlin declares. Revisit if the interfaces shrink or a run of Merlin gets heavy.
 - **O3. Answered 2026-11-30: yes.** With no headers, a `blob:` worker under the frame's
   meta policy can reach no network in Chromium, Firefox and WebKit (`tests/sandbox.spec.ts`).
   WebKit lets it open Cache Storage of the frame's own opaque origin, never the site's.
