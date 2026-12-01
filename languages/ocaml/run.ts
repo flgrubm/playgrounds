@@ -43,6 +43,7 @@ export interface Toplevel {
     code: string,
     tests: string | null,
     onPhrase: (phrase: PhraseReport) => void,
+    options: { structure: boolean },
   ): { verdicts: Verdict[] | null };
 }
 
@@ -103,7 +104,8 @@ export interface Executed {
  * Runs `text` after the context's `prelude` and `setup` files, in a fresh
  * environment, and (for a check) the `tests` files after it. `onItems` gets
  * each phrase's items as it ends. `language` names the grammar of the
- * printed answers and the source of the diagnostics.
+ * printed answers and the source of the diagnostics. With `structure`, each
+ * part runs as the structures of a compiled file, not phrase by phrase.
  */
 export function execute(
   toplevel: Toplevel,
@@ -112,6 +114,7 @@ export function execute(
   mode: "run" | "check",
   onItems: (items: Item[]) => void,
   language = "ocaml",
+  structure = false,
 ): Executed {
   const lines = text.split("\n");
   const setup = context
@@ -126,62 +129,68 @@ export function execute(
   const diagnostics: LspDiagnostic[] = [];
   let failed = false;
 
-  const { verdicts } = toplevel.run(setup, text, mode === "check" ? tests : null, (phrase) => {
-    if (phrase.part === "tests") return;
-    if (phrase.part === "setup") {
-      const why = problem(phrase);
-      if (why !== undefined) {
-        failed = true;
+  const { verdicts } = toplevel.run(
+    setup,
+    text,
+    mode === "check" ? tests : null,
+    (phrase) => {
+      if (phrase.part === "tests") return;
+      if (phrase.part === "setup") {
+        const why = problem(phrase);
+        if (why !== undefined) {
+          failed = true;
+          diagnostics.push({
+            range: WHOLE,
+            severity: 1,
+            source: language,
+            message: `In the prelude or setup: ${why}`,
+          });
+        }
+        return;
+      }
+      const range = lspRange(lines, phrase);
+      for (const d of phrase.diagnostics) {
         diagnostics.push({
-          range: WHOLE,
-          severity: 1,
+          range: d.line === undefined ? range : lspRange(lines, d as Required<typeof d>),
+          severity: d.kind === "error" ? 1 : 2,
           source: language,
-          message: `In the prelude or setup: ${why}`,
+          message: d.message,
         });
       }
-      return;
-    }
-    const range = lspRange(lines, phrase);
-    for (const d of phrase.diagnostics) {
-      diagnostics.push({
-        range: d.line === undefined ? range : lspRange(lines, d as Required<typeof d>),
-        severity: d.kind === "error" ? 1 : 2,
-        source: language,
-        message: d.message,
-      });
-    }
-    if (!phrase.ok) {
-      failed = true;
-      if (!phrase.diagnostics.some((d) => d.kind === "error"))
-        diagnostics.push({
-          range,
-          severity: 1,
-          source: language,
-          message: phrase.printed.trim() || "the phrase failed",
+      if (!phrase.ok) {
+        failed = true;
+        if (!phrase.diagnostics.some((d) => d.kind === "error"))
+          diagnostics.push({
+            range,
+            severity: 1,
+            source: language,
+            message: phrase.printed.trim() || "the phrase failed",
+          });
+      }
+      if (mode !== "run") return;
+      const items: Item[] = [];
+      if (phrase.stdout)
+        items.push({ kind: "text/x-ansi", data: { stream: "stdout", text: phrase.stdout } });
+      if (phrase.stderr)
+        items.push({ kind: "text/x-ansi", data: { stream: "stderr", text: phrase.stderr } });
+      if (phrase.cut)
+        items.push({
+          kind: "text/x-ansi",
+          data: { stream: "stderr", text: "(some output was cut: it was too long)\n" },
         });
-    }
-    if (mode !== "run") return;
-    const items: Item[] = [];
-    if (phrase.stdout)
-      items.push({ kind: "text/x-ansi", data: { stream: "stdout", text: phrase.stdout } });
-    if (phrase.stderr)
-      items.push({ kind: "text/x-ansi", data: { stream: "stderr", text: phrase.stderr } });
-    if (phrase.cut)
-      items.push({
-        kind: "text/x-ansi",
-        data: { stream: "stderr", text: "(some output was cut: it was too long)\n" },
-      });
-    const answer = phrase.printed.replace(/\n+$/, "");
-    if (answer)
-      items.push({
-        kind: "application/vnd.playground.code+json",
-        data: { language, text: answer },
-        source: range,
-      });
-    if (items.length > 0) {
-      all.push(...items);
-      onItems(items);
-    }
-  });
+      const answer = phrase.printed.replace(/\n+$/, "");
+      if (answer)
+        items.push({
+          kind: "application/vnd.playground.code+json",
+          data: { language, text: answer },
+          source: range,
+        });
+      if (items.length > 0) {
+        all.push(...items);
+        onItems(items);
+      }
+    },
+    { structure },
+  );
   return { status: failed ? "error" : "ok", items: all, diagnostics, verdicts };
 }

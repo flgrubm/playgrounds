@@ -34,12 +34,26 @@ val reset : unit -> unit
 
 val run :
   print:bool ->
+  structure:bool ->
   output:(unit -> string * string) ->
   on_phrase:(phrase -> unit) ->
   string ->
   unit
-(** [run ~print ~output ~on_phrase code] parses [code] and runs it one
-    structure item at a time, calling [on_phrase] after each. [print] says
-    whether the toplevel prints values and types. [output ()] returns the stdout and
-    the stderr written since its last call. A syntax error ends the run, after the
-    phrases before it. *)
+(** [run ~print ~structure ~output ~on_phrase code] parses [code] and runs it,
+    calling [on_phrase] after each phrase. [print] says whether the toplevel
+    prints values and types. [output ()] returns the stdout and the stderr
+    written since its last call. A syntax error ends the run, after the
+    phrases before it.
+
+    A phrase is one structure item: each definition has its own answer, an
+    error stops only its item, and the modes of an item are settled before
+    the next is typed.
+
+    With [structure], a phrase is what a compiler types at once: the
+    definitions up to each toplevel directive, or up to the end, however
+    [;;] separates them. OxCaml infers modes across such a structure (a
+    function's [local] parameter may follow from a use further down), so a
+    program runs when it compiles. An error anywhere stops the whole
+    structure, and its answer (the toplevel's [val] lines, the output) is
+    one, for its span. An expression that ends the structure runs after it,
+    as a phrase of its own so that its value prints, if the rest ran. *)

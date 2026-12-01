@@ -5,6 +5,7 @@
 type part = Setup | Code | Tests
 
 val run :
+  structure:bool ->
   output:(unit -> string * string) ->
   on_phrase:(part -> Session.phrase -> unit) ->
   setup:string ->
@@ -12,9 +13,10 @@ val run :
   tests:string option ->
   Check.verdict list option
 (** The document is printed as a toplevel would; the setup and the tests are
-    not. A test phrase that fails outside a check (it does not compile against
-    the document, say) adds a failed verdict of its own, so that no failure
-    goes unseen. [None] without tests. *)
+    not. [structure] is {!Session.run}'s. A test phrase that fails outside a
+    check (it does not compile against the document, say) adds a failed
+    verdict of its own, so that no failure goes unseen. [None] without
+    tests. *)
 
 val problem : Session.phrase -> string option
 (** What went wrong in a phrase, in one line, if anything did: its first

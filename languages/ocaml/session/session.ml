@@ -126,17 +126,54 @@ let parse code =
   in
   go []
 
+(* The place a structure covers, from its first item to its last. *)
+let span (structure : Parsetree.structure) =
+  match structure with
+  | [] -> Location.none
+  | first :: _ ->
+      let last = List.nth structure (List.length structure - 1) in
+      { first.pstr_loc with loc_end = last.pstr_loc.loc_end }
+
 (* A phrase of several structure items runs item by item, so that each
-   definition gets its own answer. *)
-let items : Parsetree.toplevel_phrase -> _ = function
-  | Ptop_def structure ->
+   definition gets its own answer; with [structure], it runs at once. *)
+let items ~structure : Parsetree.toplevel_phrase -> _ = function
+  | Ptop_def (_ :: _ as definitions) when structure ->
+      [ (span definitions, Parsetree.Ptop_def definitions) ]
+  | Ptop_def definitions ->
       List.map
         (fun (item : Parsetree.structure_item) ->
           (item.pstr_loc, Parsetree.Ptop_def [ item ]))
-        structure
+        definitions
   | Ptop_dir directive as phrase -> [ (directive.pdir_loc, phrase) ]
 
-let run ~print ~output ~on_phrase code =
+(* The phrases as the structures of a compiled file: the definitions between
+   two directives (or the ends) are one, whether ";;" separates them or not.
+   An expression that ends a structure is split off, to run after the rest:
+   the toplevel prints the value of a phrase that is one expression, and
+   only the signature of one that is more. Each comes with whether it is
+   such an expression, which runs only if the structure before it did. *)
+let structures phrases =
+  let push acc ~tail = function
+    | [] -> acc
+    | definitions ->
+        (Ok (Parsetree.Ptop_def (List.rev definitions)), tail) :: acc
+  in
+  (* [pending] is a structure's items, the last first. *)
+  let close acc = function
+    | ({ Parsetree.pstr_desc = Pstr_eval _; _ } as last) :: (_ :: _ as before)
+      ->
+        push (push acc ~tail:false before) ~tail:true [ last ]
+    | pending -> push acc ~tail:false pending
+  in
+  let rec go acc pending = function
+    | Ok (Parsetree.Ptop_def definitions) :: rest ->
+        go acc (List.rev_append definitions pending) rest
+    | other :: rest -> go ((other, false) :: close acc pending) [] rest
+    | [] -> List.rev (close acc pending)
+  in
+  go [] [] phrases
+
+let run ~print ~structure ~output ~on_phrase code =
   let answer loc f =
     reports := [];
     Location.reset ();
@@ -154,6 +191,7 @@ let run ~print ~output ~on_phrase code =
       Option.value (place_of loc)
         ~default:{ line = 1; column = 0; end_line = 1; end_column = 0 }
     in
+    let ok = ok && not (List.exists (fun d -> d.kind = Error) !reports) in
     on_phrase
       {
         place;
@@ -161,19 +199,29 @@ let run ~print ~output ~on_phrase code =
         stdout;
         stderr;
         diagnostics = List.rev !reports;
-        ok = ok && not (List.exists (fun d -> d.kind = Error) !reports);
-      }
+        ok;
+      };
+    ok
   in
+  (* Whether the structure just run did, for the expression that ends it. *)
+  let ran = ref true in
   List.iter
-    (function
-      | Ok phrase ->
-          List.iter
-            (fun (loc, item) ->
-              answer loc (fun ppf ->
-                  Toploop.execute_phrase print ppf
-                    (Toploop.preprocess_phrase ppf item)))
-            (items phrase)
-      | Stdlib.Error (exn, (at : Lexing.position)) ->
-          let loc = { Location.none with loc_start = at; loc_end = at } in
-          answer loc (fun _ -> raise exn))
-    (parse code)
+    (fun (phrase, tail) ->
+      if not (tail && not !ran) then
+        match phrase with
+        | Ok phrase ->
+            ran := true;
+            List.iter
+              (fun (loc, item) ->
+                let ok =
+                  answer loc (fun ppf ->
+                      Toploop.execute_phrase print ppf
+                        (Toploop.preprocess_phrase ppf item))
+                in
+                ran := !ran && ok)
+              (items ~structure phrase)
+        | Stdlib.Error (exn, (at : Lexing.position)) ->
+            let loc = { Location.none with loc_start = at; loc_end = at } in
+            ignore (answer loc (fun _ -> raise exn) : bool))
+    (if structure then structures (parse code)
+     else List.map (fun phrase -> (phrase, false)) (parse code))

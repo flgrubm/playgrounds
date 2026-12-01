@@ -145,6 +145,19 @@ describe("running", () => {
     expect(seen).toEqual(["P\nS", "D", "T", "P\nS", "D", null]);
   });
 
+  it("asks the toplevel to run structures, or phrases", () => {
+    const seen: boolean[] = [];
+    const toplevel: Toplevel = {
+      run: (_setup, _code, _tests, _on, options) => {
+        seen.push(options.structure);
+        return { verdicts: null };
+      },
+    };
+    execute(toplevel, "D", [], "run", () => {});
+    execute(toplevel, "D", [], "run", () => {}, "oxcaml", true);
+    expect(seen).toEqual([false, true]);
+  });
+
   it("fails a run whose setup fails, saying so", () => {
     const run = execute(
       fake([phrase({ part: "setup", ok: false, printed: "Exception: Not_found.\n" })], null),

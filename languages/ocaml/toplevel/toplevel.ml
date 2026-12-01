@@ -2,10 +2,12 @@
    puts one object on the worker's global scope, `playgroundOcaml`, and the
    worker's glue (toplevel.ts) speaks JSON-RPC and calls it.
 
-     playgroundOcaml.run(setup, code, tests, onPhrase) -> { verdicts }
+     playgroundOcaml.run(setup, code, tests, onPhrase, options) -> { verdicts }
 
    [setup] runs first, then [code]; [tests] (or null) runs after, for the
-   checks. Each starts from a fresh environment. [onPhrase] is called as each
+   checks. Each starts from a fresh environment. [options] is
+   { structure: boolean }: whether each part runs as the structures of a
+   compiled file, not phrase by phrase (Session.run). [onPhrase] is called as each
    phrase ends, with an object
 
      { part, line, column, endLine, endColumn, printed, stdout, stderr, cut, ok,
@@ -99,10 +101,11 @@ let verdict (v : Check.verdict) =
       ("name", str v.name); ("passed", bool v.passed); ("detail", str v.detail);
     ]
 
-let run setup code tests (on_phrase : Js.Unsafe.any) =
+let run setup code tests (on_phrase : Js.Unsafe.any) options =
   let text s = Js.to_string s in
+  let structure = Js.to_bool (Js.Unsafe.get options "structure") in
   let verdicts =
-    Program.run ~output
+    Program.run ~structure ~output
       ~on_phrase:(fun part p ->
         ignore
           (Js.Unsafe.fun_call on_phrase [| Js.Unsafe.inject (phrase part p) |]))
