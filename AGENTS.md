@@ -57,6 +57,9 @@ site or app, with or without a framework; Solid and Astro get integrations of th
 - Not built: Lean (D21: every browser build needs threads).
 - Done: the Rust template (`templates/rust`, `modules/languages/lambda-rust.nix`): the
   λ-calculus in Rust, built to WebAssembly.
+- Done: Vim's key bindings (D33), narrow screens and touch (D34), the npm package for a
+  site's own build, tested on an Astro site with Solid (`packages.npm`, `tests/consumer`,
+  D35).
 - Next: the repository's own site (`docs/plan.md` §6 step 7).
 
 ## Hard rules
@@ -98,12 +101,12 @@ makes a doc, comment or instruction wrong fixes it in the same commit.
 | `packages/solid/` | the Solid front end: `createPlayground()`, `<Playground>`, item components, `playground.css` |
 | `packages/element/` | `<code-playground>`, the Solid UI as a custom element |
 | `packages/worker/` | `serve()`, for workers written in TypeScript |
-| `packages/build/` | `assemble` (a package's manifest) and `site` (a playgrounds directory) |
+| `packages/build/` | `assemble` (a package's manifest), `site` (a playgrounds directory), `npm` (the npm package) |
 | `packages/headers/` | headers as data, rendered for `_headers`, nginx and Caddy |
 | `packages/conformance/` | the conformance kit and its echo fixture |
 | `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks |
 | `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/` |
-| `tests/` | the Playwright specs, their harness page and test packages |
+| `tests/` | the Playwright specs, their harness page, test packages, and `consumer/` (an Astro site that installs the npm package) |
 | `schemas/` | JSON Schemas generated from `packages/protocol` |
 | `docs/` | `plan.md`, `protocol.md`, `guide.md` (adding a language) |
 | `templates/typescript/`, `templates/rust/` | the λ-calculus: complete packages, the templates for new languages |
@@ -121,7 +124,7 @@ them.
 | `nix fmt` | format everything (a hook formats each edited file) |
 | `node packages/protocol/write-schemas.ts` | regenerate `schemas/` after a protocol change |
 | `node packages/conformance/cli.ts <dir>` | check a built language package |
-| `e2e [file]` | Playwright in three browsers; builds the language packages first (`PLAYGROUND_PACKAGES` skips that) |
+| `e2e [file]` | Playwright in three browsers; builds the language packages and the consumer site first (`PLAYGROUND_PACKAGES`, `E2E_CONSUMER` skip that) |
 | `nix build .#ocaml` | the built OCaml package (checks: `ocaml-conformance`, `ocaml-examples`, `ocaml-behaviour`) |
 | `python3 .claude/hooks/test_hooks.py` | test this repo's agent hooks |
 

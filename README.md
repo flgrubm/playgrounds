@@ -71,9 +71,43 @@ On a page:
 ```
 
 It fits any width down to 320 px and is sized for touch. Add `keymap="vim"` for Vim's key
-bindings. Restyle it with `--pg-*` custom properties and
-`::part()`. Solid sites can use
-`packages/solid` instead: `<Playground>` and a headless `createPlayground()`.
+bindings. Restyle it with `--pg-*` custom properties and `::part()`.
+
+### In an npm build (Solid, Astro)
+
+`packages.npm` is the npm package `playgrounds`: `playgrounds/solid` (`<Playground>`, a
+headless `createPlayground()`, `playground.css`), `playgrounds/astro` (the integration),
+`playgrounds/headers`, the core and the protocol. A site built with nixpkgs' `importNpmLock`
+installs it from the store:
+
+1. Link `nix build .#npm` to `.playgrounds` in the site (git-ignored), add
+   `"playgrounds": "file:.playgrounds"` to its `package.json`, set `install-links=true` in its
+   `.npmrc`, and run `npm install` to update the lock.
+2. Build `node_modules` with the store path in place of that entry:
+
+   ```nix
+   pkgs.importNpmLock.buildNodeModules {
+     npmRoot = ./site;
+     nodejs = pkgs.nodejs;
+     derivationArgs = {
+       npmDeps = pkgs.importNpmLock {
+         npmRoot = ./site;
+         packageSourceOverrides."node_modules/playgrounds" = inputs'.playgrounds.packages.npm;
+       };
+       env.npm_config_install_links = "true";
+     };
+   }
+   ```
+
+3. In Astro, add `playgrounds({ dir, base: "/playgrounds/" })` from `playgrounds/astro`, with
+   `dir` the built playgrounds directory. Fences such as ` ```ocaml playground ` become
+   playgrounds, with Sätteri (Astro 7's default) or the unified processor. In a Solid island:
+   `<Playground client:visible language="ocaml" code="…" />`. Its `base` prop sets where
+   the playgrounds are (default `/playgrounds/`).
+
+`tests/consumer` is such a site, built by `checks.consumer` and run in three browsers. A site
+that uses Astro's `security.csp` must also hash Solid's hydration script, which Astro leaves
+out (see that site's `astro.config.ts`).
 
 ## Adding a language
 

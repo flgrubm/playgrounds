@@ -1161,6 +1161,39 @@ browsers (`tests/narrow.spec.ts`, on a page with a viewport meta).
   initial-scale=1">`, and must not put a playground in a flex or grid item that cannot shrink
   (`min-width: 0`).
 
+### D35. The npm package, for a site's own build (2026-12-01)
+Answers O6. `packages.npm` is the npm package `playgrounds`, for sites that build with npm
+(Solid, Astro) rather than load the element.
+
+- **One package, subpath exports:** `playgrounds/solid`, `playgrounds/solid/playground.css`,
+  `playgrounds/astro`, `playgrounds/headers`, `playgrounds/protocol`, `playgrounds/core/*`.
+  `tsc -p tsconfig.npm.json` compiles `packages/` to JavaScript with types; the Solid
+  components stay JSX under the `solid` export condition, for the site's Solid plugin to
+  compile, as Solid libraries ship. `packages/build/npm.ts` writes `package.json`.
+- **Peers and dependencies.** What a page must hold once (Solid, CodeMirror, Lezer) is a peer
+  dependency; the rest (Shiki, dagre, codemirror-vim) are dependencies. Ranges from this
+  repository's exact versions.
+- **From the store, by importNpmLock.** The site locks `"playgrounds": "file:.playgrounds"`
+  with npm's `install-links=true`, so the package is a copy with its dependencies at the top
+  of `node_modules`, each fetched by its hash; `packageSourceOverrides` puts the store path in
+  place of the `file:` entry. Why not a link: Node and Vite resolve a link to its store path,
+  where no `node_modules` is. Why not a registry: nothing is published (rule 2 of AGENTS.md).
+  `buildNodeModules` takes no `packageSourceOverrides`, so its `npmDeps` is replaced
+  (README, "In an npm build").
+- **Server rendering.** The Solid components render a static shell on a server: the registry
+  resolves its base on first use, and nothing is fetched while `isServer`. A `base` prop
+  (a string) replaces `registry` for islands, whose props must serialise; `registry(base)`
+  keeps one registry per base.
+- **Astro 7's Markdown.** Sätteri, the default processor, runs no remark plugins. The
+  integration pushes a Sätteri MDAST plugin (`packages/astro/satteri.ts`) onto the site's
+  processor options, which Astro leaves open for integrations, and falls back to the remark
+  plugin for the unified processor. Both share one transform.
+- **Tested as a site would use it.** `tests/consumer` is an Astro 7 site with Solid and
+  Astro's `security.csp`, locked against `packages.npm`; `checks.consumer` builds it
+  (`packages.consumer-site`), and `tests/consumer.spec.ts` runs it in three browsers with
+  `X-Frame-Options: DENY`: the island hydrates and runs, the fence's element runs. Astro's
+  CSP leaves out Solid's hydration script, so the site lists its hash.
+
 ## 4. Repository layout
 
 ```
@@ -1182,6 +1215,7 @@ packages/
 languages/<id>/           each built-in package's sources
 templates/typescript/     the λ-calculus on serve(): the template for a server in TypeScript
 templates/rust/           the same in Rust: the template for a server built to WebAssembly
+tests/consumer/           an Astro site that installs the npm package, as a consumer would
 schemas/                  JSON Schemas generated from packages/protocol
 tests/                    Playwright specs, their harness page and test packages
 docs/                     plan.md, protocol.md, guide.md (adding a language)
@@ -1300,8 +1334,8 @@ interface needs nothing prover-specific.
   conformance kit now translates every grammar strictly with Shiki's JavaScript engine and
   tokenizes each example; a rule it cannot translate fails the package. The editor's
   line-by-line adapter keeps up with typing in the e2e tests.
-- **O6.** How a consumer's `importNpmLock` takes a `file:` package from a store path
-  (`packageSourceOverrides`), tried on a consumer's layout without changing it.
+- **O6. Answered 2026-12-01** (D35): with `install-links=true` and `packageSourceOverrides`,
+  tried on an Astro site with Solid (`tests/consumer`).
 - **O7. Answered 2026-12-01** (D33): Vim's key bindings are in the editor, as an option;
   copy, download and full screen are left to sites.
 - **O8. Host side done 2026-11-30.** The editor asks for `textDocument/semanticTokens/full`
