@@ -82,6 +82,7 @@
           "test-results/**"
           "package-lock.json"
           "schemas/**"
+          "tests/consumer/.playgrounds/**"
           "packages/conformance/fixtures/**"
           "tests/packages/**"
         ];

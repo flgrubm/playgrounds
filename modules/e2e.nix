@@ -118,6 +118,7 @@
         '';
         env = playwrightEnv // {
           PLAYGROUND_PACKAGES = config.packages.e2e-packages;
+          E2E_CONSUMER = config.packages.consumer-site;
         };
       };
 
@@ -130,6 +131,8 @@
             cd "$PRJ_ROOT"
             : "''${PLAYGROUND_PACKAGES:=$(nix build --no-link --print-out-paths ".#e2e-packages")}"
             export PLAYGROUND_PACKAGES
+            : "''${E2E_CONSUMER:=$(nix build --no-link --print-out-paths ".#consumer-site")}"
+            export E2E_CONSUMER
             node tests/prepare.ts .cache/e2e && exec playwright test "$@"
           '';
         }

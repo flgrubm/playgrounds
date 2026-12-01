@@ -8,17 +8,20 @@
  *          (docs/plan.md D18)
  *   none   no headers at all: the frame must still be contained (D6)
  *
+ *   site   a built site with its own policy in a meta element: no page CSP
+ *          header, and the frame documents' headers under `base`
+ *
  * `GET /__requests` returns the log and clears it, so a test can assert what
  * the sandbox fetched (nothing).
  *
- *   node tests/server.ts <dir> <port> <full|none>
+ *   node tests/server.ts <dir> <port> <full|none|site> [base]
  */
 import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 
-const [dir = ".", portText = "4310", mode = "full"] = process.argv.slice(2);
-const frames = JSON.parse(await readFile(join(dir, "frames.json"), "utf8")) as Record<
+const [dir = ".", portText = "4310", mode = "full", base = "/"] = process.argv.slice(2);
+const frames = JSON.parse(await readFile(join(dir, base, "frames.json"), "utf8")) as Record<
   string,
   { path: string; header: string }
 >;
@@ -30,6 +33,8 @@ const TYPES: Record<string, string> = {
   ".json": "application/json",
   ".wasm": "application/wasm",
   ".txt": "text/plain",
+  ".css": "text/css",
+  ".svg": "image/svg+xml",
 };
 
 const PAGE_CSP =
@@ -37,7 +42,7 @@ const PAGE_CSP =
 
 function headersFor(path: string): Record<string, string> {
   if (mode === "none") return {};
-  const frame = Object.values(frames).find((f) => `/${f.path}` === path);
+  const frame = Object.values(frames).find((f) => `${base}${f.path}` === path);
   const common = {
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
@@ -47,6 +52,7 @@ function headersFor(path: string): Record<string, string> {
   };
   if (frame)
     return { ...common, "Content-Security-Policy": `${frame.header}; frame-ancestors 'self'` };
+  if (mode === "site") return common;
   return { ...common, "Content-Security-Policy": PAGE_CSP };
 }
 

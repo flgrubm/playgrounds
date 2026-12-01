@@ -17,7 +17,8 @@
       "!!**/*.md",
       "!!schemas",
       "!!packages/conformance/fixtures",
-      "!!tests/packages"
+      "!!tests/packages",
+      "!!tests/consumer/.playgrounds"
     ]
   },
   "formatter": {

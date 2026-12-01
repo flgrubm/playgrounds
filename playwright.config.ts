@@ -2,11 +2,13 @@
 // packages in Chromium, Firefox and WebKit, from nixpkgs (modules/
 // playwright.nix). Two servers serve what tests/prepare.ts built: one with
 // the full headers, one with none, since the frame must be contained on a
-// host that sends no headers (docs/plan.md D6).
+// host that sends no headers (docs/plan.md D6). A third serves the consuming
+// site (modules/consumer.nix) when E2E_CONSUMER names it (D35).
 import { defineConfig, devices } from "@playwright/test";
-import { FULL, NONE, PORTS } from "./tests/sites.ts";
+import { FULL, NONE, PORTS, SITE } from "./tests/sites.ts";
 
 const dir = process.env["E2E_DIR"] ?? ".cache/e2e";
+const consumer = process.env["E2E_CONSUMER"];
 
 export default defineConfig({
   testDir: "tests",
@@ -31,5 +33,14 @@ export default defineConfig({
       url: `${NONE}/frames.json`,
       reuseExistingServer: !process.env["CI"],
     },
+    ...(consumer
+      ? [
+          {
+            command: `node tests/server.ts ${consumer} ${PORTS.site} site /playgrounds/`,
+            url: `${SITE}/playgrounds/frames.json`,
+            reuseExistingServer: !process.env["CI"],
+          },
+        ]
+      : []),
   ],
 });
