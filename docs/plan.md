@@ -751,7 +751,7 @@ Effekt 0.82.0.
   import (`import my/lib`).
 
 ### D25. The OxCaml package (2026-11-30)
-`languages/oxcaml` and `modules/languages/oxcaml.nix`; `lib.mkOxcamlEngine pkgs { libraries; }` and
+`languages/oxcaml` and `modules/languages/oxcaml.nix`; `lib.mkOxcamlEngine pkgs { libraries; sources; }` and
 `packages.oxcaml` follow D19. It is the OCaml package (D22) built by OxCaml's compiler and tools.
 
 - **One set of sources.** The build takes `languages/ocaml`'s dune project and replaces one
@@ -780,6 +780,12 @@ Effekt 0.82.0.
     build compiles the compiler and the tools, about half an hour.
   - `libraries` maps an opam package to a version; it is solved with the toolchain, linked
     into the toplevel and embedded for Merlin like the OCaml package's.
+  - `sources` (2026-12-01) maps a dune library's name to its directory, for a library with no
+    opam package: it must be built by the scope's own compiler, so it is vendored into the
+    engine's dune project (`vendor/<name>`). Its units join the toplevel's export list and its
+    interfaces Merlin's embedded files (`EMBED_LOCAL` in `embed.sh`). `oxcaml-sources` runs a
+    program against `languages/oxcaml/fixtures/greeting` in both toplevel variants and checks
+    its hover.
   - binaryen: opam builds it with ninja, which opam-nix does not map; nixpkgs' stands in.
 - **Rigid ids.** OxCaml's type checker numbers each rigid variable of a kind's decision diagram
   `2^(word_size - 3)` plus a hash: above 2^61 in the `.cmi` files the native compiler writes,

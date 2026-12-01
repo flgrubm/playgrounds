@@ -3,14 +3,23 @@
 # and the rest of its extensions. It is the OCaml package's sources
 # (languages/ocaml), built by OxCaml's compiler and tools.
 #
-#   lib.mkOxcamlEngine pkgs { libraries ? { }; }
+#   lib.mkOxcamlEngine pkgs { libraries ? { }; sources ? { }; }
 #       The package directory built by `lib.mkLanguage', with the extra
 #       libraries linked into the toplevel and visible to the language
 #       server. `libraries' maps an opam package of OxCaml's or the official
 #       opam repository to a version (`"*"': opam's choice); its findlib name
 #       is the same. They are resolved with the toolchain (_oxcaml/toolchain.nix).
+#       `sources' maps a dune library's name to its directory (a `dune' file
+#       with `(library (name <name>))' and its modules), for a library with no
+#       opam package: it is copied into the engine's dune project at
+#       vendor/<name>, built by the same compiler, linked like the others, and
+#       its interfaces exported to the toplevel and embedded for Merlin. It may
+#       use the standard library and `libraries'.
 #   packages.oxcaml
 #       That, with no extra library.
+#   checks.oxcaml-sources
+#       A package with a local dune library (fixtures/greeting): a program
+#       that calls it runs, and Merlin knows its types (sources.check.ts).
 #   checks.oxcaml-conformance
 #       The conformance kit on it, in both toplevel variants, with a
 #       diagnostic, a hover and a completion.
@@ -53,10 +62,27 @@ let
     pkgs:
     {
       libraries ? { },
+      sources ? { },
     }:
     let
       scope = toolchain pkgs libraries;
       names = lib.attrNames libraries;
+      locals = lib.attrNames sources;
+      # Each local library's compiled interfaces, in the build tree.
+      objs = name: "../vendor/${name}/.${name}.objs/byte";
+      # A unit's name is its interface's file name, capitalised.
+      localUnitsRule = pkgs.writeText "local-units.dune" ''
+
+        (rule
+         (target local-units.txt)
+         (deps ${lib.concatMapStringsSep " " (n: "(glob_files ${objs n}/*.cmi)") locals})
+         (action
+          (with-stdout-to
+           %{target}
+           (run bash -c "for f in ${
+             lib.concatMapStringsSep " " (n: "${objs n}/*.cmi") locals
+           }; do b=$(basename $f .cmi); echo ''${b^}; done"))))
+      '';
 
       # The OCaml package's dune project, and the file OxCaml replaces.
       dune = pkgs.runCommand "oxcaml-dune-sources" { } ''
@@ -108,7 +134,28 @@ let
             pkgs.writeText "libraries.txt" (lib.concatMapStrings (n: "${n}\n") names)
           } libraries.txt
           substituteInPlace toplevel/dune toplevel-wasm/dune \
-            --replace-fail '; @libraries@' ${lib.escapeShellArg (lib.concatStringsSep " " names)}
+            --replace-fail '; @libraries@' ${lib.escapeShellArg (lib.concatStringsSep " " (names ++ locals))}
+          ${lib.concatStrings (
+            lib.mapAttrsToList (name: path: ''
+              mkdir -p vendor
+              cp -r --no-preserve=mode ${path} vendor/${name}
+            '') sources
+          )}
+          ${lib.optionalString (locals != [ ]) ''
+            # The local libraries' units, exported by the toplevel beside the
+            # findlib ones; their interfaces, embedded for Merlin.
+            cat ${localUnitsRule} >> toplevel/dune
+            substituteInPlace toplevel/dune \
+              --replace-fail '(cat %{dep:units.txt})' '(cat %{dep:units.txt}) (cat %{dep:local-units.txt})'
+            substituteInPlace lsp/dune \
+              --replace-fail '(glob_files ../check/.check.objs/byte/*.{cmi,cmti}))' '(glob_files ../check/.check.objs/byte/*.{cmi,cmti}) ${
+                lib.concatMapStringsSep " " (n: "(glob_files ${objs n}/*.{cmi,cmti,cmt})") locals
+              })' \
+              --replace-fail '  (run' '  (setenv EMBED_LOCAL "${
+                lib.concatMapStringsSep " " objs locals
+              }" (run' \
+              --replace-fail '   %{target})))' '   %{target}))))'
+          ''}
           substituteInPlace lsp/lsp_toolchain.ml \
             --replace-fail '@merlin_version@' ${scope.merlin-lib.version}
         '';
@@ -262,6 +309,22 @@ in
     }:
     let
       oxcaml = mkOxcamlEngine pkgs { };
+      # sources.check.ts and what it imports: the kit's own sources, no npm.
+      checkSources = lib.fileset.toSource {
+        root = ../..;
+        fileset =
+          lib.fileset.difference
+            (lib.fileset.unions [
+              ../../packages/protocol
+              ../../packages/core
+              ../../packages/frame/world.ts
+              ../../packages/conformance
+              (root + "/sources.check.ts")
+            ])
+            (
+              lib.fileset.fileFilter (f: lib.hasSuffix ".test.ts" f.name || f.name == "fixtures") ../../packages
+            );
+      };
     in
     {
       packages = {
@@ -302,6 +365,17 @@ in
         };
 
         oxcaml-examples = self.lib.checkLanguage pkgs oxcaml { };
+
+        # A local dune library (`sources'): a program that uses it runs, and
+        # Merlin knows it, in both toplevel variants.
+        oxcaml-sources =
+          pkgs.runCommand "check-oxcaml-sources" { nativeBuildInputs = [ config.nodejs ]; }
+            ''
+              node ${checkSources}/languages/oxcaml/sources.check.ts ${
+                mkOxcamlEngine pkgs { sources.greeting = root + "/fixtures/greeting"; }
+              }
+              touch $out
+            '';
       };
     };
 }
