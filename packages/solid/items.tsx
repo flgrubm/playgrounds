@@ -8,6 +8,7 @@ import {
   createEffect,
   createMemo,
   createResource,
+  createSignal,
   For,
   Match,
   onCleanup,
@@ -153,16 +154,31 @@ export function SvgItem(props: { svg: string }) {
   return <img class="pg-item pg-item-svg" src={url()} alt="" />;
 }
 
-/** A graph, laid out by the host (core/graph.ts) and drawn as SVG with classes. */
+/**
+ * A graph, laid out by the host (core/graph.ts) and drawn as SVG with classes.
+ * It shrinks to fit down to three quarters of its size; a wider one scrolls in
+ * its own box (`pg-graph-wide`), so its labels stay readable on a phone (D34).
+ */
 export function GraphItem(props: { data: Data<"application/vnd.playground.graph+json"> }) {
   const [layout] = createResource(() => props.data, layoutGraph);
+  const [space, setSpace] = createSignal(Number.POSITIVE_INFINITY);
+  const observer = new ResizeObserver(([entry]) => {
+    if (entry) setSpace(entry.contentRect.width);
+  });
+  onCleanup(() => observer.disconnect());
+  const wide = () => (layout()?.width ?? 0) * 0.75 > space();
   const path = (points: { x: number; y: number }[]) =>
     points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
   return (
     <Show when={layout()} fallback={<p class="pg-item pg-item-graph">Laying out the graph…</p>}>
       {(l) => (
+        <div
+          class="pg-item pg-graph"
+          classList={{ "pg-graph-wide": wide() }}
+          ref={(box) => observer.observe(box)}
+        >
         <svg
-          class="pg-item pg-item-graph"
+          class="pg-item-graph"
           viewBox={`0 0 ${l().width} ${l().height}`}
           width={l().width}
           height={l().height}
@@ -214,6 +230,7 @@ export function GraphItem(props: { data: Data<"application/vnd.playground.graph+
             )}
           </For>
         </svg>
+        </div>
       )}
     </Show>
   );

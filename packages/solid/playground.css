@@ -176,11 +176,18 @@
 .pg-place {
   color: var(--pg-muted);
 }
+.pg-graph {
+  white-space: normal;
+}
 .pg-item-graph {
+  display: block;
   max-width: 100%;
   height: auto;
   font-family: var(--pg-font-mono);
   font-size: 13px;
+}
+.pg-graph-wide .pg-item-graph {
+  max-width: none;
 }
 .pg-graph-node rect {
   fill: var(--pg-code-bg);

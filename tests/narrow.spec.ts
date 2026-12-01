@@ -51,6 +51,12 @@ test("fits a 320 px screen before and after a run, with every output open", asyn
     expect(await overflow(page), (await tab.textContent()) ?? "").toBe(0);
     expect(await lines(tab)).toBe(1);
   }
+  // The graph's labels are at least three quarters of their size: it scrolls if it must.
+  const graph = lambda.locator("svg.pg-item-graph");
+  const scale = await graph.evaluate(
+    (svg) => svg.getBoundingClientRect().width / (svg as SVGSVGElement).viewBox.baseVal.width,
+  );
+  expect(scale).toBeGreaterThanOrEqual(0.75);
 
   for (const control of await page.locator("button").all()) {
     if (!(await control.isVisible())) continue;
