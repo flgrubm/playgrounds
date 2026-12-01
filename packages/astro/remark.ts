@@ -40,22 +40,25 @@ interface Entry {
 
 export type Languages = Map<string, { id: string; highlighter: Highlighter; grammar: string }>;
 
-/** The languages a playgrounds directory has, with a highlighter each, loaded once. */
+/**
+ * The languages a playgrounds directory has, loaded once, with one highlighter
+ * for all their grammars (Shiki warns of more than ten instances).
+ */
 export function load(dir: string): Languages {
   const index = JSON.parse(readFileSync(join(dir, "index.json"), "utf8")) as { packages: Entry[] };
-  const languages: Languages = new Map();
-  for (const entry of index.packages) {
+  const entries = index.packages.map((entry) => {
     const manifest = JSON.parse(readFileSync(join(dir, entry.path, "manifest.json"), "utf8")) as {
       grammar: { path: string };
     };
     const grammar = JSON.parse(
       readFileSync(join(dir, entry.path, manifest.grammar.path), "utf8"),
     ) as Grammar;
-    const language = {
-      id: entry.id,
-      highlighter: new Highlighter([grammar]),
-      grammar: grammar.name,
-    };
+    return { entry, grammar };
+  });
+  const highlighter = new Highlighter(entries.map((e) => e.grammar));
+  const languages: Languages = new Map();
+  for (const { entry, grammar } of entries) {
+    const language = { id: entry.id, highlighter, grammar: grammar.name };
     for (const name of [entry.id, ...entry.aliases]) languages.set(name, language);
   }
   return languages;
