@@ -6,10 +6,11 @@
  * compile, the JavaScript toplevel does the same. Skipped where the package was not built in (PLAYGROUND_PACKAGES).
  */
 import { expect, type Page, test } from "@playwright/test";
+import { FULL, NONE } from "./sites.ts";
 
 const SITES = {
-  "full headers": "http://127.0.0.1:4310",
-  "no headers": "http://127.0.0.1:4311",
+  "full headers": FULL,
+  "no headers": NONE,
 } as const;
 
 const URI = "playground:///oxcaml/main.ml";

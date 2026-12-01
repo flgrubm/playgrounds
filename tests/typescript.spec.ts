@@ -12,8 +12,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { FULL } from "./sites.ts";
 
-const SITE = "http://127.0.0.1:4310";
+const SITE = FULL;
 const URI = "playground:///typescript/main.ts";
 const PROGRAM = [
   "const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));",
