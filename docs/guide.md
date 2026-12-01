@@ -4,8 +4,12 @@ How to make a language playable: an editor with diagnostics, hover and completio
 button, and any other outputs, in any page that uses these playgrounds. The protocol is
 `docs/protocol.md`; this guide is the route through it.
 
-A complete example is the λ-calculus in `templates/typescript/`: about 250 lines of
-TypeScript, five outputs. Copy it to start.
+Two complete examples, the same λ-calculus with five outputs. Copy one to start:
+
+| Template | Server | Build |
+|---|---|---|
+| `templates/typescript/` | about 500 lines of TypeScript on `serve()` | `modules/languages/lambda.nix` |
+| `templates/rust/` | about 750 lines of Rust and 20 of JavaScript, JSON-RPC by hand, with `cargo test` | `modules/languages/lambda-rust.nix` |
 
 ## What you build
 
@@ -64,8 +68,9 @@ self.addEventListener("message", (e) => instance.handle(e.data));
 // and from your code: self.postMessage(responseString)
 ```
 
-- Rust: `#[wasm_bindgen] pub fn handle(msg: &str)`, with a `post` import that calls
-  `postMessage`.
+- Rust: `templates/rust`. `Worker::handle(&mut self, message: &str) -> Vec<String>`
+  returns the messages to post, so the server has no I/O and `cargo test` drives it;
+  `glue.js` posts them.
 - OCaml: `Js_of_ocaml.Js.export`, or the toplevel's own glue (`languages/ocaml`).
 - Haskell: `foreign export javascript "handle"` with GHC's JSFFI (`languages/koka`).
 

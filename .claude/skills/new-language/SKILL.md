@@ -23,12 +23,16 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
 
 ## 2. Start from the template
 
-1. Copy `templates/typescript/` (the λ-calculus) into the project as `playground/`.
-2. Replace `src/lambda.ts` with calls into your compiler; keep `src/server.ts`'s shape:
-   `serve({ outputs, diagnose, hover, completion, produce })`.
-3. For a server in another language, write `handle(message)` in that language and a few
-   lines of JavaScript glue instead (`docs/guide.md` §2).
-4. Bundle each worker into one classic script.
+1. Copy a template (the λ-calculus) into the project as `playground/`:
+   - `templates/typescript/` for a server in TypeScript. Replace `src/lambda.ts` with calls
+     into your compiler; keep `src/server.ts`'s shape:
+     `serve({ outputs, diagnose, hover, completion, produce })`.
+   - `templates/rust/` for a server in Rust, and the pattern for any language that compiles
+     to WebAssembly. Replace `src/lambda.rs`; keep `src/server.rs` (JSON-RPC by hand) and
+     `glue.js`. Copy `modules/languages/lambda-rust.nix` for the build.
+2. For a server in another language, write `handle(message)` in that language and a few
+   lines of JavaScript glue (`docs/guide.md` §2).
+3. Bundle each worker into one classic script.
 
 ## 3. Grammar, examples, manifest
 

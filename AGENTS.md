@@ -55,7 +55,9 @@ site or app, with or without a framework; Solid and Astro get integrations of th
 - Done: the Rust package (`languages/rust`, `modules/languages/rust.nix`, D31): rust-analyzer
   as WebAssembly, check only; diagnostics, hover, completion, macro expansion.
 - Not built: Lean (D21: every browser build needs threads).
-- Next: the Rust template (`docs/plan.md` §6 step 5), the repository's own site (step 7).
+- Done: the Rust template (`templates/rust`, `modules/languages/lambda-rust.nix`): the
+  λ-calculus in Rust, built to WebAssembly.
+- Next: the repository's own site (`docs/plan.md` §6 step 7).
 
 ## Hard rules
 
@@ -104,7 +106,7 @@ makes a doc, comment or instruction wrong fixes it in the same commit.
 | `tests/` | the Playwright specs, their harness page and test packages |
 | `schemas/` | JSON Schemas generated from `packages/protocol` |
 | `docs/` | `plan.md`, `protocol.md`, `guide.md` (adding a language) |
-| `templates/typescript/` | the λ-calculus: a complete package, the template for new languages |
+| `templates/typescript/`, `templates/rust/` | the λ-calculus: complete packages, the templates for new languages |
 
 ## Commands
 

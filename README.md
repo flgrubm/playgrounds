@@ -75,7 +75,8 @@ Restyle it with `--pg-*` custom properties and `::part()`. Solid sites can use
 
 ## Adding a language
 
-Read `docs/guide.md`, then copy `templates/typescript/` (the λ-calculus, a complete package).
+Read `docs/guide.md`, then copy a template: `templates/typescript/` or `templates/rust/` (the
+λ-calculus, a complete package each).
 `docs/protocol.md` is the full protocol. Check a package with the conformance kit:
 
 ```bash

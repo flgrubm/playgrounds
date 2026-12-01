@@ -1105,6 +1105,29 @@ threads.
   browsers.
 - **Revisit** when a single-threaded `rustc.wasm` exists: Run then fits.
 
+### D32. The Rust template (2026-12-01)
+`templates/rust` and `modules/languages/lambda-rust.nix`: `packages.lambda-rust`, the
+λ-calculus of `templates/typescript` (same outputs, same answers) as a Rust crate built to
+WebAssembly. §6 step 5's second instance, and the pattern for a server in any language that
+compiles to WebAssembly.
+
+- **No I/O in the server.** `Worker::handle(message) -> Vec<String>` returns the messages to
+  post, in order: streamed `playground/items`, then the answer. `glue.js` (20 lines) starts
+  the module and posts what `handle` returns. Why: `cargo test` drives the server natively,
+  as the host would, with no JavaScript.
+- **JSON-RPC by hand** with `serde_json`'s `Value`: no LSP crate. The protocol is small, and
+  a crate would hide what a port to another language must write.
+- **One manifest.** The server answers `initialize` with the outputs of `source.json`,
+  included at compile time, so the two cannot differ.
+- **Synchronous.** A request is answered before the next message is read, so a cancel
+  always comes after its answer. A server with long requests gives them a worker of its own.
+- **Build:** crane on rust-overlay's stable toolchain, every crate by its Cargo.lock
+  checksum; wasm-bindgen `--target no-modules`, its glue and `glue.js` concatenated into
+  `server.js`. The module is 223 kB. Crates: `serde_json` and `wasm-bindgen` (MIT OR
+  Apache-2.0, and MIT for `zmij`), listed with their licences in `lambda.crates.txt`.
+- **Checks:** `lambda-rust-tests` (`cargo test`), `lambda-rust-conformance`, and
+  `tests/lambda.spec.ts`, which runs both templates in three browsers.
+
 ## 4. Repository layout
 
 ```
@@ -1124,14 +1147,16 @@ packages/
   astro/                  the Astro integration and its remark plugin
   conformance/            the conformance kit and its echo fixture
 languages/<id>/           each built-in package's sources
+templates/typescript/     the λ-calculus on serve(): the template for a server in TypeScript
+templates/rust/           the same in Rust: the template for a server built to WebAssembly
 schemas/                  JSON Schemas generated from packages/protocol
 tests/                    Playwright specs, their harness page and test packages
-docs/                     plan.md, protocol.md
+docs/                     plan.md, protocol.md, guide.md (adding a language)
 private/                  notes about the projects that use this one (git-ignored)
 ```
 
-Still to come: `templates/<impl>/` (Rust, OCaml, Haskell, TypeScript), the guide, the
-`new-language` skill, and the repository's own site.
+Still to come: the repository's own site. Templates in OCaml or Haskell are not planned:
+`languages/ocaml` and `languages/koka` show those toolchains' glue.
 
 ## 5. The Astro integration
 
@@ -1167,14 +1192,13 @@ package. It appends its rules to the output's `_headers` instead of `public/_hea
    - Outputs: normal form (on Run); reduction steps (stream); de Bruijn form (code, on change);
      syntax tree (tree, on demand for the selection); the term graph.
    - Then the Rust template, by building the same toy in Rust.
-   Done 2026-11-30 but the Rust template (`templates/typescript`).
+   Done 2026-11-30 (`templates/typescript`); the Rust template 2026-12-01 (`templates/rust`).
 6. **Koka** (with D7's reactor), **Effekt**, **OxCaml**, **Haskell** (GHC, per D15); then
    D21's: JavaScript and TypeScript, Python, Rocq, Agda, Rust (check only). Done 2026-11-30
    (D23–D31). Lean is not built (D21: every browser build needs threads).
 7. **Solid front end, Astro integration, the site.** Done 2026-11-30 but the site.
 8. **Storage.** Done 2026-11-30 (D16): adapters, share links, kept edits.
-9. **Templates, the guide and the `new-language` skill.** Done 2026-11-30 but the Rust
-   template (step 5).
+9. **Templates, the guide and the `new-language` skill.** Done 2026-12-01.
 10. **The migration notes** (§7), kept current from step 4 on.
 
 ## 7. Notes for the projects that use this one
