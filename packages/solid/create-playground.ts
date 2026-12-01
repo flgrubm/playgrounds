@@ -280,6 +280,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
         ...(options.keymap ? { keymap: options.keymap } : {}),
         label: options.label ?? `${l.manifest.name} code`,
         ...(l.manifest.editor?.indentUnit ? { indent: l.manifest.editor.indentUnit } : {}),
+        ...(l.manifest.editor?.wordChars ? { wordChars: l.manifest.editor.wordChars } : {}),
         onRun: () => void playground.run(),
         onChange: (t) => {
           text = t;

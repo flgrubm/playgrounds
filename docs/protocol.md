@@ -37,7 +37,7 @@ added without a new version.
 | `aliases` | more code-fence labels (`ml` for OCaml) |
 | `extensions` | file extensions, with the dot |
 | `grammar` | `{ scopeName, path, embedded? }`: a TextMate grammar (§6) |
-| `editor?` | `{ comments?, brackets?, indentUnit?, module? }`. `module` is a CodeMirror `LanguageSupport` module that replaces the grammar inside the editor. |
+| `editor?` | `{ comments?, brackets?, indentUnit?, wordChars?, module? }`. `wordChars` lists the characters a word has besides letters, digits and `_` (Koka's `-'?`, OCaml's `'`): completion filters by the word at the cursor. `module` is a CodeMirror `LanguageSupport` module that replaces the grammar inside the editor. |
 | `workers` | one or more workers (§3) |
 | `outputs` | what the package can produce (§5): tabs the UI shows before activation |
 | `examples` | `{ name, path, expected?, status? }`. The conformance kit runs each and compares the `run` output's text (text, ANSI and code items) with `expected`, and its status with `status` (default `ok`; `error` for an example that shows an error). |

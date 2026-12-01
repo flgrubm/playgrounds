@@ -170,6 +170,11 @@ export interface EditorOptions {
   label?: string;
   /** Key bindings: CodeMirror's (default), or Vim's, loaded on first use. */
   keymap?: Keymap;
+  /**
+   * Characters of a word besides letters, digits and `_` (the manifest's
+   * `editor.wordChars`): completion filters by the word at the cursor.
+   */
+  wordChars?: string;
 }
 
 export type Keymap = "default" | "vim";
@@ -208,6 +213,9 @@ export function createEditor(options: EditorOptions): Editor {
         closeBrackets(),
         autocompletion(),
         indentUnit.of(options.indent ?? "  "),
+        options.wordChars
+          ? EditorState.languageData.of(() => [{ wordChars: options.wordChars }])
+          : [],
         textmate(options.highlighter, options.language),
         EditorState.readOnly.of(options.readOnly ?? false),
         EditorView.contentAttributes.of({ "aria-label": options.label ?? "Code" }),

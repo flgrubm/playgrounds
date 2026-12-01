@@ -115,6 +115,11 @@
           "type": "string",
           "pattern": "^( {1,8}|\\t)$"
         },
+        "wordChars": {
+          "type": "string",
+          "pattern": "^[^\\sA-Za-z0-9_]+$",
+          "maxLength": 16
+        },
         "module": {
           "type": "string",
           "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.?(?:\\/|$))[A-Za-z0-9._@+-]+(?:\\/[A-Za-z0-9._@+-]+)*$",

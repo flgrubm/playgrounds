@@ -128,6 +128,7 @@ const harness = {
       doc: text,
       highlighter: new Highlighter([grammar]),
       language: grammar.name,
+      ...(engine.manifest.editor?.wordChars ? { wordChars: engine.manifest.editor.wordChars } : {}),
       onRun: () => {
         // The editor's client batches changes: send them before the run.
         void (client ? flush(client) : Promise.resolve())

@@ -125,6 +125,12 @@ export const manifestSchema = refine(
         ),
         brackets: optional(array(bracketPair)),
         indentUnit: optional(string({ pattern: /^( {1,8}|\t)$/ })),
+        /**
+         * Characters that belong to a word besides letters, digits and `_`
+         * (Koka's `-'?`, OCaml's `'`): the word at the cursor, which
+         * completion filters by, and word motions.
+         */
+        wordChars: optional(string({ maxLength: 16, pattern: /^[^\sA-Za-z0-9_]+$/ })),
         /** A CodeMirror LanguageSupport module that replaces the grammar in the editor. */
         module: optional(packagePath),
       }),

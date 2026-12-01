@@ -20,6 +20,10 @@ describe("manifest", () => {
     expect(check({ ...toyManifest(), future: { anything: 1 } })).toBe("ok");
   });
 
+  it("accepts a language's extra word characters", () => {
+    expect(check({ ...toyManifest(), editor: { wordChars: "-'?" } })).toBe("ok");
+  });
+
   it("sums a variant's compressed sizes", () => {
     const [wasm] = toyManifest().workers[0]?.variants ?? [];
     expect(wasm && downloadSize(wasm)).toBe(30400);
@@ -38,6 +42,8 @@ describe("manifest", () => {
       "entry",
     ],
     ["a short hash", (m: Loose) => (m.workers[0].variants[0].files[0].hash = "ab"), "hash"],
+    ["letters as word characters", (m: Loose) => (m.editor = { wordChars: "-a" }), "wordChars"],
+    ["a space as a word character", (m: Loose) => (m.editor = { wordChars: "- " }), "wordChars"],
     [
       "a probe it does not know",
       (m: Loose) => (m.workers[0].variants[0].probes = ["warp"]),
