@@ -125,6 +125,8 @@ await build({
       formats: ["es"],
       fileName: () => "harness.js",
     },
+    // One file, so that the sandbox tests can name every request the page makes.
+    rollupOptions: { output: { inlineDynamicImports: true } },
   },
 });
 await writeFile(
