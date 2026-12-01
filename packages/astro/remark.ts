@@ -1,5 +1,6 @@
 /**
- * A remark plugin: a fenced code block whose meta says `playground` becomes
+ * A remark plugin, for Astro's unified Markdown processor (Sätteri's is
+ * ./satteri.ts): a fenced code block whose meta says `playground` becomes
  * a `<code-playground>` for its language (docs/plan.md §5):
  *
  *   ```ocaml playground
@@ -37,10 +38,12 @@ interface Entry {
   path: string;
 }
 
+export type Languages = Map<string, { id: string; highlighter: Highlighter; grammar: string }>;
+
 /** The languages a playgrounds directory has, with a highlighter each, loaded once. */
-function load(dir: string) {
+export function load(dir: string): Languages {
   const index = JSON.parse(readFileSync(join(dir, "index.json"), "utf8")) as { packages: Entry[] };
-  const languages = new Map<string, { id: string; highlighter: Highlighter; grammar: string }>();
+  const languages: Languages = new Map();
   for (const entry of index.packages) {
     const manifest = JSON.parse(readFileSync(join(dir, entry.path, "manifest.json"), "utf8")) as {
       grammar: { path: string };
@@ -60,33 +63,49 @@ function load(dir: string) {
 
 const attribute = (value: string) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 
+/**
+ * The HTML for a fenced block, or undefined if it is no playground: its meta
+ * has no `playground`, or the playgrounds lack its language. `script` adds
+ * the element's script, for the first playground of a page.
+ */
+export function playgroundHtml(
+  languages: Languages,
+  base: string,
+  block: { lang?: string | null | undefined; meta?: string | null | undefined; value?: string },
+  script: boolean,
+): string | undefined {
+  const words = (block.meta ?? "").split(/\s+/);
+  const language = block.lang ? languages.get(block.lang) : undefined;
+  if (!words.includes("playground") || !language) return undefined;
+  const code = block.value ?? "";
+  const label = /^label="([^"]*)"$/.exec(words.find((w) => w.startsWith("label=")) ?? "")?.[1];
+  return (
+    (script
+      ? `<script type="module" src="${attribute(`${base}element/code-playground.js`)}"></script>\n`
+      : "") +
+    `<code-playground language="${attribute(language.id)}" base="${attribute(base)}"` +
+    `${label ? ` label="${attribute(label)}"` : ""}` +
+    `${words.includes("readonly") ? " readonly" : ""}>` +
+    `<pre class="pg-static"><code>${language.highlighter.toHtml(language.grammar, code) || escapeHtml(code)}</code></pre>` +
+    "</code-playground>"
+  );
+}
+
+/** `base` with its trailing slash. */
+export const normaliseBase = (base: string) => (base.endsWith("/") ? base : `${base}/`);
+
 export function remarkPlaygrounds(options: RemarkOptions) {
   const languages = load(options.dir);
-  const base = options.base.endsWith("/") ? options.base : `${options.base}/`;
+  const base = normaliseBase(options.base);
   return (tree: Node): void => {
     let first = true;
     const visit = (node: Node) => {
       node.children?.forEach((child, i) => {
-        const words = (child.meta ?? "").split(/\s+/);
-        const language = child.lang ? languages.get(child.lang) : undefined;
-        if (child.type === "code" && words.includes("playground") && language && node.children) {
-          const code = child.value ?? "";
-          const label = /^label="([^"]*)"$/.exec(
-            words.find((w) => w.startsWith("label=")) ?? "",
-          )?.[1];
-          const script = first
-            ? `<script type="module" src="${attribute(`${base}element/code-playground.js`)}"></script>\n`
-            : "";
+        const html =
+          child.type === "code" ? playgroundHtml(languages, base, child, first) : undefined;
+        if (html !== undefined && node.children) {
           first = false;
-          node.children[i] = {
-            type: "html",
-            value:
-              `${script}<code-playground language="${attribute(language.id)}" base="${attribute(base)}"` +
-              `${label ? ` label="${attribute(label)}"` : ""}` +
-              `${words.includes("readonly") ? " readonly" : ""}>` +
-              `<pre class="pg-static"><code>${language.highlighter.toHtml(language.grammar, code) || escapeHtml(code)}</code></pre>` +
-              "</code-playground>",
-          };
+          node.children[i] = { type: "html", value: html };
         } else visit(child);
       });
     };

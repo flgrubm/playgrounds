@@ -6,8 +6,9 @@
  *     integrations: [playgrounds({ dir: process.env.PLAYGROUNDS, base: "/playgrounds/" })],
  *   });
  *
- * - Markdown: ```<language> playground fences become `<code-playground>`
- *   (./remark.ts).
+ * - Markdown: ```<language> playground fences become `<code-playground>`,
+ *   with Sätteri, Astro 7's default Markdown processor (./satteri.ts), or the
+ *   unified one (./remark.ts), whichever the site uses.
  * - Build: copies the playgrounds directory (`packages.playgrounds`) into
  *   the output at `base`, and appends its header rules to the output's
  *   `_headers` (created if absent). It adds no inline script or style, so a
@@ -21,6 +22,7 @@ import { appendFile, cp, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { remarkPlaygrounds } from "./remark.ts";
+import { satteriPlaygrounds } from "./satteri.ts";
 
 export interface Options {
   /** The built playgrounds directory (`packages.playgrounds`). */
@@ -32,6 +34,7 @@ export interface Options {
 }
 
 interface SetupContext {
+  config: { markdown?: { processor?: { name?: string; options?: { mdastPlugins?: unknown[] } } } };
   updateConfig(config: { markdown: { remarkPlugins: unknown[] } }): void;
 }
 interface BuildDoneContext {
@@ -43,10 +46,15 @@ export default function playgrounds(options: Options) {
   return {
     name: "playgrounds",
     hooks: {
-      "astro:config:setup": ({ updateConfig }: SetupContext) => {
-        updateConfig({
-          markdown: { remarkPlugins: [[remarkPlaygrounds, { dir: options.dir, base }]] },
-        });
+      "astro:config:setup": ({ config, updateConfig }: SetupContext) => {
+        const processor = config.markdown?.processor;
+        // Sätteri's options are the processor's own, for integrations to extend.
+        if (processor?.name === "satteri" && processor.options?.mdastPlugins)
+          processor.options.mdastPlugins.push(satteriPlaygrounds({ dir: options.dir, base }));
+        else
+          updateConfig({
+            markdown: { remarkPlugins: [[remarkPlaygrounds, { dir: options.dir, base }]] },
+          });
       },
       "astro:build:done": async ({ dir }: BuildDoneContext) => {
         await copyInto(options.dir, fileURLToPath(dir), base, options.headers ?? true);
@@ -75,3 +83,4 @@ export async function copyInto(
 }
 
 export { remarkPlaygrounds } from "./remark.ts";
+export { satteriPlaygrounds } from "./satteri.ts";
