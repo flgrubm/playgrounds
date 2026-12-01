@@ -8,7 +8,8 @@
   "editor": {
     "comments": { "line": "--", "block": ["{-", "-}"] },
     "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
-    "indentUnit": "  "
+    "indentUnit": "  ",
+    "wordChars": "'"
   },
   "workers": [
     {

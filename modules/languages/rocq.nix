@@ -96,6 +96,7 @@ let
             ]
           ];
           indentUnit = "  ";
+          wordChars = "'";
         };
         workers = [
           {

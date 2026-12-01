@@ -15,7 +15,7 @@ import { expect, test } from "@playwright/test";
 
 const SITE = FULL;
 const URI = "playground:///koka/main.kk";
-const PROGRAM = 'fun main()\n  println("Hello from Koka")\n';
+const PROGRAM = 'fun fst-lens(x : int) : int\n  x\n\nfun main()\n  println("Hello from Koka")\n';
 
 test.skip(
   !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "koka", "manifest.json")),
@@ -55,8 +55,18 @@ test("Koka runs a program, answers hover, and shows a diagnostic", async ({ page
   expect(ran.status).toBe("ok");
 
   // Hover: the server's answer for `println`.
-  const hover = await page.evaluate((uri) => window.harness.hover("koka", uri, 1, 4), URI);
+  const hover = await page.evaluate((uri) => window.harness.hover("koka", uri, 4, 4), URI);
   expect(JSON.stringify(hover)).toContain("println");
+
+  // Completion takes `-` as part of a word (the manifest's wordChars).
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("fun use()\n  fst-l");
+  await page.keyboard.press("Control+Space");
+  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("fst-lens", {
+    timeout: 60_000,
+  });
+  await page.keyboard.press("Escape");
+  await page.keyboard.insertText("\n");
 
   // A type error: the server's diagnostic under the text.
   await page.keyboard.press("ControlOrMeta+End");
