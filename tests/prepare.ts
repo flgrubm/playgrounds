@@ -86,6 +86,32 @@ await writeFile(
   ].join("\n"),
 );
 
+// A phone's page: a viewport meta, and the λ-calculus's five outputs beside the echo's.
+await writeFile(
+  join(out, "narrow.html"),
+  [
+    "<!doctype html>",
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
+    "<title>Playgrounds on a narrow screen</title>",
+    '<script type="module" src="/element/code-playground.js"></script></head>',
+    "<body><main>",
+    '<code-playground id="echo" language="echo" base="/">',
+    '  echo "one"',
+    "</code-playground>",
+    '<code-playground id="lambda" language="lambda" base="/">',
+    "  two = \\f. \\x. f (f x);",
+    "  two two",
+    "</code-playground>",
+    '<code-playground id="checker" language="checker" base="/">',
+    "  done",
+    "</code-playground>",
+    "</main></body>",
+    "</html>",
+    "",
+  ].join("\n"),
+);
+
 await build({
   configFile: false,
   logLevel: "warn",

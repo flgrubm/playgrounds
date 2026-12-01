@@ -93,6 +93,9 @@ export const EDITOR_CSS = `
 .cm-editor { color: var(--pg-fg, #1f2328); background: var(--pg-code-bg, #f6f8fa);
   border-radius: var(--pg-radius, 6px); font-family: var(--pg-font-mono, ui-monospace, monospace);
   font-size: var(--pg-font-size-code, 0.9em); }
+@media (pointer: coarse) {
+  /* iOS zooms in on focus into text under 16 px. */
+  .cm-editor { font-size: max(16px, var(--pg-font-size-code, 0.9em)); } }
 .cm-editor.cm-focused { outline: 2px solid var(--pg-accent, #0969da); outline-offset: 1px; }
 .cm-gutters { background: transparent; border: none; color: var(--pg-muted, #6e7781); }
 .cm-activeLine, .cm-activeLineGutter { background: var(--pg-active-line, rgba(127,127,127,0.08)); }

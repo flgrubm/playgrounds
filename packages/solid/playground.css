@@ -3,6 +3,10 @@
  * --pg-* custom property on an ancestor to restyle it; dark mode follows
  * prefers-color-scheme, or [data-theme="dark"] / [data-theme="light"] on an
  * ancestor. No rule here needs an inline style.
+ *
+ * Narrow screens: the toolbar and the tabs wrap instead of squeezing their
+ * labels; long code and wide outputs scroll inside their own box. With a
+ * coarse pointer, controls are 44 px tall (tests/narrow.spec.ts).
  */
 .pg {
   --pg-bg: #ffffff;
@@ -25,6 +29,8 @@
   border: 1px solid var(--pg-border);
   border-radius: var(--pg-radius);
   font-family: var(--pg-font);
+  min-width: 0;
+  max-width: 100%;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -56,6 +62,7 @@
 
 .pg-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--pg-gap);
   padding: var(--pg-gap);
@@ -75,7 +82,18 @@
   background: var(--pg-bg);
   color: var(--pg-fg);
   padding: 0.25rem 0.75rem;
+  min-height: 2rem;
+  white-space: nowrap;
   cursor: pointer;
+}
+@media (pointer: coarse) {
+  .pg-run,
+  .pg-reset,
+  .pg-tab,
+  .pg-action {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 .pg-run {
   background: var(--pg-accent);
@@ -102,6 +120,7 @@
 }
 .pg-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   padding: var(--pg-gap) var(--pg-gap) 0;
   border-top: 1px solid var(--pg-border);
@@ -135,6 +154,9 @@
   color: var(--pg-ok);
 }
 .pg-item-table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
   border-collapse: collapse;
 }
 .pg-item-table th,
