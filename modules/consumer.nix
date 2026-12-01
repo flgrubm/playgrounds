@@ -5,7 +5,7 @@
 # (`packageSourceOverrides'). The check builds the site with the Astro
 # integration and the echo fixture's playgrounds, then looks at the output.
 #
-#   packages.consumer-site  the built site; tests/consumer.spec.ts runs it in
+#   packages.consumer-site  the built site, after `astro check'; tests/consumer.spec.ts runs it in
 #                           three browsers (E2E_CONSUMER, modules/e2e.nix)
 #   checks.consumer         the island's static shell, the Markdown fence as
 #                           <code-playground>, the CSP meta element, the
@@ -36,6 +36,7 @@
         inherit root;
         fileset = lib.fileset.unions [
           (root + "/package.json")
+          (root + "/tsconfig.json")
           (root + "/astro.config.ts")
           (root + "/src")
         ];
@@ -71,6 +72,8 @@
             mkdir node_modules
             ln -s ${nodeModules}/node_modules/* node_modules/
             export HOME=$TMPDIR ASTRO_TELEMETRY_DISABLED=1
+            # The integration's types must fit Astro's, as a site's typecheck sees them.
+            PLAYGROUNDS_DIR=${playgrounds} node node_modules/astro/bin/astro.mjs check
             PLAYGROUNDS_DIR=${playgrounds} node node_modules/astro/bin/astro.mjs build
             cp -r dist $out
           '';
