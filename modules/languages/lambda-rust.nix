@@ -27,11 +27,7 @@ let
 in
 {
   perSystem =
-    {
-      config,
-      pkgs,
-      ...
-    }:
+    { pkgs, ... }:
     let
       rustBin = inputs.rust-overlay.lib.mkRustBin { } pkgs;
       toolchain = rustBin.stable."1.100.1".minimal.override {
