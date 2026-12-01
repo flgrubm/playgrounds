@@ -1152,8 +1152,8 @@ browsers (`tests/narrow.spec.ts`, on a page with a viewport meta).
 
 - **Wrap, never squeeze.** The toolbar and the tabs wrap; a button's label stays on one line.
 - **Scroll inside, never the page.** Long code scrolls inside the editor (no line wrapping,
-  so indentation stays readable); tables and `pre` outputs scroll in their own box; graphs and
-  SVG scale to the width.
+  so indentation stays readable); tables and `pre` outputs scroll in their own box; SVG scales
+  to the width, and a graph shrinks to three quarters of its size at most, then scrolls.
 - **Touch.** With a coarse pointer, controls are 44 px tall (Apple's and Material's target;
   WCAG 2.2's minimum, 24 px, holds everywhere), and code is at least 16 px, since iOS zooms in
   on focus into smaller text.
@@ -1342,8 +1342,11 @@ interface needs nothing prover-specific.
   when the server offers it (`core/semantic-tokens.ts`) and marks tokens with the grammar's
   classes, plus `pg-t-type` and `pg-t-variable`. Which built-in servers offer them is per
   package (their D sections).
-- **O9.** dagre's and d3-force's real sizes, and whether dagre's layered layout reads well
-  for desugarings and proof trees.
+- **O9. Answered 2026-12-01: dagre stays; no d3-force.** dagre is 17.5 kB gzipped
+  (15.8 kB brotli), loaded on a page's first graph only. Its layered layout draws the
+  graphs packages give, trees and DAGs (syntax trees, desugarings, proof trees, term graphs),
+  top-down and readable; a force layout adds nothing for them. A wide graph shrinks to at
+  most three quarters of its size, then scrolls in its own box (D34).
 - **O10. Answered 2026-11-30: yes,** on `6.3.2+ox`, once its runtime reads OxCaml's rigid-variable ids (D25).
 - **O11. Done 2026-11-30.** The element loads `@codemirror/lsp-client` (and `marked`) on
   activation and dagre on the first graph: 215 kB gzipped before activation, down from 237 kB.
