@@ -1,0 +1,11 @@
+{
+  "name": "playgrounds-site",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The repository's own site: every language's examples as playgrounds, the guide and the protocol (docs/plan.md D36)",
+  "dependencies": {
+    "astro": "7.4.11",
+    "playgrounds": "file:.playgrounds"
+  }
+}
