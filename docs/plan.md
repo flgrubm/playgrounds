@@ -910,9 +910,10 @@ route of D15, built.
 
 - **Default language** (2026-12-01): `language` (`"GHC2024"`) and `extensions` (`[ "LambdaCase" ]`)
   are a cabal file's default-language and default-extensions. They go to every compile, Run
-  and the editor's alike, as `-X` flags from the package file `ghc-options.json`. Without them
-  GHC's default is GHC2021, so code written for a GHC2024 cabal project needs no pragma only
-  when the site says so. `haskell-packages` runs a GHC2024 program with no pragma.
+  and the editor's alike, as `-X` flags from the package file `ghc-options.json`. The default is
+  the newest edition this GHC knows, GHC2024, not GHC's own GHC2021: the author's standing
+  choice is the latest language standard wherever it helps. `language = null` gives GHC's.
+  `haskell-packages` runs a GHC2024 program with no pragma.
 
 - **What runs.** GHC 9.14.1 (ghc-wasm-meta's binary distribution of 2026-07-31, the `ghc-wasm-meta`
   input, the commit Koka pins): the GHC API and a driver module, linked by `dyld.mjs` into one
