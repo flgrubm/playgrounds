@@ -558,6 +558,13 @@ out of date.** GHC itself has run in the browser since 2025-10-25 [H1].
   - `lib.mkLanguage { id, name, grammar, workers, outputs, examples, … }` builds a package
     directory from any worker derivation. It hashes and names the files, computes compressed
     sizes, writes and validates `manifest.json`, and copies the grammar.
+  - **No file over 25 MiB** (2026-12-01). `assemble` fails for a larger file, naming it and its
+    size; exactly 25 MiB passes. Why: Cloudflare Workers static assets refuse a larger file
+    (wrangler's limit), so a site served from there could not deploy the package. A spec's
+    `oversize` lists paths of known violations, which the build allows. In use: Agda's
+    `agda.wasm` (30 MiB) and `stdlib.bin` (25.2 MiB with the default modules), Rocq's
+    `core-fs.zip` (67 MiB) and Haskell's GHC library (128 MiB): each one module or archive the
+    worker reads whole; they need a loader that reads parts.
   - `lib.checkLanguage package` is a derivation that runs the conformance kit (D20) under
     Node.
   - Built-in engines are functions of what to build in: `lib.mkOcamlEngine { libraries =
@@ -629,14 +636,28 @@ libraries; }` and `packages.ocaml` follow D19.
 
 - **Two workers.** `lsp`: nixpkgs' merlin-lib 5.9.1 compiled by js_of_ocaml, a plain JavaScript
   worker, for any number of documents, with the `.cmi`, `.cmti` and `.cmt` files of the
-  standard library, QCheck, Check and the extra libraries (and what they need) embedded.
+  standard library, QCheck, Check and the extra libraries (and what they need) in packs
+  (`cmis/*.bin`, below).
   `toplevel`: OCaml 5.5.2's toplevel, in the variants of D8. Both come from one `toplevel.ml`:
   - `wasm`: wasm_of_ocaml 6.5.0, `--effects=cps`, probes `gc`, `exceptions`, `tail-calls`,
     policy `wasm`;
   - `js`: js_of_ocaml 6.5.0, policy `eval`.
-- **Sizes** (brotli, what a reader downloads): WebAssembly variant 4.2 MB (Merlin 2.2 MB,
-  toplevel 1.9 MB), JavaScript variant 3.3 MB (Merlin 2.2 MB, toplevel 1.0 MB). Merlin is
-  js_of_ocaml's in both: it needs no eval and no WebAssembly. O2: Merlin builds with
+- **Interfaces in packs, not in the script** (2026-12-01). js_of_ocaml's `--file` put them into
+  `lsp.js`, where a file takes 1.3 to 2.5 times its size: with extra libraries `lsp.js` came
+  near Cloudflare Workers' 25 MiB limit per file (D19). Now `embed.sh` gives the files to
+  `lsp/pack.ts`, which writes `cmis/cmis-N.bin` (each at most 16 MiB; entries `u16 name length,
+  u32 data length, name, data`), and the worker is `lsp.js` (`languages/ocaml/lsp.ts`, bundled
+  with the toplevel's glue) plus `merlin.js` (js_of_ocaml's output). The loader reads each pack
+  through `fetch`, sets `globalThis.jsoo_fs_tmp` (js_of_ocaml 6.x's way to add files before its
+  runtime starts: `{ name, content }`, content a string of bytes) and imports `merlin.js`;
+  `playground.starting` holds readiness. Merlin sees the same files at `/static/cmis`. All files
+  are in the variant's `files`, so the engine fetches and hash-checks them. The toplevels'
+  `--toplevel --export` interfaces stay in `ocaml-js.js`: 5.3 MiB (OxCaml 11.2 MiB), far from
+  the limit.
+- **Sizes** (brotli, what a reader downloads): WebAssembly variant 3.6 MB (Merlin 1.7 MB,
+  toplevel 1.9 MB), JavaScript variant 2.7 MB (Merlin 1.7 MB, toplevel 1.0 MB).
+  Merlin is js_of_ocaml's in both: it needs no eval and no WebAssembly. The packs compress
+  better than the script did (2.2 MB before). O2: Merlin builds with
   wasm_of_ocaml 6.5.0 and passes the kit, but is no better, so it stays js_of_ocaml's.
 - **Classic workers, and `playground.starting`.** Chromium starts no module worker from the
   frame's `blob:` URL (opaque origin; Firefox and WebKit do). wasm_of_ocaml's loader returns
@@ -792,11 +813,11 @@ Effekt 0.82.0.
     enables the language. Nothing comes from a cache (OxCaml's serves its CI only): the first
     build compiles the compiler and the tools, about half an hour.
   - `libraries` maps an opam package to a version; it is solved with the toolchain, linked
-    into the toplevel and embedded for Merlin like the OCaml package's.
+    into the toplevel and packed for Merlin like the OCaml package's (D22).
   - `sources` (2026-12-01) maps a dune library's name to its directory, for a library with no
     opam package: it must be built by the scope's own compiler, so it is vendored into the
     engine's dune project (`vendor/<name>`). Its units join the toplevel's export list and its
-    interfaces Merlin's embedded files (`EMBED_LOCAL` in `embed.sh`). `oxcaml-sources` runs a
+    interfaces Merlin's packs (`EMBED_LOCAL` in `embed.sh`). `oxcaml-sources` runs a
     program against `languages/oxcaml/fixtures/greeting` in both toplevel variants and checks
     its hover.
   - binaryen: opam builds it with ninja, which opam-nix does not map; nixpkgs' stands in.
@@ -812,9 +833,10 @@ Effekt 0.82.0.
   `tail-calls`, policy `wasm`) and `js` (policy `eval`), Merlin as js_of_ocaml (`wasm` policy).
   O10 is answered: wasm_of_ocaml 6.3.2+ox runs the toplevel. Merlin stays js_of_ocaml's, as in
   D22 (O2, tried on the OCaml package only).
-- **Sizes** (brotli): WebAssembly variant 5.2 MB (Merlin 2.7 MB, toplevel 2.6 MB: module
-  2.1 MB, loader 0.4 MB), JavaScript variant 4.0 MB (Merlin 2.7 MB, toplevel 1.3 MB). Merlin is
-  larger than the OCaml package's (2.2 MB) because OxCaml's interfaces are.
+- **Sizes** (brotli): WebAssembly variant 5.0 MB (Merlin 2.4 MB, toplevel 2.6 MB: module
+  2.1 MB, loader 0.4 MB), JavaScript variant 3.7 MB (Merlin 2.4 MB, toplevel 1.3 MB). Merlin is
+  larger than the OCaml package's (1.7 MB) because OxCaml's interfaces are. Its largest files:
+  `cmis/cmis-0.bin` 10.6 MiB, `ocaml-js.js` 11.2 MiB.
 - **Grammar.** `languages/oxcaml/grammar.ts` writes `oxcaml.tmLanguage.json` from the OCaml
   grammar, with OxCaml's additions as an injection grammar (`source.oxcaml`): `local_`,
   `global_`, `exclave_`, `stack_`, `once_`, `unique_` (no longer identifiers); mode annotations

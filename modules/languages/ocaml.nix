@@ -24,11 +24,16 @@
 #     and js_of_ocaml, whole-program, with QCheck, Check and the extra
 #     libraries linked in. `--toplevel' embeds the interfaces of the units
 #     `--export' names, so the toplevel fetches nothing;
-#   - the language server: nixpkgs' merlin-lib compiled by js_of_ocaml, with
-#     the interfaces of the standard library, QCheck, Check and the extra
-#     libraries (and what those need) embedded;
-#   - the toplevel worker's glue (JSON-RPC, packages/worker), bundled by Vite
-#     (`packages.ocaml-glue', one module per system, whatever the libraries).
+#   - the language server: nixpkgs' merlin-lib compiled by js_of_ocaml
+#     (merlin.js), with the interfaces of the standard library, QCheck, Check
+#     and the extra libraries (and what those need) in packs, `cmis/*.bin`
+#     (lsp/pack.ts). Embedded in the script they would take 2.5 times their
+#     size, and Cloudflare Workers static assets refuse a file over 25 MiB
+#     (packages/build/assemble.ts). The worker's entry, lsp.js, loads the packs
+#     into js_of_ocaml's file system, then Merlin;
+#   - the workers' glue (the toplevel's JSON-RPC, packages/worker; the language
+#     server's loader), bundled by Vite (`packages.ocaml-glue', one module per
+#     system, whatever the libraries).
 # The OCaml compiler's store path is blanked out of the output
 # (remove-references-to), so that a site that serves the package does not
 # carry the compiler's closure.
@@ -99,6 +104,7 @@ let
           ocamlPackages.js_of_ocaml-toplevel # jsoo_listunits
           ocamlPackages.wasm_of_ocaml-compiler
           pkgs.binaryen # wasm_of_ocaml runs its tools
+          pkgs.nodejs_24 # lsp/pack.ts
           pkgs.removeReferencesTo
         ];
         buildInputs = [
@@ -121,7 +127,7 @@ let
           runHook preBuild
           export HOME=$TMPDIR
           dune build --profile release --root . \
-            ./toplevel/toplevel.js ./toplevel-wasm/ocaml-wasm.js ./lsp/lsp.js
+            ./toplevel/toplevel.js ./toplevel-wasm/ocaml-wasm.js ./lsp/merlin.js
           runHook postBuild
         '';
         installPhase = ''
@@ -132,7 +138,9 @@ let
           install -m644 $built/toplevel-wasm/ocaml-wasm.js $out/ocaml-wasm.js
           mkdir $out/ocaml-wasm.assets
           install -m644 $built/toplevel-wasm/ocaml-wasm.assets/*.wasm $out/ocaml-wasm.assets/
-          install -m644 $built/lsp/lsp.js $out/lsp.js
+          install -m644 $built/lsp/merlin.js $out/merlin.js
+          cp -r $built/lsp/cmis $out/cmis
+          chmod -R u+w $out/cmis
           find $out -type f -exec remove-references-to -t ${ocamlPackages.ocaml} {} +
           runHook postInstall
         '';
@@ -179,7 +187,11 @@ let
               {
                 runtime = "js";
                 entry = "lsp.js";
-                files = [ "lsp.js" ];
+                files = [
+                  "lsp.js"
+                  "merlin.js"
+                  "cmis/*.bin"
+                ];
                 policy = "wasm";
               }
             ];
@@ -247,7 +259,7 @@ let
       src = pkgs.runCommand "playground-ocaml-files" { } ''
         mkdir $out
         cp -r ${engine}/. $out/
-        cp ${self.packages.${pkgs.stdenv.hostPlatform.system}.ocaml-glue}/toplevel.js $out/
+        cp ${self.packages.${pkgs.stdenv.hostPlatform.system}.ocaml-glue}/{toplevel,lsp}.js $out/
         cp ${root}/ocaml.tmLanguage.json $out/
         cp ${root}/LICENSE $out/LICENSE.grammar
         cp -r ${root}/examples $out/
@@ -286,6 +298,8 @@ in
             (root + "/build.ts")
             (root + "/toplevel.ts")
             (root + "/glue.ts")
+            (root + "/lsp.ts")
+            (root + "/lsp/pack.ts")
             (root + "/run.ts")
             (root + "/outputs.json")
           ];

@@ -24,6 +24,14 @@ with its sha256 and sizes. The host fetches the manifest and the grammar on its 
 before the reader activates anything. It fetches the worker files only on activation, then
 checks their hashes and hands them to the sandbox frame.
 
+**No file is larger than 25 MiB** (26 214 400 bytes). `mkLanguage` (`assemble`) fails the
+build, naming the file and its size, for a larger one; a file of exactly 25 MiB passes. Why:
+Cloudflare Workers static assets refuse a larger file, so a site that serves the package from
+there could not deploy it. Split large data into several files (a language server's
+interfaces, a standard library) and load them with `fetch(path)`; a script's embedded data
+takes more room than the data (js_of_ocaml's `--file` about 2.5 times). A build that cannot
+split a file yet lists its path in the spec's `oversize` (docs/plan.md D19).
+
 ## 2. The manifest
 
 Schema `schemas/manifest.v1.json`. A host ignores keys it does not know, so a field can be

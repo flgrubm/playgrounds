@@ -13,7 +13,7 @@
 #       with `(library (name <name>))' and its modules), for a library with no
 #       opam package: it is copied into the engine's dune project at
 #       vendor/<name>, built by the same compiler, linked like the others, and
-#       its interfaces exported to the toplevel and embedded for Merlin. It may
+#       its interfaces exported to the toplevel and packed for Merlin. It may
 #       use the standard library and `libraries'.
 #   packages.oxcaml
 #       That, with no extra library.
@@ -43,9 +43,12 @@
 #     modes across a structure;
 #   - the language server: Merlin 5.2.1-502+ox2 compiled by js_of_ocaml, with
 #     the interfaces of the standard library, QCheck, Check and the extra
-#     libraries embedded. Hover adds the modes Merlin infers;
-#   - the toplevel worker's glue (JSON-RPC, packages/worker), the OCaml
-#     package's, bundled by Vite (`packages.oxcaml-glue').
+#     libraries in packs, `cmis/*.bin', which the OCaml package's loader
+#     (lsp.js) puts into Merlin's file system. Hover adds the modes Merlin
+#     infers;
+#   - the workers' glue (the toplevel's JSON-RPC, packages/worker, and the
+#     language server's loader), the OCaml package's, bundled by Vite
+#     (`packages.oxcaml-glue').
 # The compiler's store path is blanked out of the output
 # (remove-references-to), so that a site that serves the package does not
 # carry the compiler's closure.
@@ -121,6 +124,7 @@ let
           js_of_ocaml-toplevel # jsoo_listunits
           wasm_of_ocaml-compiler
           pkgs.binaryen # wasm_of_ocaml runs its tools
+          pkgs.nodejs_24 # lsp/pack.ts
           pkgs.removeReferencesTo
         ];
         buildInputs =
@@ -158,7 +162,7 @@ let
               --replace-fail '  (run' '  (setenv EMBED_LOCAL "${
                 lib.concatMapStringsSep " " objs locals
               }" (run' \
-              --replace-fail '   %{target})))' '   %{target}))))'
+              --replace-fail '   cmis)))' '   cmis))))'
           ''}
           substituteInPlace lsp/lsp_toolchain.ml \
             --replace-fail '@merlin_version@' ${scope.merlin-lib.version}
@@ -168,7 +172,7 @@ let
           runHook preBuild
           export HOME=$TMPDIR
           dune build --profile release --root . \
-            ./toplevel/toplevel.js ./toplevel-wasm/ocaml-wasm.js ./lsp/lsp.js
+            ./toplevel/toplevel.js ./toplevel-wasm/ocaml-wasm.js ./lsp/merlin.js
           runHook postBuild
         '';
         installPhase = ''
@@ -179,7 +183,9 @@ let
           install -m644 $built/toplevel-wasm/ocaml-wasm.js $out/ocaml-wasm.js
           mkdir $out/ocaml-wasm.assets
           install -m644 $built/toplevel-wasm/ocaml-wasm.assets/*.wasm $out/ocaml-wasm.assets/
-          install -m644 $built/lsp/lsp.js $out/lsp.js
+          install -m644 $built/lsp/merlin.js $out/merlin.js
+          cp -r $built/lsp/cmis $out/cmis
+          chmod -R u+w $out/cmis
           find $out -type f -exec remove-references-to -t ${scope.ocaml-variants} -t ${scope.oxcaml-compiler} {} +
           runHook postInstall
         '';
@@ -226,7 +232,11 @@ let
               {
                 runtime = "js";
                 entry = "lsp.js";
-                files = [ "lsp.js" ];
+                files = [
+                  "lsp.js"
+                  "merlin.js"
+                  "cmis/*.bin"
+                ];
                 policy = "wasm";
               }
             ];
@@ -295,7 +305,7 @@ let
       src = pkgs.runCommand "playground-oxcaml-files" { } ''
         mkdir $out
         cp -r ${engine}/. $out/
-        cp ${self.packages.${pkgs.stdenv.hostPlatform.system}.oxcaml-glue}/toplevel.js $out/
+        cp ${self.packages.${pkgs.stdenv.hostPlatform.system}.oxcaml-glue}/{toplevel,lsp}.js $out/
         cp ${root}/oxcaml.tmLanguage.json $out/
         cp ${ocamlRoot}/LICENSE $out/LICENSE.grammar
         cp -r ${root}/examples $out/
@@ -351,6 +361,8 @@ in
           files = [
             (ocamlRoot + "/build.ts")
             (ocamlRoot + "/glue.ts")
+            (ocamlRoot + "/lsp.ts")
+            (ocamlRoot + "/lsp/pack.ts")
             (ocamlRoot + "/run.ts")
             (ocamlRoot + "/outputs.json")
             (root + "/toplevel.ts")

@@ -1,9 +1,10 @@
 ; The language server (lsp.ml): Merlin's library, compiled by js_of_ocaml into
-; lsp.js, with the .cmi, .cmti and .cmt files of what a document can use in
-; its pseudo file system, under /static/cmis (embed.sh lists them: the
-; standard library, QCheck, Check and the extra libraries in ../libraries.txt,
-; with what those need). lsp_stubs.js gives the C primitives merlin-lib
-; declares and js_of_ocaml lacks. No --effects: Merlin performs none.
+; merlin.js, and the .cmi, .cmti and .cmt files of what a document can use,
+; in packs (cmis/cmis-N.bin; pack.ts), which the worker's loader (../lsp.ts)
+; puts into the pseudo file system under /static/cmis (embed.sh lists them:
+; the standard library, QCheck, Check and the extra libraries in
+; ../libraries.txt, with what those need). lsp_stubs.js gives the C primitives
+; merlin-lib declares and js_of_ocaml lacks. No --effects: Merlin performs none.
 
 (executable
  (name lsp)
@@ -19,9 +20,11 @@
   merlin-lib.query_commands))
 
 (rule
- (target lsp.js)
+ (targets merlin.js
+  (dir cmis))
  (deps
   embed.sh
+  pack.ts
   lsp_stubs.js
   lsp.bc
   ../libraries.txt
@@ -37,4 +40,5 @@
    ../libraries.txt
    lsp.bc
    lsp_stubs.js
-   %{target})))
+   merlin.js
+   cmis)))
