@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "In-browser code playgrounds: a framework for language packages (LSP plus run and output methods, sandboxed workers), with OCaml, OxCaml, Koka, Effekt and Haskell",
+  "description": "In-browser code playgrounds: a framework for language packages (LSP plus run and output methods, sandboxed workers), with OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Rocq, Agda and Rust",
   "keywords": [
     "playground",
     "code-playground",
@@ -24,6 +24,12 @@
     "koka",
     "effekt",
     "haskell",
+    "javascript",
+    "typescript",
+    "python",
+    "rocq",
+    "agda",
+    "rust",
     "nix"
   ],
   "license": "GPL-3.0-or-later",

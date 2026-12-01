@@ -1,0 +1,76 @@
+/**
+ * Finishes the npm package `playgrounds` (docs/plan.md D35) in a directory
+ * that `tsc -p tsconfig.npm.json` filled with the compiled framework: writes
+ * its package.json, and copies the stylesheet, the licence and a README.
+ *
+ *   node packages/build/npm.ts <dir>
+ *
+ * The package is JavaScript with types, the Solid components as JSX for the
+ * site's Solid plugin to compile (the `solid` export condition). Packages a
+ * page must hold once (Solid, CodeMirror, Lezer) are peer dependencies; the
+ * rest are dependencies. Versions are this repository's, as ranges.
+ */
+import { copyFile, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+const [dir] = process.argv.slice(2);
+if (!dir) {
+  console.error("usage: npm.ts <dir>");
+  process.exit(2);
+}
+const root = join(import.meta.dirname, "..", "..");
+const repo = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as {
+  version: string;
+  description: string;
+  keywords: string[];
+  license: string;
+  repository: unknown;
+  dependencies: Record<string, string>;
+};
+
+const shared = (name: string) =>
+  name === "solid-js" || name.startsWith("@codemirror/") || name.startsWith("@lezer/");
+const range = (version: string) => `^${version}`;
+const pick = (keep: (name: string) => boolean) =>
+  Object.fromEntries(
+    Object.entries(repo.dependencies)
+      .filter(([name]) => keep(name))
+      .map(([name, version]) => [name, range(version)]),
+  );
+
+const manifest = {
+  name: "playgrounds",
+  version: repo.version,
+  description: repo.description,
+  keywords: repo.keywords,
+  license: repo.license,
+  repository: repo.repository,
+  type: "module",
+  sideEffects: ["*.css"],
+  exports: {
+    "./protocol": "./protocol/index.js",
+    "./core/*": "./core/*.js",
+    "./solid": { solid: "./solid/index.js", default: "./solid/index.js" },
+    "./solid/playground.css": "./solid/playground.css",
+    "./headers": "./headers/index.js",
+    "./astro": "./astro/index.js",
+  },
+  peerDependencies: pick(shared),
+  dependencies: pick((name) => !shared(name)),
+};
+await writeFile(join(dir, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+await copyFile(
+  join(root, "packages", "solid", "playground.css"),
+  join(dir, "solid", "playground.css"),
+);
+await copyFile(join(root, "LICENSE"), join(dir, "LICENSE"));
+await writeFile(
+  join(dir, "README.md"),
+  `# playgrounds
+
+The framework of in-browser code playgrounds, for a site's own build: the Solid
+components (\`playgrounds/solid\`), the Astro integration (\`playgrounds/astro\`),
+headers as data (\`playgrounds/headers\`), the core and the protocol. Built from
+https://github.com/flgrubm/playgrounds, whose README says how to use it ("In an npm build").
+`,
+);

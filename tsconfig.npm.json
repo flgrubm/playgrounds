@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": "packages",
+    "outDir": "dist/npm"
+  },
+  "include": [
+    "packages/protocol",
+    "packages/core",
+    "packages/solid",
+    "packages/headers",
+    "packages/astro"
+  ],
+  "exclude": ["**/*.test.ts", "packages/protocol/write-schemas.ts", "packages/protocol/fixtures.ts"]
+}
