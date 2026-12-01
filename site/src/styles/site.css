@@ -35,6 +35,8 @@ html {
 }
 body {
   margin: 0;
+  /* A long word breaks rather than push a phone's page sideways. */
+  overflow-wrap: break-word;
 }
 a {
   color: var(--site-accent);

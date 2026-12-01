@@ -51,10 +51,34 @@ test.describe("on a phone", () => {
     for (const path of ["/", "/languages/", "/languages/koka/", "/guide/", "/protocol/"]) {
       await page.goto(`${DOCS}${path}`);
       await expect(page.locator("main")).toBeVisible();
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow, path).toBe(0);
+      const { overflow, wide } = await page.evaluate(() => {
+        const width = document.documentElement.clientWidth;
+        // What sticks out, shadow roots included, to say why if anything does.
+        const all: Element[] = [];
+        const walk = (root: Document | ShadowRoot) => {
+          for (const e of root.querySelectorAll("*")) {
+            all.push(e);
+            if (e.shadowRoot) walk(e.shadowRoot);
+          }
+        };
+        walk(document);
+        // Text can overflow while its element does not: measure its lines too.
+        const texts = new Set<Element>();
+        const text = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n = text.nextNode(); n; n = text.nextNode()) {
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          if (range.getBoundingClientRect().right > width && n.parentElement)
+            texts.add(n.parentElement);
+        }
+        const wide = [...all.filter((e) => e.getBoundingClientRect().right > width), ...texts]
+          .map(
+            (e) => `${e.tagName.toLowerCase()}.${e.className} ${e.getBoundingClientRect().right}`,
+          )
+          .slice(0, 8);
+        return { overflow: document.documentElement.scrollWidth - width, wide };
+      });
+      expect(overflow, `${path}: ${wide.join(", ")}`).toBe(0);
     }
   });
 });
