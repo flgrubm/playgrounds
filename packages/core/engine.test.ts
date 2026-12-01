@@ -213,13 +213,15 @@ describe("engine", () => {
       await expect(engine.activate()).rejects.toThrow(/part1 is not the file.*sha256 differs/);
     });
 
-    it("refuses parts that join to another file than the manifest's", async () => {
+    // A whole that differs from its parts is the manifest's own error, which the
+    // conformance kit reports at build time ("the parts joined differ…").
+    it("hands over the parts as they are, without a joined copy", async () => {
       const { launch } = launcher(() => ({ name: "toy" }));
       const m = partedManifest();
       const file = m.workers[0]?.variants[0]?.files[0];
       if (file) file.hash = hex("other");
       const engine = new Engine({ manifest: m, base, launch, fetch: serve(), missing: () => [] });
-      await expect(engine.activate()).rejects.toThrow(/server\.js is not the file.*sha256 differs/);
+      await expect(engine.activate()).resolves.toBeUndefined();
     });
   });
 

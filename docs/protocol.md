@@ -34,8 +34,10 @@ takes more room than the data (js_of_ocaml's `--file` about 2.5 times).
 
 A file's manifest entry then carries `parts`: `{ path, hash, bytes, compressed }` for
 each piece, in order. The entry's own `hash` and `bytes` are the whole file's, and `compressed`
-is the pieces' added up. The host fetches each part, checks its sha256, joins them, and checks
-the whole file's sha256. A worker's entry script is never stored in parts.
+is the pieces' added up. The host fetches each part, checks its sha256, and hands the worker
+one file made of them, without a joined copy in memory; the whole file's sha256 is checked at
+build time (the conformance kit), since the parts' hashes come from the same manifest. A
+worker's entry script is never stored in parts.
 
 ## 2. The manifest
 

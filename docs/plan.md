@@ -564,9 +564,11 @@ out of date.** GHC itself has run in the browser since 2025-10-25 [H1].
     removes the original; exactly 25 MiB stays whole. The file's manifest entry keeps the
     whole's `hash` and `bytes` and gains `parts: [{ path, hash, bytes, compressed }]`, whose
     sizes add up (the schema checks it); its `compressed` is the parts' sum, so
-    `downloadSize` counts each byte once. The engine fetches each part, checks its sha256,
-    joins them and checks the whole's; the frame, the world and the workers see one file as
-    before. The conformance kit checks each part and the join, and its Node host joins them.
+    `downloadSize` counts each byte once. The engine fetches each part, checks its sha256, and
+    makes one Blob of them, with no joined copy (Haskell's file is 128 MiB, and a phone has
+    little memory); the frame, the world and the workers see one file as before. The whole's
+    sha256 is the conformance kit's to check, at build time, with each part; the parts' hashes
+    come from the same manifest. The kit's Node host joins them.
     A worker's entry script may not be in parts. `parts` is an additive optional field, so
     manifest version 1 stays: a host that does not know it asks for the removed path and fails
     with `HTTP 404`, never loading part of a file. There is no waiver: Agda's `agda.wasm` (30
