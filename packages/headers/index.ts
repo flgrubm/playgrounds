@@ -108,13 +108,25 @@ export function mergeCsp(policy: string, additions: Record<string, string[]>): s
   return [...directives].map(([name, sources]) => [name, ...sources].join(" ")).join("; ");
 }
 
-/** Cloudflare's and Netlify's `_headers`: a pattern, then its headers indented. */
+/**
+ * Cloudflare's and Netlify's `_headers`: a pattern, then its headers indented.
+ *
+ * Both hosts serve an HTML file at its path without `.html` and redirect the
+ * `.html` request there (Cloudflare's `html_handling`, Netlify's pretty URLs),
+ * and match `_headers` against the path they serve. So a rule for an exact
+ * `.html` path is written for that path too, else the frame document gets the
+ * site's own policy (`frame-ancestors 'none'`) and cannot load.
+ */
 export function toHeadersFile(list: Rule[]): string {
   const lines: string[] = [];
-  for (const rule of list) {
-    lines.push(rule.pattern);
+  const write = (pattern: string, rule: Rule) => {
+    lines.push(pattern);
     for (const name of rule.detach) lines.push(`  ! ${name}`);
     for (const [name, value] of Object.entries(rule.set)) lines.push(`  ${name}: ${value}`);
+  };
+  for (const rule of list) {
+    write(rule.pattern, rule);
+    if (rule.pattern.endsWith(".html")) write(rule.pattern.slice(0, -".html".length), rule);
   }
   for (const line of lines)
     if (line.length > 2000)

@@ -47,6 +47,16 @@ describe("headers", () => {
     }
   });
 
+  it("give a frame its policy at its path without .html too, where hosts serve it", () => {
+    const file = toHeadersFile(fixture);
+    for (const frame of fixture.filter((r) => r.pattern.endsWith(".html"))) {
+      const bare = frame.pattern.slice(0, -".html".length);
+      const block = file.split(`${bare}\n`)[1]?.split(/\n(?=\/)/)[0] ?? "";
+      expect(block).toContain("! Content-Security-Policy");
+      expect(block).toContain("frame-ancestors 'self'");
+    }
+  });
+
   it("render the same rules for Cloudflare and Netlify, nginx and Caddy", () => {
     golden("_headers", toHeadersFile(fixture));
     golden("nginx.conf", toNginx(fixture));

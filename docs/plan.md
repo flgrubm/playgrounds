@@ -526,6 +526,12 @@ out of date.** GHC itself has run in the browser since 2025-10-25 [H1].
   blocks and a Caddy `header` block. They run at build time in Node, from Nix and from the
   Astro integration alike, so there is one implementation. A check renders all four for a
   fixture and compares them with golden files.
+- **Paths without `.html`** (2026-12-01): Cloudflare's static assets (`html_handling`) and
+  Netlify's pretty URLs serve `x.html` at `x` and redirect the `.html` request there, and
+  match `_headers` against the path served. So `_headers` writes each exact `.html` rule for
+  its path without `.html` too. Without it the frame documents got the site's policy
+  (`frame-ancestors 'none'`) and no playground loaded on such a host; the test server does not
+  redirect, so only a deployment showed it. 3 more rules (10 in all).
 - **Joined rules** (2026-12-01): a host that joins a site's `/*` rule with these sends a
   header set in both twice. Every rule detaches `Cross-Origin-Resource-Policy` before setting
   it, since Fetch reads `same-origin, same-origin` as no valid policy, so none. It does not
