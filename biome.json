@@ -18,7 +18,8 @@
       "!!schemas",
       "!!packages/conformance/fixtures",
       "!!tests/packages",
-      "!!tests/consumer/.playgrounds"
+      "!!tests/consumer/.playgrounds",
+      "!!site/.playgrounds"
     ]
   },
   "formatter": {
