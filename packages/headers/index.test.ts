@@ -29,11 +29,7 @@ const golden = (name: string, text: string) => {
 describe("headers", () => {
   it("give each frame its own policy, framed only by its site", () => {
     const frame = fixture[0];
-    expect(frame?.detach).toEqual([
-      "Content-Security-Policy",
-      "X-Content-Type-Options",
-      "Cross-Origin-Resource-Policy",
-    ]);
+    expect(frame?.detach).toEqual(["Content-Security-Policy", "Cross-Origin-Resource-Policy"]);
     expect(frame?.set["Content-Security-Policy"]).toMatch(/; frame-ancestors 'self'$/);
     expect(frame?.set["Content-Security-Policy"]).toContain("sandbox allow-scripts");
     expect(
@@ -41,11 +37,14 @@ describe("headers", () => {
     ).toBe(false);
   });
 
-  it("detach what they set, so that a host joining rules sends each header once", () => {
-    for (const rule of fixture)
-      for (const name of Object.keys(rule.set))
-        if (name !== "Cache-Control")
-          expect(rule.detach, `${rule.pattern} ${name}`).toContain(name);
+  it("detach CORP before setting it, and never X-Content-Type-Options", () => {
+    for (const rule of fixture) {
+      // A joined `same-origin, same-origin` is no valid policy: it would switch CORP off.
+      expect(rule.detach, rule.pattern).toContain("Cross-Origin-Resource-Policy");
+      // Fetch reads only the first value; a host may reserve the header and refuse a detach.
+      expect(rule.detach, rule.pattern).not.toContain("X-Content-Type-Options");
+      expect(rule.set["X-Content-Type-Options"]).toBe("nosniff");
+    }
   });
 
   it("render the same rules for Cloudflare and Netlify, nginx and Caddy", () => {

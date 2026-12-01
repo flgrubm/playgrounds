@@ -1,7 +1,6 @@
 @playgrounds0 path /playgrounds/frame/wasm.0123456789ab.html
 header @playgrounds0 {
 	-Content-Security-Policy
-	-X-Content-Type-Options
 	-Cross-Origin-Resource-Policy
 	X-Content-Type-Options "nosniff"
 	Cross-Origin-Resource-Policy "same-origin"
@@ -12,7 +11,6 @@ header @playgrounds0 {
 @playgrounds1 path /playgrounds/frame/eval.ba9876543210.html
 header @playgrounds1 {
 	-Content-Security-Policy
-	-X-Content-Type-Options
 	-Cross-Origin-Resource-Policy
 	X-Content-Type-Options "nosniff"
 	Cross-Origin-Resource-Policy "same-origin"
@@ -22,7 +20,6 @@ header @playgrounds1 {
 
 @playgrounds2 path /playgrounds/packages/*
 header @playgrounds2 {
-	-X-Content-Type-Options
 	-Cross-Origin-Resource-Policy
 	X-Content-Type-Options "nosniff"
 	Cross-Origin-Resource-Policy "same-origin"
@@ -31,7 +28,6 @@ header @playgrounds2 {
 
 @playgrounds3 path /playgrounds/index.json
 header @playgrounds3 {
-	-X-Content-Type-Options
 	-Cross-Origin-Resource-Policy
 	X-Content-Type-Options "nosniff"
 	Cross-Origin-Resource-Policy "same-origin"
@@ -40,7 +36,6 @@ header @playgrounds3 {
 
 @playgrounds4 path /playgrounds/frames.json
 header @playgrounds4 {
-	-X-Content-Type-Options
 	-Cross-Origin-Resource-Policy
 	X-Content-Type-Options "nosniff"
 	Cross-Origin-Resource-Policy "same-origin"
@@ -49,7 +44,6 @@ header @playgrounds4 {
 
 @playgrounds5 path /playgrounds/element/*
 header @playgrounds5 {
-	-X-Content-Type-Options
 	-Cross-Origin-Resource-Policy
 	X-Content-Type-Options "nosniff"
 	Cross-Origin-Resource-Policy "same-origin"

@@ -12,8 +12,8 @@
  * The frame documents need their own CSP: the page's would block their
  * inline script and WebAssembly. So their rule detaches the site's CSP
  * where the host supports it (`_headers`' `! Content-Security-Policy`).
- * Every rule also detaches the headers it sets beside the site's own, so
- * that a host that joins rules sends each once.
+ * Every rule also detaches Cross-Origin-Resource-Policy before setting it,
+ * so that a host that joins rules sends one valid value (see `rules`).
  * `X-Frame-Options` is left alone: `frame-ancestors` overrides it in every
  * browser, and some hosts refuse to let a site change it (D18).
  */
@@ -57,13 +57,17 @@ export function rules(options: Options): Rule[] {
     "X-Content-Type-Options": "nosniff",
     "Cross-Origin-Resource-Policy": "same-origin",
   };
-  // A site that sets these everywhere would otherwise send each twice
-  // (`nosniff, nosniff`) on hosts that join a path's rules.
-  const detach = Object.keys(common);
+  // A host that joins a site's `/*` rule with these sends a header set in
+  // both twice. For CORP that breaks it: Fetch reads `same-origin,
+  // same-origin` as no valid policy, so none. So CORP is detached first.
+  // X-Content-Type-Options is not: Fetch reads only its first value, so a
+  // duplicate `nosniff` is harmless, and some hosts reserve the header and
+  // refuse a rule that detaches it.
+  const detach = ["Cross-Origin-Resource-Policy"];
   return [
     ...options.frames.map((frame) => ({
       pattern: `${base}${frame.path}`,
-      detach: ["Content-Security-Policy", ...Object.keys(common)],
+      detach: ["Content-Security-Policy", ...detach],
       set: {
         ...common,
         "Content-Security-Policy": `${frame.header}; frame-ancestors ${ancestors}`,
