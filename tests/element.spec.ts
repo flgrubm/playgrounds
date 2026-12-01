@@ -171,3 +171,26 @@ test("keymap=vim loads Vim's bindings, and switching back restores the default",
   await expect(content).toContainText("x");
   expect(violations, violations.join("\n")).toEqual([]);
 });
+
+test("in dark mode, a token set on an ancestor wins, and the active line is the playgrounds'", async ({
+  page,
+}) => {
+  await page.goto(`${SITE}/element.html`);
+  const first = page.locator("#first");
+  await expect(first.locator(".cm-content")).toContainText("echo");
+  // Dark by the attribute, which every browser here honours (Playwright's
+  // Firefox does not emulate prefers-color-scheme).
+  await first.evaluate((e) => e.setAttribute("data-theme", "dark"));
+  // A site's token on an ancestor of the element (CSSOM: no style attribute).
+  await page.evaluate(() =>
+    document.querySelector("main")?.style.setProperty("--pg-code-bg", "rgb(1, 2, 3)"),
+  );
+  await expect(first.locator(".cm-editor")).toHaveCSS("background-color", "rgb(1, 2, 3)");
+  await first.locator(".cm-content").click();
+  await expect(first.locator(".cm-activeLine")).toHaveCSS(
+    "background-color",
+    "rgba(255, 255, 255, 0.06)",
+  );
+  // The Run button's text is dark on the dark theme's light accent.
+  await expect(first.locator(".pg-run")).toHaveCSS("color", "rgb(13, 17, 23)");
+});

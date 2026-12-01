@@ -37,7 +37,10 @@ export function tokensOf(element: Element): Record<string, string> {
   const style = getComputedStyle(element);
   const out: Record<string, string> = {};
   for (const name of TOKENS) {
-    const value = style.getPropertyValue(name).trim();
+    // The site's token, else playground.css's default (`--pgd-*`).
+    const value = (
+      style.getPropertyValue(name) || style.getPropertyValue(name.replace("--pg-", "--pgd-"))
+    ).trim();
     if (value) out[name] = value.slice(0, 200);
   }
   return out;

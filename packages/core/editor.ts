@@ -87,38 +87,62 @@ export function textmate(highlighter: Highlighter, language: string): Extension 
   ];
 }
 
-/** The editor's own styles, in the shadow root, on the page's design tokens. */
+/** The light defaults, for an editor outside a `.pg` (which sets `--pgd-*`). */
+const LIGHT: Record<string, string> = {
+  fg: "#1f2328",
+  "code-bg": "#f6f8fa",
+  muted: "#6e7781",
+  accent: "#0969da",
+  error: "#cf222e",
+  warning: "#9a6700",
+  info: "#0969da",
+  "active-line": "rgba(127, 127, 127, 0.08)",
+  radius: "6px",
+  "font-mono": "ui-monospace, monospace",
+  "token-keyword": "#cf222e",
+  "token-string": "#0a3069",
+  "token-string-expression": "#0a3069",
+  "token-comment": "#6e7781",
+  "token-constant": "#0550ae",
+  "token-parameter": "#953800",
+  "token-function": "#8250df",
+  "token-punctuation": "inherit",
+  "token-link": "#0969da",
+  "token-inserted": "#116329",
+  "token-deleted": "#82071e",
+  "token-changed": "#953800",
+};
+/** A token: the site's `--pg-*`, else playground.css's default, else the light one. */
+const v = (name: string) => `var(--pg-${name}, var(--pgd-${name}, ${LIGHT[name] ?? "inherit"}))`;
+
+/**
+ * The editor's own styles, in the shadow root, on the page's design tokens.
+ * Rules start with `:host .cm-editor` to outrank CodeMirror's base theme
+ * (`.ͼ2 .cm-activeLine` and the like), whose sheet comes later.
+ */
 export const EDITOR_CSS = `
 :host { display: block; }
-.cm-editor { color: var(--pg-fg, #1f2328); background: var(--pg-code-bg, #f6f8fa);
-  border-radius: var(--pg-radius, 6px); font-family: var(--pg-font-mono, ui-monospace, monospace);
+:host .cm-editor { color: ${v("fg")}; background: ${v("code-bg")};
+  border-radius: ${v("radius")}; font-family: ${v("font-mono")};
   font-size: var(--pg-font-size-code, 0.9em); }
 @media (pointer: coarse) {
   /* iOS zooms in on focus into text under 16 px. */
-  .cm-editor { font-size: max(16px, var(--pg-font-size-code, 0.9em)); } }
-.cm-editor.cm-focused { outline: 2px solid var(--pg-accent, #0969da); outline-offset: 1px; }
-.cm-gutters { background: transparent; border: none; color: var(--pg-muted, #6e7781); }
-.cm-activeLine, .cm-activeLineGutter { background: var(--pg-active-line, rgba(127,127,127,0.08)); }
-.cm-lintRange-error, .cm-lintRange-warning, .cm-lintRange-info, .cm-lintRange-hint {
+  :host .cm-editor { font-size: max(16px, var(--pg-font-size-code, 0.9em)); } }
+:host .cm-editor.cm-focused { outline: 2px solid ${v("accent")}; outline-offset: 1px; }
+:host .cm-editor .cm-gutters { background: transparent; border: none; color: ${v("muted")}; }
+:host .cm-editor .cm-activeLine, :host .cm-editor .cm-activeLineGutter {
+  background: ${v("active-line")}; }
+:host .cm-editor .cm-cursor { border-left-color: ${v("fg")}; }
+:host .cm-editor .cm-lintRange-error, :host .cm-editor .cm-lintRange-warning,
+:host .cm-editor .cm-lintRange-info, :host .cm-editor .cm-lintRange-hint {
   background-image: none !important; text-decoration: underline wavy; text-underline-offset: 3px; }
-.cm-lintRange-error { text-decoration-color: var(--pg-error, #cf222e); }
-.cm-lintRange-warning { text-decoration-color: var(--pg-warning, #9a6700); }
-.cm-lintRange-info, .cm-lintRange-hint { text-decoration-color: var(--pg-info, #0969da); }
-${ROLES.map((r) => `.pg-t-${r} { color: var(--pg-token-${r}, var(--pg-token-default-${r})); }`).join("\n")}
-.pg-t-type { color: var(--pg-token-type, var(--pg-token-default-function)); }
+:host .cm-editor .cm-lintRange-error { text-decoration-color: ${v("error")}; }
+:host .cm-editor .cm-lintRange-warning { text-decoration-color: ${v("warning")}; }
+:host .cm-editor .cm-lintRange-info, :host .cm-editor .cm-lintRange-hint {
+  text-decoration-color: ${v("info")}; }
+${ROLES.map((r) => `.pg-t-${r} { color: ${v(`token-${r}`)}; }`).join("\n")}
+.pg-t-type { color: var(--pg-token-type, ${v("token-function")}); }
 .pg-t-variable { color: var(--pg-token-variable, inherit); }
-:host { --pg-token-default-keyword: #cf222e; --pg-token-default-string: #0a3069;
-  --pg-token-default-string-expression: #0a3069; --pg-token-default-comment: #6e7781;
-  --pg-token-default-constant: #0550ae; --pg-token-default-parameter: #953800;
-  --pg-token-default-function: #8250df; --pg-token-default-punctuation: inherit;
-  --pg-token-default-link: #0969da; --pg-token-default-inserted: #116329;
-  --pg-token-default-deleted: #82071e; --pg-token-default-changed: #953800; }
-@media (prefers-color-scheme: dark) { :host { --pg-token-default-keyword: #ff7b72;
-  --pg-token-default-string: #a5d6ff; --pg-token-default-string-expression: #a5d6ff;
-  --pg-token-default-comment: #8b949e; --pg-token-default-constant: #79c0ff;
-  --pg-token-default-parameter: #ffa657; --pg-token-default-function: #d2a8ff;
-  --pg-token-default-link: #58a6ff; --pg-token-default-inserted: #7ee787;
-  --pg-token-default-deleted: #ffa198; --pg-token-default-changed: #ffa657; } }
 `;
 
 let sheet: CSSStyleSheet | undefined;
