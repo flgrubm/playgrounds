@@ -1,23 +1,31 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { assemble, expand, MAX_FILE_BYTES, type ManifestSource, PART_BYTES } from "./assemble.ts";
+import {
+  assemble,
+  expand,
+  HOST_COMPRESSED,
+  MAX_FILE_BYTES,
+  type ManifestSource,
+  PART_BYTES,
+} from "./assemble.ts";
 
 const echo = join(import.meta.dirname, "../conformance/fixtures/echo");
 
-/** The echo package with a `big.bin` of `size` bytes among its server's files, assembled. */
+/** The echo package with a `big.wasm` of `size` bytes among its server's files, assembled. */
 async function assembleWithBigFile(size: number) {
   const dir = await mkdtemp(join(tmpdir(), "assemble-"));
   await cp(echo, dir, { recursive: true });
   const bytes = new Uint8Array(size);
   for (let i = 0; i < size; i += 4099) bytes[i] = i % 251;
-  await writeFile(join(dir, "big.bin"), bytes);
+  await writeFile(join(dir, "big.wasm"), bytes);
   const source = JSON.parse(await readFile(join(dir, "source.json"), "utf8")) as ManifestSource;
-  source.workers[0]?.variants[0]?.files.push("big.bin");
+  source.workers[0]?.variants[0]?.files.push("big.wasm");
   const manifest = await assemble(dir, source);
-  const file = manifest.workers[0]?.variants[0]?.files.find((f) => f.path === "big.bin");
+  const file = manifest.workers[0]?.variants[0]?.files.find((f) => f.path === "big.wasm");
   return { dir, manifest, file };
 }
 
@@ -33,7 +41,7 @@ describe("assemble's file size limit", () => {
     const { dir, file } = await assembleWithBigFile(MAX_FILE_BYTES);
     expect(file?.bytes).toBe(MAX_FILE_BYTES);
     expect(file).not.toHaveProperty("parts");
-    expect((await stat(join(dir, "big.bin"))).size).toBe(MAX_FILE_BYTES);
+    expect((await stat(join(dir, "big.wasm"))).size).toBe(MAX_FILE_BYTES);
   });
 
   it("splits a larger file into parts that join to it, and removes the original", {
@@ -42,10 +50,10 @@ describe("assemble's file size limit", () => {
     const size = MAX_FILE_BYTES + 1;
     const { dir, manifest, file } = await assembleWithBigFile(size);
     expect(file?.bytes).toBe(size);
-    expect(file?.parts?.map((p) => p.path)).toEqual(["big.bin.part0", "big.bin.part1"]);
+    expect(file?.parts?.map((p) => p.path)).toEqual(["big.wasm.part0", "big.wasm.part1"]);
     expect(file?.parts?.map((p) => p.bytes)).toEqual([PART_BYTES, size - PART_BYTES]);
     expect(file?.compressed).toBe(file?.parts?.reduce((n, p) => n + p.compressed, 0));
-    await expect(stat(join(dir, "big.bin"))).rejects.toThrow();
+    await expect(stat(join(dir, "big.wasm"))).rejects.toThrow();
     const chunks = [];
     for (const part of file?.parts ?? []) {
       const bytes = await readFile(join(dir, part.path));
@@ -63,17 +71,126 @@ describe("assemble's file size limit", () => {
   it("splits a file two variants share once", { timeout: 120_000 }, async () => {
     const dir = await mkdtemp(join(tmpdir(), "assemble-"));
     await cp(echo, dir, { recursive: true });
-    await writeFile(join(dir, "big.bin"), new Uint8Array(MAX_FILE_BYTES + 1));
+    await writeFile(join(dir, "big.wasm"), new Uint8Array(MAX_FILE_BYTES + 1));
     const source = JSON.parse(await readFile(join(dir, "source.json"), "utf8")) as ManifestSource;
     const first = source.workers[0]?.variants[0];
     if (first) source.workers[0]?.variants.push(structuredClone(first));
-    for (const v of source.workers[0]?.variants ?? []) v.files.push("big.bin");
+    for (const v of source.workers[0]?.variants ?? []) v.files.push("big.wasm");
     const manifest = await assemble(dir, source);
     const [a, b] = (manifest.workers[0]?.variants ?? []).map((v) =>
-      v.files.find((f) => f.path === "big.bin"),
+      v.files.find((f) => f.path === "big.wasm"),
     );
     expect(a?.parts?.length).toBe(2);
     expect(b).toEqual(a);
+  });
+});
+
+/** The echo package with `files` (name, bytes) among its server's files, assembled. */
+async function assembleWith(files: Record<string, Uint8Array>) {
+  const dir = await mkdtemp(join(tmpdir(), "assemble-"));
+  await cp(echo, dir, { recursive: true });
+  const source = JSON.parse(await readFile(join(dir, "source.json"), "utf8")) as ManifestSource;
+  for (const [name, bytes] of Object.entries(files)) {
+    await writeFile(join(dir, name), bytes);
+    source.workers[0]?.variants[0]?.files.push(name);
+  }
+  const manifest = await assemble(dir, source);
+  const entry = (name: string) =>
+    manifest.workers[0]?.variants[0]?.files.find((f) => f.path === name);
+  return { dir, manifest, entry };
+}
+
+const text = (n: number) => new TextEncoder().encode("a line of text that repeats\n".repeat(n));
+
+describe("assemble's gzip encoding", () => {
+  it("stores a file hosts do not compress as gzip, with the hash and size of the stored bytes", async () => {
+    const original = text(2000);
+    const { dir, entry } = await assembleWith({ "pack.bin": original });
+    const stored = await readFile(join(dir, "pack.bin"));
+    expect(new Uint8Array(gunzipSync(stored))).toEqual(original);
+    expect(entry("pack.bin")).toEqual({
+      path: "pack.bin",
+      hash: sha256(stored),
+      bytes: stored.byteLength,
+      compressed: stored.byteLength,
+      encoding: "gzip",
+      decoded: original.byteLength,
+    });
+    expect(stored.byteLength).toBeLessThan(original.byteLength / 10);
+  });
+
+  it("leaves a file hosts compress alone", async () => {
+    const original = text(2000);
+    const { dir, entry } = await assembleWith({
+      "lib.js": original,
+      "data.json": original,
+      "m.wasm": original,
+      "notes.txt": original,
+    });
+    for (const name of ["lib.js", "data.json", "m.wasm", "notes.txt"]) {
+      expect(new Uint8Array(await readFile(join(dir, name)))).toEqual(original);
+      expect(entry(name)).not.toHaveProperty("encoding");
+      expect(entry(name)).not.toHaveProperty("decoded");
+    }
+  });
+
+  it("names the extensions hosts compress", () => {
+    expect([...HOST_COMPRESSED].sort()).toEqual(
+      ["css", "html", "js", "json", "map", "mjs", "svg", "txt", "wasm"].sort(),
+    );
+  });
+
+  it("leaves a file that gzip shrinks by less than 10 % alone", async () => {
+    const noise = new Uint8Array(randomBytes(100_000));
+    const { dir, entry } = await assembleWith({ "noise.bin": noise });
+    expect(new Uint8Array(await readFile(join(dir, "noise.bin")))).toEqual(noise);
+    expect(entry("noise.bin")).not.toHaveProperty("encoding");
+    expect(entry("noise.bin")?.compressed).toBeGreaterThan(0);
+  });
+
+  it("treats a dot in a directory name as no extension", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "assemble-"));
+    await cp(echo, dir, { recursive: true });
+    await mkdir(join(dir, "a.js"));
+    await writeFile(join(dir, "a.js", "pack"), text(2000));
+    const source = JSON.parse(await readFile(join(dir, "source.json"), "utf8")) as ManifestSource;
+    source.workers[0]?.variants[0]?.files.push("a.js/pack");
+    const manifest = await assemble(dir, source);
+    expect(
+      manifest.workers[0]?.variants[0]?.files.find((f) => f.path === "a.js/pack")?.encoding,
+    ).toBe("gzip");
+  });
+
+  it("splits a large compressed file after compression, into pieces of the gzip stream", {
+    timeout: 120_000,
+  }, async () => {
+    // Pseudo-random bytes over a small alphabet: gzip halves it, to over 25 MiB.
+    let seed = 7;
+    const next = () => (seed = (seed * 48271) % 2147483647);
+    const original = new Uint8Array(70 * 1024 * 1024).map(
+      () => 97 + (next() % 8) * 3 + (next() & 1),
+    );
+    const { dir, entry } = await assembleWith({ "big.bin": original });
+    const file = entry("big.bin");
+    expect(file?.encoding).toBe("gzip");
+    expect(file?.decoded).toBe(original.byteLength);
+    expect(file?.parts?.length).toBeGreaterThan(1);
+    expect(file?.bytes).toBeGreaterThan(MAX_FILE_BYTES);
+    expect(file?.bytes).toBeLessThan(original.byteLength);
+    await expect(stat(join(dir, "big.bin"))).rejects.toThrow();
+    const chunks = [];
+    for (const part of file?.parts ?? []) {
+      const bytes = await readFile(join(dir, part.path));
+      expect(bytes.byteLength).toBeLessThanOrEqual(MAX_FILE_BYTES);
+      expect(part.compressed).toBe(part.bytes);
+      expect(sha256(bytes)).toBe(part.hash);
+      chunks.push(bytes);
+    }
+    const stored = Buffer.concat(chunks);
+    expect(sha256(stored)).toBe(file?.hash);
+    expect(stored.byteLength).toBe(file?.bytes);
+    expect(file?.compressed).toBe(file?.bytes);
+    expect(Buffer.compare(gunzipSync(stored), original)).toBe(0);
   });
 });
 

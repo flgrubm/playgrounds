@@ -7,16 +7,22 @@
  * result against the schema, and writes `manifest.json`. `mkLanguage` runs
  * it (docs/plan.md D19); so do the tests, on fixtures.
  *
+ * A file whose extension hosts do not compress (see `HOST_COMPRESSED`) is
+ * stored as a gzip stream when that saves at least `MIN_SAVING`; its entry
+ * says `encoding: "gzip"` and the decoded size, and the host decodes it
+ * (docs/protocol.md §1).
+ *
  * A file over `MAX_FILE_BYTES` is stored as parts: Cloudflare Workers static
  * assets refuse a larger file, and a site that serves the package from there
  * could not deploy it (docs/protocol.md §1). The file is replaced by
  * `<path>.part0`, `.part1`, … of at most `PART_BYTES` each, and its entry
- * lists them; the host joins them again.
+ * lists them; the host joins them again. A file is compressed before it is
+ * split, so the parts are pieces of the gzip stream.
  */
 import { createHash } from "node:crypto";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { brotliCompressSync, constants } from "node:zlib";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import {
   type FileEntry,
   formatIssues,
@@ -32,6 +38,34 @@ type SourceVariant = Omit<Manifest["workers"][number]["variants"][number], "file
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 /** The size of each part of a larger file: 24 MiB, under the limit. */
 export const PART_BYTES = 24 * 1024 * 1024;
+
+/**
+ * Extensions of the files hosts compress on the wire (Cloudflare: JavaScript,
+ * WebAssembly, JSON, HTML, CSS, SVG, plain text, source maps). Any other file
+ * goes out as it is stored, so `assemble` gzips it.
+ */
+export const HOST_COMPRESSED = new Set([
+  "js",
+  "mjs",
+  "json",
+  "wasm",
+  "html",
+  "css",
+  "svg",
+  "txt",
+  "map",
+]);
+/** A file is gzipped only if that makes it at least this much smaller (a fraction). */
+export const MIN_SAVING = 0.1;
+
+/** The gzip stream of a file, if `assemble` stores it as one: its extension is not compressed by hosts and gzip saves enough. */
+function gzipped(path: string, bytes: Uint8Array): Uint8Array | undefined {
+  const dot = path.lastIndexOf(".");
+  if (dot > path.lastIndexOf("/") && HOST_COMPRESSED.has(path.slice(dot + 1).toLowerCase()))
+    return undefined;
+  const stream = gzipSync(bytes, { level: 9, memLevel: 9 });
+  return stream.byteLength <= bytes.byteLength * (1 - MIN_SAVING) ? stream : undefined;
+}
 
 export type ManifestSource = Omit<Manifest, "manifest" | "workers"> & {
   workers: (Omit<Manifest["workers"][number], "variants"> & { variants: SourceVariant[] })[];
@@ -52,8 +86,10 @@ export async function expand(dir: string, entry: string): Promise<string[]> {
   return names.map((n) => (parent === "." ? n : `${parent}/${n}`));
 }
 
+const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
 const sizes = (bytes: Uint8Array) => ({
-  hash: createHash("sha256").update(bytes).digest("hex"),
+  hash: sha256(bytes),
   bytes: bytes.byteLength,
   compressed: brotliCompressSync(bytes, {
     params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
@@ -72,22 +108,39 @@ export async function assemble(dir: string, source: ManifestSource): Promise<Man
     return known;
   };
   const file = async (path: string): Promise<FileEntry> => {
-    const bytes = await readFile(join(dir, path));
-    if (bytes.byteLength <= MAX_FILE_BYTES) return { path, ...sizes(bytes) };
+    const original = await readFile(join(dir, path));
+    // An encoded file's stored bytes are its gzip stream, written over it.
+    const stream = gzipped(path, original);
+    const bytes = stream ?? original;
+    const encoded = stream ? { encoding: "gzip" as const, decoded: original.byteLength } : {};
+    // What a reader downloads of an encoded piece is the piece itself.
+    const sizing = (data: Uint8Array) => {
+      return stream
+        ? { hash: sha256(data), bytes: data.byteLength, compressed: data.byteLength }
+        : sizes(data);
+    };
+    if (bytes.byteLength <= MAX_FILE_BYTES) {
+      if (stream) {
+        await rm(join(dir, path));
+        await writeFile(join(dir, path), stream);
+      }
+      return { path, ...sizing(bytes), ...encoded };
+    }
     // Over the limit: written as parts, the original removed.
     const parts = [];
     for (let at = 0, n = 0; at < bytes.byteLength; at += PART_BYTES, n++) {
       const part = bytes.subarray(at, at + PART_BYTES);
       const partPath = `${path}.part${n}`;
       await writeFile(join(dir, partPath), part);
-      parts.push({ path: partPath, ...sizes(part) });
+      parts.push({ path: partPath, ...sizing(part) });
     }
     await rm(join(dir, path));
     return {
       path,
-      hash: sizes(bytes).hash,
+      hash: sha256(bytes),
       bytes: bytes.byteLength,
       compressed: parts.reduce((n, p) => n + p.compressed, 0),
+      ...encoded,
       parts,
     };
   };
