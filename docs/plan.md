@@ -526,6 +526,9 @@ out of date.** GHC itself has run in the browser since 2025-10-25 [H1].
   blocks and a Caddy `header` block. They run at build time in Node, from Nix and from the
   Astro integration alike, so there is one implementation. A check renders all four for a
   fixture and compares them with golden files.
+- **Each header once** (2026-12-01): every rule detaches what it sets
+  (`X-Content-Type-Options`, `Cross-Origin-Resource-Policy`, and the frames' CSP) before
+  setting it, so a host that joins a site's `/*` rule with these sends no `nosniff, nosniff`.
 - **Hosts without headers.** The engines still work there (D6's meta policy). What is lost is
   `frame-ancestors`, `sandbox`-as-a-header and the cache rules.
 

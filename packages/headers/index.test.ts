@@ -29,12 +29,23 @@ const golden = (name: string, text: string) => {
 describe("headers", () => {
   it("give each frame its own policy, framed only by its site", () => {
     const frame = fixture[0];
-    expect(frame?.detach).toEqual(["Content-Security-Policy"]);
+    expect(frame?.detach).toEqual([
+      "Content-Security-Policy",
+      "X-Content-Type-Options",
+      "Cross-Origin-Resource-Policy",
+    ]);
     expect(frame?.set["Content-Security-Policy"]).toMatch(/; frame-ancestors 'self'$/);
     expect(frame?.set["Content-Security-Policy"]).toContain("sandbox allow-scripts");
     expect(
       fixture.some((r) => "X-Frame-Options" in r.set || r.detach.includes("X-Frame-Options")),
     ).toBe(false);
+  });
+
+  it("detach what they set, so that a host joining rules sends each header once", () => {
+    for (const rule of fixture)
+      for (const name of Object.keys(rule.set))
+        if (name !== "Cache-Control")
+          expect(rule.detach, `${rule.pattern} ${name}`).toContain(name);
   });
 
   it("render the same rules for Cloudflare and Netlify, nginx and Caddy", () => {

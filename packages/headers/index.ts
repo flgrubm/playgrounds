@@ -12,6 +12,8 @@
  * The frame documents need their own CSP: the page's would block their
  * inline script and WebAssembly. So their rule detaches the site's CSP
  * where the host supports it (`_headers`' `! Content-Security-Policy`).
+ * Every rule also detaches the headers it sets beside the site's own, so
+ * that a host that joins rules sends each once.
  * `X-Frame-Options` is left alone: `frame-ancestors` overrides it in every
  * browser, and some hosts refuse to let a site change it (D18).
  */
@@ -55,10 +57,13 @@ export function rules(options: Options): Rule[] {
     "X-Content-Type-Options": "nosniff",
     "Cross-Origin-Resource-Policy": "same-origin",
   };
+  // A site that sets these everywhere would otherwise send each twice
+  // (`nosniff, nosniff`) on hosts that join a path's rules.
+  const detach = Object.keys(common);
   return [
     ...options.frames.map((frame) => ({
       pattern: `${base}${frame.path}`,
-      detach: ["Content-Security-Policy"],
+      detach: ["Content-Security-Policy", ...Object.keys(common)],
       set: {
         ...common,
         "Content-Security-Policy": `${frame.header}; frame-ancestors ${ancestors}`,
@@ -66,10 +71,10 @@ export function rules(options: Options): Rule[] {
       },
     })),
     // Package directories are named by their content (`<id>.<hash>/`).
-    { pattern: `${base}packages/*`, detach: [], set: { ...common, "Cache-Control": IMMUTABLE } },
-    { pattern: `${base}index.json`, detach: [], set: { ...common, "Cache-Control": REVALIDATE } },
-    { pattern: `${base}frames.json`, detach: [], set: { ...common, "Cache-Control": REVALIDATE } },
-    { pattern: `${base}element/*`, detach: [], set: { ...common, "Cache-Control": REVALIDATE } },
+    { pattern: `${base}packages/*`, detach, set: { ...common, "Cache-Control": IMMUTABLE } },
+    { pattern: `${base}index.json`, detach, set: { ...common, "Cache-Control": REVALIDATE } },
+    { pattern: `${base}frames.json`, detach, set: { ...common, "Cache-Control": REVALIDATE } },
+    { pattern: `${base}element/*`, detach, set: { ...common, "Cache-Control": REVALIDATE } },
   ];
 }
 
