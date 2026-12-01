@@ -6,7 +6,7 @@
  * `EventSource` are taken away. A request the world refused is reported to
  * the kit, which fails the package on it.
  *
- * workerData: { dir, files: string[], entry, module }.
+ * workerData: { dir, files: string[], parts: { [file]: its parts' paths }, entry, module }.
  */
 import { openAsBlob, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,9 +15,10 @@ import { runInThisContext } from "node:vm";
 import { parentPort, workerData } from "node:worker_threads";
 import { installWorld, type WorldScope } from "../frame/world.ts";
 
-const { dir, files, entry, module } = workerData as {
+const { dir, files, parts, entry, module } = workerData as {
   dir: string;
   files: string[];
+  parts: Record<string, string[]>;
   entry: string;
   module: boolean;
 };
@@ -44,7 +45,15 @@ scope["postMessage"] = (message: unknown) => port.postMessage({ type: "message",
 scope["close"] = () => port.postMessage({ type: "closed" });
 
 const blobs = new Map<string, Blob>();
-for (const path of files) blobs.set(path, await openAsBlob(join(dir, path)));
+for (const path of files) {
+  const pieces = parts[path];
+  blobs.set(
+    path,
+    pieces
+      ? new Blob(await Promise.all(pieces.map((p) => openAsBlob(join(dir, p)))))
+      : await openAsBlob(join(dir, path)),
+  );
+}
 const urlOf = (path: string) => pathToFileURL(join(dir, path)).href;
 
 const started = installWorld(scope, {

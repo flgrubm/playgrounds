@@ -3,7 +3,8 @@
  * language package as a host will use it, in every variant, under Node.js.
  *
  *   1. the manifest against its schema;
- *   2. every file: present, its size and sha256 as listed;
+ *   2. every file: present, its size and sha256 as listed (a file in parts: each
+ *      part, and the parts joined);
  *   3. initialize, and the playground capability equal to the manifest's outputs;
  *   4. diagnostics, hover and completion, where the server offers them;
  *   5. every output on every example, every item valid for its kind, and
@@ -115,11 +116,32 @@ export async function checkPackage(dir: string, options: KitOptions = {}): Promi
     for (const variant of worker.variants)
       for (const file of variant.files) {
         try {
-          const bytes = await readFile(join(dir, file.path));
-          const hash = createHash("sha256").update(bytes).digest("hex");
-          if (bytes.byteLength !== file.bytes || hash !== file.hash) {
-            filesOk = false;
-            note(`file ${file.path}`, false, "its size or sha256 differs from the manifest's");
+          // A file in parts: each part, then the whole they make, as a host joins it.
+          const pieces = file.parts ?? [file];
+          const chunks = await Promise.all(pieces.map((p) => readFile(join(dir, p.path))));
+          for (const [i, chunk] of chunks.entries()) {
+            const piece = pieces[i] as { path: string; hash: string; bytes: number };
+            if (
+              chunk.byteLength !== piece.bytes ||
+              createHash("sha256").update(chunk).digest("hex") !== piece.hash
+            ) {
+              filesOk = false;
+              note(`file ${piece.path}`, false, "its size or sha256 differs from the manifest's");
+            }
+          }
+          if (file.parts) {
+            const whole = Buffer.concat(chunks);
+            if (
+              whole.byteLength !== file.bytes ||
+              createHash("sha256").update(whole).digest("hex") !== file.hash
+            ) {
+              filesOk = false;
+              note(
+                `file ${file.path}`,
+                false,
+                "the parts joined differ from the manifest's size or sha256",
+              );
+            }
           }
         } catch {
           filesOk = false;

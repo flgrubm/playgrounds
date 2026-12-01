@@ -23,6 +23,10 @@ export function startNodeWorker(dir: string, variant: Variant): NodeWorker {
     workerData: {
       dir,
       files: variant.files.map((f) => f.path),
+      // A file stored in parts is joined from them, as the engine does.
+      parts: Object.fromEntries(
+        variant.files.flatMap((f) => (f.parts ? [[f.path, f.parts.map((p) => p.path)]] : [])),
+      ),
       entry: variant.entry,
       module: variant.module ?? false,
     },

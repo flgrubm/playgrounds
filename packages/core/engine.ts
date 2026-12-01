@@ -75,6 +75,17 @@ async function sha256(data: ArrayBuffer): Promise<string | undefined> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** The buffers one after another, as one. */
+function join(buffers: ArrayBuffer[]): ArrayBuffer {
+  const out = new Uint8Array(buffers.reduce((n, b) => n + b.byteLength, 0));
+  let at = 0;
+  for (const b of buffers) {
+    out.set(new Uint8Array(b), at);
+    at += b.byteLength;
+  }
+  return out.buffer;
+}
+
 export class Engine {
   readonly manifest: Manifest;
   readonly #options: EngineOptions;
@@ -192,14 +203,31 @@ export class Engine {
       variants.map(async (variant) => {
         const entries = await Promise.all(
           variant.files.map(async (file) => {
-            const response = await doFetch(new URL(file.path, this.#options.base));
-            if (!response.ok) throw new Error(`${file.path}: HTTP ${response.status}`);
-            const data = await response.arrayBuffer();
-            const hash = await sha256(data);
-            if (hash !== undefined && hash !== file.hash)
-              throw new Error(`${file.path} is not the file the manifest lists (sha256 differs)`);
-            loaded += file.compressed;
-            this.#set({ kind: "loading", loaded, total });
+            // A file stored in parts: each part checked, then joined and checked whole.
+            const pieces = file.parts ?? [
+              { path: file.path, hash: file.hash, compressed: file.compressed },
+            ];
+            const buffers = await Promise.all(
+              pieces.map(async (piece) => {
+                const response = await doFetch(new URL(piece.path, this.#options.base));
+                if (!response.ok) throw new Error(`${piece.path}: HTTP ${response.status}`);
+                const part = await response.arrayBuffer();
+                const hash = await sha256(part);
+                if (hash !== undefined && hash !== piece.hash)
+                  throw new Error(
+                    `${piece.path} is not the file the manifest lists (sha256 differs)`,
+                  );
+                loaded += piece.compressed;
+                this.#set({ kind: "loading", loaded, total });
+                return part;
+              }),
+            );
+            const data = file.parts ? join(buffers) : (buffers[0] as ArrayBuffer);
+            if (file.parts) {
+              const hash = await sha256(data);
+              if (hash !== undefined && hash !== file.hash)
+                throw new Error(`${file.path} is not the file the manifest lists (sha256 differs)`);
+            }
             const extension = file.path.slice(file.path.lastIndexOf(".") + 1);
             const type = TYPES[extension] ?? "application/octet-stream";
             return [file.path, new Blob([data], { type })] as const;

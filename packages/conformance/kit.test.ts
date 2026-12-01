@@ -64,6 +64,18 @@ describe("the conformance kit", () => {
     expect(text).toMatch(/FAIL server:js: start: [\s\S]*no luck/);
   });
 
+  it("checks a file in parts: each part, and the parts joined", { timeout: 120_000 }, async () => {
+    const dir = await mkdtemp(join(tmpdir(), "kit-"));
+    await cp(fixture, dir, { recursive: true });
+    await writeFile(join(dir, "big.bin"), new Uint8Array(26 * 1024 * 1024));
+    const source = JSON.parse(await readFile(join(dir, "source.json"), "utf8")) as ManifestSource;
+    for (const v of source.workers[0]?.variants ?? []) v.files.push("big.bin");
+    await assemble(dir, source);
+    expect(report(await checkPackage(dir, options))).not.toContain("FAIL");
+    await writeFile(join(dir, "big.bin.part1"), "changed");
+    expect(report(await checkPackage(dir, options))).toContain("FAIL file big.bin.part1");
+  });
+
   it("expects the status an example declares, ok by default", async () => {
     const wrong = await echo((s, source) => {
       source.examples[0] = { ...(source.examples[0] as object), status: "error" } as never;

@@ -149,6 +149,80 @@ describe("engine", () => {
     expect(engine.state.kind).toBe("failed");
   });
 
+  describe("a file in parts", () => {
+    const PARTS: Record<string, string> = {
+      "wasm/server.js.part0": "wa",
+      "wasm/server.js.part1": "sm",
+    };
+    const partedManifest = () => {
+      const m = manifest();
+      const file = m.workers[0]?.variants[0]?.files[0];
+      if (file)
+        file.parts = [
+          { path: "wasm/server.js.part0", hash: hex("wa"), bytes: 2, compressed: 40 },
+          { path: "wasm/server.js.part1", hash: hex("sm"), bytes: 2, compressed: 60 },
+        ];
+      return m;
+    };
+    const serve =
+      (override: Record<string, string> = {}) =>
+      async (url: URL) => {
+        const path = url.pathname.replace(/^\//, "");
+        if (path === "wasm/server.js") return new Response("", { status: 404 });
+        const body = override[path] ?? PARTS[path];
+        return body === undefined ? new Response("", { status: 404 }) : new Response(body);
+      };
+
+    it("is fetched as its parts, joined, and handed over as one file", async () => {
+      const { launch } = launcher(() => ({ name: "toy" }));
+      const seen: Record<string, Blob>[] = [];
+      const engine = new Engine({
+        manifest: partedManifest(),
+        base,
+        launch: async (policy) => {
+          const l = await launch(policy);
+          return {
+            ...l,
+            start: (id, entry, module, files) => {
+              seen.push(files);
+              return l.start(id, entry, module, files);
+            },
+          };
+        },
+        fetch: serve(),
+        missing: () => [],
+      });
+      expect(engine.download.bytes).toBe(100);
+      const loaded: number[] = [];
+      engine.onState((s) => s.kind === "loading" && loaded.push(s.loaded));
+      await engine.activate();
+      expect(Object.keys(seen[0] ?? {})).toEqual(["wasm/server.js"]);
+      expect(await seen[0]?.["wasm/server.js"]?.text()).toBe("wasm");
+      expect(loaded.at(-1)).toBe(100);
+    });
+
+    it("refuses a part whose sha256 is not the manifest's", async () => {
+      const { launch } = launcher(() => ({ name: "toy" }));
+      const engine = new Engine({
+        manifest: partedManifest(),
+        base,
+        launch,
+        fetch: serve({ "wasm/server.js.part1": "xx" }),
+        missing: () => [],
+      });
+      await expect(engine.activate()).rejects.toThrow(/part1 is not the file.*sha256 differs/);
+    });
+
+    it("refuses parts that join to another file than the manifest's", async () => {
+      const { launch } = launcher(() => ({ name: "toy" }));
+      const m = partedManifest();
+      const file = m.workers[0]?.variants[0]?.files[0];
+      if (file) file.hash = hex("other");
+      const engine = new Engine({ manifest: m, base, launch, fetch: serve(), missing: () => [] });
+      await expect(engine.activate()).rejects.toThrow(/server\.js is not the file.*sha256 differs/);
+    });
+  });
+
   it("streams items, and restarts and replays after a timeout", async () => {
     let initialized = 0;
     const seen: string[] = [];
