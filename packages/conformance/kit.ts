@@ -4,7 +4,7 @@
  *
  *   1. the manifest against its schema;
  *   2. every file: present, its size and sha256 as listed (a file in parts: each
- *      part, and the parts joined);
+ *      part, and the parts joined; an encoded file: its decoded size too);
  *   3. initialize, and the playground capability equal to the manifest's outputs;
  *   4. diagnostics, hover and completion, where the server offers them;
  *   5. every output on every example, every item valid for its kind, and
@@ -20,6 +20,7 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { decodeBlob } from "../core/encoding.ts";
 import { type Grammar, Highlighter } from "../core/highlight.ts";
 import { applyItems } from "../core/items.ts";
 import { Client, RpcError, Timeout } from "../core/rpc.ts";
@@ -117,6 +118,7 @@ export async function checkPackage(dir: string, options: KitOptions = {}): Promi
       for (const file of variant.files) {
         try {
           // A file in parts: each part, then the whole they make, as a host joins it.
+          // The stored bytes are checked here; an encoded file's decoded size below.
           const pieces = file.parts ?? [file];
           const chunks = await Promise.all(pieces.map((p) => readFile(join(dir, p.path))));
           for (const [i, chunk] of chunks.entries()) {
@@ -140,6 +142,18 @@ export async function checkPackage(dir: string, options: KitOptions = {}): Promi
                 `file ${file.path}`,
                 false,
                 "the parts joined differ from the manifest's size or sha256",
+              );
+            }
+          }
+          // An encoded file: decoded as a host does, to the size the manifest lists.
+          if (file.encoding) {
+            const decoded = await decodeBlob(new Blob(chunks), file.encoding, "");
+            if (decoded.size !== file.decoded) {
+              filesOk = false;
+              note(
+                `file ${file.path}`,
+                false,
+                `it decodes to ${decoded.size} bytes, the manifest lists ${file.decoded}`,
               );
             }
           }

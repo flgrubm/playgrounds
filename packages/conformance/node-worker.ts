@@ -6,18 +6,21 @@
  * `EventSource` are taken away. A request the world refused is reported to
  * the kit, which fails the package on it.
  *
- * workerData: { dir, files: string[], parts: { [file]: its parts' paths }, entry, module }.
+ * workerData: { dir, files: string[], parts: { [file]: its parts' paths },
+ * encodings: { [file]: how it is stored }, entry, module }.
  */
 import { openAsBlob, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runInThisContext } from "node:vm";
 import { parentPort, workerData } from "node:worker_threads";
+import { decodeBlob } from "../core/encoding.ts";
 import { installWorld, type WorldScope } from "../frame/world.ts";
 
-const { dir, files, parts, entry, module } = workerData as {
+const { dir, files, parts, encodings, entry, module } = workerData as {
   dir: string;
   files: string[];
+  encodings: Record<string, "gzip">;
   parts: Record<string, string[]>;
   entry: string;
   module: boolean;
@@ -47,12 +50,12 @@ scope["close"] = () => port.postMessage({ type: "closed" });
 const blobs = new Map<string, Blob>();
 for (const path of files) {
   const pieces = parts[path];
-  blobs.set(
-    path,
-    pieces
-      ? new Blob(await Promise.all(pieces.map((p) => openAsBlob(join(dir, p)))))
-      : await openAsBlob(join(dir, path)),
-  );
+  const stored = pieces
+    ? new Blob(await Promise.all(pieces.map((p) => openAsBlob(join(dir, p)))))
+    : await openAsBlob(join(dir, path));
+  const encoding = encodings[path];
+  // The worker gets the decoded file under its own path, as in a browser.
+  blobs.set(path, encoding ? await decodeBlob(stored, encoding, "") : stored);
 }
 const urlOf = (path: string) => pathToFileURL(join(dir, path)).href;
 

@@ -67,13 +67,67 @@ describe("the conformance kit", () => {
   it("checks a file in parts: each part, and the parts joined", { timeout: 120_000 }, async () => {
     const dir = await mkdtemp(join(tmpdir(), "kit-"));
     await cp(fixture, dir, { recursive: true });
-    await writeFile(join(dir, "big.bin"), new Uint8Array(26 * 1024 * 1024));
+    await writeFile(join(dir, "big.wasm"), new Uint8Array(26 * 1024 * 1024));
     const source = JSON.parse(await readFile(join(dir, "source.json"), "utf8")) as ManifestSource;
-    for (const v of source.workers[0]?.variants ?? []) v.files.push("big.bin");
+    for (const v of source.workers[0]?.variants ?? []) v.files.push("big.wasm");
     await assemble(dir, source);
     expect(report(await checkPackage(dir, options))).not.toContain("FAIL");
-    await writeFile(join(dir, "big.bin.part1"), "changed");
-    expect(report(await checkPackage(dir, options))).toContain("FAIL file big.bin.part1");
+    await writeFile(join(dir, "big.wasm.part1"), "changed");
+    expect(report(await checkPackage(dir, options))).toContain("FAIL file big.wasm.part1");
+  });
+
+  describe("an encoded file", () => {
+    const PAD = "pad ".repeat(500);
+    /** The echo package whose worker reads `data/pad.bin`, stored as gzip, before it starts. */
+    async function withPad() {
+      const dir = await mkdtemp(join(tmpdir(), "kit-"));
+      await cp(fixture, dir, { recursive: true });
+      await writeFile(join(dir, "data", "pad.bin"), PAD);
+      const source = JSON.parse(await readFile(join(dir, "source.json"), "utf8")) as ManifestSource;
+      for (const v of source.workers[0]?.variants ?? []) v.files.push("data/pad.bin");
+      const server = (await readFile(join(dir, "server.js"), "utf8")).replace(
+        'var started = fetch("data/greeting.txt").then(function (r) {\n  return r.text();\n});',
+        `var started = fetch("data/pad.bin")
+  .then(function (r) { return r.text(); })
+  .then(function (t) {
+    if (t !== ${JSON.stringify(PAD)}) throw new Error("pad.bin is not decoded");
+    return fetch("data/greeting.txt");
+  })
+  .then(function (r) { return r.text(); });`,
+      );
+      await writeFile(join(dir, "server.js"), server);
+      await assemble(dir, source);
+      return dir;
+    }
+
+    it("passes, and the worker reads it decoded", async () => {
+      const dir = await withPad();
+      const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8"));
+      expect(manifest.workers[0].variants[0].files.at(-1)).toMatchObject({
+        path: "data/pad.bin",
+        encoding: "gzip",
+        decoded: PAD.length,
+      });
+      expect(report(await checkPackage(dir, options))).not.toContain("FAIL");
+    });
+
+    it("fails when the manifest lists another decoded size", async () => {
+      const dir = await withPad();
+      const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8"));
+      manifest.workers[0].variants[0].files.at(-1).decoded = PAD.length + 1;
+      await writeFile(join(dir, "manifest.json"), JSON.stringify(manifest));
+      expect(report(await checkPackage(dir, options))).toMatch(
+        /FAIL file data\/pad\.bin: it decodes to 2000 bytes, the manifest lists 2001/,
+      );
+    });
+
+    it("fails when a stored byte is changed", async () => {
+      const dir = await withPad();
+      const bytes = await readFile(join(dir, "data", "pad.bin"));
+      bytes[12] = (bytes[12] ?? 0) ^ 1;
+      await writeFile(join(dir, "data", "pad.bin"), bytes);
+      expect(report(await checkPackage(dir, options))).toContain("FAIL file data/pad.bin");
+    });
   });
 
   it("expects the status an example declares, ok by default", async () => {
