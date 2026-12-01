@@ -146,4 +146,9 @@ On a page:
 - [ ] No file in the built package is over 25 MiB: `assemble` stores a larger one as parts,
       which the host joins, so the worker sees it whole. Cloudflare Workers static assets accept
       no larger file. A worker entry script must stay under the limit.
+- [ ] Nothing to do for size on a static host: `assemble` gzips every file whose extension
+      hosts do not compress (anything but `.js`, `.mjs`, `.json`, `.wasm`, `.html`, `.css`,
+      `.svg`, `.txt`, `.map`) when that saves 10 %, and the host decodes it, so the worker reads
+      the original bytes. Data gzip barely shrinks is left alone.
+      To keep a file as it is, give it one of those extensions.
 - [ ] Every file's licence is compatible with the sites that will serve it.

@@ -581,6 +581,29 @@ out of date.** GHC itself has run in the browser since 2025-10-25 [H1].
     MiB) and `stdlib.bin` (25.2 MiB), Rocq's `core-fs.zip` (67 MiB) and Haskell's GHC library
     (128 MiB) are stored in parts. Alternative rejected: HTTP range requests, which a static
     host may not honour.
+  - **Files hosts do not compress are stored as gzip** (2026-12-02). A static host
+    compresses only some content types (Cloudflare Workers static assets: JavaScript,
+    WebAssembly, JSON, HTML, CSS, SVG, text). Any other file is sent as it is stored.
+    Measured in production: OCaml's Merlin pack `cmis-0.bin` went out as 8.6 MB with no
+    compression, and Haskell's `.so` libraries (264 MB to 337 MB) and Rocq's `core-fs.zip` would
+    have downloaded at full size, while the `.wasm` and `.js` files beside them were
+    zstd-compressed. `assemble` now gzips (level 9) every file whose extension is not `.js`,
+    `.mjs`, `.json`, `.wasm`, `.html`, `.css`, `.svg`, `.txt` or `.map`, when that saves 10 %,
+    before it splits. The entry gains `encoding: "gzip"` and `decoded`; its `hash`, `bytes`
+    and parts are the stored stream's, and `compressed` is `bytes`. The engine checks the
+    stored bytes, then pipes the joined Blob through `DecompressionStream("gzip")` into a
+    new Blob (no extra whole-file buffer) and hands the worker that under the original path,
+    so the frame, the world and the workers are unchanged. The conformance kit and its
+    Node host decode the same way (`packages/core/encoding.ts`) and check `decoded`.
+    Why gzip: `DecompressionStream("gzip")` is in every browser the tests cover; other formats
+    are not everywhere. The manifest stays at version 1
+    (docs/protocol.md §7): `encoding` is an additive optional field, host and packages come
+    from one release, and an older host would hand a worker gzip bytes. Reader's download
+    (host compression, brotli estimate for scripts): OCaml 9.6 to 4.9 MB, OxCaml 14.3 to
+    6.7 MB, Haskell 263 to 53 MB (337 to 64 MB with lens and optics), Rocq 81.5 to 38.9 MB,
+    Agda 33.3 to 28.8 MB. The manifest's `downloadSize` (the button's label) is now the
+    real download, so it rose where it had been a brotli estimate of what a host would not
+    compress.
   - `lib.checkLanguage package` is a derivation that runs the conformance kit (D20) under
     Node.
   - Built-in engines are functions of what to build in: `lib.mkOcamlEngine { libraries =
@@ -670,8 +693,9 @@ libraries; }` and `packages.ocaml` follow D19.
   are in the variant's `files`, so the engine fetches and hash-checks them. The toplevels'
   `--toplevel --export` interfaces stay in `ocaml-js.js`: 5.3 MiB (OxCaml 11.2 MiB), far from
   the limit.
-- **Sizes** (brotli, what a reader downloads): WebAssembly variant 3.6 MB (Merlin 1.7 MB,
-  toplevel 1.9 MB), JavaScript variant 2.7 MB (Merlin 1.7 MB, toplevel 1.0 MB).
+- **Sizes** (what a reader downloads: brotli, and gzip for `cmis-0.bin`, D19): WebAssembly
+  variant 4.9 MB (Merlin 3.0 MB, of which the pack 2.5 MB; toplevel 1.9 MB), JavaScript variant
+  4.0 MB (Merlin 3.0 MB, toplevel 1.0 MB).
   Merlin is js_of_ocaml's in both: it needs no eval and no WebAssembly. The packs compress
   better than the script did (2.2 MB before). O2: Merlin builds with
   wasm_of_ocaml 6.5.0 and passes the kit, but is no better, so it stays js_of_ocaml's.
@@ -849,9 +873,10 @@ Effekt 0.82.0.
   `tail-calls`, policy `wasm`) and `js` (policy `eval`), Merlin as js_of_ocaml (`wasm` policy).
   O10 is answered: wasm_of_ocaml 6.3.2+ox runs the toplevel. Merlin stays js_of_ocaml's, as in
   D22 (O2, tried on the OCaml package only).
-- **Sizes** (brotli): WebAssembly variant 5.0 MB (Merlin 2.4 MB, toplevel 2.6 MB: module
-  2.1 MB, loader 0.4 MB), JavaScript variant 3.7 MB (Merlin 2.4 MB, toplevel 1.3 MB). Merlin is
-  larger than the OCaml package's (1.7 MB) because OxCaml's interfaces are. Its largest files:
+- **Sizes** (brotli, and gzip for `cmis-0.bin`, D19): WebAssembly variant 6.7 MB (Merlin
+  4.1 MB, toplevel 2.6 MB: module 2.1 MB, loader 0.4 MB), JavaScript variant 5.4 MB (Merlin
+  4.1 MB, toplevel 1.3 MB). Merlin is larger than the OCaml package's (3.0 MB) because
+  OxCaml's interfaces are. Its largest files:
   `cmis/cmis-0.bin` 10.6 MiB, `ocaml-js.js` 11.2 MiB.
 - **Grammar.** `languages/oxcaml/grammar.ts` writes `oxcaml.tmLanguage.json` from the OCaml
   grammar, with OxCaml's additions as an injection grammar (`source.oxcaml`): `local_`,
@@ -1011,8 +1036,10 @@ route of D15, built.
 - **Grammar.** Shiki's `haskell` (`@shikijs/langs` 4.6.0, from the language-haskell extension,
   BSD-3-Clause; Shiki is MIT), as JSON with both licences. Licences of the parts of the build:
   `languages/haskell/LICENSES.md`.
-- **Size** (brotli, what a reader downloads): 35.7 MB without packages (264 MB unpacked; GHC's own library 21.6 MB),
-  42.8 MB with lens and optics (+7.2 MB: the 45 packages' libraries and interface files). GHC's library is
+- **Size** (what a reader downloads: brotli for scripts and WebAssembly, gzip for the `.so`
+  libraries and the `.pack`, D19): 52.6 MB without packages (264 MB unpacked; the libraries
+  45.1 MB gzipped), 63.7 MB with lens and optics (+11.1 MB: the 45 packages' libraries and
+  interface files). GHC's library is
   169 MB raw: `assemble` stores a file over 25 MiB as parts of at most 24 MiB, which the
   host joins, so the package needs no waiver.
 - **Measured** (the e2e spec, local server): see `tests/haskell.spec.ts`; Node.js: GHC ready in
@@ -1163,7 +1190,9 @@ Stdlib.
 - **The library, repacked.** `languages/rocq/repack.py` drops the `.v` sources and `.glob`
   tables from `core-fs.zip` (40 of 110 MB; checking reads `.vo` only) and stores the rest
   uncompressed, so that brotli works across the archive: 25.4 MB instead of 43.9 MB.
-- **Sizes** (brotli): 27.3 MB for the package, of which `core-fs.zip` 25.4 MB (70 MB
+- **Sizes** (2026-12-02, D19: `core-fs.zip` and the `.bc` are gzip, which a host leaves as
+  it stores them, 38.9 MB for the package; `core-fs.zip` 36.5 MB, `wacoq_worker.bc` 1.9 MB;
+  before, brotli estimated 27.3 MB, of which `core-fs.zip` 25.4 MB, and a host sent 81.5 MB) (70 MB
   unpacked), `wacoq_worker.bc` 1.3 MB, `ocamlrun.wasm` 0.3 MB, `wacoq_worker.js` 72 kB,
   the adapter 10 kB. 83 MB unpacked. The worker unpacks the archive into memory at every
   start (about a second in Node), then Rocq loads what a document requires.
