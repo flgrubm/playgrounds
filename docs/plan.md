@@ -652,7 +652,8 @@ libraries; }` and `packages.ocaml` follow D19.
   the `tests` files run after the document; a `verdicts` item (`Check.equal`, `Check.holds`,
   `Check.property` over QCheck from a fixed seed), and the document's diagnostics. `prelude` and
   `setup` files run before the document and print nothing; one that fails is an error.
-  A document's own error does not stop its phrases: each runs, as in a toplevel.
+  A document's own error does not stop its phrases: each runs, as in a toplevel. (The OxCaml
+  package runs structures instead, through `Session.run ~structure`: D25.)
 - **Each run starts from a fresh environment** (`Session.reset`), so
   `playground/reset` has nothing to do. A runaway phrase is the host's timeout and restart.
 - **The manifest's `examples` gain `status`** (additive, version 1): the type-error example
@@ -819,18 +820,47 @@ Effekt 0.82.0.
   `float64`). A test regenerates it and tokenises samples, among them the append operator
   `xs @ ys`, which stays an operator. A mode name used as a variable after `@` would be
   coloured; that is the price of not parsing.
-- **Examples:** `hello`, `local` (`val sum : int list @ local -> int`) and `mode-error` (a local
-  reference returned; status `error`).
-- **Known limit.** The toplevel runs one structure item at a time. OxCaml infers modes across a
-  whole structure, so a function whose `local` parameter follows from a later use is fixed as
-  `global` at its definition here, while Merlin, which reads the document as a whole, accepts
-  it. Revisit if a page meets it (running a document's phrases as one structure, as a compiled
-  file is, would give up the per-phrase answers).
-- **Tested** (`checks.oxcaml-conformance`, `oxcaml-examples`, `tests/oxcaml.spec.ts`): the kit
-  and the examples in both variants under Node, and Chromium, Firefox and WebKit, each with the
-  full headers and with none: the editor colours `local_` and underlines a mode error, a program
-  using `local_` and `stack_` runs, and a module that does not compile and failing probes each
-  fall back to the JavaScript toplevel. The OCaml package's `behaviour` check is not repeated.
+- **Examples:** `hello`, `local` (`val sum : int list @ local -> int`), `later-use` (modes
+  that follow from a call further down) and `mode-error` (a local reference returned; status
+  `error`, nothing printed: see the next item).
+- **A document runs as the structures of a compiled file** (2026-12-01). OxCaml infers modes
+  across a structure: a function's `local` or `once` parameter, or a `unique` use, may follow
+  from a call further down. A toplevel that finishes each phrase has fixed them as `global`,
+  `many` and `aliased` by then, so programs that compile as a file, and that Merlin accepts,
+  failed here with mode errors. Decision: the OxCaml toplevel types the definitions of a
+  document as one structure and then runs it, whether `;;` separates them or not
+  (`Session.run ~structure:true`, `languages/ocaml/session`). Why: a program runs exactly when
+  it compiles, which is what Merlin reports.
+  - A toplevel directive ends a structure: the definitions up to each are one structure.
+  - An expression that ends a structure is split off and runs after it, so that the toplevel
+    prints its value (`- : int = 42`); with other items it prints only the signature. It runs
+    only if the structure did. A later use in that expression cannot fix an earlier
+    function's modes.
+  - A type error anywhere in a structure stops that structure: nothing of it runs or prints,
+    and one diagnostic reports the error at its place. The next structure (after a directive)
+    runs as before. A syntax error still ends the run, after the structures before it. An
+    exception stops the rest of its structure; the diagnostic is at the structure's start.
+  - One answer per structure: its output first, then the toplevel's `val`, `type`,
+    `module` and `exception` lines for all its definitions (the toplevel prints them after the
+    structure has run), with the whole structure as the source range. The OCaml package keeps
+    its phrase-by-phrase answers: each definition's output, then its `val`, and an error stops
+    only its item. Typing as one structure would cost it the definitions that compile,
+    and it has no modes to infer.
+  - The session option is `structure`: `Session.run`, `Program.run` and `playgroundOcaml.run`'s
+    `options` argument carry it; `start(language, structure)` in `glue.ts` sets it, and OxCaml's
+    `toplevel.ts` passes `true`. It applies to the prelude, setup and tests as well.
+  - Not done: per-definition output and source ranges inside a structure. The toplevel's API
+    runs and prints a typed structure as a whole (`Toploop.load_lambda` is not exported), and
+    typing the items one by one is what loses the modes.
+- **Tested** (`checks.oxcaml-conformance`, `oxcaml-examples`, `oxcaml-structure`,
+  `tests/oxcaml.spec.ts`): the kit and the examples in both variants under Node;
+  `languages/oxcaml/structure.check.ts` (parameters that are `local once`, `local` or `unique`
+  from a later use, `;;`, each kind of definition printed, a final expression, a directive, a
+  type error and an exception stopping their structure); and Chromium, Firefox and WebKit, each
+  with the full headers and with none: the editor colours `local_` and underlines a mode error,
+  a program using `local_` and `stack_` runs, and a module that does not compile and failing
+  probes each fall back to the JavaScript toplevel. The OCaml package's `behaviour` check is not
+  repeated (its session and harness are shared: `languages/ocaml/harness.ts`).
 
 ### D26. The Haskell package (2026-11-30)
 `languages/haskell` and `modules/languages/haskell.nix` (`packages.haskell`,
