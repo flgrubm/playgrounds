@@ -70,7 +70,8 @@ On a page:
 </code-playground>
 ```
 
-Restyle it with `--pg-*` custom properties and `::part()`. Solid sites can use
+Add `keymap="vim"` for Vim's key bindings. Restyle it with `--pg-*` custom properties and
+`::part()`. Solid sites can use
 `packages/solid` instead: `<Playground>` and a headless `createPlayground()`.
 
 ## Adding a language

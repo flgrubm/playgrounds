@@ -1128,6 +1128,23 @@ compiles to WebAssembly.
 - **Checks:** `lambda-rust-tests` (`cargo test`), `lambda-rust-conformance`, and
   `tests/lambda.spec.ts`, which runs both templates in three browsers.
 
+### D33. Host features beyond the protocol (2026-12-01)
+Answers O7 and the rest of O12.
+
+- **Vim's key bindings, as an option.** `keymap: "vim"` in `createEditor`,
+  `createPlayground` and `<Playground>`, and `keymap="vim"` on `<code-playground>`;
+  `Editor.setKeymap` and a change of the attribute switch them live. `@replit/codemirror-vim`
+  6.4.0 (MIT) loads on first use, as its own chunk, at the highest precedence so that normal
+  mode takes its keys first. Ctrl/⌘+Enter still runs. Why in the core: a site cannot add a
+  keymap to an editor inside the element's shadow root.
+- **Copy, download and full screen stay with sites.** Each is a few lines on
+  `createPlayground()` (the text, the items) or on `::part()`, and each site wants them in
+  its own toolbar. The core keeps no button a site cannot remove.
+- **No module-worker bridge (O12).** Chromium starts no module worker from a `blob:` URL in
+  the opaque frame. Bridging it would mean the frame resolving and evaluating a package's
+  module graph itself. Every package bundles its worker into one classic script instead
+  (D23, `docs/guide.md`), which every browser starts.
+
 ## 4. Repository layout
 
 ```
@@ -1269,8 +1286,8 @@ interface needs nothing prover-specific.
   line-by-line adapter keeps up with typing in the e2e tests.
 - **O6.** How a consumer's `importNpmLock` takes a `file:` package from a store path
   (`packageSourceOverrides`), tried on a consumer's layout without changing it.
-- **O7.** Host features beyond the protocol: download an item, copy, full-screen, vi keys
-  (the earlier build had vi keys).
+- **O7. Answered 2026-12-01** (D33): Vim's key bindings are in the editor, as an option;
+  copy, download and full screen are left to sites.
 - **O8. Host side done 2026-11-30.** The editor asks for `textDocument/semanticTokens/full`
   when the server offers it (`core/semantic-tokens.ts`) and marks tokens with the grammar's
   classes, plus `pg-t-type` and `pg-t-variable`. Which built-in servers offer them is per
@@ -1282,7 +1299,7 @@ interface needs nothing prover-specific.
   activation and dagre on the first graph: 215 kB gzipped before activation, down from 237 kB.
 - **O12. Answered 2026-11-30:** a module worker started from a `blob:` URL in the opaque
   frame does not start in Chromium; Firefox and WebKit start it. Packages use classic
-  workers (D23). Whether the frame should bridge this is open.
+  workers (D23). Decided 2026-12-01 (D33): the frame does not bridge it.
 
 ## Sources
 
