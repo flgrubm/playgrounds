@@ -68,7 +68,11 @@ let
     config.flake.lib.mkLanguage pkgs {
       id = "haskell";
       inherit src;
-      source = lib.importJSON ../../languages/haskell/source.json;
+      source = lib.importJSON ../../languages/haskell/source.json // {
+        # GHC's own library: one 128 MiB module, over the 25 MiB that Cloudflare Workers static
+        # assets accept (packages/build/assemble.ts). Not split yet.
+        oversize = [ "so/libHSghc-9.14.0.20251031-inplace-ghc9.14.0.20251031.so" ];
+      };
     };
 in
 {

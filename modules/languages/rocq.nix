@@ -148,7 +148,12 @@ let
     in
     self.lib.mkLanguage pkgs {
       id = "rocq";
-      inherit src source;
+      inherit src;
+      # core-fs.zip (coq-lsp's file system, Stdlib) is 67 MiB, over the 25 MiB that Cloudflare
+      # Workers static assets accept (packages/build/assemble.ts). Not split yet.
+      source = source // {
+        oversize = [ "wasm-bin/core-fs.zip" ];
+      };
     };
 in
 {

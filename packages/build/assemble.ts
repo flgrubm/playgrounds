@@ -6,6 +6,11 @@
  * (brotli, what a reader downloads from a host that compresses), checks the
  * result against the schema, and writes `manifest.json`. `mkLanguage` runs
  * it (docs/plan.md D19); so do the tests, on fixtures.
+ *
+ * A file over `MAX_FILE_BYTES` fails the build: Cloudflare Workers static
+ * assets refuse a larger file, and a site that serves the package from there
+ * could not deploy it (docs/protocol.md §1). The spec's `oversize` lists the
+ * paths of known violations, which the build then allows.
  */
 import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
@@ -16,7 +21,12 @@ import { formatIssues, type Manifest, manifestSchema, validate } from "../protoc
 type SourceVariant = Omit<Manifest["workers"][number]["variants"][number], "files"> & {
   files: string[];
 };
+/** The largest file a package may have: 25 MiB, what Cloudflare Workers static assets accept. */
+export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+
 export type ManifestSource = Omit<Manifest, "manifest" | "workers"> & {
+  /** Paths of files known to be over `MAX_FILE_BYTES`: allowed. */
+  oversize?: string[];
   workers: (Omit<Manifest["workers"][number], "variants"> & { variants: SourceVariant[] })[];
 };
 
@@ -47,9 +57,10 @@ export async function assemble(dir: string, source: ManifestSource): Promise<Man
       }).byteLength,
     };
   };
+  const { oversize = [], ...rest } = source;
   const manifest = {
     manifest: 1,
-    ...source,
+    ...rest,
     workers: await Promise.all(
       source.workers.map(async (w) => ({
         ...w,
@@ -64,6 +75,19 @@ export async function assemble(dir: string, source: ManifestSource): Promise<Man
       })),
     ),
   };
+  const sizes = manifest.workers.flatMap((w) => w.variants.flatMap((v) => v.files));
+  const tooBig = [
+    ...new Map(
+      sizes
+        .filter((f) => f.bytes > MAX_FILE_BYTES && !oversize.includes(f.path))
+        .map((f) => [f.path, f]),
+    ).values(),
+  ];
+  if (tooBig.length > 0) {
+    throw new Error(
+      `${tooBig.map((f) => `${f.path} is ${f.bytes} bytes (${(f.bytes / 1048576).toFixed(1)} MiB)`).join(", ")}: over the limit of ${MAX_FILE_BYTES} bytes (25 MiB) that Cloudflare Workers static assets accept; split it into smaller files`,
+    );
+  }
   const result = validate(manifestSchema, manifest);
   if (!result.ok) throw new Error(`the manifest is not valid:\n${formatIssues(result.issues)}`);
   await writeFile(join(dir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
