@@ -7,26 +7,33 @@
  * result against the schema, and writes `manifest.json`. `mkLanguage` runs
  * it (docs/plan.md D19); so do the tests, on fixtures.
  *
- * A file over `MAX_FILE_BYTES` fails the build: Cloudflare Workers static
+ * A file over `MAX_FILE_BYTES` is stored as parts: Cloudflare Workers static
  * assets refuse a larger file, and a site that serves the package from there
- * could not deploy it (docs/protocol.md §1). The spec's `oversize` lists the
- * paths of known violations, which the build then allows.
+ * could not deploy it (docs/protocol.md §1). The file is replaced by
+ * `<path>.part0`, `.part1`, … of at most `PART_BYTES` each, and its entry
+ * lists them; the host joins them again.
  */
 import { createHash } from "node:crypto";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { brotliCompressSync, constants } from "node:zlib";
-import { formatIssues, type Manifest, manifestSchema, validate } from "../protocol/index.ts";
+import {
+  type FileEntry,
+  formatIssues,
+  type Manifest,
+  manifestSchema,
+  validate,
+} from "../protocol/index.ts";
 
 type SourceVariant = Omit<Manifest["workers"][number]["variants"][number], "files"> & {
   files: string[];
 };
 /** The largest file a package may have: 25 MiB, what Cloudflare Workers static assets accept. */
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+/** The size of each part of a larger file: 24 MiB, under the limit. */
+export const PART_BYTES = 24 * 1024 * 1024;
 
 export type ManifestSource = Omit<Manifest, "manifest" | "workers"> & {
-  /** Paths of files known to be over `MAX_FILE_BYTES`: allowed. */
-  oversize?: string[];
   workers: (Omit<Manifest["workers"][number], "variants"> & { variants: SourceVariant[] })[];
 };
 
@@ -45,22 +52,48 @@ export async function expand(dir: string, entry: string): Promise<string[]> {
   return names.map((n) => (parent === "." ? n : `${parent}/${n}`));
 }
 
+const sizes = (bytes: Uint8Array) => ({
+  hash: createHash("sha256").update(bytes).digest("hex"),
+  bytes: bytes.byteLength,
+  compressed: brotliCompressSync(bytes, {
+    params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
+  }).byteLength,
+});
+
 export async function assemble(dir: string, source: ManifestSource): Promise<Manifest> {
-  const entry = async (path: string) => {
+  // A file two variants share is read once: splitting removes it.
+  const entries = new Map<string, Promise<FileEntry>>();
+  const entry = (path: string) => {
+    let known = entries.get(path);
+    if (!known) {
+      known = file(path);
+      entries.set(path, known);
+    }
+    return known;
+  };
+  const file = async (path: string): Promise<FileEntry> => {
     const bytes = await readFile(join(dir, path));
+    if (bytes.byteLength <= MAX_FILE_BYTES) return { path, ...sizes(bytes) };
+    // Over the limit: written as parts, the original removed.
+    const parts = [];
+    for (let at = 0, n = 0; at < bytes.byteLength; at += PART_BYTES, n++) {
+      const part = bytes.subarray(at, at + PART_BYTES);
+      const partPath = `${path}.part${n}`;
+      await writeFile(join(dir, partPath), part);
+      parts.push({ path: partPath, ...sizes(part) });
+    }
+    await rm(join(dir, path));
     return {
       path,
-      hash: createHash("sha256").update(bytes).digest("hex"),
+      hash: sizes(bytes).hash,
       bytes: bytes.byteLength,
-      compressed: brotliCompressSync(bytes, {
-        params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
-      }).byteLength,
+      compressed: parts.reduce((n, p) => n + p.compressed, 0),
+      parts,
     };
   };
-  const { oversize = [], ...rest } = source;
   const manifest = {
     manifest: 1,
-    ...rest,
+    ...source,
     workers: await Promise.all(
       source.workers.map(async (w) => ({
         ...w,
@@ -75,19 +108,6 @@ export async function assemble(dir: string, source: ManifestSource): Promise<Man
       })),
     ),
   };
-  const sizes = manifest.workers.flatMap((w) => w.variants.flatMap((v) => v.files));
-  const tooBig = [
-    ...new Map(
-      sizes
-        .filter((f) => f.bytes > MAX_FILE_BYTES && !oversize.includes(f.path))
-        .map((f) => [f.path, f]),
-    ).values(),
-  ];
-  if (tooBig.length > 0) {
-    throw new Error(
-      `${tooBig.map((f) => `${f.path} is ${f.bytes} bytes (${(f.bytes / 1048576).toFixed(1)} MiB)`).join(", ")}: over the limit of ${MAX_FILE_BYTES} bytes (25 MiB) that Cloudflare Workers static assets accept; split it into smaller files`,
-    );
-  }
   const result = validate(manifestSchema, manifest);
   if (!result.ok) throw new Error(`the manifest is not valid:\n${formatIssues(result.issues)}`);
   await writeFile(join(dir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);

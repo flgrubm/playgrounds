@@ -1,54 +1,79 @@
-import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { cp, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { assemble, expand, MAX_FILE_BYTES, type ManifestSource } from "./assemble.ts";
+import { assemble, expand, MAX_FILE_BYTES, type ManifestSource, PART_BYTES } from "./assemble.ts";
 
 const echo = join(import.meta.dirname, "../conformance/fixtures/echo");
 
 /** The echo package with a `big.bin` of `size` bytes among its server's files, assembled. */
-async function assembleWithBigFile(size: number, oversize?: string[]) {
+async function assembleWithBigFile(size: number) {
   const dir = await mkdtemp(join(tmpdir(), "assemble-"));
   await cp(echo, dir, { recursive: true });
-  await writeFile(join(dir, "big.bin"), new Uint8Array(size));
+  const bytes = new Uint8Array(size);
+  for (let i = 0; i < size; i += 4099) bytes[i] = i % 251;
+  await writeFile(join(dir, "big.bin"), bytes);
   const source = JSON.parse(await readFile(join(dir, "source.json"), "utf8")) as ManifestSource;
   source.workers[0]?.variants[0]?.files.push("big.bin");
-  if (oversize) source.oversize = oversize;
-  return assemble(dir, source);
+  const manifest = await assemble(dir, source);
+  const file = manifest.workers[0]?.variants[0]?.files.find((f) => f.path === "big.bin");
+  return { dir, manifest, file };
 }
 
+const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
 describe("assemble's file size limit", () => {
-  it("is 25 MiB", () => {
+  it("is 25 MiB, and parts are 24 MiB", () => {
     expect(MAX_FILE_BYTES).toBe(26_214_400);
+    expect(PART_BYTES).toBe(25_165_824);
   });
 
-  it("accepts a file of exactly 25 MiB", { timeout: 60_000 }, async () => {
-    const manifest = await assembleWithBigFile(MAX_FILE_BYTES);
-    const files = manifest.workers[0]?.variants[0]?.files ?? [];
-    expect(files.find((f) => f.path === "big.bin")?.bytes).toBe(MAX_FILE_BYTES);
+  it("keeps a file of exactly 25 MiB whole", { timeout: 60_000 }, async () => {
+    const { dir, file } = await assembleWithBigFile(MAX_FILE_BYTES);
+    expect(file?.bytes).toBe(MAX_FILE_BYTES);
+    expect(file).not.toHaveProperty("parts");
+    expect((await stat(join(dir, "big.bin"))).size).toBe(MAX_FILE_BYTES);
   });
 
-  it("refuses a file one byte over, naming the file and its size", {
-    timeout: 60_000,
+  it("splits a larger file into parts that join to it, and removes the original", {
+    timeout: 120_000,
   }, async () => {
-    await expect(assembleWithBigFile(MAX_FILE_BYTES + 1)).rejects.toThrow(
-      /big\.bin is 26214401 bytes \(25\.0 MiB\).*25 MiB.*Cloudflare/,
-    );
+    const size = MAX_FILE_BYTES + 1;
+    const { dir, manifest, file } = await assembleWithBigFile(size);
+    expect(file?.bytes).toBe(size);
+    expect(file?.parts?.map((p) => p.path)).toEqual(["big.bin.part0", "big.bin.part1"]);
+    expect(file?.parts?.map((p) => p.bytes)).toEqual([PART_BYTES, size - PART_BYTES]);
+    expect(file?.compressed).toBe(file?.parts?.reduce((n, p) => n + p.compressed, 0));
+    await expect(stat(join(dir, "big.bin"))).rejects.toThrow();
+    const chunks = [];
+    for (const part of file?.parts ?? []) {
+      const bytes = await readFile(join(dir, part.path));
+      expect(bytes.byteLength).toBeLessThanOrEqual(MAX_FILE_BYTES);
+      expect(sha256(bytes)).toBe(part.hash);
+      chunks.push(bytes);
+    }
+    const whole = Buffer.concat(chunks);
+    expect(whole.byteLength).toBe(size);
+    expect(sha256(whole)).toBe(file?.hash);
+    // The manifest on disk is the one returned.
+    expect(JSON.parse(await readFile(join(dir, "manifest.json"), "utf8"))).toEqual(manifest);
   });
-});
 
-describe("assemble's oversize list", () => {
-  it("allows a listed file over the limit, and keeps the list out of the manifest", {
-    timeout: 60_000,
-  }, async () => {
-    const manifest = await assembleWithBigFile(MAX_FILE_BYTES + 1, ["big.bin"]);
-    expect(manifest).not.toHaveProperty("oversize");
-  });
-
-  it("still refuses an unlisted file over the limit", { timeout: 60_000 }, async () => {
-    await expect(assembleWithBigFile(MAX_FILE_BYTES + 1, ["other.bin"])).rejects.toThrow(
-      /big\.bin is 26214401 bytes/,
+  it("splits a file two variants share once", { timeout: 120_000 }, async () => {
+    const dir = await mkdtemp(join(tmpdir(), "assemble-"));
+    await cp(echo, dir, { recursive: true });
+    await writeFile(join(dir, "big.bin"), new Uint8Array(MAX_FILE_BYTES + 1));
+    const source = JSON.parse(await readFile(join(dir, "source.json"), "utf8")) as ManifestSource;
+    const first = source.workers[0]?.variants[0];
+    if (first) source.workers[0]?.variants.push(structuredClone(first));
+    for (const v of source.workers[0]?.variants ?? []) v.files.push("big.bin");
+    const manifest = await assemble(dir, source);
+    const [a, b] = (manifest.workers[0]?.variants ?? []).map((v) =>
+      v.files.find((f) => f.path === "big.bin"),
     );
+    expect(a?.parts?.length).toBe(2);
+    expect(b).toEqual(a);
   });
 });
 

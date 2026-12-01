@@ -558,13 +558,21 @@ out of date.** GHC itself has run in the browser since 2025-10-25 [H1].
   - `lib.mkLanguage { id, name, grammar, workers, outputs, examples, … }` builds a package
     directory from any worker derivation. It hashes and names the files, computes compressed
     sizes, writes and validates `manifest.json`, and copies the grammar.
-  - **No file over 25 MiB** (2026-12-01). `assemble` fails for a larger file, naming it and its
-    size; exactly 25 MiB passes. Why: Cloudflare Workers static assets refuse a larger file
-    (wrangler's limit), so a site served from there could not deploy the package. A spec's
-    `oversize` lists paths of known violations, which the build allows. In use: Agda's
-    `agda.wasm` (30 MiB) and `stdlib.bin` (25.2 MiB with the default modules), Rocq's
-    `core-fs.zip` (67 MiB) and Haskell's GHC library (128 MiB): each one module or archive the
-    worker reads whole; they need a loader that reads parts.
+  - **No file over 25 MiB** (2026-12-01). Cloudflare Workers static assets
+    refuse a larger file (wrangler's limit), so a site served from there could not deploy the
+    package. `assemble` stores a larger file as parts `<path>.part<N>` of at most 24 MiB and
+    removes the original; exactly 25 MiB stays whole. The file's manifest entry keeps the
+    whole's `hash` and `bytes` and gains `parts: [{ path, hash, bytes, compressed }]`, whose
+    sizes add up (the schema checks it); its `compressed` is the parts' sum, so
+    `downloadSize` counts each byte once. The engine fetches each part, checks its sha256,
+    joins them and checks the whole's; the frame, the world and the workers see one file as
+    before. The conformance kit checks each part and the join, and its Node host joins them.
+    A worker's entry script may not be in parts. `parts` is an additive optional field, so
+    manifest version 1 stays: a host that does not know it asks for the removed path and fails
+    with `HTTP 404`, never loading part of a file. There is no waiver: Agda's `agda.wasm` (30
+    MiB) and `stdlib.bin` (25.2 MiB), Rocq's `core-fs.zip` (67 MiB) and Haskell's GHC library
+    (128 MiB) are stored in parts. Alternative rejected: HTTP range requests, which a static
+    host may not honour.
   - `lib.checkLanguage package` is a derivation that runs the conformance kit (D20) under
     Node.
   - Built-in engines are functions of what to build in: `lib.mkOcamlEngine { libraries =

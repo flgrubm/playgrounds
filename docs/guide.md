@@ -143,6 +143,7 @@ On a page:
       editor (put the language server in a worker of its own if runs can be long).
 - [ ] Positions are UTF-16 code units, as LSP and the editor count.
 - [ ] The grammar passes the kit; examples cover an error (`"status": "error"`).
-- [ ] No file is over 25 MiB (`assemble` refuses it): Cloudflare Workers static assets accept
-      no larger file. Split data into several files and load them through the world.
+- [ ] No file in the built package is over 25 MiB: `assemble` stores a larger one as parts,
+      which the host joins, so the worker sees it whole. Cloudflare Workers static assets accept
+      no larger file. A worker entry script must stay under the limit.
 - [ ] Every file's licence is compatible with the sites that will serve it.

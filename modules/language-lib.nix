@@ -6,8 +6,8 @@
 #       workers' files, the grammar and the examples) with `manifest.json'
 #       written from `source' (the manifest without hashes and sizes;
 #       packages/build/assemble.ts adds them and validates the result). It
-#       fails for a file over 25 MiB (Cloudflare Workers static assets accept
-#       no more) unless `source.oversize' lists the file's path.
+#       stores a file over 25 MiB (Cloudflare Workers static assets accept
+#       no more) as parts of at most 24 MiB, which the host joins.
 #   lib.checkLanguage pkgs package { diagnostic?, hover?, completion? }
 #       A derivation that runs the conformance kit (packages/conformance) on
 #       `package' under Node.js and fails if anything does.

@@ -132,15 +132,9 @@ let
     config.flake.lib.mkLanguage pkgs {
       id = "agda";
       inherit src;
-      # agda.wasm is one 30 MiB module and stdlib.bin 25.2 MiB (with the default modules), over
-      # the 25 MiB that Cloudflare Workers static assets accept (packages/build/assemble.ts).
-      # Not split yet.
-      source = source // {
-        oversize = [
-          "agda.wasm"
-          "stdlib.bin"
-        ];
-      };
+      # agda.wasm (30 MiB) and stdlib.bin (25.2 MiB with the default modules) are over 25 MiB:
+      # assemble stores each in parts (packages/build/assemble.ts), which the host joins.
+      inherit source;
     };
 in
 {
