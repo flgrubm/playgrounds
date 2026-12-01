@@ -184,6 +184,15 @@
                         "type": "integer",
                         "minimum": 0
                       },
+                      "encoding": {
+                        "enum": [
+                          "gzip"
+                        ]
+                      },
+                      "decoded": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
                       "parts": {
                         "type": "array",
                         "items": {

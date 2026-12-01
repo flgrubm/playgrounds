@@ -65,24 +65,47 @@ export type Policy = (typeof POLICIES)[number];
  */
 export const partEntry = object({
   path: packagePath,
-  /** sha256 of the part, hex. */
+  /** sha256 of the part's stored bytes, hex. */
   hash: string({ pattern: /^[0-9a-f]{64}$/ }),
   bytes: number({ integer: true, minimum: 0 }),
-  /** Its size compressed (brotli). */
+  /** Its size compressed (brotli); of an encoded file's part, its own size. */
   compressed: number({ integer: true, minimum: 0 }),
 });
 export type PartEntry = Infer<typeof partEntry>;
+
+/**
+ * How a file's stored bytes are encoded (docs/protocol.md §1). A host
+ * compresses only some content types, so `assemble` gzips the other files and
+ * the host decodes them before handing them to a worker.
+ */
+export const ENCODINGS = ["gzip"] as const;
+export type Encoding = (typeof ENCODINGS)[number];
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
 export const fileEntry = refine(
   object({
     path: packagePath,
-    /** sha256 of the whole file, hex: the host checks it before handing the file over. */
+    /**
+     * sha256 of the whole file as stored, hex: the host checks it before
+     * decoding and handing the file over.
+     */
     hash: string({ pattern: /^[0-9a-f]{64}$/ }),
+    /** The stored size, in bytes. */
     bytes: number({ integer: true, minimum: 0 }),
-    /** Its size compressed (brotli), what the reader's browser downloads. */
+    /**
+     * Its size compressed (brotli), what the reader's browser downloads. For
+     * an encoded file it is `bytes`: the stored stream is the download.
+     */
     compressed: number({ integer: true, minimum: 0 }),
+    /**
+     * Present when the stored bytes are an encoded stream: the host decodes
+     * them and hands the worker the result under `path`. Then `hash`, `bytes`
+     * and the parts' are the stream's, and `decoded` is the result's size.
+     */
+    encoding: optional(oneOf(ENCODINGS)),
+    /** The size after decoding; present exactly when `encoding` is. */
+    decoded: optional(number({ integer: true, minimum: 0 })),
     /**
      * Present when the file is stored as pieces: the host fetches these, in
      * order, instead of `path`, and joins them into the file. The file's own
@@ -92,6 +115,13 @@ export const fileEntry = refine(
     parts: optional(array(partEntry, { maxItems: 1024 })),
   }),
   (f) => {
+    if ((f.encoding === undefined) !== (f.decoded === undefined))
+      return "encoding and decoded go together";
+    if (f.encoding !== undefined) {
+      if (f.compressed !== f.bytes) return "an encoded file's compressed size is its bytes";
+      if (f.parts?.some((p) => p.compressed !== p.bytes))
+        return "an encoded file's parts' compressed sizes are their bytes";
+    }
     if (f.parts === undefined) return undefined;
     if (f.parts.length === 0) return "parts is empty";
     const paths = f.parts.map((p) => p.path);
@@ -124,6 +154,8 @@ export const variant = refine(
     if (new Set(paths).size !== paths.length) return "two files or parts share a path";
     if (v.files.some((f) => f.path === v.entry && f.parts))
       return `entry ${v.entry} is stored in parts; a worker's script must be whole`;
+    if (v.files.some((f) => f.path === v.entry && f.encoding))
+      return `entry ${v.entry} is encoded; a worker's script must be stored as it is`;
     return undefined;
   },
 );

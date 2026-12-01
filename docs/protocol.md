@@ -39,6 +39,22 @@ one file made of them, without a joined copy in memory; the whole file's sha256 
 build time (the conformance kit), since the parts' hashes come from the same manifest. A
 worker's entry script is never stored in parts.
 
+**Files a host does not compress are stored as gzip.** A static host compresses a response
+only for some content types (Cloudflare: JavaScript, WebAssembly, JSON, HTML, CSS, SVG, plain
+text, source maps). A file with another extension (`.bin`, `.so`, `.zip`, …) goes out at full
+size. `assemble` therefore gzips (maximum level) every file whose extension is not `.js`,
+`.mjs`, `.json`, `.wasm`, `.html`, `.css`, `.svg`, `.txt` or `.map`, if that makes it at least
+10 % smaller. It does so before splitting, so parts are pieces of the gzip stream. The entry
+then carries `encoding: "gzip"` and `decoded`, the size after decoding. Its `hash`, `bytes`
+and its parts' are the stored bytes' (the stream's), and `compressed` is `bytes`: the stored
+file is what a reader downloads. A worker's entry script is never encoded.
+
+The host checks each part's or the file's sha256 on the stored bytes, then decodes the stream
+(`DecompressionStream("gzip")`, piped from the joined Blob, so no extra whole-file buffer) and
+hands the worker the decoded file under its own path. The worker is not affected: `fetch(path)`
+and `self.playground.files` give the original bytes. The conformance kit decodes the same way
+and checks that the decoded size equals `decoded`.
+
 ## 2. The manifest
 
 Schema `schemas/manifest.v1.json`. A host ignores keys it does not know, so a field can be
@@ -335,3 +351,10 @@ colours, if your server offers them.
 - **`parts` (§1) is such an addition.** A host that does not know it fetches the file's own
   path, which a package with parts does not have, and fails with `HTTP 404` for it. It never
   loads part of a file.
+- **`encoding` and `decoded` (§1) are such an addition, with a catch.** A host that does not
+  know them hands the worker the stored gzip bytes, so the worker fails on reading the file;
+  there is no clean refusal as with `parts`. `manifest` stays 1: `assemble` and the host come
+  from one release and serve a package together (`mkPlaygrounds`), and a host older than
+  this change cannot run a package built after it. The schema accepts `encoding: "gzip"` only.
+  A second encoding is a new value of the same field and needs the host to know it first; a
+  change to what the existing fields mean is version 2.

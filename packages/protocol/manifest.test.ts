@@ -80,6 +80,58 @@ describe("manifest", () => {
     });
   });
 
+  describe("an encoded file", () => {
+    const encoded = (edit: (file: Loose) => void = () => {}) => {
+      const m = toyManifest() as Loose;
+      const file = m.workers[0].variants[0].files[1];
+      Object.assign(file, { encoding: "gzip", decoded: 100000, bytes: 30000, compressed: 30000 });
+      edit(file);
+      return m;
+    };
+
+    it("is accepted, and its download is its stored size", () => {
+      const m = encoded();
+      expect(check(m)).toBe("ok");
+      expect(downloadSize(m.workers[0].variants[0])).toBe(30400);
+    });
+
+    it("is accepted in parts, each as large as it is stored", () => {
+      const m = encoded((f) => {
+        f.parts = [
+          { path: "wasm/server.wasm.part0", hash: "1".repeat(64), bytes: 20000, compressed: 20000 },
+          { path: "wasm/server.wasm.part1", hash: "2".repeat(64), bytes: 10000, compressed: 10000 },
+        ];
+      });
+      expect(check(m)).toBe("ok");
+    });
+
+    it.each([
+      ["an encoding it does not know", (f: Loose) => (f.encoding = "zstd"), "encoding"],
+      ["an encoding without decoded", (f: Loose) => delete f.decoded, "go together"],
+      ["decoded without an encoding", (f: Loose) => delete f.encoding, "go together"],
+      ["a negative decoded size", (f: Loose) => (f.decoded = -1), "decoded"],
+      ["a fractional decoded size", (f: Loose) => (f.decoded = 1.5), "decoded"],
+      ["a compressed size other than bytes", (f: Loose) => (f.compressed = 10), "its bytes"],
+      [
+        "a part whose compressed size is not its bytes",
+        (f: Loose) => {
+          f.parts = [{ path: "p.part0", hash: "1".repeat(64), bytes: 30000, compressed: 20000 }];
+          f.compressed = 20000;
+          f.bytes = 30000;
+        },
+        "compressed",
+      ],
+    ])("rejects %s", (_name, edit, expected) => {
+      expect(check(encoded(edit))).toContain(expected);
+    });
+
+    it("rejects an encoded entry", () => {
+      const m = encoded();
+      m.workers[0].variants[0].entry = "wasm/server.wasm";
+      expect(check(m)).toContain("must be stored as it is");
+    });
+  });
+
   it.each([
     ["a version it does not know", (m: Loose) => (m.manifest = 2), "manifest"],
     ["an id with capitals", (m: Loose) => (m.id = "OCaml"), "id"],
