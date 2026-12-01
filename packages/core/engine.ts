@@ -38,6 +38,7 @@ import {
 } from "../protocol/index.ts";
 import { applyChanges, type Position as Pos } from "../protocol/text.ts";
 import { type Channel, Listeners } from "./channel.ts";
+import { decodeBlob } from "./encoding.ts";
 import { missingProbes } from "./probes.ts";
 import { Router } from "./router.ts";
 import { Client, RpcError, Timeout } from "./rpc.ts";
@@ -196,6 +197,8 @@ export class Engine {
             // one Blob of them all, with no joined copy (Haskell's is 128 MiB). The
             // whole needs no hash of its own here: its parts' come from the same
             // manifest, and the conformance kit checks the whole at build time.
+            // An encoded file is then decoded, as a stream, into the Blob the
+            // worker gets under the file's own path.
             const pieces = file.parts ?? [
               { path: file.path, hash: file.hash, compressed: file.compressed },
             ];
@@ -216,7 +219,14 @@ export class Engine {
             );
             const extension = file.path.slice(file.path.lastIndexOf(".") + 1);
             const type = TYPES[extension] ?? "application/octet-stream";
-            return [file.path, new Blob(buffers, { type })] as const;
+            if (file.encoding === undefined)
+              return [file.path, new Blob(buffers, { type })] as const;
+            const decoded = await decodeBlob(new Blob(buffers), file.encoding, type);
+            if (decoded.size !== file.decoded)
+              throw new Error(
+                `${file.path} decodes to ${decoded.size} bytes, the manifest lists ${file.decoded}`,
+              );
+            return [file.path, decoded] as const;
           }),
         );
         return Object.fromEntries(entries);

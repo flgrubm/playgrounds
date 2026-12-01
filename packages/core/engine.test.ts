@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { ErrorCodes, type Item, type Manifest } from "../protocol/index.ts";
 import { type Server, serve } from "../worker/index.ts";
@@ -222,6 +223,105 @@ describe("engine", () => {
       if (file) file.hash = hex("other");
       const engine = new Engine({ manifest: m, base, launch, fetch: serve(), missing: () => [] });
       await expect(engine.activate()).resolves.toBeUndefined();
+    });
+  });
+
+  describe("an encoded file", () => {
+    const TEXT = "hello, ".repeat(50);
+    const stored = new Uint8Array(gzipSync(TEXT));
+    const halves = [stored.subarray(0, 20), stored.subarray(20)];
+    const digest = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+    const encodedManifest = (parts: boolean, decoded = TEXT.length) => {
+      const m = manifest();
+      const variant = m.workers[0]?.variants[0];
+      variant?.files.push({
+        path: "wasm/data.bin",
+        hash: digest(stored),
+        bytes: stored.length,
+        compressed: stored.length,
+        encoding: "gzip",
+        decoded,
+        ...(parts
+          ? {
+              parts: halves.map((h, i) => ({
+                path: `wasm/data.bin.part${i}`,
+                hash: digest(h),
+                bytes: h.length,
+                compressed: h.length,
+              })),
+            }
+          : {}),
+      });
+      return m;
+    };
+    const serve =
+      (override: Record<string, Uint8Array> = {}) =>
+      async (url: URL) => {
+        const path = url.pathname.replace(/^\//, "");
+        const body: Uint8Array | string | undefined =
+          override[path] ??
+          { "wasm/server.js": "wasm", "wasm/data.bin": stored }[path] ??
+          { "wasm/data.bin.part0": halves[0], "wasm/data.bin.part1": halves[1] }[path];
+        return body === undefined
+          ? new Response("", { status: 404 })
+          : new Response(body as BodyInit);
+      };
+    async function activated(m: Manifest, fetch: (url: URL) => Promise<Response>) {
+      const { launch } = launcher(() => ({ name: "toy" }));
+      const seen: Record<string, Blob>[] = [];
+      const engine = new Engine({
+        manifest: m,
+        base,
+        launch: async (policy) => {
+          const l = await launch(policy);
+          return {
+            ...l,
+            start: (id, entry, module, files) => {
+              seen.push(files);
+              return l.start(id, entry, module, files);
+            },
+          };
+        },
+        fetch,
+        missing: () => [],
+      });
+      return { engine, seen };
+    }
+
+    it("is decoded, and handed over under its own path", async () => {
+      const { engine, seen } = await activated(encodedManifest(false), serve());
+      await engine.activate();
+      expect(await seen[0]?.["wasm/data.bin"]?.text()).toBe(TEXT);
+      expect(seen[0]?.["wasm/data.bin"]?.type).toBe("application/octet-stream");
+      expect(await seen[0]?.["wasm/server.js"]?.text()).toBe("wasm");
+    });
+
+    it("in parts is joined and decoded", async () => {
+      const { engine, seen } = await activated(encodedManifest(true), serve());
+      await engine.activate();
+      expect(await seen[0]?.["wasm/data.bin"]?.text()).toBe(TEXT);
+    });
+
+    it("fails the hash when a stored byte is changed", async () => {
+      const bad = new Uint8Array(stored);
+      bad[12] = (bad[12] ?? 0) ^ 1;
+      const { engine } = await activated(encodedManifest(false), serve({ "wasm/data.bin": bad }));
+      await expect(engine.activate()).rejects.toThrow(/data\.bin is not the file.*sha256 differs/);
+    });
+
+    it("fails the hash when a stored byte of a part is changed", async () => {
+      const bad = new Uint8Array(halves[1] ?? []);
+      bad[3] = (bad[3] ?? 0) ^ 1;
+      const { engine } = await activated(
+        encodedManifest(true),
+        serve({ "wasm/data.bin.part1": bad }),
+      );
+      await expect(engine.activate()).rejects.toThrow(/part1 is not the file.*sha256 differs/);
+    });
+
+    it("fails when it decodes to another size than the manifest lists", async () => {
+      const { engine } = await activated(encodedManifest(false, TEXT.length + 1), serve());
+      await expect(engine.activate()).rejects.toThrow(/decodes to \d+ bytes/);
     });
   });
 
