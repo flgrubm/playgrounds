@@ -25,6 +25,8 @@
 #       diagnostic, a hover and a completion.
 #   checks.oxcaml-examples
 #       Every example in both variants under Node, against its `.expected' file.
+#   checks.oxcaml-structure
+#       A document runs as the structures of a compiled file (structure.check.ts).
 #
 # This is import-from-derivation: the package evaluates opam's solver
 # (_oxcaml/toolchain.nix), and building it compiles OxCaml's compiler and
@@ -36,7 +38,9 @@
 # OxCaml replaces (languages/oxcaml/lsp/lsp_toolchain.ml):
 #   - the toplevel twice, as the OCaml package does: wasm_of_ocaml 6.3.2+ox
 #     (`--effects=cps') and js_of_ocaml 6.3.2+ox, whole-program, with QCheck,
-#     Check and the extra libraries linked in;
+#     Check and the extra libraries linked in. The worker's glue asks it to
+#     run a document as the structures of a compiled file, as OxCaml infers
+#     modes across a structure;
 #   - the language server: Merlin 5.2.1-502+ox2 compiled by js_of_ocaml, with
 #     the interfaces of the standard library, QCheck, Check and the extra
 #     libraries embedded. Hover adds the modes Merlin infers;
@@ -271,6 +275,11 @@ let
             expected = "examples/local.expected";
           }
           {
+            name = "Modes from a later use";
+            path = "examples/later-use.ml";
+            expected = "examples/later-use.expected";
+          }
+          {
             name = "A mode error";
             path = "examples/mode-error.ml";
             expected = "examples/mode-error.expected";
@@ -310,7 +319,8 @@ in
     }:
     let
       oxcaml = mkOxcamlEngine pkgs { };
-      # sources.check.ts and what it imports: the kit's own sources, no npm.
+      # sources.check.ts, structure.check.ts and what they import: the kit's own
+      # sources, no npm.
       checkSources = lib.fileset.toSource {
         root = ../..;
         fileset =
@@ -321,6 +331,8 @@ in
               ../../packages/frame/world.ts
               ../../packages/conformance
               (root + "/sources.check.ts")
+              (root + "/structure.check.ts")
+              (ocamlRoot + "/harness.ts")
             ])
             (
               lib.fileset.fileFilter (f: lib.hasSuffix ".test.ts" f.name || f.name == "fixtures") ../../packages
@@ -366,6 +378,15 @@ in
         };
 
         oxcaml-examples = self.lib.checkLanguage pkgs oxcaml { };
+
+        # A document runs as the structures of a compiled file: modes that
+        # follow from a later use, directives, a final expression, errors.
+        oxcaml-structure =
+          pkgs.runCommand "check-oxcaml-structure" { nativeBuildInputs = [ config.nodejs ]; }
+            ''
+              node ${checkSources}/languages/oxcaml/structure.check.ts ${oxcaml}
+              touch $out
+            '';
 
         # A local dune library (`sources'): a program that uses it runs, and
         # Merlin knows it, in both toplevel variants.
