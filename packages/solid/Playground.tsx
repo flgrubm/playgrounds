@@ -7,7 +7,8 @@
  * says how much (D12). Classes are `pg-*`, themed by the page's custom
  * properties (`playground.css`); `class` adds the site's own.
  */
-import { createSignal, For, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, on, onMount, Show } from "solid-js";
+import type { Editor, Keymap } from "../core/editor.ts";
 import { registry as defaultRegistry, type Registry } from "../core/registry.ts";
 import type { Storage } from "../core/storage.ts";
 import type { ContextFile } from "../protocol/index.ts";
@@ -22,6 +23,8 @@ export interface PlaygroundProps {
   class?: string;
   label?: string;
   readOnly?: boolean;
+  /** Key bindings: CodeMirror's (default) or Vim's; changing it switches them. */
+  keymap?: Keymap;
   /** Keeps the reader's edits (D16): see `PlaygroundOptions`. */
   storage?: Storage;
   storageKey?: string;
@@ -72,9 +75,15 @@ export function Playground(props: PlaygroundProps) {
   const showButton = () => runs() || playground.state().kind !== "ready";
   let host!: HTMLDivElement;
 
+  const [editor, setEditor] = createSignal<Editor>();
   onMount(() => {
-    void playground.attach(host);
+    void playground.attach(host).then(setEditor);
   });
+  createEffect(
+    on([editor, () => props.keymap], ([e, keymap]) => void e?.setKeymap(keymap ?? "default"), {
+      defer: true,
+    }),
+  );
 
   const registryOf = () => props.registry;
 

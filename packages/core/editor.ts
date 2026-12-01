@@ -27,7 +27,7 @@ import {
   type StreamParser,
   syntaxHighlighting,
 } from "@codemirror/language";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, type Extension, Prec } from "@codemirror/state";
 import {
   drawSelection,
   EditorView,
@@ -141,12 +141,18 @@ export interface EditorOptions {
   onChange?: (text: string) => void;
   /** Accessible name. */
   label?: string;
+  /** Key bindings: CodeMirror's (default), or Vim's, loaded on first use. */
+  keymap?: Keymap;
 }
+
+export type Keymap = "default" | "vim";
 
 export interface Editor {
   view: EditorView;
   /** Connects or disconnects language-server support (from `LSPClient.plugin`). */
   setLanguageServer(extension: Extension | null): void;
+  /** Switches the key bindings; Vim's load on first use. */
+  setKeymap(keymap: Keymap): Promise<void>;
   text(): string;
   destroy(): void;
 }
@@ -159,6 +165,7 @@ export function createEditor(options: EditorOptions): Editor {
   root.append(parent);
 
   const lsp = new Compartment();
+  const keys = new Compartment();
   const view = new EditorView({
     parent,
     root,
@@ -200,13 +207,25 @@ export function createEditor(options: EditorOptions): Editor {
           if (u.docChanged) options.onChange?.(u.state.doc.toString());
         }),
         lsp.of([]),
+        keys.of([]),
       ],
     }),
   });
 
+  let wanted: Keymap = "default";
+  const setKeymap = async (keymap: Keymap) => {
+    wanted = keymap;
+    // Vim's bindings come first: they take keys in normal mode before the others.
+    const extension =
+      keymap === "vim" ? Prec.highest((await import("@replit/codemirror-vim")).vim()) : [];
+    if (wanted === keymap) view.dispatch({ effects: keys.reconfigure(extension) });
+  };
+  if (options.keymap === "vim") void setKeymap("vim");
+
   return {
     view,
     setLanguageServer: (extension) => view.dispatch({ effects: lsp.reconfigure(extension ?? []) }),
+    setKeymap,
     text: () => view.state.doc.toString(),
     destroy: () => {
       view.destroy();

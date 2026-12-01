@@ -133,3 +133,41 @@ test("draws HTML and a package's own kind in renderer frames, where scripts stay
     false,
   );
 });
+
+test("keymap=vim loads Vim's bindings, and switching back restores the default", async ({
+  page,
+}) => {
+  const violations: string[] = [];
+  page.on("console", (m) => {
+    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
+    const text = m.text();
+    if (
+      /Content.Security.Policy|Refused to/i.test(text) &&
+      !/Ignoring .x-frame-options./i.test(text)
+    )
+      violations.push(text);
+  });
+  await page.goto(`${SITE}/element.html`);
+  const first = page.locator("#first");
+  const content = first.locator(".cm-content");
+  await expect(content).toContainText("echo");
+  const before = (await content.textContent()) ?? "";
+
+  await first.evaluate((e) => e.setAttribute("keymap", "vim"));
+  await expect(first.locator(".cm-vimMode, .cm-fat-cursor").first()).toBeAttached();
+  await content.click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("0");
+  // Normal mode: `x` deletes the first character instead of typing it.
+  await page.keyboard.type("x");
+  await expect(content).toHaveText(before.slice(1));
+  // Ctrl/⌘+Enter still runs in normal mode.
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(first.locator(".pg-output")).toContainText('cho "one"');
+
+  await first.evaluate((e) => e.setAttribute("keymap", "default"));
+  await expect(first.locator(".cm-fat-cursor")).toHaveCount(0);
+  await page.keyboard.type("x");
+  await expect(content).toContainText("x");
+  expect(violations, violations.join("\n")).toEqual([]);
+});

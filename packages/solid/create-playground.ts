@@ -10,7 +10,7 @@
 import type { LSPClient } from "@codemirror/lsp-client";
 import type { Text } from "@codemirror/state";
 import { createResource, createSignal, onCleanup, type Resource } from "solid-js";
-import { createEditor, type Editor } from "../core/editor.ts";
+import { createEditor, type Editor, type Keymap } from "../core/editor.ts";
 import type { EngineState } from "../core/engine.ts";
 import { applyItems, releasedRefs } from "../core/items.ts";
 import { flush } from "../core/flush.ts";
@@ -33,6 +33,8 @@ export interface PlaygroundOptions {
   /** Accessible name of the editor. */
   label?: string;
   readOnly?: boolean;
+  /** Key bindings: CodeMirror's (default) or Vim's. `Editor.setKeymap` switches them later. */
+  keymap?: Keymap;
   /**
    * Where the reader's edits are kept (D16), under `storageKey`: restored on
    * the next visit, saved a second after they stop typing. Reset forgets them.
@@ -268,6 +270,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
         highlighter: l.highlighter,
         language: l.grammar,
         readOnly: options.readOnly ?? false,
+        ...(options.keymap ? { keymap: options.keymap } : {}),
         label: options.label ?? `${l.manifest.name} code`,
         ...(l.manifest.editor?.indentUnit ? { indent: l.manifest.editor.indentUnit } : {}),
         onRun: () => void playground.run(),

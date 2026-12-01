@@ -8,14 +8,18 @@
  *
  * Attributes: `language` (a package id or alias), `base` (where the
  * packages are; default `/playgrounds/`), `label` (the editor's accessible
- * name), `readonly`, and `storage="browser"`, which keeps the reader's edits
- * in this browser under the page's path and the element's `id`. The `id`
- * also names it in share links (`#pg.<id>=…`), which pre-fill it. The code is the element's text, so it shows before the
- * script runs and without it. The UI lives in a shadow root with a
+ * name), `readonly`, `keymap="vim"` (Vim's key bindings, loaded on first
+ * use; changing the attribute switches them), and `storage="browser"`, which
+ * keeps the reader's edits in this browser under the page's path and the
+ * element's `id`. The `id` also names it in share links (`#pg.<id>=…`), which
+ * pre-fill it. The code is the element's text, so it shows before the script
+ * runs and without it. The UI lives in a shadow root with a
  * constructed stylesheet, so no page policy is involved; restyle it with
  * `--pg-*` custom properties and `::part(toolbar|run|reset|editor|tabs|tab|output)`.
  */
+import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
+import type { Keymap } from "../core/editor.ts";
 import { Registry } from "../core/registry.ts";
 import { browserStorage } from "../core/storage.ts";
 import css from "../solid/playground.css?raw";
@@ -54,6 +58,13 @@ export function dedent(text: string): string {
 
 export class CodePlayground extends HTMLElement {
   #dispose: (() => void) | undefined;
+  readonly #keymap = createSignal<Keymap>("default");
+
+  static readonly observedAttributes = ["keymap"];
+
+  attributeChangedCallback(name: string, _old: string | null, value: string | null): void {
+    if (name === "keymap") this.#keymap[1](value === "vim" ? "vim" : "default");
+  }
 
   connectedCallback(): void {
     if (this.#dispose) return;
@@ -76,6 +87,7 @@ export class CodePlayground extends HTMLElement {
           registry={registry}
           {...(label ? { label } : {})}
           readOnly={readOnly}
+          keymap={this.#keymap[0]()}
           {...(storage && id ? { storage, storageKey: `${location.pathname}#${id}` } : {})}
           {...(id ? { shareId: id } : {})}
         />
