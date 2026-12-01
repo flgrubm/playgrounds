@@ -60,7 +60,8 @@ site or app, with or without a framework; Solid and Astro get integrations of th
 - Done: Vim's key bindings (D33), narrow screens and touch (D34), the npm package for a
   site's own build, tested on an Astro site with Solid (`packages.npm`, `tests/consumer`,
   D35).
-- Next: the repository's own site (`docs/plan.md` §6 step 7).
+- Done: the repository's own site (`site/`, `packages.site`, D36), not deployed.
+- Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules
 
@@ -109,6 +110,7 @@ makes a doc, comment or instruction wrong fixes it in the same commit.
 | `tests/` | the Playwright specs, their harness page, test packages, and `consumer/` (an Astro site that installs the npm package) |
 | `schemas/` | JSON Schemas generated from `packages/protocol` |
 | `docs/` | `plan.md`, `protocol.md`, `guide.md` (adding a language) |
+| `site/` | the repository's own site, an Astro site on the npm package (D36) |
 | `templates/typescript/`, `templates/rust/` | the λ-calculus: complete packages, the templates for new languages |
 
 ## Commands

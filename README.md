@@ -130,6 +130,9 @@ lint         # Biome and TypeScript
 check        # every check, the gate before a commit
 ```
 
+`nix build .#site` builds this repository's own site (`site/`): every language's examples as
+playgrounds, the guide and the protocol, a static directory with its `_headers`.
+
 Version control is Jujutsu. `docs/plan.md` records the architecture and its decisions;
 `AGENTS.md` is for coding agents.
 

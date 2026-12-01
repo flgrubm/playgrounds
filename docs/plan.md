@@ -1209,6 +1209,25 @@ Answers O6. `packages.npm` is the npm package `playgrounds`, for sites that buil
   `X-Frame-Options: DENY`: the island hydrates and runs, the fence's element runs. Astro's
   CSP leaves out Solid's hydration script, so the site lists its hash.
 
+### D36. The repository's own site (2026-12-01)
+`site/` and `modules/site.nix`: `packages.site`, an Astro 7 site built the way a consuming one
+is (D35), from the npm package and the Astro integration. §6 step 7.
+
+- **Pages:** a home page with playground fences (JavaScript, OCaml); a page per language with
+  its package's examples as playgrounds, highlighted at build time by the package's grammar;
+  the guide and the protocol, from `docs/`. Every language and the λ-calculus template; no
+  test package.
+- **No island, no inline script or style.** The pages use the element (fences, and
+  `<code-playground>` written by the language pages); stylesheets are files
+  (`inlineStylesheets: "never"`). So the policy is a plain header in `public/_headers`,
+  `default-src 'none'` with `'self'` for scripts, styles, frames and connections; the
+  integration appends the frames' rules after it.
+- **Tested:** `checks.site` (every page, no inline script or style, both header groups) and
+  `tests/site.spec.ts` in three browsers, under that policy: the home page's JavaScript runs,
+  every language page has its playgrounds, and nothing overflows 320 px.
+- **Not deployed.** It is a static directory for any host that reads `_headers` (Cloudflare,
+  Netlify); deploying it is the author's call.
+
 ## 4. Repository layout
 
 ```
@@ -1231,13 +1250,14 @@ languages/<id>/           each built-in package's sources
 templates/typescript/     the λ-calculus on serve(): the template for a server in TypeScript
 templates/rust/           the same in Rust: the template for a server built to WebAssembly
 tests/consumer/           an Astro site that installs the npm package, as a consumer would
+site/                     the repository's own site (D36)
 schemas/                  JSON Schemas generated from packages/protocol
 tests/                    Playwright specs, their harness page and test packages
 docs/                     plan.md, protocol.md, guide.md (adding a language)
 private/                  notes about the projects that use this one (git-ignored)
 ```
 
-Still to come: the repository's own site. Templates in OCaml or Haskell are not planned:
+Templates in OCaml or Haskell are not planned:
 `languages/ocaml` and `languages/koka` show those toolchains' glue.
 
 ## 5. The Astro integration
@@ -1278,7 +1298,7 @@ package. It appends its rules to the output's `_headers` instead of `public/_hea
 6. **Koka** (with D7's reactor), **Effekt**, **OxCaml**, **Haskell** (GHC, per D15); then
    D21's: JavaScript and TypeScript, Python, Rocq, Agda, Rust (check only). Done 2026-11-30
    (D23–D31). Lean is not built (D21: every browser build needs threads).
-7. **Solid front end, Astro integration, the site.** Done 2026-11-30 but the site.
+7. **Solid front end, Astro integration, the site.** Done 2026-11-30; the site 2026-12-01 (D36).
 8. **Storage.** Done 2026-11-30 (D16): adapters, share links, kept edits.
 9. **Templates, the guide and the `new-language` skill.** Done 2026-12-01.
 10. **The migration notes** (§7), kept current from step 4 on.
