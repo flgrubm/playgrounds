@@ -10,6 +10,7 @@
 import type { LSPClient } from "@codemirror/lsp-client";
 import type { Text } from "@codemirror/state";
 import { createResource, createSignal, onCleanup, type Resource } from "solid-js";
+import { isServer } from "solid-js/web";
 import { createEditor, type Editor, type Keymap } from "../core/editor.ts";
 import type { EngineState } from "../core/engine.ts";
 import { applyItems, releasedRefs } from "../core/items.ts";
@@ -28,8 +29,10 @@ export interface PlaygroundOptions {
   code: string;
   /** Hidden files for runs: a prelude, setup, or an exercise's tests. */
   context?: ContextFile[];
-  /** The page's registry (default: `registry()` at /playgrounds/). */
+  /** The page's registry (default: `registry(base)`). */
   registry?: Registry;
+  /** Where the playgrounds are served, when no `registry` is given (default `/playgrounds/`). */
+  base?: string;
   /** Accessible name of the editor. */
   label?: string;
   readOnly?: boolean;
@@ -95,9 +98,13 @@ function positionOf(doc: Text, offset: number): { line: number; character: numbe
 }
 
 export function createPlayground(options: PlaygroundOptions): Playground {
-  const reg = options.registry ?? pageRegistry();
+  const reg = options.registry ?? pageRegistry(options.base);
   const id = ++next;
-  const [language] = createResource(() => reg.language(options.language));
+  // Nothing is fetched while a server renders the static shell.
+  const [language] = createResource(
+    () => !isServer && options.language,
+    (name) => reg.language(name),
+  );
   const [state, setState] = createSignal<EngineState>({ kind: "idle" });
   const [items, setItems] = createSignal<Record<string, Item[]>>({});
   const [status, setStatus] = createSignal<Record<string, OutputStatus>>({});

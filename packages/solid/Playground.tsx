@@ -20,6 +20,8 @@ export interface PlaygroundProps {
   code: string;
   context?: ContextFile[];
   registry?: Registry;
+  /** Where the playgrounds are served (default `/playgrounds/`); a string, for islands. */
+  base?: string;
   class?: string;
   label?: string;
   readOnly?: boolean;
@@ -54,6 +56,7 @@ export function Playground(props: PlaygroundProps) {
     },
     ...(props.context ? { context: props.context } : {}),
     ...(props.registry ? { registry: props.registry } : {}),
+    ...(props.base ? { base: props.base } : {}),
     ...(props.label ? { label: props.label } : {}),
     ...(props.readOnly ? { readOnly: props.readOnly } : {}),
     ...(props.storage ? { storage: props.storage } : {}),
@@ -162,7 +165,7 @@ export function Playground(props: PlaygroundProps) {
             {(item) => (
               <ItemView
                 item={item}
-                registry={registryOf() ?? defaultRegistry()}
+                registry={registryOf() ?? defaultRegistry(props.base)}
                 language={playground.language()}
                 onAction={(action, args) =>
                   void playground.act(current() ?? "run", item, action, args)

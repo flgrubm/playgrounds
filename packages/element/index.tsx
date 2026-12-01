@@ -20,21 +20,11 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import type { Keymap } from "../core/editor.ts";
-import { Registry } from "../core/registry.ts";
+import { registry as registryAt } from "../core/registry.ts";
 import { browserStorage } from "../core/storage.ts";
 import css from "../solid/playground.css?raw";
 import { Playground } from "../solid/Playground.tsx";
 
-const registries = new Map<string, Registry>();
-function registryFor(base: string): Registry {
-  const url = new URL(base, location.href).href;
-  let r = registries.get(url);
-  if (!r) {
-    r = new Registry(url);
-    registries.set(url, r);
-  }
-  return r;
-}
 
 let sheet: CSSStyleSheet | undefined;
 function stylesheet(): CSSStyleSheet {
@@ -74,7 +64,7 @@ export class CodePlayground extends HTMLElement {
     root.replaceChildren(mount);
     const code = dedent(this.textContent ?? "");
     const language = this.getAttribute("language") ?? "";
-    const registry = registryFor(this.getAttribute("base") ?? "/playgrounds/");
+    const registry = registryAt(this.getAttribute("base") ?? "/playgrounds/");
     const label = this.getAttribute("label") ?? undefined;
     const readOnly = this.hasAttribute("readonly");
     const id = this.id || undefined;

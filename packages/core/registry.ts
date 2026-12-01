@@ -38,13 +38,20 @@ export interface Language {
 type Frames = Record<"wasm" | "eval" | "render", { path: string }>;
 
 export class Registry {
-  readonly base: URL;
+  readonly #baseInput: string | URL;
+  #base: URL | undefined;
   #index: Promise<IndexEntry[]> | undefined;
   #frames: Promise<Frames> | undefined;
   readonly #languages = new Map<string, Promise<Language>>();
 
   constructor(base: string | URL) {
-    this.base = new URL(base, globalThis.location?.href);
+    this.#baseInput = base;
+  }
+
+  /** Where the playgrounds are, resolved against the page on first use (none on a server). */
+  get base(): URL {
+    this.#base ??= new URL(this.#baseInput, globalThis.location?.href);
+    return this.#base;
   }
 
   async #json(url: URL): Promise<unknown> {
@@ -142,10 +149,15 @@ export class Registry {
   }
 }
 
-let shared: Registry | undefined;
+const registries = new Map<string, Registry>();
 
-/** The page's registry for `base` (one per page; the first base wins). */
-export function registry(base?: string | URL): Registry {
-  shared ??= new Registry(base ?? "/playgrounds/");
-  return shared;
+/** The page's registry for `base` (default `/playgrounds/`): one per base, shared. */
+export function registry(base: string | URL = "/playgrounds/"): Registry {
+  const key = String(base);
+  let r = registries.get(key);
+  if (!r) {
+    r = new Registry(base);
+    registries.set(key, r);
+  }
+  return r;
 }
