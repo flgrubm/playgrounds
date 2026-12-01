@@ -905,7 +905,14 @@ Effekt 0.82.0.
 
 ### D26. The Haskell package (2026-11-30, rebuilt on ghc-wasm-meta and extended 2026-12-01)
 `languages/haskell` and `modules/languages/haskell.nix` (`packages.haskell`,
-`lib.mkHaskellEngine pkgs { packages ? (hs: [ ]) }`): the route of D15, built.
+`lib.mkHaskellEngine pkgs { packages ? (hs: [ ]), language ? null, extensions ? [ ] }`): the
+route of D15, built.
+
+- **Default language** (2026-12-01): `language` (`"GHC2024"`) and `extensions` (`[ "LambdaCase" ]`)
+  are a cabal file's default-language and default-extensions. They go to every compile, Run
+  and the editor's alike, as `-X` flags from the package file `ghc-options.json`. Without them
+  GHC's default is GHC2021, so code written for a GHC2024 cabal project needs no pragma only
+  when the site says so. `haskell-packages` runs a GHC2024 program with no pragma.
 
 - **What runs.** GHC 9.14.1 (ghc-wasm-meta's binary distribution of 2026-07-31, the `ghc-wasm-meta`
   input, the commit Koka pins): the GHC API and a driver module, linked by `dyld.mjs` into one

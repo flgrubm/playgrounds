@@ -27,6 +27,29 @@ function expect(name: string, condition: boolean, detail: () => string) {
   }
 }
 
+// The package's default language is GHC2024 (mkHaskellEngine's `language`):
+// LambdaCase and DerivingStrategies need no pragma, in Run and in the editor.
+const ghc2024 = `data Shape = Circle Double | Square Double deriving stock (Show)
+
+area :: Shape -> Double
+area = \\case
+  Circle r -> 3 * r * r
+  Square s -> s * s
+
+main :: IO ()
+main = mapM_ (print . area) [Circle 1, Square 2]
+`;
+{
+  const got = await harness.run(ghc2024);
+  expect(
+    "GHC2024 as the default language: \\case and deriving stock, no pragma",
+    got.status === "ok" && got.text === "3.0\n4.0\n",
+    () => JSON.stringify(got),
+  );
+  const seen = (await harness.typecheck(ghc2024)).filter((d) => d.includes(" error:"));
+  expect("GHC2024 in the editor too", seen.length === 0, () => seen.join("\n"));
+}
+
 const lens = `{-# LANGUAGE TemplateHaskell #-}
 import Control.Lens
 

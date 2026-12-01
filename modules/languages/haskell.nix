@@ -6,7 +6,7 @@
 #                             module, Shiki's Haskell grammar with its
 #                             licence, the licence notes and the examples.
 #                             `lib.mkHaskellEngine pkgs { packages }'.
-#   lib.mkHaskellEngine pkgs { packages ? (hs: [ ]) }
+#   lib.mkHaskellEngine pkgs { packages ? (hs: [ ]), language ? null, extensions ? [ ] }
 #                             the package with Hackage packages of your own to
 #                             import, as names or as a function of
 #                             `pkgs.haskellPackages': `[ "lens" ]' or
@@ -57,6 +57,11 @@ let
     pkgs:
     {
       packages ? (_: [ ]),
+      # GHC's default language (`"GHC2024"`) and extensions (`[ "LambdaCase" ]`),
+      # as a cabal file's default-language and default-extensions: given to
+      # every compile, Run and the editor's alike (ghc-options.json).
+      language ? null,
+      extensions ? [ ],
     }:
     let
       system = pkgs.stdenv.hostPlatform.system;
@@ -98,6 +103,13 @@ let
         cp ${self.packages.${system}.haskell-shim}/LICENSE-{MIT,APACHE} $out/
         cp ${../../languages/haskell/examples}/*.{hs,expected} $out/examples/
         ${lib.optionalString (hackage ? hackage) "cp -r ${hackage.hackage}/licenses $out/licenses"}
+        cp ${
+          pkgs.writeText "ghc-options.json" (
+            builtins.toJSON {
+              flags = map (x: "-X${x}") ((lib.optional (language != null) language) ++ extensions);
+            }
+          )
+        } $out/ghc-options.json
       '';
     in
     config.flake.lib.mkLanguage pkgs {
@@ -182,11 +194,13 @@ in
         haskell = self.lib.mkHaskellEngine pkgs { };
 
         # The package with lens and optics: what `haskell-packages' checks.
+        # GHC2024, as a cabal file's default-language would say.
         haskell-lens-optics = self.lib.mkHaskellEngine pkgs {
           packages = hs: [
             hs.lens
             hs.optics
           ];
+          language = "GHC2024";
         };
       };
 

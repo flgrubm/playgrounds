@@ -38,6 +38,8 @@ const OUTPUTS: OutputDecl[] = [
 
 const LIBDIR = "/tmp/hslib/lib";
 const FLAGS = ["-fdiagnostics-as-json", "-fdiagnostics-color=never"];
+/** The package's language and extensions (`mkHaskellEngine`'s), for every compile. */
+let options: string[] = [];
 
 interface RootIndex {
   libs: Record<string, string>;
@@ -116,11 +118,15 @@ interface Sink {
 let sink: Sink | undefined;
 
 async function start(): Promise<Driver> {
-  const [ghc, index, pack] = await Promise.all([
+  const [ghc, index, pack, ghcOptions] = await Promise.all([
     importModule("ghc.mjs"),
     fetch("rootfs.json").then((r) => r.json() as Promise<RootIndex>),
     fetch("rootfs.pack").then((r) => r.arrayBuffer()),
+    fetch("ghc-options.json").then((r) => r.json() as Promise<{ flags?: unknown }>),
   ]);
+  options = Array.isArray(ghcOptions.flags)
+    ? ghcOptions.flags.filter((f): f is string => typeof f === "string" && /^-X\w+$/.test(f))
+    : [];
 
   // The file system: the packed files (views of one buffer), and an empty
   // placeholder for each library, which the host below serves from its file.
@@ -238,7 +244,7 @@ function ghc(
     let failure: string | undefined;
     let value: unknown;
     try {
-      value = await call(api, [...FLAGS, ...args].join(" "), text);
+      value = await call(api, [...FLAGS, ...options, ...args].join(" "), text);
     } catch (error) {
       failure = String(error instanceof Error ? error.message : error);
     } finally {

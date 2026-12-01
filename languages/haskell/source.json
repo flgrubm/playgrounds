@@ -4,9 +4,15 @@
   "description": "Haskell: GHC 9.14 compiled to WebAssembly runs in your browser. It compiles your program and runs it in its bytecode interpreter.",
   "aliases": ["hs"],
   "extensions": [".hs"],
-  "grammar": { "scopeName": "source.haskell", "path": "haskell.tmLanguage.json" },
+  "grammar": {
+    "scopeName": "source.haskell",
+    "path": "haskell.tmLanguage.json"
+  },
   "editor": {
-    "comments": { "line": "--", "block": ["{-", "-}"] },
+    "comments": {
+      "line": "--",
+      "block": ["{-", "-}"]
+    },
     "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
     "indentUnit": "  ",
     "wordChars": "'"
@@ -19,7 +25,14 @@
         {
           "runtime": "wasm",
           "entry": "worker.js",
-          "files": ["worker.js", "ghc.mjs", "rootfs.json", "rootfs.pack", "so/*.so"],
+          "files": [
+            "worker.js",
+            "ghc.mjs",
+            "rootfs.json",
+            "rootfs.pack",
+            "ghc-options.json",
+            "so/*.so"
+          ],
           "probes": ["simd"],
           "policy": "eval"
         }
@@ -36,7 +49,11 @@
     }
   ],
   "examples": [
-    { "name": "Hello", "path": "examples/hello.hs", "expected": "examples/hello.expected" },
+    {
+      "name": "Hello",
+      "path": "examples/hello.hs",
+      "expected": "examples/hello.expected"
+    },
     {
       "name": "A type class",
       "path": "examples/classes.hs",
