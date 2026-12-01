@@ -57,6 +57,10 @@
           path = config.packages.lambda;
         }
         {
+          name = "lambda-rust";
+          path = config.packages.lambda-rust;
+        }
+        {
           name = "javascript";
           path = config.packages.javascript;
         }
