@@ -172,6 +172,15 @@ const harness = {
   },
   state: (id: string) => get(id).engine.state,
   frames: () => document.querySelectorAll("iframe").length,
+  /** Opens a frame at `url` and says how it went, and how long it took. */
+  async frameAt(url: string) {
+    const start = performance.now();
+    const outcome = await openFrame(new URL(url, location.href).href).then(
+      () => "opened",
+      (e: unknown) => (e instanceof Error ? e.message : String(e)),
+    );
+    return { outcome, ms: Math.round(performance.now() - start) };
+  },
 };
 
 declare global {

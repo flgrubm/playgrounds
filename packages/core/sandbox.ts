@@ -32,7 +32,7 @@ export class FrameError extends Error {}
 /** Opens a frame document and waits until it listens. */
 export async function openFrame(
   url: string,
-  options: { parent?: HTMLElement; timeoutMs?: number } = {},
+  options: { parent?: HTMLElement; timeoutMs?: number; loadGraceMs?: number } = {},
 ): Promise<Launcher> {
   const iframe = document.createElement("iframe");
   iframe.setAttribute("sandbox", "allow-scripts");
@@ -44,15 +44,41 @@ export async function openFrame(
   const parent = options.parent ?? document.body;
 
   const port = await new Promise<MessagePort>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      window.removeEventListener("message", onMessage);
-      iframe.remove();
-      reject(new FrameError(`the sandbox frame did not answer (${url})`));
-    }, options.timeoutMs ?? 30_000);
-    const onMessage = (event: MessageEvent) => {
-      if (event.source !== iframe.contentWindow || !is(listening, event.data)) return;
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    let answered = false;
+    const fail = (message: string) => {
       window.removeEventListener("message", onMessage);
       clearTimeout(timer);
+      clearTimeout(grace);
+      iframe.remove();
+      reject(new FrameError(message));
+    };
+    const timer = setTimeout(
+      () => fail(`the sandbox frame did not answer (${url})`),
+      options.timeoutMs ?? 30_000,
+    );
+    // A frame document says it listens while it loads. One that has loaded and
+    // not said so was refused, most often by headers that forbid framing it (a
+    // site's `frame-ancestors 'none'` reaching it): fail now, not after the
+    // timeout, and say where to look.
+    // Chromium fires `load` after the frame's message, Firefox and WebKit
+    // before it: only a frame that has not answered by then is suspect.
+    iframe.addEventListener("load", () => {
+      if (answered) return;
+      grace = setTimeout(
+        () =>
+          fail(
+            `the sandbox frame was refused (${url}); its response must carry its own policy with frame-ancestors 'self', not the site's`,
+          ),
+        options.loadGraceMs ?? 3_000,
+      );
+    });
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== iframe.contentWindow || !is(listening, event.data)) return;
+      answered = true;
+      window.removeEventListener("message", onMessage);
+      clearTimeout(timer);
+      clearTimeout(grace);
       const channel = new MessageChannel();
       // The frame's origin is opaque, so "*" is the only target that reaches it.
       iframe.contentWindow?.postMessage({ type: "connect", protocol: 1 }, "*", [channel.port2]);
