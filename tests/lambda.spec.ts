@@ -1,42 +1,54 @@
 /**
- * The λ-calculus, the TypeScript template, in three browsers: streamed
- * reduction steps, the syntax tree of a selection, and a graph.
+ * The λ-calculus, both templates (TypeScript and Rust), in three browsers:
+ * streamed reduction steps, the normal form, and a graph. The two must
+ * answer alike.
  *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. Without it the test is skipped.
+ * Needs the built packages: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
+ * `e2e` check sets. Without one, its test is skipped.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { FULL } from "./sites.ts";
 
-test.skip(
-  !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "lambda", "manifest.json")),
-  "the λ-calculus package is not in the e2e directory (PLAYGROUND_PACKAGES)",
-);
-
-const URI = "playground:///l/main.lam";
 const CODE = "id = \\x. x;\ntwo = \\f. \\x. f (f x);\ntwo id";
 
-test("streams steps, and draws a tree and a graph", async ({ page }) => {
-  await page.goto(`${FULL}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
-  await page.evaluate(() => window.harness.load("lambda"));
-  await page.evaluate(() => window.harness.activate("lambda"));
-  await page.evaluate(
-    ([uri, code]) => window.harness.open("lambda", uri as string, code as string),
-    [URI, CODE],
-  );
+for (const id of ["lambda", "lambda-rust"]) {
+  test(`${id}: streams steps, reaches the normal form, and draws a graph`, async ({ page }) => {
+    test.skip(
+      !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", id, "manifest.json")),
+      `the ${id} package is not in the e2e directory (PLAYGROUND_PACKAGES)`,
+    );
+    const uri = `playground:///${id}/main.lam`;
+    await page.goto(`${FULL}/`);
+    await expect(page.locator("html[data-ready=true]")).toBeAttached();
+    await page.evaluate((id) => window.harness.load(id), id);
+    await page.evaluate((id) => window.harness.activate(id), id);
+    await page.evaluate(([id, uri, code]) => window.harness.open(id, uri, code), [
+      id,
+      uri,
+      CODE,
+    ] as const);
 
-  const steps = await page.evaluate((uri) => window.harness.run("lambda", uri, "steps"), URI);
-  expect(steps.result.status).toBe("ok");
-  expect(steps.streamed.length).toBeGreaterThan(2);
-  expect(JSON.stringify(steps.streamed.at(-1))).toContain("→ λx. x");
+    const steps = await page.evaluate(([id, uri]) => window.harness.run(id, uri, "steps"), [
+      id,
+      uri,
+    ] as const);
+    expect(steps.result.status).toBe("ok");
+    expect(steps.streamed.length).toBeGreaterThan(2);
+    expect(JSON.stringify(steps.streamed.at(-1))).toContain("→ λx. x");
 
-  const run = await page.evaluate((uri) => window.harness.run("lambda", uri, "run"), URI);
-  expect(run.result.items?.[0]?.data).toEqual({ language: "lambda", text: "λx. x" });
+    const run = await page.evaluate(([id, uri]) => window.harness.run(id, uri, "run"), [
+      id,
+      uri,
+    ] as const);
+    expect(run.result.items?.[0]?.data).toEqual({ language: id, text: "λx. x" });
 
-  const graph = await page.evaluate((uri) => window.harness.run("lambda", uri, "graph"), URI);
-  const data = graph.result.items?.[0]?.data as { nodes: unknown[]; edges: unknown[] };
-  expect(data.nodes.length).toBe(data.edges.length + 1);
-});
+    const graph = await page.evaluate(([id, uri]) => window.harness.run(id, uri, "graph"), [
+      id,
+      uri,
+    ] as const);
+    const data = graph.result.items?.[0]?.data as { nodes: unknown[]; edges: unknown[] };
+    expect(data.nodes.length).toBe(data.edges.length + 1);
+  });
+}
