@@ -187,7 +187,8 @@
   .pg-run,
   .pg-reset,
   .pg-tab,
-  .pg-action {
+  .pg-action,
+  .pg-graph-save {
     min-height: 44px;
     min-width: 44px;
   }
@@ -418,8 +419,13 @@
 .pg-map.pg-linked,
 .pg-tree-leaf.pg-linkable:hover,
 .pg-tree-leaf.pg-linkable:focus-visible,
+.pg-tree-leaf.pg-linked,
 summary.pg-linkable:hover,
-summary.pg-linkable:focus-visible {
+summary.pg-linkable:focus-visible,
+summary.pg-linked,
+.pg-item-diagnostics li.pg-linkable:hover,
+.pg-item-diagnostics li.pg-linkable:focus-visible,
+.pg-item-diagnostics li.pg-linked {
   background: var(--pg-linked, var(--pgd-linked));
   border-radius: 2px;
 }
@@ -427,6 +433,7 @@ summary.pg-linkable:focus-visible {
 .pg-linkable {
   cursor: pointer;
 }
+.pg-graph-node.pg-linked rect,
 .pg-graph-node.pg-linkable:hover rect,
 .pg-graph-node.pg-linkable:focus-visible rect {
   stroke: var(--pg-accent, var(--pgd-accent));
@@ -447,4 +454,18 @@ summary.pg-linkable:focus-visible {
 }
 .pg-pane-title {
   font-weight: 600;
+}
+/* A graph's download button (D41); `::part(graph-save)` restyles or hides it. */
+.pg-graph-save {
+  display: block;
+  margin-inline-start: auto;
+  font: inherit;
+  font-size: 0.85em;
+  color: var(--pg-muted, var(--pgd-muted));
+  background: none;
+  border: 1px solid var(--pg-border, var(--pgd-border));
+  border-radius: var(--pg-radius, var(--pgd-radius));
+  padding: 0.1rem 0.5rem;
+  min-height: 24px;
+  cursor: pointer;
 }

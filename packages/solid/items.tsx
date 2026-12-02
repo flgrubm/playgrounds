@@ -17,7 +17,7 @@ import {
   Switch,
 } from "solid-js";
 import { parseAnsi } from "../core/ansi.ts";
-import { edgePath, labelPoint, layoutGraph } from "../core/graph.ts";
+import { edgePath, graphSvg, labelPoint, layoutGraph } from "../core/graph.ts";
 import { escapeHtml } from "../core/highlight.ts";
 import type { Language, Registry } from "../core/registry.ts";
 import { htmlRenderer, renderInFrame } from "../core/render-host.ts";
@@ -42,13 +42,17 @@ export interface Linker {
   hovered(): { line: number; character: number } | undefined;
 }
 
-/** Handlers that link an element to a range of the document, for spreading onto it. */
+/**
+ * Handlers that link an element to a range of the document, for spreading
+ * onto it; `pg-linked` while the pointer in the editor is in that range.
+ */
 function linkTo(linker: Linker | undefined, range: Range | undefined) {
   if (!linker || !range) return {};
   const on = () => linker.show([range]);
   const off = () => linker.show([]);
+  const hovered = linker.hovered();
   return {
-    classList: { "pg-linkable": true },
+    classList: { "pg-linkable": true, "pg-linked": !!hovered && rangeHas(range, hovered) },
     tabindex: 0,
     onMouseEnter: on,
     onMouseLeave: off,
@@ -266,12 +270,13 @@ export function TableItem(props: { data: Data<"application/vnd.playground.table+
 
 const SEVERITY = ["", "error", "warning", "info", "hint"] as const;
 
-export function DiagnosticsItem(props: { data: Diagnostic[] }) {
+/** Diagnostics, each linked to its range of the document. */
+export function DiagnosticsItem(props: { data: Diagnostic[]; linker?: Linker | undefined }) {
   return (
     <ul class="pg-item pg-item-diagnostics">
       <For each={props.data}>
         {(d) => (
-          <li class={`pg-severity-${SEVERITY[d.severity ?? 1]}`}>
+          <li class={`pg-severity-${SEVERITY[d.severity ?? 1]}`} {...linkTo(props.linker, d.range)}>
             <span class="pg-place">
               {d.range.start.line + 1}:{d.range.start.character + 1}
             </span>{" "}
@@ -363,9 +368,31 @@ export function GraphItem(props: {
   });
   onCleanup(() => observer.disconnect());
   const wide = () => (layout()?.width ?? 0) * 0.75 > space();
+  /** Saves the graph as one standalone SVG file (core/graph.ts `graphSvg`). */
+  const save = (button: HTMLElement) => {
+    const l = layout();
+    if (!l) return;
+    const url = URL.createObjectURL(new Blob([graphSvg(l)], { type: "image/svg+xml" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "graph.svg";
+    button.after(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   return (
     <Show when={layout()} fallback={<p class="pg-item pg-item-graph">Laying out the graph…</p>}>
       {(l) => (
+        <>
+        <button
+          type="button"
+          class="pg-graph-save"
+          part="graph-save"
+          onClick={(e) => save(e.currentTarget)}
+        >
+          Download SVG
+        </button>
         <div
           class="pg-item pg-graph"
           classList={{ "pg-graph-wide": wide() }}
@@ -428,6 +455,7 @@ export function GraphItem(props: {
           </For>
         </svg>
         </div>
+        </>
       )}
     </Show>
   );
@@ -559,7 +587,10 @@ export function ItemView(props: {
           <TableItem data={dataOf(i(), "application/vnd.playground.table+json")} />
         </Match>
         <Match when={i().kind === "application/vnd.playground.diagnostics+json"}>
-          <DiagnosticsItem data={dataOf(i(), "application/vnd.playground.diagnostics+json")} />
+          <DiagnosticsItem
+            data={dataOf(i(), "application/vnd.playground.diagnostics+json")}
+            linker={linker()}
+          />
         </Match>
         <Match when={i().kind === "application/vnd.playground.verdicts+json"}>
           <VerdictsItem data={dataOf(i(), "application/vnd.playground.verdicts+json")} />

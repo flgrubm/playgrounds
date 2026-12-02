@@ -427,7 +427,9 @@ export function createPlayground(options: PlaygroundOptions): Playground {
       ),
     reset: async () => {
       const l = language();
-      if (l && l.engine.state.kind === "ready") await l.engine.reset();
+      // The page resets whatever the server says: one that keeps no sessions
+      // may not answer playground/reset.
+      if (l && l.engine.state.kind === "ready") await l.engine.reset().catch(() => {});
       setItems({});
       setStatus({});
       if (editor && editor.text() !== options.code)
