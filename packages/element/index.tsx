@@ -38,6 +38,17 @@
  *   el.seed(output, items)    shows stored items (queued until the package loads)
  *   el.run(output?)           runs as if the reader pressed Run
  *
+ * and, for any page (D41):
+ *
+ *   el.reset()                as the Reset button: the original code, outputs cleared
+ *   el.shareLink()            a link to this page that pre-fills it (needs an `id`)
+ *   el.declaredOutputs()      the package's outputs: id, title, triggers (once loaded)
+ *   el.items(output)          what an output shows now; el.status(output) its status
+ *
+ * Outputs computed at build time (`precompute`, D41) come as a child
+ * `<template data-outputs>{ "<output>": [items…] }</template>`: shown at once,
+ * inert, until a run here replaces them.
+ *
  * and these events, each a bubbling, composed CustomEvent:
  *
  *   playground-change   { changes, text }: a local edit
@@ -47,12 +58,17 @@
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import { render } from "solid-js/web";
 import { applyTextChanges, type TextChange } from "../core/changes.ts";
+import { dedent } from "../core/dedent.ts";
 import type { Keymap } from "../core/editor.ts";
 import { graphDataSvg } from "../core/graph.ts";
 import { type Registry, registry as registryAt } from "../core/registry.ts";
 import { browserStorage } from "../core/storage.ts";
-import type { Item, KindData } from "../protocol/index.ts";
-import type { ItemsEvent, Playground as PlaygroundState } from "../solid/create-playground.ts";
+import type { Item, KindData, OutputDecl } from "../protocol/index.ts";
+import type {
+  ItemsEvent,
+  OutputStatus,
+  Playground as PlaygroundState,
+} from "../solid/create-playground.ts";
 import css from "../solid/playground.css?raw";
 import { Playground } from "../solid/Playground.tsx";
 import { PlaygroundOutput } from "../solid/PlaygroundOutput.tsx";
@@ -115,16 +131,7 @@ function stylesheet(): CSSStyleSheet {
   return sheet;
 }
 
-/** Code as written inside the element: common indentation and blank edges removed. */
-export function dedent(text: string): string {
-  const lines = text
-    .replace(/^\s*\n/, "")
-    .replace(/\n\s*$/, "")
-    .split("\n");
-  const indents = lines.filter((l) => l.trim()).map((l) => /^[ \t]*/.exec(l)?.[0].length ?? 0);
-  const common = indents.length ? Math.min(...indents) : 0;
-  return lines.map((l) => l.slice(common)).join("\n");
-}
+export { dedent };
 
 export class CodePlayground extends HTMLElement {
   #dispose: (() => void) | undefined;
@@ -175,6 +182,31 @@ export class CodePlayground extends HTMLElement {
     await this.#events;
   }
 
+  /** As the Reset button: the original code, the stored edits forgotten, the outputs cleared. */
+  async reset(): Promise<void> {
+    await this.#playground?.reset();
+  }
+
+  /** A link to this page that pre-fills this playground with its code; needs an `id`. */
+  async shareLink(): Promise<string | undefined> {
+    return this.#playground?.shareLink();
+  }
+
+  /** The outputs the package declares (none until its manifest is loaded). */
+  declaredOutputs(): OutputDecl[] {
+    return [...(this.#playground?.outputs() ?? [])];
+  }
+
+  /** The items an output shows now (a copy of the list). */
+  items(output: string): Item[] {
+    return [...(this.#playground?.items(output) ?? [])];
+  }
+
+  /** An output's status: `idle` before anything ran. */
+  status(output: string): OutputStatus {
+    return this.#playground?.status(output) ?? "idle";
+  }
+
   #fire(type: string, detail: unknown): void {
     this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
   }
@@ -218,6 +250,21 @@ export class CodePlayground extends HTMLElement {
     root.adoptedStyleSheets = [stylesheet()];
     const mount = document.createElement("div");
     root.replaceChildren(mount);
+    // Outputs computed at build time (D41), shown before host seeds, which may replace them.
+    const stored = this.querySelector(":scope > template[data-outputs]");
+    if (stored instanceof HTMLTemplateElement) {
+      try {
+        const outputs: unknown = JSON.parse(stored.content.textContent ?? "");
+        if (outputs && typeof outputs === "object" && !Array.isArray(outputs))
+          this.#seeds.unshift(
+            ...Object.entries(outputs).flatMap(([output, items]): [string, unknown[]][] =>
+              Array.isArray(items) ? [[output, items]] : [],
+            ),
+          );
+      } catch {
+        // Not JSON: no stored outputs.
+      }
+    }
     const authoritative = this.#code !== undefined;
     const code = this.#code ?? dedent(this.textContent ?? "");
     const language = this.getAttribute("language") ?? "";
