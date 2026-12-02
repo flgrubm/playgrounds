@@ -69,6 +69,8 @@ In a flake built with flake-parts, import the module and choose languages:
 `packages.playgrounds` is then a directory to serve at `base`. It contains the sandbox
 frames, the element, the packages, and response headers for Cloudflare or Netlify
 (`headers/_headers`), nginx and Caddy. Merge those headers into your host's configuration.
+With `precompress = true`, each file a host would compress gets a brotli `<file>.br`, and the
+nginx (with ngx_brotli) and Caddy headers serve them.
 Your pages' CSP needs `frame-src 'self'` and `connect-src 'self'`. Without flake-parts, call
 `inputs.playgrounds.lib.mkPlaygrounds { pkgs; packages = [ … ]; }`.
 
@@ -83,6 +85,10 @@ On a page:
 
 It fits any width down to 320 px and is sized for touch. Add `keymap="vim"` for Vim's key
 bindings. Restyle it with `--pg-*` custom properties and `::part()`.
+
+A host that keeps code and outputs in a shared document listens for `playground-change`,
+`playground-items` and `playground-state`, and calls `applyChanges()`, `seed()` and `run()`
+or sets `code` (docs/plan.md D38).
 
 ### In an npm build (Solid, Astro)
 

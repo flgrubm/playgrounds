@@ -139,6 +139,44 @@ On a page:
 <code-playground language="my-language">your example</code-playground>
 ```
 
+### From your project's flake
+
+A project that makes a language, or a library for a built-in one, exports a flake-parts
+module; a site imports it beside `flakeModules.default`, and gets the language without
+naming its package.
+
+```nix
+# A module of the project's flake. `withSystem` is the project's, so the
+# exported module reaches the project's packages from the site's flake.
+{ withSystem, ... }:
+{
+  flake.flakeModules.playgrounds = {
+    perSystem = { system, ... }: {
+      # A language of its own:
+      playgrounds.custom.my-language =
+        withSystem system ({ config, ... }: config.packages.my-language);
+      # Or a library for a built-in engine:
+      playgrounds.languages.ocaml.libraries =
+        [ (withSystem system ({ config, ... }: config.packages.my-library)) ];
+    };
+  };
+}
+```
+
+```nix
+# The site's flake.
+imports = [
+  inputs.playgrounds.flakeModules.default
+  inputs.my-project.flakeModules.playgrounds
+];
+perSystem.playgrounds.languages.ocaml = { enable = true; libraries = [ /* the site's own */ ]; };
+```
+
+Contributions merge: `custom` joins by id; an engine's `libraries`, `modules` and `sources`
+concatenate (lists) or join by name (attribute sets); `packages` and `extensions` concatenate.
+Two modules that both set one name, or both set an argument that is not a collection (such as
+Haskell's `language`), are an error.
+
 ## Checklist
 
 - [ ] Every worker is one classic script and loads its files through the world.
