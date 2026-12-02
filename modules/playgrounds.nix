@@ -216,6 +216,7 @@ in
             config.packages.haskell
             config.packages.sql
             config.packages.sml
+            config.packages.typst
           ];
         };
 
@@ -259,6 +260,7 @@ in
                       haskell.enable = true;
                       sql.enable = true;
                       sml.enable = true;
+                      typst.enable = true;
                     };
                   };
                 };

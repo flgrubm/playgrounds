@@ -59,6 +59,9 @@ with or without a framework; Solid and Astro get integrations of their own.
   diagnostics, hover and completion of the standard library; all three browsers.
 - Done: the Rust package (`languages/rust`, `modules/languages/rust.nix`, D31): rust-analyzer
   as WebAssembly, check only; diagnostics, hover, completion, macro expansion.
+- Done: the Typst package (`languages/typst`, `modules/languages/typst.nix`, D47): Typst's
+  compiler as WebAssembly; pages as SVG, diagnostics, hover and completion from `typst-ide`,
+  an outline. Fonts are a parameter; formulas wait for the author's choice of a math font.
 - Not built: Lean (D21: every browser build needs threads).
 - Done: the SQL package (`languages/sql`, `modules/languages/sql.nix`, D42): SQLite as WebAssembly
   from sql.js; run (a table per query), schema, SQLite's own diagnostics, hover and completion

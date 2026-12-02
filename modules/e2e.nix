@@ -93,6 +93,10 @@
           path = config.packages.gleam;
         }
         {
+          name = "typst";
+          path = config.packages.typst;
+        }
+        {
           name = "rocq";
           path = config.packages.rocq;
         }
