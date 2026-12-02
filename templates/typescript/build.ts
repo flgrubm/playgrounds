@@ -32,5 +32,5 @@ await build({
     },
   },
 });
-for (const file of ["lambda.tmLanguage.json", "source.json", "examples"])
+for (const file of ["lambda-template.tmLanguage.json", "source.json", "examples"])
   await cp(join(here, file), join(out, file), { recursive: true });

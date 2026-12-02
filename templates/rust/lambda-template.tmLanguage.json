@@ -1,6 +1,6 @@
 {
-  "name": "lambda",
-  "scopeName": "source.lambda",
+  "name": "lambda-template",
+  "scopeName": "source.lambda-template",
   "patterns": [
     { "match": "--.*$", "name": "comment.line.double-dash.lambda" },
     {

@@ -1,11 +1,11 @@
 {
-  "id": "lambda",
+  "id": "lambda-template",
   "name": "λ-calculus",
   "version": "1.0.0",
   "description": "The untyped λ-calculus: normal forms, reduction steps, de Bruijn form, syntax trees and graphs. The TypeScript template.",
   "aliases": ["lam"],
   "extensions": [".lam"],
-  "grammar": { "scopeName": "source.lambda", "path": "lambda.tmLanguage.json" },
+  "grammar": { "scopeName": "source.lambda-template", "path": "lambda-template.tmLanguage.json" },
   "editor": { "comments": { "line": "--" }, "brackets": [["(", ")"]], "indentUnit": "  " },
   "workers": [
     {

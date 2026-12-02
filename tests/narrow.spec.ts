@@ -12,8 +12,10 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { FULL } from "./sites.ts";
 
 test.skip(
-  !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "lambda", "manifest.json")),
-  "the λ-calculus package is not in the e2e directory (PLAYGROUND_PACKAGES)",
+  !existsSync(
+    join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "lambda-template", "manifest.json"),
+  ),
+  "the λ-calculus template package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 test.use({ viewport: { width: 320, height: 640 } });
 

@@ -8,8 +8,8 @@ Two complete examples, the same λ-calculus with five outputs. Copy one to start
 
 | Template | Server | Build |
 |---|---|---|
-| `templates/typescript/` | about 500 lines of TypeScript on `serve()` | `modules/languages/lambda.nix` |
-| `templates/rust/` | about 750 lines of Rust and 20 of JavaScript, JSON-RPC by hand, with `cargo test` | `modules/languages/lambda-rust.nix` |
+| `templates/typescript/` | about 500 lines of TypeScript on `serve()` | `modules/languages/lambda-template.nix` |
+| `templates/rust/` | about 750 lines of Rust and 20 of JavaScript, JSON-RPC by hand, with `cargo test` | `modules/languages/lambda-template-rust.nix` |
 
 ## What you build
 

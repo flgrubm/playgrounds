@@ -29,7 +29,7 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
      `serve({ outputs, diagnose, hover, completion, produce })`.
    - `templates/rust/` for a server in Rust, and the pattern for any language that compiles
      to WebAssembly. Replace `src/lambda.rs`; keep `src/server.rs` (JSON-RPC by hand) and
-     `glue.js`. Copy `modules/languages/lambda-rust.nix` for the build.
+     `glue.js`. Copy `modules/languages/lambda-template-rust.nix` for the build.
 2. For a server in another language, write `handle(message)` in that language and a few
    lines of JavaScript glue (`docs/guide.md` §2).
 3. Bundle each worker into one classic script.

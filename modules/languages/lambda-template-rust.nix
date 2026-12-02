@@ -3,14 +3,15 @@
 # Rust crate built to WebAssembly. A language in Rust starts from a copy of
 # templates/rust and of this file.
 #
-#   packages.lambda-rust          the package, built by lib.mkLanguage
-#   packages.lambda-rust-wasm     lambda.wasm, the crate built by crane for
-#                                 wasm32-unknown-unknown, with crates.txt (every
-#                                 linked crate and its licence)
-#   packages.lambda-rust-worker   server.js (wasm-bindgen's glue, then glue.js)
-#                                 and lambda_bg.wasm
-#   checks.lambda-rust-tests      `cargo test`, natively
-#   checks.lambda-rust-conformance  the conformance kit on the package
+#   packages.lambda-template-rust        the package, built by lib.mkLanguage
+#   packages.lambda-template-rust-wasm   lambda.wasm, the crate built by crane for
+#                                        wasm32-unknown-unknown, with crates.txt (every
+#                                        linked crate and its licence)
+#   packages.lambda-template-rust-worker server.js (wasm-bindgen's glue, then glue.js)
+#                                        and lambda_bg.wasm
+#   checks.lambda-template-rust-tests    `cargo test`, natively
+#   checks.lambda-template-rust-conformance
+#                                        the conformance kit on the package
 #
 # Pinned: rust-overlay's stable toolchain, every crate by its Cargo.lock
 # checksum, and wasm-bindgen at nixpkgs' wasm-bindgen-cli version (the build
@@ -79,24 +80,26 @@ in
         }
       );
 
-      worker = pkgs.runCommand "lambda-rust-worker" { nativeBuildInputs = [ pkgs.wasm-bindgen-cli ]; } ''
-        [ "$(wasm-bindgen --version)" = "wasm-bindgen ${bindgen}" ] || {
-          echo "wasm-bindgen-cli is $(wasm-bindgen --version), Cargo.lock has ${bindgen}" >&2
-          exit 1
-        }
-        mkdir work $out
-        wasm-bindgen --target no-modules --no-typescript --out-dir work ${wasm}/lambda.wasm
-        cat work/lambda.js ${dir + "/glue.js"} > $out/server.js
-        cp work/lambda_bg.wasm $out/
-      '';
+      worker =
+        pkgs.runCommand "lambda-template-rust-worker" { nativeBuildInputs = [ pkgs.wasm-bindgen-cli ]; }
+          ''
+            [ "$(wasm-bindgen --version)" = "wasm-bindgen ${bindgen}" ] || {
+              echo "wasm-bindgen-cli is $(wasm-bindgen --version), Cargo.lock has ${bindgen}" >&2
+              exit 1
+            }
+            mkdir work $out
+            wasm-bindgen --target no-modules --no-typescript --out-dir work ${wasm}/lambda.wasm
+            cat work/lambda.js ${dir + "/glue.js"} > $out/server.js
+            cp work/lambda_bg.wasm $out/
+          '';
 
-      lambda-rust = mkLanguage pkgs {
-        id = "lambda-rust";
-        src = pkgs.runCommand "lambda-rust-files" { } ''
+      lambda-template-rust = mkLanguage pkgs {
+        id = "lambda-template-rust";
+        src = pkgs.runCommand "lambda-template-rust-files" { } ''
           mkdir -p $out
           cp ${worker}/server.js ${worker}/lambda_bg.wasm $out/
           cp ${wasm}/crates.txt $out/lambda.crates.txt
-          cp ${dir + "/lambda.tmLanguage.json"} $out/lambda.tmLanguage.json
+          cp ${dir + "/lambda-template.tmLanguage.json"} $out/lambda-template.tmLanguage.json
           cp -r ${dir + "/examples"} $out/examples
         '';
         source = lib.importJSON (dir + "/source.json");
@@ -104,18 +107,18 @@ in
     in
     {
       packages = {
-        inherit lambda-rust;
-        lambda-rust-wasm = wasm;
-        lambda-rust-worker = worker;
+        inherit lambda-template-rust;
+        lambda-template-rust-wasm = wasm;
+        lambda-template-rust-worker = worker;
       };
       checks = {
-        lambda-rust-tests = craneLib.cargoTest (
+        lambda-template-rust-tests = craneLib.cargoTest (
           common
           // {
             cargoArtifacts = craneLib.buildDepsOnly common;
           }
         );
-        lambda-rust-conformance = checkLanguage pkgs lambda-rust {
+        lambda-template-rust-conformance = checkLanguage pkgs lambda-template-rust {
           diagnostic.text = "\\x x";
           hover = {
             text = "(\\x. x) y";

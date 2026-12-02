@@ -1292,7 +1292,7 @@ threads.
 - **Revisit** when a single-threaded `rustc.wasm` exists: Run then fits.
 
 ### D32. The Rust template (2026-12-01)
-`templates/rust` and `modules/languages/lambda-rust.nix`: `packages.lambda-rust`, the
+`templates/rust` and `modules/languages/lambda-template-rust.nix`: `packages.lambda-template-rust`, the
 λ-calculus of `templates/typescript` (same outputs, same answers) as a Rust crate built to
 WebAssembly. §6 step 5's second instance, and the pattern for a server in any language that
 compiles to WebAssembly.
@@ -1311,8 +1311,8 @@ compiles to WebAssembly.
   checksum; wasm-bindgen `--target no-modules`, its glue and `glue.js` concatenated into
   `server.js`. The module is 223 kB. Crates: `serde_json` and `wasm-bindgen` (MIT OR
   Apache-2.0, and MIT for `zmij`), listed with their licences in `lambda.crates.txt`.
-- **Checks:** `lambda-rust-tests` (`cargo test`), `lambda-rust-conformance`, and
-  `tests/lambda.spec.ts`, which runs both templates in three browsers.
+- **Checks:** `lambda-template-rust-tests` (`cargo test`), `lambda-template-rust-conformance`, and
+  `tests/lambda-template.spec.ts`, which runs both templates in three browsers.
 
 ### D33. Host features beyond the protocol (2026-12-01)
 Answers O7 and the rest of O12.
@@ -1386,7 +1386,7 @@ is (D35), from the npm package and the Astro integration. §6 step 7.
 
 - **Pages:** a home page with playground fences (JavaScript, OCaml); a page per language with
   its package's examples as playgrounds, highlighted at build time by the package's grammar;
-  the guide and the protocol, from `docs/`. Every language and the λ-calculus template; no
+  the guide and the protocol, from `docs/`. Every language; no template and no
   test package.
 - **No island, no inline script or style.** The pages use the element (fences, and
   `<code-playground>` written by the language pages); stylesheets are files
@@ -1419,7 +1419,9 @@ packages/
   conformance/            the conformance kit and its echo fixture
 languages/<id>/           each built-in package's sources
 templates/typescript/     the λ-calculus on serve(): the template for a server in TypeScript
+                          (package `lambda-template`)
 templates/rust/           the same in Rust: the template for a server built to WebAssembly
+                          (package `lambda-template-rust`)
 tests/consumer/           an Astro site that installs the npm package, as a consumer would
 site/                     the repository's own site (D36)
 schemas/                  JSON Schemas generated from packages/protocol

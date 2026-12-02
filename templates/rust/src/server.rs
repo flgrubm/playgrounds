@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::lambda::{self, ParseError, Program, Span, Term};
 
-const NAME: &str = "lambda-rust";
+const NAME: &str = "lambda-template-rust";
 /// The manifest, whose outputs `initialize` answers: one list, so the two cannot differ.
 const SOURCE: &str = include_str!("../source.json");
 const PROTOCOL_VERSION: u32 = 1;

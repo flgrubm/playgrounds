@@ -94,7 +94,7 @@ function graph(t: Term) {
 
 const code = (text: string): Item => ({
   kind: "application/vnd.playground.code+json",
-  data: { language: "lambda", text },
+  data: { language: "lambda-template", text },
 });
 
 const failure = (text: string, error: ParseError): { status: "error"; items: Item[] } => ({
@@ -108,7 +108,7 @@ const failure = (text: string, error: ParseError): { status: "error"; items: Ite
 });
 
 serve({
-  name: "lambda",
+  name: "lambda-template",
   version: "1.0.0",
   outputs: [
     {
@@ -171,14 +171,14 @@ serve({
           range: rangeOf(document.text, program.span),
           severity: 1,
           message: program.message,
-          source: "lambda",
+          source: "lambda-template",
         },
       ];
     return unbound(program).map((u) => ({
       range: rangeOf(document.text, u.span),
       severity: 2,
       message: `${u.name} is free: it is not bound or defined`,
-      source: "lambda",
+      source: "lambda-template",
     }));
   },
 

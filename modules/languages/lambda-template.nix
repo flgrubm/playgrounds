@@ -2,8 +2,8 @@
 # language of its own, on packages/worker's serve(), with every kind of
 # output a package can give (docs/plan.md §6, step 5).
 #
-#   packages.lambda           the package, built by lib.mkLanguage
-#   checks.lambda-conformance the conformance kit on it
+#   packages.lambda-template             the package, built by lib.mkLanguage
+#   checks.lambda-template-conformance   the conformance kit on it
 { config, lib, ... }:
 let
   inherit (config.flake.lib) mkLanguage checkLanguage;
@@ -18,7 +18,7 @@ in
     let
       dir = ../../templates/typescript;
       workers = config.npmTask {
-        name = "lambda-workers";
+        name = "lambda-template-workers";
         sources = lib.fileset.unions [
           config.fileSets.npm
           ../../packages/protocol
@@ -28,15 +28,15 @@ in
         script = "node templates/typescript/build.ts dist";
         installPhase = "cp -r dist $out";
       };
-      lambda = mkLanguage pkgs {
-        id = "lambda";
+      lambda-template = mkLanguage pkgs {
+        id = "lambda-template";
         src = workers;
         source = lib.importJSON (dir + "/source.json");
       };
     in
     {
-      packages.lambda = lambda;
-      checks.lambda-conformance = checkLanguage pkgs lambda {
+      packages.lambda-template = lambda-template;
+      checks.lambda-template-conformance = checkLanguage pkgs lambda-template {
         diagnostic.text = "\\x x";
         hover = {
           text = "(\\x. x) y";

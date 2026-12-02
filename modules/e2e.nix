@@ -53,12 +53,12 @@
           path = config.packages.koka;
         }
         {
-          name = "lambda";
-          path = config.packages.lambda;
+          name = "lambda-template";
+          path = config.packages.lambda-template;
         }
         {
-          name = "lambda-rust";
-          path = config.packages.lambda-rust;
+          name = "lambda-template-rust";
+          path = config.packages.lambda-template-rust;
         }
         {
           name = "javascript";

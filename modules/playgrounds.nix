@@ -157,7 +157,6 @@ in
             config.packages.effekt
             config.packages.rust
             config.packages.agda
-            config.packages.lambda
             config.packages.python
             config.packages.rocq
             config.packages.haskell
@@ -192,7 +191,6 @@ in
                       effekt.enable = true;
                       rust.enable = true;
                       agda.enable = true;
-                      lambda.enable = true;
                       python.enable = true;
                       rocq.enable = true;
                       haskell.enable = true;

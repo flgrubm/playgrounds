@@ -13,7 +13,7 @@ import { FULL } from "./sites.ts";
 
 const CODE = "id = \\x. x;\ntwo = \\f. \\x. f (f x);\ntwo id";
 
-for (const id of ["lambda", "lambda-rust"]) {
+for (const id of ["lambda-template", "lambda-template-rust"]) {
   test(`${id}: streams steps, reaches the normal form, and draws a graph`, async ({ page }) => {
     test.skip(
       !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", id, "manifest.json")),

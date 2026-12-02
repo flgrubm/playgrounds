@@ -99,7 +99,7 @@ await writeFile(
     '<code-playground id="echo" language="echo" base="/">',
     '  echo "one"',
     "</code-playground>",
-    '<code-playground id="lambda" language="lambda" base="/">',
+    '<code-playground id="lambda" language="lambda-template" base="/">',
     "  two = \\f. \\x. f (f x);",
     "  two two",
     "</code-playground>",

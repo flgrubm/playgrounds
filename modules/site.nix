@@ -50,7 +50,7 @@
           env.npm_config_install_links = "true";
         };
       };
-      # Every language and the λ-calculus template; not the test packages.
+      # Every language; not the templates or the test packages.
       playgrounds = inputs.self.lib.mkPlaygrounds {
         inherit pkgs;
         packages = with config.packages; [
@@ -65,7 +65,6 @@
           rocq
           agda
           rust
-          lambda
         ];
       };
     in
@@ -85,7 +84,7 @@
       checks.site = pkgs.runCommand "check-site" { } ''
         site=${config.packages.site}
         fail() { echo "site: $*" >&2; exit 1; }
-        for id in ocaml oxcaml koka effekt haskell javascript typescript python rocq agda rust lambda; do
+        for id in ocaml oxcaml koka effekt haskell javascript typescript python rocq agda rust; do
           grep -q "<code-playground language=\"$id\"" $site/languages/$id/index.html \
             || fail "no playground on /languages/$id/"
         done
