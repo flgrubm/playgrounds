@@ -18,7 +18,7 @@ import {
   type ItemsEvent,
   type Playground as PlaygroundState,
 } from "./create-playground.ts";
-import { ItemView, type Linker } from "./items.tsx";
+import { PlaygroundOutput } from "./PlaygroundOutput.tsx";
 
 export interface PlaygroundProps {
   language: string;
@@ -42,6 +42,11 @@ export interface PlaygroundProps {
   onItems?: (event: ItemsEvent) => void;
   /** Receives the playground's state and methods, once, as it is made. */
   onCreate?: (playground: PlaygroundState) => void;
+  /**
+   * The outputs its tabs show (D40): all (`"tabs"`, the default), none
+   * (`"none"`: the site shows them with `<PlaygroundOutput>`), or these ids.
+   */
+  outputs?: "tabs" | "none" | readonly string[];
 }
 
 /** Bytes as the reader reads them: "840 kB", "2.8 MB". */
@@ -50,12 +55,6 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1_000_000) return `${Math.round(bytes / 1000)} kB`;
   return `${(bytes / 1_000_000).toFixed(bytes < 10_000_000 ? 1 : 0)} MB`;
 }
-
-const STATUS_WORDS: Record<string, string> = {
-  running: "Running…",
-  timeout: "Stopped: it ran too long. The engine was restarted.",
-  failed: "Could not run.",
-};
 
 export function Playground(props: PlaygroundProps) {
   const playground = createPlayground({
@@ -79,7 +78,18 @@ export function Playground(props: PlaygroundProps) {
   });
   props.onCreate?.(playground);
   const [selected, setSelected] = createSignal<string | undefined>();
-  const current = () => selected() ?? playground.outputs()[0]?.id;
+  /** The outputs the tabs show. */
+  const tabs = () => {
+    const all = playground.outputs();
+    const wanted = props.outputs ?? "tabs";
+    if (wanted === "tabs") return all;
+    if (wanted === "none") return [];
+    return all.filter((o) => wanted.includes(o.id));
+  };
+  const current = () => {
+    const s = selected();
+    return s !== undefined && tabs().some((o) => o.id === s) ? s : tabs()[0]?.id;
+  };
   /** Whether the package can run code; a check-only one just activates its server. */
   const runs = () => playground.outputs().some((o) => o.triggers.includes("run"));
   const runLabel = () => {
@@ -103,12 +113,7 @@ export function Playground(props: PlaygroundProps) {
     }),
   );
 
-  const registryOf = () => props.registry;
-  /** Outputs link to the editor's document (D39). */
-  const linker: Linker = {
-    show: (ranges, scroll) => playground.link(ranges, scroll),
-    hovered: () => playground.hovered(),
-  };
+  const registryOf = () => props.registry ?? defaultRegistry(props.base);
 
   return (
     <div class={`pg ${props.class ?? ""}`} data-language={props.language}>
@@ -154,9 +159,9 @@ export function Playground(props: PlaygroundProps) {
       <div class="pg-editor" part="editor" ref={host}>
         <pre class="pg-static">{props.code}</pre>
       </div>
-      <Show when={playground.outputs().length > 0}>
+      <Show when={tabs().length > 0}>
         <div class="pg-tabs" role="tablist" part="tabs">
-          <For each={playground.outputs()}>
+          <For each={tabs()}>
             {(o) => (
               <button
                 type="button"
@@ -164,56 +169,26 @@ export function Playground(props: PlaygroundProps) {
                 class="pg-tab"
                 part="tab"
                 aria-selected={current() === o.id}
-                onClick={() => select(o.id)}
+                onClick={() => setSelected(o.id)}
               >
                 {o.title}
               </button>
             )}
           </For>
         </div>
-        <div class="pg-output" role="tabpanel" part="output" aria-live="polite">
-          <Show when={STATUS_WORDS[playground.status(current() ?? "")]}>
-            <p class={`pg-status pg-status-${playground.status(current() ?? "")}`}>
-              {STATUS_WORDS[playground.status(current() ?? "")]}
-              <Show when={playground.message(current() ?? "")}>
-                {" "}
-                <span class="pg-message">{playground.message(current() ?? "")}</span>
-              </Show>
-            </p>
-          </Show>
-          <For each={playground.items(current() ?? "")}>
-            {(item) => (
-              <ItemView
-                item={item}
-                registry={registryOf() ?? defaultRegistry(props.base)}
-                language={playground.language()}
-                linker={linker}
-                {...(playground.inert(item)
-                  ? {}
-                  : {
-                      onAction: (action: string, args?: unknown) =>
-                        void playground.act(current() ?? "run", item, action, args),
-                    })}
-              />
-            )}
-          </For>
-        </div>
+        <Show when={current()} keyed>
+          {(id) => (
+            <PlaygroundOutput
+              playground={playground}
+              output={id}
+              registry={registryOf()}
+              role="tabpanel"
+            />
+          )}
+        </Show>
       </Show>
     </div>
   );
-
-  /**
-   * Shows an output's tab. An output that runs on change or on demand is
-   * produced at once if the engine runs and the tab is empty; Run produces
-   * the others.
-   */
-  function select(id: string): void {
-    setSelected(id);
-    const o = playground.outputs().find((x) => x.id === id);
-    if (!o || o.triggers.includes("run") || playground.state().kind !== "ready") return;
-    if (playground.items(id).length === 0 && playground.status(id) !== "running")
-      void playground.run(id, o.triggers.includes("change") ? "change" : "demand");
-  }
 
   /** The output Run produces: the selected one if it runs on Run, else `run`. */
   function runOutput(id: string): string {

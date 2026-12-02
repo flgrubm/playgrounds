@@ -12,5 +12,6 @@ export {
 } from "./create-playground.ts";
 export * from "./items.tsx";
 export { formatBytes, Playground, type PlaygroundProps } from "./Playground.tsx";
+export { PlaygroundOutput, type PlaygroundOutputProps } from "./PlaygroundOutput.tsx";
 export { Registry, registry } from "../core/registry.ts";
 export type { TextChange } from "../core/changes.ts";

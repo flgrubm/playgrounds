@@ -435,3 +435,16 @@ summary.pg-linkable:focus-visible {
 .pg-graph-node.pg-linkable:focus {
   outline: none;
 }
+/* An output on its own (`<code-playground-output>`, `<PlaygroundOutput>`, D40). */
+.pg-pane-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pg-gap, var(--pgd-gap));
+  padding: var(--pg-gap, var(--pgd-gap));
+  border-bottom: 1px solid var(--pg-border, var(--pgd-border));
+}
+.pg-pane-title {
+  font-weight: 600;
+}
