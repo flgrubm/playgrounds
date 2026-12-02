@@ -65,6 +65,9 @@ with or without a framework; Solid and Astro get integrations of their own.
 - Done: the Typst package (`languages/typst`, `modules/languages/typst.nix`, D47): Typst's
   compiler as WebAssembly; pages as SVG, diagnostics, hover and completion from `typst-ide`,
   an outline; formulas in STIX Two Math. Fonts are a parameter of `mkTypstEngine`.
+- Done: the Scheme package (`languages/scheme`, `modules/languages/scheme.nix`, D48): Chibi-Scheme
+  0.12 as WebAssembly (R7RS-small) behind a Scheme driver; run, expand, diagnostics, hover and
+  completion; all three browsers.
 - Not built: Lean (D21: every browser build needs threads).
 - Done: the SQL package (`languages/sql`, `modules/languages/sql.nix`, D42): SQLite as WebAssembly
   from sql.js; run (a table per query), schema, SQLite's own diagnostics, hover and completion
