@@ -58,9 +58,22 @@ test("Lua runs a program, answers hover and completion, and shows a syntax error
   // Run: both ways of writing, in order.
   await editor.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(editor).toHaveAttribute("data-ran", /Lua Lua says HELLO/, { timeout: 60_000 });
-  const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
-  expect(ran.status).toBe("ok");
+  // The output arrives in chunks of the run's choosing: compare the text, not the chunks.
+  const ran = (): Promise<{ status?: string; text: string }> =>
+    editor.getAttribute("data-ran").then((attribute) => {
+      const parsed = JSON.parse(attribute ?? "{}") as {
+        status?: string;
+        streamed?: { data: { text: string } }[];
+      };
+      return {
+        ...(parsed.status === undefined ? {} : { status: parsed.status }),
+        text: (parsed.streamed ?? []).map((i) => i.data.text).join(""),
+      };
+    });
+  await expect
+    .poll(async () => (await ran()).text, { timeout: 60_000 })
+    .toBe("Lua Lua says HELLO\n");
+  expect((await ran()).status).toBe("ok");
 
   // A runtime error: status error, the message with its stack, a diagnostic at its line.
   const boom = await page.evaluate(async () => {
@@ -87,6 +100,16 @@ test("Lua runs a program, answers hover and completion, and shows a syntax error
     return JSON.stringify(streamed);
   });
   expect(fresh).toContain("nil");
+
+  // An error in the host's `io.write` names the program's line, and none of the host's frames.
+  const misuse = await page.evaluate(async () => {
+    const uri = "playground:///lua/misuse.lua";
+    window.harness.open("lua", uri, "print(1)\nio.write({})\n");
+    const { result } = await window.harness.run("lua", uri);
+    return JSON.stringify(result);
+  });
+  expect(misuse).toContain("main.lua:2: bad argument #1 to 'write'");
+  expect(misuse).not.toContain("prelude");
 
   // The bytecode listing, with each instruction linked to its line.
   const listing = await page.evaluate(async (uri) => {
