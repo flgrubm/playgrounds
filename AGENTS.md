@@ -11,8 +11,8 @@ Block comments like this one are stripped before an agent sees the file. -->
 In-browser code playgrounds as a framework. A **language package** (a manifest, a TextMate
 grammar, and workers speaking LSP plus `playground/*` methods) runs in a sandboxed frame on
 the reader's page. Built on it: OCaml, OxCaml, Koka, Effekt and Haskell (GHC), then
-JavaScript, TypeScript, Python, Lua, Rocq, Agda, Rust, Gleam, SQL and Standard ML
-(`docs/plan.md` D21, D42, D44–D46), and deduxit's logics (D37). For any static site or app,
+JavaScript, TypeScript, Python, Lua, Prolog, Rocq, Agda, Rust, Gleam, SQL, Standard ML and
+Typst (`docs/plan.md` D21, D42–D47), and deduxit's logics (D37). For any static site or app,
 with or without a framework; Solid and Astro get integrations of their own.
 
 - `docs/plan.md`: the architecture and every decision (D1, D2, …; numbers are stable). Read
@@ -57,6 +57,9 @@ with or without a framework; Solid and Astro get integrations of their own.
 - Done: the Lua package (`languages/lua`, `modules/languages/lua.nix`, D45): Lua 5.5 built to
   WebAssembly by Emscripten with no glue; run, bytecode listing, Lua's own parser for
   diagnostics, hover and completion of the standard library; all three browsers.
+- Done: the Prolog package (`languages/prolog`, `modules/languages/prolog.nix`, D43):
+  SWI-Prolog 10 as WebAssembly (swipl-wasm), a fresh instance per request; queries answered
+  as tables, a proof tree, diagnostics, hover and completion; all three browsers.
 - Done: the Rust package (`languages/rust`, `modules/languages/rust.nix`, D31): rust-analyzer
   as WebAssembly, check only; diagnostics, hover, completion, macro expansion.
 - Done: the Typst package (`languages/typst`, `modules/languages/typst.nix`, D47): Typst's
