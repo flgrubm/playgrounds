@@ -87,5 +87,16 @@ test("Typst draws pages, underlines an error, answers hover, and outlines", asyn
   const svg = (ok.result.items ?? []).find((i: { kind: string }) => i.kind === "image/svg+xml");
   expect(String(svg?.data)).toMatch(/<use [^>]*xlink:href="#g[0-9A-F]+"/);
 
+  // A formula needs the package's math font: without it Typst fails with "no font could be found".
+  const formula = "playground:///typst/formula.typ";
+  await page.evaluate(({ uri, text }) => window.harness.editor("typst", uri, text), {
+    uri: formula,
+    text: "#set page(width: 8cm, height: auto)\n$ sum_(k=1)^n k = (n (n + 1)) / 2 $\n",
+  });
+  const math = await page.evaluate((uri) => window.harness.run("typst", uri, "run"), formula);
+  expect(math.result.status, JSON.stringify(math.result)).toBe("ok");
+  const drawn = (math.result.items ?? []).find((i: { kind: string }) => i.kind === "image/svg+xml");
+  expect(String(drawn?.data)).toMatch(/<use [^>]*xlink:href="#g[0-9A-F]+"/);
+
   expect(violations, violations.join("\n")).toEqual([]);
 });
