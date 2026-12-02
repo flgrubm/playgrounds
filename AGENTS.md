@@ -114,9 +114,11 @@ with or without a framework; Solid and Astro get integrations of their own.
    network from a frame or worker, nothing runs without the reader's action
    (`.claude/rules/sandbox.md`).
 6. **No language name in the core, frame or UI** (D1).
-7. **Licence: GPL-3.0-or-later.** A new dependency or vendored file must be compatible
-   (MIT, BSD, Apache-2.0, LGPL, GPL-3.0, and EUPL-1.2, whose appendix lists GPL-3.0; the
-   author, 2026-12-02). EPL and GPL-2.0-only are not: ask first.
+7. **Licence: GPL-3.0-or-later.** A new dependency or vendored file must be compatible:
+   MIT, BSD, Apache-2.0, LGPL, GPL-3.0, EUPL-1.2 (its appendix lists GPL-3.0), MPL-2.0, and
+   permissive ones like them (ISC, Zlib, 0BSD, BSL-1.0, Unicode-3.0, CC0-1.0, Unlicense); for
+   fonts also OFL-1.1, for data also the W3C Document licence (the author, 2026-12-02). EPL,
+   GPL-2.0-only and any other: ask first.
 
 ## Writing
 
