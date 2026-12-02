@@ -86,6 +86,10 @@ On a page:
 It fits any width down to 320 px and is sized for touch. Add `keymap="vim"` for Vim's key
 bindings. Restyle it with `--pg-*` custom properties and `::part()`.
 
+Outputs can live anywhere on the page, each styled on its own: `outputs="none"` (or a list of
+ids) on `<code-playground>` limits its tabs, and `<code-playground-output for="p1"
+output="run" controls>` shows one output where it is placed (docs/plan.md D40).
+
 A host that keeps code and outputs in a shared document listens for `playground-change`,
 `playground-items` and `playground-state`, and calls `applyChanges()`, `seed()` and `run()`
 or sets `code` (docs/plan.md D38).

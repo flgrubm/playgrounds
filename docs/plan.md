@@ -1686,6 +1686,31 @@ graphs lost edges, and its SVG charts could not follow the site's theme.
   attribute changes on an ancestor. Why not a chart kind: substitution serves any SVG a
   package already draws, and keeps the protocol as it is.
 
+### D40. Outputs as panes a site arranges (2026-12-02) *(the author's)*
+The author's wish: a playground's outputs are panes each site arranges and styles as it likes;
+the tab view stays as the default.
+
+- **`<code-playground-output for="<id>" output="<output id>" [controls]>`** shows one output
+  of the playground with that id, in the same document or shadow root, wherever it is placed.
+  It binds once that playground is connected, before or after the pane in the page, empties
+  when the playground goes, and binds again when it comes back. `controls` adds the output's
+  title and a Run button (for outputs that run on Run or on demand).
+- **Styled on its own:** the pane is an element of the page (its class, id and `--pg-*`
+  tokens), and reflects `data-output` and `data-status` (`idle`, `running`, `ok`, `error`,
+  `timeout`, `failed`) for the page's CSS; inside, `::part(output|toolbar|title|run|status)`.
+- **`outputs` on `<code-playground>`** (and `<Playground outputs>`): which outputs its tabs
+  show: `tabs` (all, the default), `none`, or ids (`outputs="run lines"`). The Run button
+  stays; its results show in the panes.
+- **One implementation.** `<PlaygroundOutput>` (Solid) shows one output: status, items, links
+  to the document (D39), seeded items inert (D38). The tab view shows the selected output with
+  it, and so does the pane. A shown output that runs on change or on demand is produced once
+  the engine runs and the output is empty (it was the tab click's job before); the engine
+  still starts only by the reader's action (D5).
+- **Why separate elements, not panes to drag inside the element:** a site's layout (columns,
+  a sidebar, a dialog) is the site's, in its own HTML and CSS; an element per output is the
+  smallest thing that lets it place and style each one, and a site that wants dragging can
+  build it on these.
+
 ## 4. Repository layout
 
 ```
