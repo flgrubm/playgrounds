@@ -17,7 +17,20 @@
  * constructed stylesheet, so no page policy is involved; restyle it with
  * `--pg-*` custom properties and `::part(toolbar|run|reset|editor|tabs|tab|output)`.
  *
- * For a host that keeps the code and outputs in a shared document (D37):
+ * Outputs anywhere on the page (D40): `outputs` chooses what the element's
+ * tabs show (`tabs`, the default: all; `none`; or ids, `outputs="run lines"`),
+ * and `<code-playground-output>` shows one output of the playground its
+ * `for` names, wherever it is placed, styled on its own:
+ *
+ *   <code-playground id="p1" language="ocaml" outputs="none">…</code-playground>
+ *   <code-playground-output for="p1" output="run" controls></code-playground-output>
+ *
+ * `controls` adds the output's title and a Run button. The pane reflects
+ * `data-output` and `data-status` (`idle`, `running`, `ok`, `error`,
+ * `timeout`, `failed`) for the page's CSS; inside, it has the same
+ * `--pg-*` tokens and `::part(output|toolbar|title|run|status)`.
+ *
+ * For a host that keeps the code and outputs in a shared document (D38):
  *
  *   el.code = "…"             before connecting: the code (the text is then not read);
  *                             after: replaces the text as a remote change
@@ -31,17 +44,31 @@
  *   playground-items    { output, items, final, trigger, code, status? }
  *   playground-state    { state, error? }
  */
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createSignal, onCleanup } from "solid-js";
 import { render } from "solid-js/web";
 import { applyTextChanges, type TextChange } from "../core/changes.ts";
 import type { Keymap } from "../core/editor.ts";
 import { graphDataSvg } from "../core/graph.ts";
-import { registry as registryAt } from "../core/registry.ts";
+import { type Registry, registry as registryAt } from "../core/registry.ts";
 import { browserStorage } from "../core/storage.ts";
 import type { Item, KindData } from "../protocol/index.ts";
 import type { ItemsEvent, Playground as PlaygroundState } from "../solid/create-playground.ts";
 import css from "../solid/playground.css?raw";
 import { Playground } from "../solid/Playground.tsx";
+import { PlaygroundOutput } from "../solid/PlaygroundOutput.tsx";
+
+/** Each connected playground's state and registry, for its output panes. */
+const live = new WeakMap<CodePlayground, { playground: PlaygroundState; registry: Registry }>();
+/** Every connected pane: told when a playground comes or goes. */
+const panes = new Set<CodePlaygroundOutput>();
+
+/** `outputs`' value as `<Playground>` takes it. */
+function outputsOf(value: string | null): "tabs" | "none" | string[] {
+  const words = (value ?? "").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0 || (words.length === 1 && words[0] === "tabs")) return "tabs";
+  if (words.length === 1 && words[0] === "none") return "none";
+  return words;
+}
 
 export type { TextChange };
 
@@ -152,8 +179,10 @@ export class CodePlayground extends HTMLElement {
     this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
   }
 
-  #created(playground: PlaygroundState): void {
+  #created(playground: PlaygroundState, registry: Registry): void {
     this.#playground = playground;
+    live.set(this, { playground, registry });
+    for (const pane of panes) pane.bind();
     for (const [output, items] of this.#seeds) playground.seed(output, items);
     this.#seeds = [];
     for (const resolve of this.#waiting) resolve(playground);
@@ -174,10 +203,13 @@ export class CodePlayground extends HTMLElement {
     });
   }
 
-  static readonly observedAttributes = ["keymap"];
+  readonly #outputs = createSignal<"tabs" | "none" | string[]>("tabs");
+
+  static readonly observedAttributes = ["keymap", "outputs"];
 
   attributeChangedCallback(name: string, _old: string | null, value: string | null): void {
     if (name === "keymap") this.#keymap[1](value === "vim" ? "vim" : "default");
+    if (name === "outputs") this.#outputs[1](outputsOf(value));
   }
 
   connectedCallback(): void {
@@ -203,10 +235,11 @@ export class CodePlayground extends HTMLElement {
           {...(label ? { label } : {})}
           readOnly={readOnly}
           keymap={this.#keymap[0]()}
+          outputs={this.#outputs[0]()}
           {...(storage && id ? { storage, storageKey: `${location.pathname}#${id}` } : {})}
           {...(id ? { shareId: id } : {})}
           authoritative={authoritative}
-          onCreate={(p) => this.#created(p)}
+          onCreate={(p) => this.#created(p, registry)}
           onChange={(changes, text) =>
             this.#fire("playground-change", { changes, text } satisfies ChangeDetail)
           }
@@ -229,11 +262,91 @@ export class CodePlayground extends HTMLElement {
     // Code set by the host stays the host's: a reconnect starts from the text as it is.
     if (this.#code !== undefined && this.#playground) this.#code = this.#playground.text();
     this.#playground = undefined;
+    live.delete(this);
+    for (const pane of panes) pane.bind();
     this.#dispose?.();
     this.#dispose = undefined;
     this.shadowRoot?.replaceChildren();
   }
 }
 
+/**
+ * `<code-playground-output for="<id>" output="<output id>" [controls]>`: one
+ * output of the playground with that id, in the same document or shadow
+ * root (D40). It shows the output once that playground is connected, before
+ * or after the pane, and empties when it goes.
+ */
+export class CodePlaygroundOutput extends HTMLElement {
+  #dispose: (() => void) | undefined;
+  #bound: PlaygroundState | undefined;
+
+  static readonly observedAttributes = ["for", "output", "controls"];
+
+  connectedCallback(): void {
+    panes.add(this);
+    this.bind();
+  }
+
+  disconnectedCallback(): void {
+    panes.delete(this);
+    this.#unmount();
+  }
+
+  attributeChangedCallback(): void {
+    if (!this.isConnected) return;
+    this.#unmount();
+    this.bind();
+  }
+
+  /** Shows the output of the playground `for` names, if it is connected; else nothing. */
+  bind(): void {
+    const id = this.getAttribute("for");
+    const output = this.getAttribute("output");
+    const root = this.getRootNode() as Document | ShadowRoot;
+    const target = id ? root.getElementById(id) : null;
+    const entry = target instanceof CodePlayground ? live.get(target) : undefined;
+    if (!entry || !output) {
+      this.#unmount();
+      return;
+    }
+    if (entry.playground === this.#bound) return;
+    this.#unmount();
+    this.#bound = entry.playground;
+    const shadow = this.shadowRoot ?? this.attachShadow({ mode: "open" });
+    shadow.adoptedStyleSheets = [stylesheet()];
+    const mount = document.createElement("div");
+    shadow.replaceChildren(mount);
+    const { playground, registry } = entry;
+    this.dataset["output"] = output;
+    this.#dispose = render(() => {
+      createEffect(() => {
+        this.dataset["status"] = playground.status(output);
+      });
+      onCleanup(() => {
+        delete this.dataset["status"];
+      });
+      return (
+        <div class="pg pg-pane">
+          <PlaygroundOutput
+            playground={playground}
+            output={output}
+            registry={registry}
+            controls={this.hasAttribute("controls")}
+          />
+        </div>
+      );
+    }, mount);
+  }
+
+  #unmount(): void {
+    this.#dispose?.();
+    this.#dispose = undefined;
+    this.#bound = undefined;
+    this.shadowRoot?.replaceChildren();
+  }
+}
+
 if (!customElements.get("code-playground"))
   customElements.define("code-playground", CodePlayground);
+if (!customElements.get("code-playground-output"))
+  customElements.define("code-playground-output", CodePlaygroundOutput);
