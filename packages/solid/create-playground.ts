@@ -13,7 +13,7 @@
  * and `seed` shows stored ones.
  */
 import type { LSPClient } from "@codemirror/lsp-client";
-import { createResource, createSignal, onCleanup, type Resource } from "solid-js";
+import { createResource, createSignal, getOwner, onCleanup, type Resource } from "solid-js";
 import { isServer } from "solid-js/web";
 import { applyTextChanges, diffText, type TextChange } from "../core/changes.ts";
 import {
@@ -187,6 +187,17 @@ export function createPlayground(options: PlaygroundOptions): Playground {
   let authoritative = options.authoritative ?? false;
   let changeTimer: ReturnType<typeof setTimeout> | undefined;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let offState: (() => void) | undefined;
+  /** The owner is gone. `attach` finishes after awaits, where `onCleanup` has no owner. */
+  let disposed = false;
+  if (getOwner())
+    onCleanup(() => {
+      disposed = true;
+      clearTimeout(changeTimer);
+      clearTimeout(saveTimer);
+      offState?.();
+      editor?.destroy();
+    });
 
   /** The reader's stored edits, if any. */
   const stored = async (): Promise<string | undefined> => {
@@ -219,11 +230,10 @@ export function createPlayground(options: PlaygroundOptions): Playground {
 
   const track = (l: Language) => {
     setState(l.engine.state);
-    const off = l.engine.onState((s) => {
+    offState = l.engine.onState((s) => {
       setState(s);
       if (s.kind === "ready") void connect(l);
     });
-    onCleanup(off);
   };
 
   const ready = async (): Promise<Language> => {
@@ -365,11 +375,10 @@ export function createPlayground(options: PlaygroundOptions): Playground {
         }, 500);
       },
     });
-    onCleanup(() => {
-      clearTimeout(changeTimer);
-      clearTimeout(saveTimer);
-      editor?.destroy();
-    });
+    if (disposed) {
+      offState?.();
+      editor.destroy();
+    }
     if (l.engine.state.kind === "ready") await connect(l);
     return editor;
   };
