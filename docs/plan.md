@@ -1870,10 +1870,20 @@ evaluated. 1.17.0 is under 14 days old (`.npmrc`), hence 1.16.0.
   `tree`: the query, then each goal with the clause of the program it used (a node's range is
   that clause's line). A vanilla meta-interpreter: built-ins and library predicates are
   leaves, called as they are. A cut counts as `true`, so a program that needs its cuts to
-  choose a clause may show another proof than the one it found. At most 300 steps.
+  choose a clause may show another proof than the one it found. At most 300 steps, 40 levels
+  deep, and 20 million inferences. The program is loaded as `lsp` loads it (directives not
+  run), so a fact its directives would `assert` is missing from the proof.
 - **`lsp`: the program checked while typing.** The document is consulted with only its
   declarations executed (`dynamic`, `discontiguous`, `op`, `use_module`, flags; everything else,
-  and every query, is dropped), so nothing the program does runs. Diagnostics: SWI-Prolog's
+  and every query, is dropped), so nothing the program does runs. Two other ways in are shut
+  (2026-12-02): SWI-Prolog evaluates `:- if(Goal)` and `:- elif(Goal)` while it reads, and calls
+  the program's hooks, so `runner.pl` replaces the evaluation (`$eval_if`, through
+  `redefine_system_predicate/1`) by one that calls only what `library(sandbox)` accepts, for at
+  most a million inferences, and takes any other condition as false; and it drops the program's
+  clauses for `term_expansion`, `goal_expansion`, any multifile predicate of `user`, `system`
+  or `prolog` (`message_hook`, `portray`, `file_search_path`, …) and any clause qualified with
+  another module (`prolog:message//1`). `Run` executes all of them, as the reader asked.
+  Diagnostics: SWI-Prolog's
   own loader messages (syntax errors at their token, singleton variables at the variable,
   discontiguous clauses at the predicate) and calls to predicates nothing defines (a walk of
   the loaded clauses, `library(prolog_codewalk)`, as `list_undefined` does), at the callee. Hover: the program's
@@ -1883,9 +1893,13 @@ evaluated. 1.17.0 is under 14 days old (`.npmrc`), hence 1.16.0.
   program's predicates, then built-ins, then library predicates (from the autoload index), by
   prefix.
 - **Hooks.** `runner.pl` adds clauses to `system:term_expansion/2` (queries, and dropped
-  directives while checking) and to `user:message_hook/3` (SWI-Prolog's messages with their
-  positions). The program's own `term_expansion` runs first; its own `message_hook` is
-  shadowed for errors and warnings.
+  directives and hook clauses while checking) and to `user:message_hook/3` (SWI-Prolog's
+  messages with their positions). The program's own `term_expansion` runs first; its own
+  `message_hook` is shadowed for errors and warnings.
+- **Positions** are character offsets (code points) from SWI-Prolog's stream positions, turned
+  into lines and UTF-16 columns by the worker (`positions.ts`), and the program's line ends
+  are made `\n` before it is written: SWI-Prolog's own columns count a tab as up to eight, and
+  its lines and offsets differ from the editor's on `\r`.
 - **Grammar:** Shiki's Prolog grammar, vsc-prolog's SWI-Prolog grammar (MIT), with both
   licences.
 - **Size:** 1.8 MB brotli (4.4 MB on disk): 1.0 MB the system image, 0.7 MB the runtime, 43 kB
@@ -1896,7 +1910,8 @@ evaluated. 1.17.0 is under 14 days old (`.npmrc`), hence 1.16.0.
 - **Checks:** `prolog-conformance` (a diagnostic, hover, completion, every example with its
   proof, cancellation) and `prolog-examples`; Vitest for positions and the cursor's word and
   arity; `tests/prolog.spec.ts` in three browsers (tables, output order, a syntax error, a loop,
-  a proof, hover, completion, a singleton warning). The kit's `.expected` text holds the
+  a proof, hover, completion, a singleton warning, query ranges with tabs and CRLF, and that checking runs
+  no hook or condition of the program). The kit's `.expected` text holds the
   echoed queries and text, not tables, so the tables are tested in the spec.
 - **Left out:** foreign libraries (`pcre`, `sgml`, sockets, `thread`), which are not in the
   image; `use_module` of them reports an error. Revisit if swipl-wasm ships them.

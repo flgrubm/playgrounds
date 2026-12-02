@@ -9,8 +9,7 @@
 #   packages.prolog-grammar   the grammar, from Shiki
 #   checks.prolog-conformance the conformance kit: a diagnostic, hover and
 #                             completion, every example, cancellation
-#   checks.prolog-examples    the examples again, as the kit does not count
-#                             them separately
+#   checks.prolog-examples    the examples alone
 #
 # Two workers (docs/protocol.md §3), each a fresh SWI-Prolog per request, from
 # the same files:
