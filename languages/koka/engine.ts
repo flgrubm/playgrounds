@@ -49,7 +49,7 @@ export const MAIN_FILE = "/@virtual/main.kk";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-/** The files of the standard library and the precompiled modules: path to text. */
+/** The files of the standard library and the precompiled modules: path to bytes. */
 export type Files = Map<string, Uint8Array>;
 
 /** `stdlib.json`: the files as the build wrote them. */
@@ -148,7 +148,7 @@ export function compile(
   return { ...result, success: result.success && !crash, log, output };
 }
 
-/** The JavaScript modules of a build directory, and the program's entry among them. */
+/** An import of one generated module in another, as the compiler writes it. */
 const IMPORT = /^import \* as (\$[\w$]+) from '\.\/([\w$]+\.mjs)';\s*$/gm;
 
 /**

@@ -43,23 +43,39 @@ function wordEnd(text: string, line: number, character: number): number {
   return character + (rest?.[0].length ?? 0);
 }
 
+/** The UTF-16 offset in `line` of the compiler's column, which counts code points (from 0). */
+function utf16(line: string, column: number): number {
+  let at = 0;
+  let n = 0;
+  for (const c of line) {
+    if (n >= column) return at;
+    at += c.length;
+    n++;
+  }
+  return at + Math.max(0, column - n);
+}
+
 /** A compiler message as an LSP diagnostic, in the document (`skip` lines of context precede it). */
 function toDiagnostic(m: Message, text: string, skip: number): Diagnostic {
+  const severity = m.severity === "error" ? 1 : 2;
   if (m.line === 0)
     return {
       range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
-      severity: m.severity === "error" ? 1 : 2,
+      severity,
       source: "koka",
       message: m.message,
     };
+  const lines = text.split("\n");
   const line = Math.max(0, m.line - 1 - skip);
-  const character = Math.max(0, m.column - 1);
+  const character = utf16(lines[line] ?? "", Math.max(0, m.column - 1));
   const endLine = m.endLine === undefined ? line : Math.max(0, m.endLine - 1 - skip);
   const endCharacter =
-    m.endColumn === undefined ? wordEnd(text, line, character) : Math.max(0, m.endColumn - 1);
+    m.endColumn === undefined
+      ? wordEnd(text, line, character)
+      : utf16(lines[endLine] ?? "", Math.max(0, m.endColumn - 1));
   return {
     range: { start: { line, character }, end: { line: endLine, character: endCharacter } },
-    severity: m.severity === "error" ? 1 : 2,
+    severity,
     source: "koka",
     message: m.message,
   };
