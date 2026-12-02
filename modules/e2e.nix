@@ -85,6 +85,10 @@
           path = config.packages.lua;
         }
         {
+          name = "prolog";
+          path = config.packages.prolog;
+        }
+        {
           name = "rust";
           path = config.packages.rust;
         }

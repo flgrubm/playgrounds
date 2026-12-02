@@ -217,6 +217,7 @@ in
             config.packages.sql
             config.packages.sml
             config.packages.typst
+            config.packages.prolog
           ];
         };
 
@@ -261,6 +262,7 @@ in
                       sql.enable = true;
                       sml.enable = true;
                       typst.enable = true;
+                      prolog.enable = true;
                     };
                   };
                 };
