@@ -1,0 +1,542 @@
+/*  The Prolog side of the Prolog package (docs/plan.md D43).
+
+    run.ts and lsp.ts start a fresh SWI-Prolog, write this file into its
+    file system, consult it, and call the predicates below through
+    `prolog.query`. Each answer is an atom holding JSON, so the TypeScript
+    never walks Prolog terms.
+
+      setup/0              user_output and user_error go to devices that the
+                           worker reads
+      load(Mode, Files, J) consults the program: Mode `run` executes its
+                           directives, `check` only the declarations that
+                           change how the rest is read (J: queries, notes)
+      solve(N, Max, J)     runs the N-th `?- Goal.` of the program: its
+                           answers as rows of text
+      undefined(J)         the calls to predicates that exist nowhere
+      hover(Name, Arity, J), complete(Prefix, J)
+                           what the editor asks about the loaded program
+
+    Positions are 0-based lines and columns, as the protocol counts.
+*/
+
+:- module(pg_playground, []).
+
+:- use_module(library(lists)).
+:- use_module(library(apply)).
+:- use_module(library(json)).
+:- use_module(library(solution_sequences)).
+
+:- dynamic active/1, found_query/4, query_info/3, main_query/1, note/1, errors/1.
+
+% Where the output goes: files that the worker's JavaScript implements.
+setup :-
+    set_prolog_flag(stack_limit, 268435456),
+    set_prolog_flag(verbose, silent),
+    prompt(_, ''),
+    prompt1(''),
+    open('/dev/pgout', write, Out, [buffer(line), encoding(utf8)]),
+    set_stream(Out, alias(user_output)),
+    set_output(Out),
+    open('/dev/pgerr', write, Err, [buffer(line), encoding(utf8)]),
+    set_stream(Err, alias(user_error)),
+    set_stream(Err, tty(false)),
+    set_stream(Out, tty(false)).
+
+flush :-
+    flush_output(user_output),
+    flush_output(user_error).
+
+                /*******************************
+                *            LOADING           *
+                *******************************/
+
+load(Mode, Files, Json) :-
+    retractall(active(_)),
+    retractall(found_query(_, _, _, _)),
+    retractall(main_query(_)),
+    retractall(query_info(_, _, _)),
+    retractall(note(_)),
+    retractall(errors(_)),
+    assertz(active(Mode)),
+    forall(member(File, Files), load_file(File)),
+    ( Mode == check -> retractall(active(_)) ; true ),
+    flush,
+    findall(Q, query_json(Q), Queries),
+    findall(N, note(N), Notes0),
+    maplist(note_json, Notes0, Notes),
+    ( errors(Count) -> true ; Count = 0 ),
+    to_json(_{queries: Queries, notes: Notes, errors: Count}, Json).
+
+load_file(Path) :-
+    catch(user:load_files(Path, [silent(true), if(true)]), E, load_failed(E)).
+
+load_failed(unwind(Halt)) :-
+    !,
+    throw(unwind(Halt)).
+load_failed(E) :-
+    print_message(error, E).
+
+query_json(_{n: N, main: Main, file: File, text: Text,
+              start: [SL, SC], end: [EL, EC]}) :-
+    found_query(N, _, _, range(SL, SC, EL, EC)),
+    query_info(N, File, Text),
+    ( main_query(N) -> Main = true ; Main = false ).
+
+% The program's own `term_expansion` is called first and ours last, on what
+% remains. `?- Goal.` is a query: recorded, then run by solve/3. In `check`
+% mode a directive is dropped unless it declares something.
+:- multifile system:term_expansion/2.
+:- dynamic system:term_expansion/2.
+
+system:term_expansion(Term, Expansion) :-
+    pg_playground:active(Mode),
+    pg_playground:expand(Mode, Term, Expansion).
+
+expand(_, (?- Goal), []) :-
+    !,
+    record_query(Goal).
+expand(_, (:- initialization(Goal, main)), []) :-
+    !,
+    record_query(Goal),
+    aggregate_all(count, found_query(_, _, _, _), Count),
+    assertz(main_query(Count)).
+expand(check, (:- Directive), Expansion) :-
+    ( safe_directive(Directive) -> Expansion = (:- Directive) ; Expansion = [] ).
+
+record_query(Goal) :-
+    prolog_load_context(variable_names, Bindings),
+    prolog_load_context(term_position, '$stream_position'(_, SL, SC, _)),
+    prolog_load_context(stream, Stream),
+    stream_property(Stream, position('$stream_position'(_, EL, EC, _))),
+    aggregate_all(count, found_query(_, _, _, _), Count),
+    N is Count + 1,
+    S0 is SL - 1,
+    E0 is EL - 1,
+    assertz(found_query(N, Goal, Bindings, range(S0, SC, E0, EC))),
+    source_location(Path, _),
+    file_base_name(Path, File),
+    format(string(Text), '?- ~W.',
+           [Goal, [quoted(true), variable_names(Bindings), spacing(next_argument)]]),
+    assertz(query_info(N, File, Text)).
+
+% What may run while the program is only being checked: declarations.
+safe_directive((A, B)) :-
+    !,
+    safe_directive(A),
+    safe_directive(B).
+safe_directive(Directive) :-
+    callable(Directive),
+    functor(Directive, Name, _),
+    memberchk(Name,
+              [ module, use_module, ensure_loaded, dynamic, discontiguous,
+                multifile, table, public, op, license, set_prolog_flag,
+                style_check, meta_predicate, module_transparent,
+                thread_local, volatile, noprofile, det, encoding, set_module
+              ]).
+
+                /*******************************
+                *           MESSAGES           *
+                *******************************/
+
+% Messages of kind error and warning are ours: printed in the toplevel's
+% form but without its thread tag, or, when checking, kept as notes.
+:- multifile user:message_hook/3.
+:- dynamic user:message_hook/3.
+
+user:message_hook(Term, Kind, Lines) :-
+    memberchk(Kind, [error, warning]),
+    pg_playground:active(Mode),
+    pg_playground:on_message(Mode, Term, Kind, Lines).
+
+% Variables of a query or a directive are not clause variables.
+on_message(_, singletons(Directive, _), _, _) :-
+    nonvar(Directive),
+    ( Directive = (?- _) ; Directive = (:- _) ),
+    !.
+on_message(Mode, Term, Kind, Lines) :-
+    ( Kind == error -> count_error ; true ),
+    ( location(Term, Loc) -> true ; Loc = none ),
+    (   Mode == check
+    ->  message_text(Lines, Text),
+        note_for(Term, Kind, Loc, Text)
+    ;   print_located(Kind, Loc, Lines)
+    ).
+
+count_error :-
+    ( retract(errors(N)) -> true ; N = 0 ),
+    N1 is N + 1,
+    assertz(errors(N1)).
+
+print_located(Kind, Loc, Lines) :-
+    msg_prefix(Kind, Prefix),
+    message_text(Lines, Text),
+    split_string(Text, "\n", "", Rows),
+    (   Loc = at(L, _, _, _),
+        Rows = [First|_],
+        \+ sub_string(First, 0, _, _, "main.pl:")
+    ->  L1 is L + 1,
+        format(user_error, '~w~w:~d:~n', [Prefix, 'main.pl', L1]),
+        atom_concat(Prefix, '   ', Body)
+    ;   Body = Prefix
+    ),
+    forall(member(Row, Rows), format(user_error, '~w~w~n', [Body, Row])).
+
+msg_prefix(error, 'ERROR: ').
+msg_prefix(warning, 'Warning: ').
+
+message_text(Lines, Text) :-
+    with_output_to(string(Text0),
+                   print_message_lines(current_output, '', Lines)),
+    split_string(Text0, "", " \n", [Text1]),
+    atomic_list_concat(Parts, '/work/', Text1),
+    atomic_list_concat(Parts, Text2),
+    atom_string(Text2, Text).
+
+% A position: where the loader is reading, or a syntax error's own.
+location(error(syntax_error(_), Context), at(L, C, L, C1)) :-
+    nonvar(Context),
+    (   Context = file(_, Line, LinePos, _)
+    ;   Context = stream(_, Line, LinePos, _)
+    ),
+    !,
+    L is Line - 1,
+    C = LinePos,
+    C1 is C + 1.
+location(_, at(SL, SC, EL, EC)) :-
+    source_location(File, _),
+    sub_atom(File, 0, _, _, '/work/'),
+    prolog_load_context(term_position, '$stream_position'(_, Line, SC, _)),
+    SL is Line - 1,
+    (   prolog_load_context(stream, Stream),
+        stream_property(Stream, position('$stream_position'(_, ELine, EC, _)))
+    ->  EL is ELine - 1
+    ;   EL = SL, EC = SC
+    ).
+
+note_for(Term, Kind, at(L, C, EL, EC), Text) :-
+    !,
+    code(Term, Code, Names),
+    assertz(note(d(Kind, Code, Text, L, C, EL, EC, Names))).
+note_for(Term, Kind, none, Text) :-
+    code(Term, Code, Names),
+    assertz(note(d(Kind, Code, Text, 0, 0, 0, 0, Names))).
+
+% A short code for the warnings the editor can place more exactly.
+code(error(syntax_error(_), _), syntax, []) :- !.
+code(singletons(_, Names), singletons, Names) :- is_list(Names), !.
+code(singletons(Names), singletons, Names) :- is_list(Names), !.
+code(Term, Code, []) :-
+    (   compound(Term)
+    ->  functor(Term, Code, _)
+    ;   Code = other
+    ).
+
+note_json(d(Kind, Code, Text, L, C, EL, EC, Names),
+          _{severity: Kind, code: Code, message: Text,
+            start: [L, C], end: [EL, EC], names: Names}).
+
+                /*******************************
+                *           QUERIES            *
+                *******************************/
+
+% Runs the query N and answers: `status` (true, false, error or limit), the
+% variables, the rows (one list of texts per answer), the residual goals of
+% each, and whether more answers exist.
+solve(N, Max, Json) :-
+    found_query(N, Goal, Bindings, _),
+    !,
+    include(shown, Bindings, Shown),
+    maplist(binding, Shown, Names, Vars),
+    Max1 is Max + 1,
+    Limit = 300000000,
+    (   catch(findall(Res-Row,
+                      limit(Max1, answer(Goal, Names, Vars, Limit, Res, Row)),
+                      Pairs),
+              Error0,
+              ( Error0 = unwind(_) -> throw(Error0) ; true ))
+    ->  true
+    ;   Pairs = []
+    ),
+    flush,
+    (   nonvar(Error0)
+    ->  without_context(Error0, Error),
+        print_message(error, Error),
+        flush,
+        Answer = _{status: "error", vars: Names, rows: [], more: false}
+    ;   outcome(Pairs, Max, Names, Answer)
+    ),
+    to_json(Answer, Json).
+solve(_, _, Json) :-
+    to_json(_{status: "error", vars: [], rows: [], more: false}, Json).
+
+binding(Name=Var, Name, Var).
+
+% An unknown procedure in a query is reported against `catch/3`, which
+% called it: the message reads better without.
+without_context(error(existence_error(procedure, PI), _), error(existence_error(procedure, PI), _)) :- !.
+without_context(Error, Error).
+
+shown(Name=_) :-
+    \+ sub_atom(Name, 0, _, _, '_').
+
+answer(Goal, Names, Vars, Limit, Res, Row) :-
+    call_with_inference_limit(user:Goal, Limit, Res0),
+    (   Res0 == inference_limit_exceeded
+    ->  Res = limit,
+        Row = []
+    ;   Res = answer,
+        row(Names, Vars, Row)
+    ).
+
+outcome(Pairs, Max, Names, Answer) :-
+    (   append(Pairs1, [limit-_], Pairs)
+    ->  Limited = true
+    ;   Pairs1 = Pairs,
+        Limited = false
+    ),
+    length(Pairs1, Count),
+    (   Count > Max
+    ->  length(Kept, Max),
+        append(Kept, _, Pairs1),
+        More = true
+    ;   Kept = Pairs1,
+        More = false
+    ),
+    pairs_values(Kept, Rows0),
+    maplist(row_parts, Rows0, Rows, Residuals),
+    (   Limited == true
+    ->  Status = "limit"
+    ;   Kept == []
+    ->  Status = "false"
+    ;   Status = "true"
+    ),
+    Answer = _{status: Status, vars: Names, rows: Rows, residuals: Residuals,
+               more: More}.
+
+row_parts(row(Values, Residual), Values, Residual).
+
+% One answer as text. Variables still unbound are named `_A`, `_B`, … (`_`
+% when they occur once), the same names in every cell; constraints
+% attached to them are listed as goals.
+row(Names, Vars, row(Values, Residual)) :-
+    copy_term(Vars, Copy, Goals0),
+    maplist(unqualified, Goals0, Goals),
+    findall(Texts-Joined,
+            ( maplist(name_query_variable, Names, Copy),
+              name_variables(Copy-Goals),
+              maplist(show, Copy, Texts),
+              maplist(show, Goals, GoalTexts),
+              atomic_list_concat(GoalTexts, ', ', Joined)
+            ),
+            [Values-Residual]).
+
+unqualified(_:Goal, Goal) :- !.
+unqualified(Goal, Goal).
+
+% A variable the query names and the answer leaves unbound shows as its name.
+name_query_variable(Name, Var) :-
+    (   var(Var) -> Var = '$VAR'(Name) ; true ).
+
+name_variables(Term) :-
+    term_singletons(Term, Singles),
+    bind_all(Singles, '_'),
+    term_variables(Term, Shared),
+    name_shared(Shared, 0).
+
+bind_all([], _).
+bind_all([V|Vs], Name) :-
+    V = '$VAR'(Name),
+    bind_all(Vs, Name).
+
+name_shared([], _).
+name_shared([V|Vs], I) :-
+    Letter is 0'A + I mod 26,
+    Suffix is I // 26,
+    char_code(Char, Letter),
+    (   Suffix =:= 0
+    ->  format(atom(Name), '_~w', [Char])
+    ;   format(atom(Name), '_~w~d', [Char, Suffix])
+    ),
+    V = '$VAR'(Name),
+    I1 is I + 1,
+    name_shared(Vs, I1).
+
+show(Term, Text) :-
+    format(string(Text), '~W',
+           [ Term,
+             [ quoted(true), portray(true), numbervars(true), max_depth(30),
+               spacing(next_argument)
+             ]
+           ]).
+
+                /*******************************
+                *         UNDEFINED CALLS      *
+                *******************************/
+
+% Calls in the program to predicates that nothing defines (what
+% library(check)'s list_undefined finds), each with the character offsets of
+% the callee's name in main.pl.
+:- dynamic undefined_call/4.
+
+undefined(Json) :-
+    flush,
+    retractall(undefined_call(_, _, _, _)),
+    use_module(library(prolog_codewalk)),
+    catch(prolog_walk_code([ undefined(trace),
+                             on_trace(pg_playground:found_undefined),
+                             module(user),
+                             source(true)
+                           ]),
+          _, true),
+    findall(_{name: Name, arity: Arity, module: Module, from: From, to: To},
+            undefined_call(Module-Name, Arity, From, To),
+            Calls),
+    to_json(_{calls: Calls}, Json).
+
+found_undefined(Callee, _Caller, Location) :-
+    Location = clause_term_position(Clause, term_position(_, _, From, To, _)),
+    clause_property(Clause, file('/work/main.pl')),
+    strip_module(Callee, Module0, Head),
+    functor(Head, Name, Arity),
+    (   Module0 == user -> Module = '' ; Module = Module0 ),
+    (   undefined_call(Module-Name, Arity, From, To)
+    ->  true
+    ;   assertz(undefined_call(Module-Name, Arity, From, To))
+    ).
+
+                /*******************************
+                *        HOVER, COMPLETION     *
+                *******************************/
+
+% What the program or the system knows about Name/Arity (Arity -1: any).
+hover(Name, Arity, Json) :-
+    findall(Arity1, known_arity(Name, Arity, Arity1), Arities0),
+    sort(Arities0, Arities),
+    findall(Item, ( member(A, Arities), describe(Name, A, Item) ), Items),
+    to_json(_{items: Items}, Json).
+
+known_arity(_, Arity, Arity) :-
+    Arity >= 0,
+    !.
+known_arity(Name, _, Arity) :-
+    (   current_predicate(user:Name/Arity)
+    ;   current_predicate(system:Name/Arity)
+    ;   library_predicate(Name, Arity, _)
+    ).
+
+describe(Name, Arity, Item) :-
+    functor(Head, Name, Arity),
+    (   program_predicate(Head)
+    ->  program_item(Head, Name, Arity, Item)
+    ;   predicate_property(system:Head, built_in)
+    ->  (   predicate_property(system:Head, iso) -> Iso = true ; Iso = false ),
+        Item = _{name: Name, arity: Arity, kind: "built-in", iso: Iso}
+    ;   predicate_property(user:Head, imported_from(Module))
+    ->  Item = _{name: Name, arity: Arity, kind: "library", library: Module}
+    ;   library_predicate(Name, Arity, Path)
+    ->  file_base_name(Path, Base),
+        file_name_extension(Library, _, Base),
+        Item = _{name: Name, arity: Arity, kind: "library", library: Library}
+    ).
+
+program_predicate(Head) :-
+    predicate_property(user:Head, defined),
+    \+ predicate_property(user:Head, imported_from(_)),
+    (   predicate_property(user:Head, file(File)),
+        sub_atom(File, 0, _, _, '/work/')
+    ->  true
+    ;   predicate_property(user:Head, dynamic),
+        \+ predicate_property(user:Head, multifile)
+    ).
+
+program_item(Head, Name, Arity, _{name: Name, arity: Arity, kind: "program",
+                                   dynamic: Dynamic, clauses: Heads,
+                                   total: Total}) :-
+    (   predicate_property(user:Head, dynamic) -> Dynamic = true ; Dynamic = false ),
+    findall(Text, clause_head(Head, Text), All),
+    length(All, Total),
+    (   Total > 8
+    ->  length(Heads, 8),
+        append(Heads, _, All)
+    ;   Heads = All
+    ).
+
+clause_head(Head, Text) :-
+    clause(user:Head, _),
+    copy_term(Head, Copy),
+    numbervars(Copy, 0, _),
+    format(string(Text), '~W.',
+           [Copy, [quoted(true), numbervars(true), spacing(next_argument)]]).
+
+library_predicate(Name, Arity, Path) :-
+    '$autoload':load_library_index(Name, Arity),
+    '$autoload':library_index(Head, _, Path0),
+    functor(Head, Name, Arity),
+    Path = Path0.
+
+% Candidates for the atom being typed: the program's predicates first, then
+% built-ins, then library predicates, grouped by name.
+complete(Prefix, Json) :-
+    findall(Name-Arity-Kind, candidate(Prefix, Name, Arity, Kind), Found0),
+    sort(Found0, Found),
+    group_candidates(Found, Items1),
+    first(60, Items1, Items),
+    to_json(_{items: Items}, Json).
+
+first(N, List, Prefix) :-
+    length(Prefix, N),
+    append(Prefix, _, List),
+    !.
+first(_, List, List).
+
+candidate(Prefix, Name, Arity, "program") :-
+    current_predicate(user:Name/Arity),
+    sub_atom(Name, 0, _, _, Prefix),
+    functor(Head, Name, Arity),
+    program_predicate(Head).
+candidate(Prefix, Name, Arity, "built-in") :-
+    current_predicate(system:Name/Arity),
+    sub_atom(Name, 0, _, _, Prefix),
+    \+ sub_atom(Name, 0, _, _, '$'),
+    functor(Head, Name, Arity),
+    predicate_property(system:Head, built_in),
+    \+ program_predicate(Head).
+candidate(Prefix, Name, Arity, Kind) :-
+    current_predicate(user:Name/Arity),
+    sub_atom(Name, 0, _, _, Prefix),
+    functor(Head, Name, Arity),
+    predicate_property(user:Head, imported_from(Module)),
+    format(string(Kind), 'library(~w)', [Module]).
+candidate(Prefix, Name, Arity, Kind) :-
+    Prefix \== '',
+    '$autoload':load_library_index(_, _),
+    '$autoload':library_index(Head, _, Path),
+    functor(Head, Name, Arity),
+    sub_atom(Name, 0, _, _, Prefix),
+    file_base_name(Path, Base),
+    file_name_extension(Library, _, Base),
+    format(string(Kind), 'library(~w)', [Library]).
+
+group_candidates(Found, Items) :-
+    findall(Name, member(Name-_-_, Found), Names0),
+    sort(Names0, Names),
+    findall(Rank-Item,
+            ( member(Name, Names),
+              findall(Arity-Kind, member(Name-Arity-Kind, Found), Pairs),
+              item(Name, Pairs, Rank, Item)
+            ),
+            Ranked),
+    keysort(Ranked, Sorted),
+    pairs_values(Sorted, Items).
+
+item(Name, Pairs, Rank, _{name: Name, arities: Arities, kind: Kind}) :-
+    findall(A, member(A-_, Pairs), Arities0),
+    sort(Arities0, Arities),
+    (   member(_-"program", Pairs) -> Rank = 0, Kind = "program"
+    ;   member(_-"built-in", Pairs) -> Rank = 1, Kind = "built-in"
+    ;   Pairs = [_-Kind|_], Rank = 2
+    ).
+
+to_json(Dict, Json) :-
+    with_output_to(atom(Json),
+                   json_write_dict(current_output, Dict, [width(0)])).
