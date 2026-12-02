@@ -88,3 +88,59 @@ export async function layoutGraph(data: GraphData): Promise<Layout> {
   });
   return { width: graph.width ?? 0, height: graph.height ?? 0, nodes, edges };
 }
+
+const escapeXml = (text: string) =>
+  text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+
+const num = (n: number) => String(Number(n.toFixed(1)));
+
+/** An edge's path through its points. */
+export function edgePath(points: readonly { x: number; y: number }[]): string {
+  return points.map((p, i) => `${i === 0 ? "M" : "L"}${num(p.x)},${num(p.y)}`).join(" ");
+}
+
+/**
+ * A laid-out graph as one SVG document that stands on its own (D37): the
+ * geometry the UI draws, with presentation attributes instead of classes,
+ * in `currentColor`. As markup in a page it takes the page's text colour;
+ * as an `<img>` it is black on transparent.
+ */
+export function graphSvg(layout: Layout): string {
+  const w = num(layout.width);
+  const h = num(layout.height);
+  const edges = layout.edges.map((e) => {
+    const middle = e.points[Math.floor(e.points.length / 2)];
+    const label =
+      e.label && middle
+        ? `<text x="${num(middle.x)}" y="${num(middle.y)}" fill="currentColor" stroke="none">${escapeXml(e.label)}</text>`
+        : "";
+    return `<g><path d="${edgePath(e.points)}" fill="none" stroke="currentColor" stroke-opacity="0.6" marker-end="url(#a)"/>${label}</g>`;
+  });
+  const nodes = layout.nodes.map(
+    (n) =>
+      `<g><rect x="${num(n.x - n.width / 2)}" y="${num(n.y - n.height / 2)}" width="${num(n.width)}" height="${num(n.height)}" rx="4" fill="none" stroke="currentColor" stroke-opacity="0.4"/>` +
+      `<text x="${num(n.x)}" y="${num(n.y)}" text-anchor="middle" dominant-baseline="central" fill="currentColor">${escapeXml(n.label)}</text></g>`,
+  );
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="ui-monospace, monospace" font-size="13">` +
+    `<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">` +
+    `<path d="M0,0 L10,5 L0,10 z" fill="currentColor" fill-opacity="0.6"/></marker></defs>` +
+    `${edges.join("")}${nodes.join("")}</svg>`
+  );
+}
+
+const svgs = new WeakMap<object, Promise<string>>();
+
+/** A graph item's data as a standalone SVG, laid out once per data object. */
+export function graphDataSvg(data: GraphData): Promise<string> {
+  let svg = svgs.get(data);
+  if (!svg) {
+    svg = layoutGraph(data).then(graphSvg);
+    svgs.set(data, svg);
+  }
+  return svg;
+}
