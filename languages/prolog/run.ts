@@ -49,25 +49,106 @@ const world = (
 
 const MAIN = "/work/main.pl";
 
+/**
+ * The files of a run: hidden and visible context files first, then the
+ * document. Messages name it `main.pl`, whatever the page calls the document.
+ */
+function program(document: { text: string }, context: { role: string; text: string }[]) {
+  const files: Record<string, string> = {};
+  const order: string[] = [];
+  context
+    .filter((c) => c.role === "prelude" || c.role === "setup")
+    .forEach((c, i) => {
+      const path = `/work/part${i}.pl`;
+      files[path] = c.text;
+      order.push(path);
+    });
+  files[MAIN] = document.text;
+  order.push(MAIN);
+  return { files, order };
+}
+
+interface ProofNode {
+  label: string;
+  kind: string;
+  line: number;
+  children: ProofNode[];
+}
+
+/** The proof of the query at the cursor: the clauses that prove its first answer. */
+async function prove(
+  document: { text: string },
+  context: { role: string; text: string }[],
+  at: { line: number } | undefined,
+): Promise<{ status: Status; items: Item[] }> {
+  const { files, order } = program(document, context);
+  const prolog = await fresh(files, { write: () => {} });
+  const loaded = prolog.call("load", "check", order) as Loaded;
+  const own = loaded.queries.filter((q) => q.file === "main.pl" && !q.main);
+  const text = (data: string): { status: Status; items: Item[] } => ({
+    status: "ok",
+    items: [{ kind: "text/plain", data }],
+  });
+  if (own.length === 0) return text("The document has no query (?- Goal.) to prove.\n");
+  // The query the cursor is in, else the nearest one above it, else the first.
+  const line = at?.line ?? 0;
+  const query =
+    own.find((q) => q.start[0] <= line && line <= q.end[0]) ??
+    own.filter((q) => q.end[0] < line).at(-1) ??
+    own[0];
+  if (!query) return text("The document has no query (?- Goal.) to prove.\n");
+  const answer = prolog.call("proof", query.n) as {
+    status: "true" | "false" | "large" | "limit" | "error";
+    tree?: ProofNode;
+  };
+  prolog.flush();
+  const lines = splitLines(document.text);
+  const source = range(lines, query.start, query.end);
+  if (answer.status === "false")
+    return text("The query has no answer, so there is nothing to prove.\n");
+  if (answer.status === "large") return text("The proof has more than 300 steps.\n");
+  if (answer.status === "limit") return text("Stopped after 20 million inferences.\n");
+  if (answer.status === "error" || !answer.tree) return { status: "error", items: [] };
+  const convert = (node: ProofNode, root: boolean): Record<string, unknown> => ({
+    label: node.label,
+    kind: node.kind,
+    // A step stands for the clause it used; the root, for the query.
+    ...(root
+      ? { range: source }
+      : node.line >= 0
+        ? {
+            range: {
+              start: { line: node.line, character: 0 },
+              end: { line: node.line, character: (lines[node.line] ?? "").length },
+            },
+          }
+        : {}),
+    ...(node.children.length > 0
+      ? { children: node.children.map((child) => convert(child, false)) }
+      : {}),
+  });
+  return {
+    status: "ok",
+    items: [
+      {
+        kind: "application/vnd.playground.tree+json",
+        data: convert(answer.tree, true),
+        source,
+      },
+    ],
+  };
+}
+
+type Status = "ok" | "error";
+
 function start(config: Config) {
   serve({
     name: "swipl",
     outputs: config.outputs,
     produce: {
+      proof: ({ document, context, range: at }) => prove(document, context, at?.start),
       run: async ({ document, context, emit }) => {
-        // Hidden and visible context files first, then the document. Messages
-        // name it `main.pl`, whatever the page calls the document.
-        const files: Record<string, string> = {};
-        const order: string[] = [];
-        context
-          .filter((c) => c.role === "prelude" || c.role === "setup")
-          .forEach((c, i) => {
-            const path = `/work/part${i}.pl`;
-            files[path] = c.text;
-            order.push(path);
-          });
-        files[MAIN] = document.text;
-        order.push(MAIN);
+        const { files, order } = program(document, context);
 
         let pending: { stream: Stream; text: string } | undefined;
         let flushed = performance.now();

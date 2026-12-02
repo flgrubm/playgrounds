@@ -7,7 +7,10 @@ const WORD = /[\p{L}\p{N}_]/u;
 const SYMBOL = /[#$&*+\-./:<=>?@^~\\]/;
 
 /** The line's word at `character`: an atom, a variable or a run of symbol characters. */
-export function wordAt(line: string, character: number): { start: number; end: number } | undefined {
+export function wordAt(
+  line: string,
+  character: number,
+): { start: number; end: number } | undefined {
   const test = (c: string | undefined, re: RegExp) => c !== undefined && re.test(c);
   for (const re of [WORD, SYMBOL]) {
     // On a word, or just after one.

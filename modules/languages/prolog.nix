@@ -16,7 +16,8 @@
 # the same files:
 #   lsp   consults the document with only its declarations executed:
 #         diagnostics, hover and completion.
-#   run   consults it for real, then answers each `?- Goal.` of the document.
+#   run   consults it for real, then answers each `?- Goal.` of the document;
+#         and, on demand, the proof of the query at the cursor.
 # Two, not one, so that a program that never ends restarts the runner and not
 # the editor's diagnostics. Both run `runner.pl` (embedded in the scripts).
 #
@@ -49,6 +50,19 @@ let
       "application/vnd.playground.table+json"
     ];
     timeoutMs = 30000;
+  };
+
+  # The proof of the query at the cursor (runner.pl's `proof`).
+  proofOutput = {
+    id = "proof";
+    title = "Proof";
+    triggers = [ "demand" ];
+    needs = "position";
+    kinds = [
+      "application/vnd.playground.tree+json"
+      "text/plain"
+    ];
+    timeoutMs = 20000;
   };
 
   mkPackage =
@@ -135,7 +149,10 @@ let
             ];
           }
         ];
-        outputs = [ runOutput ];
+        outputs = [
+          runOutput
+          proofOutput
+        ];
         examples = [
           {
             name = "Family relations";
@@ -169,7 +186,16 @@ let
         cp ${prolog-swipl}/* $out/
         cp ${prolog-grammar}/prolog.tmLanguage.json ${prolog-grammar}/LICENSE.grammar $out/
         cp ${prolog-licenses}/* $out/
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { outputs = [ runOutput ]; })} $out/config.json
+        cp ${
+          pkgs.writeText "config.json" (
+            builtins.toJSON {
+              outputs = [
+                runOutput
+                proofOutput
+              ];
+            }
+          )
+        } $out/config.json
         cp ${root}/examples/* $out/examples/
       '';
     in

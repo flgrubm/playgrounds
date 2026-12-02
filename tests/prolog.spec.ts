@@ -110,6 +110,19 @@ test("Prolog answers queries as tables, answers hover and completion, and underl
   expect(loop.status).toBe("error");
   expect(loop.text).toContain("inferences");
 
+  // The proof of the query at the cursor: the clauses that prove its first answer.
+  const proof = await page.evaluate(
+    ({ uri, line }) =>
+      window.harness.run("prolog", uri, "proof", { line, character: 3 }).then((r) => ({
+        status: r.result.status,
+        text: JSON.stringify([...r.streamed, ...(r.result.items ?? [])]),
+      })),
+    { uri: URI, line: 7 },
+  );
+  expect(proof.status).toBe("ok");
+  expect(proof.text).toContain("grandparent(tom, ann)");
+  expect(proof.text).toContain("parent(bob, ann)");
+
   // Hover: the program's predicate with its clauses, and a built-in.
   const own = await page.evaluate((uri) => window.harness.hover("prolog", uri, 4, 4), URI);
   expect(JSON.stringify(own)).toContain("grandparent/2");

@@ -12,6 +12,8 @@
                            change how the rest is read (J: queries, notes)
       solve(N, Max, J)     runs the N-th `?- Goal.` of the program: its
                            answers as rows of text
+      proof(N, J)          the proof of the N-th query's first answer, as a
+                           tree of the program's clauses it used
       undefined(J)         the calls to predicates that exist nowhere
       hover(Name, Arity, J), complete(Prefix, J)
                            what the editor asks about the loaded program
@@ -368,6 +370,109 @@ show(Term, Text) :-
                spacing(next_argument)
              ]
            ]).
+
+                /*******************************
+                *             PROOFS           *
+                *******************************/
+
+% The first answer of the N-th query, with the clauses of the program that
+% prove it: a vanilla meta-interpreter. Built-ins and library predicates are
+% leaves, called as they are. A cut is taken as `true`, so a program that
+% needs its cuts to choose the right clause may show another proof than the
+% one it found.
+proof(N, Json) :-
+    found_query(N, Goal, _, _),
+    query_info(N, _, Text),
+    flag(pg_steps, _, 0),
+    Limit = 20000000,
+    catch(call_with_inference_limit(prove_query(Goal, Kids), Limit, Result),
+          Error, true),
+    (   nonvar(Error), Error == pg_too_large
+    ->  Answer = _{status: "large"}
+    ;   nonvar(Error), Error \= unwind(_)
+    ->  asserta(active(run)),
+        print_message(error, Error),
+        retractall(active(_)),
+        flush,
+        Answer = _{status: "error"}
+    ;   nonvar(Error)
+    ->  throw(Error)
+    ;   Result == inference_limit_exceeded
+    ->  Answer = _{status: "limit"}
+    ;   findall(Dict,
+                ( name_variables(Kids),
+                  maplist(tree_dict, Kids, Children),
+                  Dict = _{label: Text, kind: "query", line: -1,
+                           children: Children}
+                ),
+                [Tree]),
+        Answer = _{status: "true", tree: Tree}
+    ),
+    to_json(Answer, Json).
+proof(_, Json) :-
+    to_json(_{status: "false"}, Json).
+
+prove_query(Goal, Kids) :-
+    once(body(Goal, 0, Kids)).
+
+body(Goal, _, _) :-
+    var(Goal),
+    !,
+    throw(error(instantiation_error, _)).
+body(true, _, []) :- !.
+body(!, _, []) :- !.
+body((A, B), D, Kids) :-
+    !,
+    body(A, D, KA),
+    body(B, D, KB),
+    append(KA, KB, Kids).
+body((If -> Then ; Else), D, Kids) :-
+    !,
+    (   body(If, D, KIf)
+    ->  body(Then, D, KThen),
+        append(KIf, KThen, Kids)
+    ;   body(Else, D, Kids)
+    ).
+body((If -> Then), D, Kids) :-
+    !,
+    body(If, D, KIf),
+    body(Then, D, KThen),
+    append(KIf, KThen, Kids).
+body((A ; B), D, Kids) :-
+    !,
+    (   body(A, D, Kids) ; body(B, D, Kids) ).
+body(_:Goal, D, Kids) :-
+    !,
+    body(Goal, D, Kids).
+body(Goal, D, [Tree]) :-
+    prove(Goal, D, Tree).
+
+prove(Goal, D, Tree) :-
+    flag(pg_steps, Steps, Steps + 1),
+    (   Steps >= 300 -> throw(pg_too_large) ; true ),
+    (   callable(Goal), program_predicate(Goal)
+    ->  D < 40,
+        D1 is D + 1,
+        clause(user:Goal, Body, Ref),
+        clause_line(Ref, Line),
+        body(Body, D1, Kids),
+        (   Body == true -> Kind = fact ; Kind = rule ),
+        Tree = node(Goal, Kind, Line, Kids)
+    ;   call(user:Goal),
+        Tree = node(Goal, builtin, -1, [])
+    ).
+
+clause_line(Ref, Line) :-
+    clause_property(Ref, file('/work/main.pl')),
+    clause_property(Ref, line_count(L)),
+    !,
+    Line is L - 1.
+clause_line(_, -1).
+
+tree_dict(node(Goal, Kind, Line, Kids),
+          _{label: Label, kind: Kind, line: Line, children: Children}) :-
+    show(Goal, Label),
+    maplist(tree_dict, Kids, Children).
 
                 /*******************************
                 *         UNDEFINED CALLS      *
