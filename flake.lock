@@ -15,6 +15,47 @@
         "type": "github"
       }
     },
+    "deduxit": {
+      "inputs": {
+        "crane": [
+          "crane"
+        ],
+        "devshell": [
+          "devshell"
+        ],
+        "flake-parts": [
+          "flake-parts"
+        ],
+        "import-tree": [
+          "import-tree"
+        ],
+        "kani": "kani",
+        "nanoyalla": "nanoyalla",
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "rocq-deduxit": "rocq-deduxit",
+        "rust-overlay": [
+          "rust-overlay"
+        ],
+        "treefmt-nix": [
+          "treefmt-nix"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796219242,
+        "narHash": "sha256-rOf5WT8aWlEWIIHNTsCXcXVaSCqclvYKwLGR2KN71o4=",
+        "owner": "deduxit",
+        "repo": "deduxit",
+        "rev": "b726f4fcb200927bd7c9fa2f598dd98caf8226dd",
+        "type": "github"
+      },
+      "original": {
+        "owner": "deduxit",
+        "repo": "deduxit",
+        "type": "github"
+      }
+    },
     "devshell": {
       "inputs": {
         "nixpkgs": [
@@ -123,6 +164,23 @@
         "type": "github"
       }
     },
+    "kani": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1789503837,
+        "narHash": "sha256-6BT2BGgrkeZ5yoLj6ra01kECqbGVJfbkoch1ns7HXH0=",
+        "owner": "model-checking",
+        "repo": "kani",
+        "rev": "0d2328a93f0e0ff66132d6bfa1a7d884877cf862",
+        "type": "github"
+      },
+      "original": {
+        "owner": "model-checking",
+        "ref": "kani-0.68.0",
+        "repo": "kani",
+        "type": "github"
+      }
+    },
     "koka-dev": {
       "flake": false,
       "locked": {
@@ -153,6 +211,23 @@
       "original": {
         "owner": "dune-universe",
         "repo": "mirage-opam-overlays",
+        "type": "github"
+      }
+    },
+    "nanoyalla": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1744023336,
+        "narHash": "sha256-r8VqJAoVCmRkHopZHC8NmANna9LFqZ4d/N3gQL+fTj4=",
+        "owner": "ComputerAidedLL",
+        "repo": "click-and-collect",
+        "rev": "6b1c25ff30a1c1dbfccdc0c1cebc272a67ab0137",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ComputerAidedLL",
+        "repo": "click-and-collect",
+        "rev": "6b1c25ff30a1c1dbfccdc0c1cebc272a67ab0137",
         "type": "github"
       }
     },
@@ -279,9 +354,48 @@
         "type": "github"
       }
     },
+    "rocq-deduxit": {
+      "inputs": {
+        "flake-parts": [
+          "deduxit",
+          "flake-parts"
+        ],
+        "import-tree": [
+          "deduxit",
+          "import-tree"
+        ],
+        "nanoyalla": [
+          "deduxit",
+          "nanoyalla"
+        ],
+        "nixpkgs": [
+          "deduxit",
+          "nixpkgs"
+        ],
+        "treefmt-nix": [
+          "deduxit",
+          "treefmt-nix"
+        ],
+        "yalla": "yalla"
+      },
+      "locked": {
+        "lastModified": 1795872152,
+        "narHash": "sha256-73S7rnK6xzULIaaa1xtZqBNTEEzoBNecCsJZwd/sMoA=",
+        "owner": "deduxit",
+        "repo": "rocq-deduxit",
+        "rev": "27d5191acf89aafb79ff71a6acf2b759e6600ee8",
+        "type": "github"
+      },
+      "original": {
+        "owner": "deduxit",
+        "repo": "rocq-deduxit",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "crane": "crane",
+        "deduxit": "deduxit",
         "devshell": "devshell",
         "flake-parts": "flake-parts",
         "ghc-wasm-meta": "ghc-wasm-meta",
@@ -362,6 +476,23 @@
       "original": {
         "owner": "numtide",
         "repo": "treefmt-nix",
+        "type": "github"
+      }
+    },
+    "yalla": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1776080721,
+        "narHash": "sha256-e7zGsQfe20WVwqDQFE1WQ4Rk7cABv8gj8awbALe1Rlw=",
+        "owner": "olaure01",
+        "repo": "yalla",
+        "rev": "a138437625f5bb39221cd6171b7dc464e15bbf8b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "olaure01",
+        "repo": "yalla",
+        "rev": "a138437625f5bb39221cd6171b7dc464e15bbf8b",
         "type": "github"
       }
     }
