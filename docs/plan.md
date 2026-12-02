@@ -1805,11 +1805,15 @@ evaluated. 1.17.0 is under 14 days old (`.npmrc`), hence 1.16.0.
   knows SQLite's keywords, types, quoted names (`"x"`, `` `x` ``, `[x]`), parameters and
   comments, and has no licence question.
 - **Sizes** (brotli): `sql-wasm.wasm` 291 kB (688 kB unpacked), `sql-wasm.js` 15 kB, the two
-  workers' own code 9.5 and 7.7 kB: 326 kB in all. A reader downloads the language worker and
+  workers' own code 9.5 and 7.9 kB: 327 kB in all. A reader downloads the language worker and
   the run worker, the module being the same file in both.
 - **Limits.** Integers beyond 2^53 lose precision (sql.js returns JavaScript numbers). No
-  FTS5, no `ATTACH` of files, no loadable extensions (the build has JSON and math functions,
-  window functions and recursive queries). The database is in memory and ends with the run.
+  FTS5, no loadable extensions (the build has JSON and math functions, window functions and
+  recursive queries). The database is in memory and ends with the run: `ATTACH` accepts only
+  `':memory:'` and `VACUUM INTO` is refused, because a file they wrote would stay in the run
+  worker's memory file system for the next run. A text value shows its first 2000 characters.
+  A view that SQLite cannot expand (`too many references`, from views nested in views) is a
+  diagnostic, and the schema stays as it was.
   Diagnostics do not see what only a run shows: a constraint violation, a data-dependent error.
 - **Tested.** `sql-conformance` (a syntax error, hover, completion, each example, cancellation),
   `sql-examples`, Vitest for the lexer, the statement splitter, diagnostics, schema, hover and
