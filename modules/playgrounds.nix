@@ -1,23 +1,32 @@
 # Playgrounds for a site, and the flake module other flakes use to get them
 # (docs/plan.md D17, D19).
 #
-#   lib.mkPlaygrounds { pkgs, base ? "/playgrounds/", packages }
+#   lib.mkPlaygrounds { pkgs, base ? "/playgrounds/", precompress ? false, packages }
 #       A directory to serve at `base`: the frame documents, the element,
 #       each package in a directory named by its content, index.json, and
 #       headers/{_headers,nginx.conf,Caddyfile} (packages/build/site.ts).
+#       `precompress` adds a brotli `<file>.br` beside each file a host
+#       would compress, and headers that serve them from nginx and Caddy.
 #   flake.playgroundEngines.<id> = pkgs: args: package
 #       How a language's package is built with arguments (such as OCaml's
 #       `libraries'); a language's module adds its own.
 #   flakeModules.default
 #       For dendritic consumers, per system:
 #         playgrounds.languages.<id> = { enable = true; …args };
+#       The engines' collection arguments merge across modules: `libraries`,
+#       `modules`, `sources` (lists concatenate, attribute sets join by
+#       name), `packages` and `extensions` (lists; a function of
+#       `pkgs.haskellPackages` becomes its list). So a project's module can
+#       add its libraries beside a site's own.
 #         playgrounds.custom.<id> = <a package from lib.mkLanguage>;
 #         playgrounds.base = "/playgrounds/";
+#         playgrounds.precompress = false;
 #       gives packages.playgrounds.
 #
 #   packages.echo           the conformance kit's echo language, as a demo
 #   packages.playgrounds    this flake's own, with every language it builds
 #   checks.playgrounds      it assembles, and index.json lists each package
+#   checks.playgrounds-nested   echo under a nested base, precompressed
 #   checks.flake-module     a consumer flake that enables the same languages
 #                           through flakeModules.default gets the same packages
 {
@@ -41,12 +50,14 @@ let
     {
       pkgs,
       base ? "/playgrounds/",
+      precompress ? false,
       packages,
     }:
     withSystem pkgs.stdenv.hostPlatform.system (
       { config, ... }:
       pkgs.runCommand "playgrounds" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
-        node ${tools}/packages/build/site.ts $out ${lib.escapeShellArg base} \
+        node ${tools}/packages/build/site.ts ${lib.optionalString precompress "--precompress"} \
+          $out ${lib.escapeShellArg base} \
           ${config.packages.frame} ${config.packages.element} ${lib.escapeShellArgs packages}
       ''
     );
@@ -78,9 +89,21 @@ let
                 lib.optionalString (args != { }) " that takes arguments"
               }";
           enabled = lib.filterAttrs (_: l: l.enable) cfg.languages;
-          packages =
-            lib.mapAttrsToList (id: l: builtIn id (removeAttrs l [ "enable" ])) enabled
-            ++ lib.attrValues cfg.custom;
+          # An engine's arguments: those set, its defaults for the rest.
+          argsOf = l: lib.filterAttrs (_: v: v != null) (removeAttrs l [ "enable" ]);
+          packages = lib.mapAttrsToList (id: l: builtIn id (argsOf l)) enabled ++ lib.attrValues cfg.custom;
+          # Collections that several modules may add to.
+          collection = lib.types.nullOr (
+            lib.types.either (lib.types.listOf lib.types.raw) (lib.types.attrsOf lib.types.raw)
+          );
+          list = lib.types.nullOr (lib.types.listOf lib.types.raw);
+          collectionOption =
+            description:
+            lib.mkOption {
+              type = collection;
+              default = null;
+              inherit description;
+            };
         in
         {
           options.playgrounds = {
@@ -89,11 +112,35 @@ let
               default = "/playgrounds/";
               description = "Where the site serves the playgrounds.";
             };
+            precompress = lib.mkOption {
+              type = lib.types.bool;
+              default = false;
+              description = "Write a brotli `<file>.br` beside each file a host would compress, for nginx (ngx_brotli) and Caddy.";
+            };
             languages = lib.mkOption {
               type = lib.types.attrsOf (
                 lib.types.submodule {
                   freeformType = lib.types.attrsOf lib.types.raw;
-                  options.enable = lib.mkEnableOption "this built-in language";
+                  options = {
+                    enable = lib.mkEnableOption "this built-in language";
+                    libraries = collectionOption "Libraries to build in (OCaml: a list; OxCaml: by name).";
+                    modules = collectionOption "Modules to build in (Agda: a list; Koka, Effekt: by name).";
+                    sources = collectionOption "Sources to build in, by name (OxCaml).";
+                    packages = lib.mkOption {
+                      type = lib.types.nullOr (
+                        lib.types.coercedTo (lib.types.functionTo (lib.types.listOf lib.types.raw)) (
+                          f: f pkgs.haskellPackages
+                        ) (lib.types.listOf lib.types.raw)
+                      );
+                      default = null;
+                      description = "Hackage packages, as names, packages, or a function of `pkgs.haskellPackages` (Haskell).";
+                    };
+                    extensions = lib.mkOption {
+                      type = list;
+                      default = null;
+                      description = "Language extensions on by default (Haskell).";
+                    };
+                  };
                 }
               );
               default = { };
@@ -108,7 +155,7 @@ let
           config.packages = lib.mkIf (packages != [ ]) {
             playgrounds = self.lib.mkPlaygrounds {
               inherit pkgs packages;
-              inherit (cfg) base;
+              inherit (cfg) base precompress;
             };
           };
         }
@@ -213,6 +260,106 @@ in
             diff <(sorted ${consumer.packages.${system}.playgrounds}) <(sorted ${config.packages.playgrounds})
             touch $out
           '';
+
+        # Two modules add to one engine's collections: their values merge.
+        checks.flake-module-merge =
+          let
+            consumer =
+              inputs.flake-parts.lib.mkFlake
+                {
+                  inputs = {
+                    inherit (inputs) nixpkgs flake-parts;
+                    self = {
+                      outPath = ./.;
+                      inputs = { };
+                    };
+                  };
+                }
+                {
+                  debug = true;
+                  systems = [ system ];
+                  imports = [
+                    inputs.self.flakeModules.default
+                    {
+                      perSystem.playgrounds.languages = {
+                        ocaml.libraries = [ "a" ];
+                        koka.modules.x = "x.kk";
+                        haskell.packages = [ "lens" ];
+                      };
+                    }
+                    {
+                      perSystem.playgrounds.languages = {
+                        ocaml.libraries = [ "b" ];
+                        koka.modules.y = "y.kk";
+                        haskell.packages = _: [ "optics" ];
+                        haskell.language = "GHC2021";
+                      };
+                    }
+                  ];
+                  perSystem._module.args.pkgs = pkgs;
+                };
+            languages = consumer.allSystems.${system}.playgrounds.languages;
+            got = {
+              ocaml = lib.sort lib.lessThan languages.ocaml.libraries;
+              koka = languages.koka.modules;
+              haskell = lib.sort lib.lessThan languages.haskell.packages;
+              inherit (languages.haskell) language;
+            };
+            want = {
+              ocaml = [
+                "a"
+                "b"
+              ];
+              koka = {
+                x = "x.kk";
+                y = "y.kk";
+              };
+              haskell = [
+                "lens"
+                "optics"
+              ];
+              language = "GHC2021";
+            };
+          in
+          assert lib.assertMsg (got == want) "merged engine arguments: ${builtins.toJSON got}";
+          pkgs.runCommand "check-flake-module-merge" { } "touch $out";
+
+        checks.playgrounds-nested =
+          let
+            nested = mkPlaygrounds {
+              inherit pkgs;
+              base = "/chat/playgrounds/";
+              precompress = true;
+              packages = [ echo ];
+            };
+          in
+          pkgs.runCommand "check-playgrounds-nested"
+            {
+              nativeBuildInputs = [
+                pkgs.jq
+                pkgs.brotli
+              ];
+            }
+            ''
+              dir=${nested}
+              path=$(jq -r '.packages[0].path' "$dir/index.json")
+              # Every rule is under the nested base; each frame document has its own.
+              for f in $(jq -r '.[].path' "$dir/frames.json"); do
+                grep -qx "/chat/playgrounds/$f" "$dir/headers/_headers"
+                [ -s "$dir/$f.br" ] || { echo "no $f.br" >&2; exit 1; }
+              done
+              grep -qx "/chat/playgrounds/packages/\*" "$dir/headers/_headers"
+              grep -q "location ^~ /chat/playgrounds/packages/" "$dir/headers/nginx.conf"
+              grep -q "brotli_static on;" "$dir/headers/nginx.conf"
+              grep -q "precompressed br" "$dir/headers/Caddyfile"
+              ! grep -v '^\(/chat/playgrounds/\|  \)' "$dir/headers/_headers"
+              # A sibling decodes to its file; the headers have none.
+              for f in index.json frames.json element/code-playground.js "$path"manifest.json "$path"server.js; do
+                brotli -dc "$dir/$f.br" | cmp - "$dir/$f"
+              done
+              [ -z "$(find "$dir/headers" -name '*.br')" ]
+              touch $out
+            '';
 
         checks.playgrounds = pkgs.runCommand "check-playgrounds" { nativeBuildInputs = [ pkgs.jq ]; } ''
           dir=${config.packages.playgrounds}
