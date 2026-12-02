@@ -11,6 +11,7 @@ import { flush } from "../../packages/core/flush.ts";
 import { languageClient, sanitize } from "../../packages/core/lsp.ts";
 import { Client } from "../../packages/core/rpc.ts";
 import { openFrame } from "../../packages/core/sandbox.ts";
+import { browserStorage } from "../../packages/core/storage.ts";
 import {
   formatIssues,
   type Item,
@@ -181,6 +182,7 @@ const harness = {
     });
   },
   sanitize,
+  browserStorage,
   text: (id: string) => editors.get(id)?.text(),
   trace: () => [...trace],
   focused: () => {

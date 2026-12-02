@@ -43,6 +43,7 @@ export class Registry {
   #index: Promise<IndexEntry[]> | undefined;
   #frames: Promise<Frames> | undefined;
   readonly #languages = new Map<string, Promise<Language>>();
+  readonly #renderers = new Map<string, Promise<Blob>>();
 
   constructor(base: string | URL) {
     this.#baseInput = base;
@@ -60,12 +61,20 @@ export class Registry {
     return response.json();
   }
 
-  #renderers = new Map<string, Promise<Blob>>();
+  /** `frames.json`, fetched once; a failed fetch is tried again at the next use. */
+  #framesOf(): Promise<Frames> {
+    this.#frames ??= (this.#json(new URL("frames.json", this.base)) as Promise<Frames>).catch(
+      (error: unknown) => {
+        this.#frames = undefined;
+        throw error;
+      },
+    );
+    return this.#frames;
+  }
 
   /** The renderer frame document's URL (D13). */
   async rendererFrame(): Promise<string> {
-    this.#frames ??= this.#json(new URL("frames.json", this.base)) as Promise<Frames>;
-    return new URL((await this.#frames).render.path, this.base).href;
+    return new URL((await this.#framesOf()).render.path, this.base).href;
   }
 
   /**
@@ -83,15 +92,19 @@ export class Registry {
         return new Blob([await r.arrayBuffer()], { type: "text/javascript" });
       });
       this.#renderers.set(url, module);
+      module.catch(() => this.#renderers.delete(url));
     }
     return module;
   }
 
   /** The packages this base offers. */
   index(): Promise<IndexEntry[]> {
-    this.#index ??= this.#json(new URL("index.json", this.base)).then(
-      (data) => (data as { packages: IndexEntry[] }).packages,
-    );
+    this.#index ??= this.#json(new URL("index.json", this.base))
+      .then((data) => (data as { packages: IndexEntry[] }).packages)
+      .catch((error: unknown) => {
+        this.#index = undefined;
+        throw error;
+      });
     return this.#index;
   }
 
@@ -120,8 +133,7 @@ export class Registry {
     if (!result.ok) throw new Error(`${entry.id}: ${formatIssues(result.issues)}`);
     const manifest = result.value;
     const grammar = (await this.#json(new URL(manifest.grammar.path, base))) as Grammar;
-    this.#frames ??= this.#json(new URL("frames.json", this.base)) as Promise<Frames>;
-    const frames = await this.#frames;
+    const frames = await this.#framesOf();
     const engine = new Engine({
       manifest,
       base,

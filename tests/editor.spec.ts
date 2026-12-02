@@ -58,7 +58,13 @@ test("a server's Markdown is reduced to formatting and safe links", async ({ pag
   expect(await clean('<a href="https://example.org/" onclick="x()">l</a>')).toBe(
     '<a href="https://example.org/" rel="noopener noreferrer" target="_blank">l</a>',
   );
-  for (const href of ["javascript:x()", " JaVaScRiPt:x()", "data:text/html,x", "//evil.test/", "x.html"])
+  for (const href of [
+    "javascript:x()",
+    " JaVaScRiPt:x()",
+    "data:text/html,x",
+    "//evil.test/",
+    "x.html",
+  ])
     expect(await clean(`<a href="${href}">l</a>`)).toBe(
       '<a rel="noopener noreferrer" target="_blank">l</a>',
     );
@@ -66,12 +72,12 @@ test("a server's Markdown is reduced to formatting and safe links", async ({ pag
   for (const html of [
     "<script>x()</script>",
     '<img src="https://evil.test/x" onerror="x()">',
-    "<svg><a href=\"https://evil.test/\">s</a></svg>",
+    '<svg><a href="https://evil.test/">s</a></svg>',
     "<math><mi>x</mi></math>",
     '<video src="https://evil.test/v"></video>',
     '<form action="https://evil.test/"><input name="q"></form>',
     "<style>*{}</style>",
-    "<iframe srcdoc=\"x\"></iframe>",
+    '<iframe srcdoc="x"></iframe>',
   ])
     expect(await clean(`<div>${html}</div>`)).toBe("<div></div>");
   // A raw-text parent must not let the next parse end an attribute early.
@@ -81,6 +87,37 @@ test("a server's Markdown is reduced to formatting and safe links", async ({ pag
   // Unknown elements lose their markup and keep their text.
   expect(await clean("<custom-tag>kept <b>bold</b></custom-tag>")).toBe("kept <b>bold</b>");
   // Whatever comes out has no script, handler or style attribute when parsed again.
-  const out = await clean('<b onmouseover="x()" style="a:b">x</b><a ping="https://evil.test/" href="#f">y</a>');
+  const out = await clean(
+    '<b onmouseover="x()" style="a:b">x</b><a ping="https://evil.test/" href="#f">y</a>',
+  );
   expect(out).not.toMatch(/onmouseover|style=|ping=/);
+});
+
+test("browser storage keeps programs, and of two saves from one version only one wins", async ({
+  page,
+}) => {
+  await page.goto(`${SITE}/`);
+  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  const result = await page.evaluate(async () => {
+    const storage = window.harness.browserStorage(`test-${crypto.randomUUID()}`);
+    const program = (text: string) => ({ language: "echo", files: [{ name: "a", text }] });
+    const first = await storage.save("k", program("1"));
+    const loaded = await storage.load("k");
+    const saves = await Promise.allSettled([
+      storage.save("k", program("2"), first.version),
+      storage.save("k", program("3"), first.version),
+    ]);
+    return {
+      loaded: loaded?.files[0]?.text,
+      sameVersion: loaded?.version === first.version,
+      states: saves.map((s) => s.status),
+      reason: saves.flatMap((s) => (s.status === "rejected" ? [String(s.reason)] : [])),
+      kept: (await storage.load("k"))?.files[0]?.text,
+      listed: (await storage.list()).entries.length,
+    };
+  });
+  expect(result).toMatchObject({ loaded: "1", sameVersion: true, listed: 1 });
+  expect(result.states.toSorted()).toEqual(["fulfilled", "rejected"]);
+  expect(result.reason[0]).toContain("changed since it was loaded");
+  expect(["2", "3"]).toContain(result.kept);
 });

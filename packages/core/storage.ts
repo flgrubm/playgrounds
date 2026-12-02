@@ -109,18 +109,36 @@ export function browserStorage(name = "playgrounds"): Storage {
     },
     save: async (key, program, expected) => {
       const k = key ?? crypto.randomUUID();
-      if (expected !== undefined) {
-        const current = await run("readonly", (s) => s.get(k) as IDBRequest<Stored | undefined>);
-        if (current && current.version !== expected)
-          throw new Conflict(`${k} changed since it was loaded`);
-      }
       const stored = {
         ...program,
         key: k,
         updated: new Date().toISOString(),
         version: crypto.randomUUID(),
       };
-      await run("readwrite", (s) => s.put(stored, k));
+      // Check and write in one transaction: another tab cannot save in between.
+      const db = await open();
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const tx = db.transaction("programs", "readwrite");
+          const store = tx.objectStore("programs");
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error ?? new Error("the save was aborted"));
+          if (expected === undefined) {
+            store.put(stored, k);
+            return;
+          }
+          const current = store.get(k) as IDBRequest<Stored | undefined>;
+          current.onsuccess = () => {
+            if (current.result && current.result.version !== expected) {
+              reject(new Conflict(`${k} changed since it was loaded`));
+              tx.abort();
+            } else store.put(stored, k);
+          };
+        });
+      } finally {
+        db.close();
+      }
       return { key: k, updated: stored.updated, version: stored.version };
     },
     delete: async (key) => {
@@ -198,39 +216,69 @@ export function httpStorage(
   };
 }
 
-const toBase64Url = (bytes: Uint8Array<ArrayBuffer>) =>
-  btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
+const toBase64Url = (bytes: Uint8Array<ArrayBuffer>) => {
+  // In slices: spreading a large array into one call overflows the stack.
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+};
 const fromBase64Url = (text: string) =>
   Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
 
-async function through(
-  data: Uint8Array<ArrayBuffer>,
-  stream: CompressionStream | DecompressionStream,
-): Promise<Uint8Array<ArrayBuffer>> {
-  const out = new Response(new Blob([data]).stream().pipeThrough(stream));
-  return new Uint8Array(await out.arrayBuffer());
+/** The most a share link may unpack to. */
+const MAX_UNPACKED = 1_000_000;
+
+/** All of `stream`, or undefined as soon as it passes `limit` bytes (a link can be a decompression bomb). */
+async function readUpTo(
+  stream: ReadableStream<Uint8Array>,
+  limit: number,
+): Promise<Uint8Array<ArrayBuffer> | undefined> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out;
 }
 
 /** A program as a URL fragment value (deflate-raw, base64url); the fragment never reaches a server. */
 export async function encodeProgram(program: Program): Promise<string> {
   const bytes = new TextEncoder().encode(JSON.stringify(program));
-  return toBase64Url(await through(bytes, new CompressionStream("deflate-raw")));
+  const packed = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+  return toBase64Url((await readUpTo(packed, Number.POSITIVE_INFINITY)) as Uint8Array<ArrayBuffer>);
 }
 
 /** The program in a fragment value, or undefined if it is not one; at most 1 MB unpacked. */
 export async function decodeProgram(value: string): Promise<Program | undefined> {
   try {
-    const bytes = await through(fromBase64Url(value), new DecompressionStream("deflate-raw"));
-    if (bytes.byteLength > 1_000_000) return undefined;
+    const unpacked = new Blob([fromBase64Url(value)])
+      .stream()
+      .pipeThrough(new DecompressionStream("deflate-raw"));
+    const bytes = await readUpTo(unpacked, MAX_UNPACKED);
+    if (!bytes) return undefined;
     const data = JSON.parse(new TextDecoder().decode(bytes)) as Program;
     const valid =
       typeof data.language === "string" &&
       Array.isArray(data.files) &&
       data.files.every((f) => typeof f?.name === "string" && typeof f?.text === "string");
-    return valid ? { language: data.language, files: data.files } : undefined;
+    return valid
+      ? { language: data.language, files: data.files.map(({ name, text }) => ({ name, text })) }
+      : undefined;
   } catch {
     return undefined;
   }

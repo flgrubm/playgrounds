@@ -74,3 +74,25 @@ describe("the HTTP adapter", () => {
     expect(b.seen.at(-1)).toBe("GET /api/programs?prefix=a%2F Bearer t");
   });
 });
+
+describe("share links of any size", () => {
+  it("carry a program far larger than one call can spread", async () => {
+    // Incompressible text, so that the link itself is long.
+    let seed = 1;
+    const text = Array.from({ length: 400_000 }, () => {
+      seed = (seed * 48271) % 2147483647;
+      return String.fromCharCode(33 + (seed % 90));
+    }).join("");
+    const big: Program = { language: "ocaml", files: [{ name: "main.ml", text }] };
+    expect(await decodeProgram(await encodeProgram(big))).toEqual(big);
+  });
+
+  it("are refused when they unpack past a megabyte, however small the link", async () => {
+    const bomb = await encodeProgram({
+      language: "ocaml",
+      files: [{ name: "main.ml", text: " ".repeat(5_000_000) }],
+    });
+    expect(bomb.length).toBeLessThan(10_000);
+    expect(await decodeProgram(bomb)).toBeUndefined();
+  });
+});
