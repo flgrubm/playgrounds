@@ -2142,11 +2142,22 @@ ranges, hover and completion from `typst-ide`; an outline lists the headings.
 - **Size:** 7.5 MB brotli: the module 6.0 MB (23 MB on disk; most is Typst's bibliography
   styles, syntax definitions and Unicode data inside the library), fonts 1.5 MB.
 - **Licences:** the package's code GPL-3.0-or-later; typst and its crates Apache-2.0, MIT,
-  BSD-2-Clause, BSD-3-Clause, Zlib, Unicode-3.0, 0BSD, CC0-1.0, Unlicense or alike, all as
-  options GPL-3.0 allows (`typst.crates.txt` lists every crate). typst-assets' HTML and MathML
-  tables are CC0, BSD-3-Clause and the W3C Document licence (data derived from the
-  specifications; the author allowed it, 2026-12-02). Fonts as above;
-  their notices and texts ship in `fonts.NOTICE.txt` and `licenses/`.
+  BSD-2-Clause, BSD-3-Clause, Zlib, Unicode-3.0, 0BSD, CC0-1.0, Unlicense or alike, all
+  GPL-3.0-compatible (`typst.crates.txt` lists every crate with its licence). typst-assets'
+  HTML and MathML tables are CC0, BSD-3-Clause and the W3C Document licence (data derived from
+  the specifications; the author allowed it, 2026-12-02): the crate's `NOTICE`, with the
+  licence's text, ships as `typst-assets.NOTICE.txt`. The manifest's `license` names each
+  licence a file of the package is under and none of the `OR` alternatives (so MIT, Zlib,
+  Unicode-3.0, BSD-2-Clause, and `LicenseRef-W3C-Document`, which has no SPDX id). Fonts as
+  above; their notices and texts ship in `fonts.NOTICE.txt` and `licenses/`. The texts of the
+  MIT and BSD crates are not shipped, as for the Rust and Gleam packages.
+- **Limits.** Typst caps a `while` loop at 10 000 iterations and function calls, show rules
+  and layout at fixed depths (the module's stack is 16 MiB for them); nothing caps a `for`
+  over a long range or heavy layout. Such a document is the host's timeout (30 s for Run),
+  which restarts the worker. A compile after an edit has no timeout of its own, since
+  diagnostics are a notification: a document that takes minutes holds the worker until it
+  ends. A panic aborts the module; the frame sees the failure and the host restarts the
+  worker (D7).
 - **Checks:** `typst-conformance`, `typst-examples` (`languages/typst/check.ts`: pages
   with drawn glyphs, the error at its line, UTF-16 columns, hidden files, no files and no
   packages, outline, hover, completion), `typst-tests` (`cargo test`), `typst-wasm-bindgen`;

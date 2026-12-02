@@ -66,5 +66,5 @@
       "status": "error"
     }
   ],
-  "license": "GPL-3.0-or-later AND Apache-2.0"
+  "license": "GPL-3.0-or-later AND Apache-2.0 AND MIT AND BSD-2-Clause AND Zlib AND Unicode-3.0 AND CC0-1.0 AND LicenseRef-W3C-Document"
 }

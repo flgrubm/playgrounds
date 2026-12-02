@@ -47,9 +47,11 @@
 # (OFL-1.1, which the author allowed for fonts, 2026-12-02) for formulas (docs/plan.md D47).
 #
 # Licences: Typst and its crates are Apache-2.0, MIT, BSD, Zlib, Unicode-3.0 and alike
-# (crates.txt names every crate the module links); typst-assets' data for HTML and MathML
-# export is CC0, BSD-3-Clause and the W3C Document licence. The grammar is tinymist's
-# (Apache-2.0). The fonts' licences join the manifest's.
+# (typst.crates.txt names every crate the module links, with its licence). typst-assets' data
+# for HTML and MathML export is CC0 and the W3C Document licence, whose text ships in
+# typst-assets.NOTICE.txt. The grammar is tinymist's (Apache-2.0, typst.tmLanguage.LICENSE).
+# The fonts' notices are in fonts.NOTICE.txt and licenses/, and their licences join the
+# manifest's.
 {
   config,
   inputs,
@@ -182,6 +184,7 @@ let
         mkdir -p $out/examples $out/fonts $out/licenses
         cp ${typst-worker}/server.js ${typst-worker}/typst_playground_bg.wasm $out/
         cp ${typst-wasm}/crates.txt $out/typst.crates.txt
+        cp ${typst-wasm}/typst-assets.NOTICE $out/typst-assets.NOTICE.txt
         cp ${typst-grammar}/typst.tmLanguage.json ${typst-grammar}/typst.tmLanguage.LICENSE $out/
         cp ${fontsJson} $out/fonts.json
         ${lib.concatMapStrings installFont fonts}
@@ -258,6 +261,11 @@ in
                   | $m.packages | map(select(.id as $i | $ids | index($i)))
                   | sort_by(.name, .version) | .[]
                   | "\(.name) \(.version) \(.license // "unknown")"' > $out/crates.txt
+              # typst-assets' notices: the W3C Document licence asks for its text with the data.
+              cargo metadata --format-version 1 --locked --offline \
+                --filter-platform wasm32-unknown-unknown |
+                jq -r '.packages[] | select(.name == "typst-assets") | .manifest_path' |
+                xargs dirname | xargs -I{} cp {}/NOTICE $out/typst-assets.NOTICE
             '';
           }
         );
