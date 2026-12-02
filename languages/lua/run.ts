@@ -1,0 +1,134 @@
+/**
+ * The run worker of the Lua package: serves `run` and `bytecode` with Lua
+ * 5.5 built to WebAssembly (lua.wasm, playground.c). `run` executes the
+ * program in a fresh state and streams what it writes (`print`, `io.write`)
+ * as `text/x-ansi`; a runtime or syntax error ends it with its message and
+ * traceback on stderr, status `error`, and a diagnostic at its line.
+ * `bytecode` lists the compiled chunk as `luac -l -l` does, each instruction
+ * linked to its line.
+ *
+ * Nothing can interrupt Lua from outside, so a program that never ends is the
+ * host's timeout, which restarts this worker (docs/protocol.md §4.4).
+ */
+import type { Item, OutputDecl } from "../../packages/protocol/index.ts";
+import { serve } from "../../packages/worker/index.ts";
+import { loadEngine } from "./engine.ts";
+import { locate, syntaxRange, tidyListing, tidyTraceback } from "./messages.ts";
+import PRELUDE from "./prelude.lua?raw";
+
+interface Config {
+  outputs: OutputDecl[];
+}
+
+type Stream = "stdout" | "stderr";
+
+const world = (
+  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
+).playground;
+
+async function start(config: Config) {
+  const engine = await loadEngine(await fetch("lua.wasm").then((r) => r.arrayBuffer()));
+
+  serve({
+    name: "lua",
+    version: engine.version,
+    outputs: config.outputs,
+    produce: {
+      run: ({ document, context, emit }) => {
+        // Hidden and visible context files come first, in the same chunk, so
+        // that a function they define is the program's. Lines then shift by
+        // the context's: with none, as the page's author usually leaves it,
+        // they are the document's own.
+        const before = context
+          .filter((c) => c.role === "prelude" || c.role === "setup")
+          .map((c) => c.text.replace(/\n?$/, "\n"))
+          .join("");
+        const offset = before.split("\n").length - 1;
+        const code = before + document.text;
+
+        let pending: { stream: Stream; text: string } | undefined;
+        let flushed = performance.now();
+        const flush = () => {
+          if (pending === undefined) return;
+          const item: Item = { kind: "text/x-ansi", data: pending };
+          pending = undefined;
+          flushed = performance.now();
+          emit([item]);
+        };
+        const outcome = (() => {
+          try {
+            return engine.run(PRELUDE, code, (stream, text) => {
+              const name: Stream = stream === 2 ? "stderr" : "stdout";
+              if (pending !== undefined && pending.stream !== name) flush();
+              pending = { stream: name, text: (pending?.text ?? "") + text };
+              if (performance.now() - flushed > 40) flush();
+            });
+          } finally {
+            flush();
+          }
+        })();
+        if (outcome.status === 0) return "ok";
+
+        const message = tidyTraceback(outcome.text);
+        const located = locate(outcome.text);
+        const line = located === undefined ? undefined : located.line - offset;
+        const items: Item[] = [
+          {
+            kind: "text/x-ansi",
+            data: { stream: "stderr", text: `lua: ${message}\n` },
+          },
+        ];
+        if (located !== undefined && line !== undefined && line >= 0) {
+          const range = syntaxRange(document.text, { ...located, line });
+          items.push({
+            kind: "application/vnd.playground.diagnostics+json",
+            data: [{ range, severity: 1, source: "lua", message: located.message }],
+          });
+        }
+        return { status: "error", items };
+      },
+
+      bytecode: ({ document }) => {
+        const outcome = engine.list(document.text);
+        if (outcome.status !== 0)
+          return {
+            status: "error",
+            items: [
+              {
+                kind: "text/x-ansi",
+                data: { stream: "stderr", text: `${outcome.text}\n` },
+              },
+            ],
+          };
+        const listing = tidyListing(outcome.text);
+        const lines = listing.text.split("\n");
+        const source = document.text.split(/\r\n|\r|\n/);
+        const mappings = listing.lines.map((l) => ({
+          from: {
+            start: { line: l.line, character: 0 },
+            end: { line: l.line, character: (lines[l.line] ?? "").length },
+          },
+          to: {
+            start: { line: l.source, character: 0 },
+            end: { line: l.source, character: (source[l.source] ?? "").length },
+          },
+        }));
+        return {
+          status: "ok",
+          items: [
+            {
+              kind: "application/vnd.playground.code+json",
+              data: { language: "text", text: listing.text, mappings },
+            },
+          ],
+        };
+      },
+    },
+  });
+}
+
+world.starting(
+  fetch("config.json")
+    .then((r) => r.json() as Promise<Config>)
+    .then(start),
+);
