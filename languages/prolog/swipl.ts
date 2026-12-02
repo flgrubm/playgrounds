@@ -49,9 +49,6 @@ export interface Sink {
   write(stream: Stream, text: string): void;
 }
 
-/** What `runner.pl`'s predicates answer, parsed: `undefined` if the goal failed. */
-export type Answer = unknown;
-
 /** The program called `halt`: its status. */
 export class Halted extends Error {
   readonly status: number;
@@ -63,7 +60,7 @@ export class Halted extends Error {
 
 export interface Instance {
   /** Calls `pg_playground:<predicate>(…inputs, Json)` and parses Json. */
-  call(predicate: string, ...inputs: unknown[]): Answer;
+  call(predicate: string, ...inputs: unknown[]): unknown;
   /** Output that Prolog buffers, written out. */
   flush(): void;
 }
@@ -129,7 +126,9 @@ export async function fresh(files: Record<string, string>, sink: Sink): Promise<
   FS.mkdev("/dev/pgerr", FS.makedev(65, 0));
   FS.mkdir("/work");
   FS.writeFile("/runner.pl", RUNNER);
-  for (const [path, text] of Object.entries(files)) FS.writeFile(path, text);
+  // Line ends are `\n`, as `splitLines` and the offsets of `runner.pl` count them.
+  for (const [path, text] of Object.entries(files))
+    FS.writeFile(path, text.replace(/\r\n?/g, "\n"));
 
   const run = (goal: string, bindings?: Record<string, unknown>): unknown => {
     try {

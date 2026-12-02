@@ -6,7 +6,9 @@
  *
  * The document is consulted with only its declarations executed (`dynamic`,
  * `op`, `use_module`, …; runner.pl's `check` mode), so nothing the program does
- * runs while typing. Diagnostics are what SWI-Prolog reports while loading
+ * runs while typing: a directive that does something is dropped, so are the
+ * program's hooks (`term_expansion` and the like), and a `:- if(Goal)` calls
+ * only a safe Goal, within a bounded number of inferences. Diagnostics are what SWI-Prolog reports while loading
  * (syntax errors, singleton variables, clauses that are not together) and the
  * calls to predicates that nothing defines. Hover and completion ask the same
  * instance about the program's own predicates, the built-ins and the library.
@@ -19,7 +21,7 @@ import {
   type Position,
   serve,
 } from "../../packages/worker/index.ts";
-import { fromOffset, position, type Range, range, type Spot, splitLines } from "./positions.ts";
+import { fromOffset, type Range, splitLines } from "./positions.ts";
 import { arity, wordAt } from "./lexical.ts";
 import { boot, fresh, type Instance } from "./swipl.ts";
 
@@ -29,8 +31,8 @@ interface Note {
   severity: "error" | "warning";
   code: string;
   message: string;
-  start: Spot;
-  end: Spot;
+  from: number;
+  to: number;
   names: string[];
 }
 
@@ -51,9 +53,9 @@ interface Analysis {
 /** A diagnostic from a note SWI-Prolog made while loading. */
 function fromNote(lines: string[], note: Note): Diagnostic[] {
   const severity = note.severity === "error" ? 1 : 2;
-  const first = note.start[0];
+  const start = fromOffset(lines, note.from);
+  const first = start.line;
   const lineText = lines[first] ?? "";
-  const whole = (start: Spot, end: Spot) => range(lines, start, end);
   const make = (r: Range, message: string): Diagnostic => ({
     range: r,
     severity,
@@ -68,7 +70,8 @@ function fromNote(lines: string[], note: Note): Diagnostic[] {
     const out: Diagnostic[] = [];
     for (const name of note.names) {
       const pattern = new RegExp(`(?<![\\p{L}\\p{N}_])${name}(?![\\p{L}\\p{N}_])`, "u");
-      for (let line = first; line <= note.end[0]; line++) {
+      const last = fromOffset(lines, note.to).line;
+      for (let line = first; line <= last; line++) {
         const found = pattern.exec(lines[line] ?? "");
         if (!found) continue;
         out.push(
@@ -86,10 +89,9 @@ function fromNote(lines: string[], note: Note): Diagnostic[] {
     if (out.length > 0) return out;
   }
   if (note.code === "syntax") {
-    const at = position(lines, note.start);
-    const token = /^(?:[\p{L}\p{N}_]+|\s+|.)/u.exec(lineText.slice(at.character))?.[0] ?? "";
+    const token = /^(?:[\p{L}\p{N}_]+|\s+|.)/u.exec(lineText.slice(start.character))?.[0] ?? "";
     const width = Math.max(1, token.trim().length === 0 ? 1 : token.length);
-    const character = Math.min(at.character, Math.max(0, lineText.length - 1));
+    const character = Math.min(start.character, Math.max(0, lineText.length - 1));
     return [
       make(
         { start: { line: first, character }, end: { line: first, character: character + width } },
@@ -100,7 +102,7 @@ function fromNote(lines: string[], note: Note): Diagnostic[] {
   // The clause's first atom: the predicate a warning is about.
   const head = /^\s*([\p{L}_][\p{L}\p{N}_]*)/u.exec(lineText);
   if (head && note.code !== "other") {
-    const character = lineText.indexOf(head[1] as string, note.start[1]);
+    const character = lineText.indexOf(head[1] as string, start.character);
     return [
       make(
         {
@@ -111,7 +113,7 @@ function fromNote(lines: string[], note: Note): Diagnostic[] {
       ),
     ];
   }
-  return [make(whole(note.start, [first, Array.from(lineText).length]), text)];
+  return [make({ start, end: { line: first, character: lineText.length } }, text)];
 }
 
 let analysed: Promise<Analysis> | undefined;

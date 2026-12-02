@@ -9,16 +9,21 @@
                            worker reads
       load(Mode, Files, J) consults the program: Mode `run` executes its
                            directives, `check` only the declarations that
-                           change how the rest is read (J: queries, notes)
-      solve(N, Max, J)     runs the N-th `?- Goal.` of the program: its
-                           answers as rows of text
-      proof(N, J)          the proof of the N-th query's first answer, as a
+                           change how the rest is read and the bounded
+                           conditions of `:- if(Goal)`: see `guard` (J:
+                           queries, notes)
+      solve(N, Max, Limit, J)
+                           runs the N-th `?- Goal.` of the program, for at
+                           most Limit inferences: its answers as rows of text
+      proof(N, Limit, J)   the proof of the N-th query's first answer, as a
                            tree of the program's clauses it used
       undefined(J)         the calls to predicates that exist nowhere
       hover(Name, Arity, J), complete(Prefix, J)
                            what the editor asks about the loaded program
 
-    Positions are 0-based lines and columns, as the protocol counts.
+    Positions are character offsets (code points) into the file, which the
+    worker has given `\n` line ends: SWI-Prolog's own columns count a tab as
+    up to eight, so they do not locate text.
 */
 
 :- module(pg_playground, []).
@@ -28,7 +33,8 @@
 :- use_module(library(json)).
 :- use_module(library(solution_sequences)).
 
-:- dynamic active/1, found_query/4, query_info/3, main_query/1, note/1, errors/1.
+:- dynamic active/1, found_query/4, query_info/3, main_query/1, note/1, errors/1,
+           hook/2.
 
 % Where the output goes: files that the worker's JavaScript implements.
 setup :-
@@ -60,6 +66,7 @@ load(Mode, Files, Json) :-
     retractall(note(_)),
     retractall(errors(_)),
     assertz(active(Mode)),
+    ( Mode == check -> guard ; true ),
     forall(member(File, Files), load_file(File)),
     ( Mode == check -> retractall(active(_)) ; true ),
     flush,
@@ -78,9 +85,8 @@ load_failed(unwind(Halt)) :-
 load_failed(E) :-
     print_message(error, E).
 
-query_json(_{n: N, main: Main, file: File, text: Text,
-              start: [SL, SC], end: [EL, EC]}) :-
-    found_query(N, _, _, range(SL, SC, EL, EC)),
+query_json(_{n: N, main: Main, file: File, text: Text, from: From, to: To}) :-
+    found_query(N, _, _, range(From, To)),
     query_info(N, File, Text),
     ( main_query(N) -> Main = true ; Main = false ).
 
@@ -103,23 +109,89 @@ expand(_, (:- initialization(Goal, main)), []) :-
     aggregate_all(count, found_query(_, _, _, _), Count),
     assertz(main_query(Count)).
 expand(check, (:- Directive), Expansion) :-
+    !,
     ( safe_directive(Directive) -> Expansion = (:- Directive) ; Expansion = [] ).
+expand(check, Clause, []) :-
+    hook_clause(Clause).
 
 record_query(Goal) :-
     prolog_load_context(variable_names, Bindings),
-    prolog_load_context(term_position, '$stream_position'(_, SL, SC, _)),
+    prolog_load_context(term_position, '$stream_position'(From, _, _, _)),
     prolog_load_context(stream, Stream),
-    stream_property(Stream, position('$stream_position'(_, EL, EC, _))),
+    stream_property(Stream, position('$stream_position'(To, _, _, _))),
     aggregate_all(count, found_query(_, _, _, _), Count),
     N is Count + 1,
-    S0 is SL - 1,
-    E0 is EL - 1,
-    assertz(found_query(N, Goal, Bindings, range(S0, SC, E0, EC))),
+    assertz(found_query(N, Goal, Bindings, range(From, To))),
     source_location(Path, _),
     file_base_name(Path, File),
     format(string(Text), '?- ~W.',
            [Goal, [quoted(true), variable_names(Bindings), spacing(next_argument)]]),
     assertz(query_info(N, File, Text)).
+
+                /*******************************
+                *     CHECKING RUNS NOTHING    *
+                *******************************/
+
+% Checking happens while the reader types, so nothing of the program may
+% run. Besides the directives (safe_directive/1), SWI-Prolog calls code of
+% the program for
+%
+%   - a `:- if(Goal)` or `:- elif(Goal)` condition: `$eval_if` is replaced by
+%     condition/1, which calls only what library(sandbox) accepts, for a
+%     bounded number of inferences, and otherwise takes the condition as false;
+%   - a hook the program defines: term_expansion and goal_expansion (in any
+%     module), clauses for a predicate of `user`, `system` or `prolog` that
+%     is multifile (message_hook, portray, file_search_path, ...), and any
+%     clause qualified with another module (`prolog:message//1`).
+%     hook_clause/1 drops those clauses.
+guard :-
+    retractall(hook(_, _)),
+    forall(( member(Module, [user, system, prolog]),
+             current_predicate(Module:Name/Arity),
+             functor(Head, Name, Arity),
+             predicate_property(Module:Head, multifile)
+           ),
+           assertz(hook(Name, Arity))),
+    '$expand':redefine_system_predicate('$eval_if'(_)),
+    assertz(('$expand':'$eval_if'(Goal) :- pg_playground:condition(Goal))).
+
+condition(Goal) :-
+    prolog_load_context(module, Module),
+    catch(( use_module(library(sandbox), [safe_goal/1]),
+            safe_goal(Module:Goal),
+            call_with_inference_limit(Module:Goal, 1000000, Result),
+            Result \== inference_limit_exceeded
+          ),
+          _, fail),
+    !.
+
+hook_clause(Clause) :-
+    callable(Clause),
+    rule_head(Clause, Head0, Extra),
+    nonvar(Head0),
+    (   Head0 = Module:Head
+    ->  (   nonvar(Module), ( Module == user ; prolog_load_context(module, Module) )
+        ->  hook_head(Head, Extra)
+        ;   true
+        )
+    ;   hook_head(Head0, Extra)
+    ).
+
+% A DCG rule's head has two more arguments than its nonterminal.
+rule_head((Head :- _), Head, 0) :- !.
+rule_head((Head0 --> _), Head, 2) :-
+    !,
+    ( nonvar(Head0), Head0 = (Head, _) -> true ; Head = Head0 ).
+rule_head(Head, Head, 0).
+
+hook_head(Head, Extra) :-
+    callable(Head),
+    functor(Head, Name, Arity0),
+    Arity is Arity0 + Extra,
+    (   memberchk(Name, [term_expansion, goal_expansion])
+    ;   hook(Name, Arity)
+    ),
+    !.
 
 % What may run while the program is only being checked: declarations.
 safe_directive((A, B)) :-
@@ -173,11 +245,10 @@ print_located(Kind, Loc, Lines) :-
     msg_prefix(Kind, Prefix),
     message_text(Lines, Text),
     split_string(Text, "\n", "", Rows),
-    (   Loc = at(L, _, _, _),
+    (   Loc = at(File, Line, _, _),
         Rows = [First|_],
-        \+ sub_string(First, 0, _, _, "main.pl:")
-    ->  L1 is L + 1,
-        format(user_error, '~w~w:~d:~n', [Prefix, 'main.pl', L1]),
+        \+ ( atom_concat(File, ':', Own), sub_string(First, 0, _, _, Own) )
+    ->  format(user_error, '~w~w:~d:~n', [Prefix, File, Line]),
         atom_concat(Prefix, '   ', Body)
     ;   Body = Prefix
     ),
@@ -194,34 +265,35 @@ message_text(Lines, Text) :-
     atomic_list_concat(Parts, Text2),
     atom_string(Text2, Text).
 
-% A position: where the loader is reading, or a syntax error's own.
-location(error(syntax_error(_), Context), at(L, C, L, C1)) :-
+% A position, `at(File, Line, From, To)`: the file's base name, the 1-based
+% line and the character offsets. Where the loader is reading, or a syntax
+% error's own.
+location(error(syntax_error(_), Context), at(File, Line, From, To)) :-
     nonvar(Context),
-    (   Context = file(_, Line, LinePos, _)
-    ;   Context = stream(_, Line, LinePos, _)
+    (   Context = file(_, Line, _, From)
+    ;   Context = stream(_, Line, _, From)
     ),
     !,
-    L is Line - 1,
-    C = LinePos,
-    C1 is C + 1.
-location(_, at(SL, SC, EL, EC)) :-
-    source_location(File, _),
-    sub_atom(File, 0, _, _, '/work/'),
-    prolog_load_context(term_position, '$stream_position'(_, Line, SC, _)),
-    SL is Line - 1,
+    To is From + 1,
+    (   source_location(Path, _) -> file_base_name(Path, File) ; File = 'main.pl' ).
+location(_, at(File, Line, From, To)) :-
+    source_location(Path, _),
+    sub_atom(Path, 0, _, _, '/work/'),
+    file_base_name(Path, File),
+    prolog_load_context(term_position, '$stream_position'(From, Line, _, _)),
     (   prolog_load_context(stream, Stream),
-        stream_property(Stream, position('$stream_position'(_, ELine, EC, _)))
-    ->  EL is ELine - 1
-    ;   EL = SL, EC = SC
+        stream_property(Stream, position('$stream_position'(To, _, _, _)))
+    ->  true
+    ;   To = From
     ).
 
-note_for(Term, Kind, at(L, C, EL, EC), Text) :-
+note_for(Term, Kind, at(_, _, From, To), Text) :-
     !,
     code(Term, Code, Names),
-    assertz(note(d(Kind, Code, Text, L, C, EL, EC, Names))).
+    assertz(note(d(Kind, Code, Text, From, To, Names))).
 note_for(Term, Kind, none, Text) :-
     code(Term, Code, Names),
-    assertz(note(d(Kind, Code, Text, 0, 0, 0, 0, Names))).
+    assertz(note(d(Kind, Code, Text, 0, 0, Names))).
 
 % A short code for the warnings the editor can place more exactly.
 code(error(syntax_error(_), _), syntax, []) :- !.
@@ -233,24 +305,23 @@ code(Term, Code, []) :-
     ;   Code = other
     ).
 
-note_json(d(Kind, Code, Text, L, C, EL, EC, Names),
+note_json(d(Kind, Code, Text, From, To, Names),
           _{severity: Kind, code: Code, message: Text,
-            start: [L, C], end: [EL, EC], names: Names}).
+            from: From, to: To, names: Names}).
 
                 /*******************************
                 *           QUERIES            *
                 *******************************/
 
-% Runs the query N and answers: `status` (true, false, error or limit), the
+% Runs the query N for at most Limit inferences and answers: `status` (true, false, error or limit), the
 % variables, the rows (one list of texts per answer), the residual goals of
 % each, and whether more answers exist.
-solve(N, Max, Json) :-
+solve(N, Max, Limit, Json) :-
     found_query(N, Goal, Bindings, _),
     !,
     include(shown, Bindings, Shown),
     maplist(binding, Shown, Names, Vars),
     Max1 is Max + 1,
-    Limit = 300000000,
     (   catch(findall(Res-Row,
                       limit(Max1, answer(Goal, Names, Vars, Limit, Res, Row)),
                       Pairs),
@@ -268,7 +339,7 @@ solve(N, Max, Json) :-
     ;   outcome(Pairs, Max, Names, Answer)
     ),
     to_json(Answer, Json).
-solve(_, _, Json) :-
+solve(_, _, _, Json) :-
     to_json(_{status: "error", vars: [], rows: [], more: false}, Json).
 
 binding(Name=Var, Name, Var).
@@ -380,11 +451,10 @@ show(Term, Text) :-
 % leaves, called as they are. A cut is taken as `true`, so a program that
 % needs its cuts to choose the right clause may show another proof than the
 % one it found.
-proof(N, Json) :-
+proof(N, Limit, Json) :-
     found_query(N, Goal, _, _),
     query_info(N, _, Text),
     flag(pg_steps, _, 0),
-    Limit = 20000000,
     catch(call_with_inference_limit(prove_query(Goal, Kids), Limit, Result),
           Error, true),
     (   nonvar(Error), Error == pg_too_large
@@ -409,7 +479,7 @@ proof(N, Json) :-
         Answer = _{status: "true", tree: Tree}
     ),
     to_json(Answer, Json).
-proof(_, Json) :-
+proof(_, _, Json) :-
     to_json(_{status: "false"}, Json).
 
 prove_query(Goal, Kids) :-
@@ -451,7 +521,7 @@ prove(Goal, D, Tree) :-
     flag(pg_steps, Steps, Steps + 1),
     (   Steps >= 300 -> throw(pg_too_large) ; true ),
     (   callable(Goal), program_predicate(Goal)
-    ->  D < 40,
+    ->  ( D < 40 -> true ; throw(pg_too_large) ),
         D1 is D + 1,
         clause(user:Goal, Body, Ref),
         clause_line(Ref, Line),

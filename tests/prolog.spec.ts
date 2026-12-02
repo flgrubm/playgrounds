@@ -110,6 +110,21 @@ test("Prolog answers queries as tables, answers hover and completion, and underl
   expect(loop.status).toBe("error");
   expect(loop.text).toContain("inferences");
 
+  // A query's range is in characters of the document, whatever its tabs, line
+  // ends and astral characters: the code item links to it.
+  const placed = await page.evaluate(async () => {
+    const uri = "playground:///prolog/placed.pl";
+    window.harness.open("prolog", uri, "\t?- X = 1.\r\n% \u{1F600}\r\n\t?- Y = 2.\r\n");
+    const { streamed } = await window.harness.run("prolog", uri);
+    return streamed
+      .filter((i) => i.kind === "application/vnd.playground.code+json")
+      .map((i) => (i as unknown as { source: unknown }).source);
+  });
+  expect(placed).toEqual([
+    { start: { line: 0, character: 1 }, end: { line: 0, character: 10 } },
+    { start: { line: 2, character: 1 }, end: { line: 2, character: 10 } },
+  ]);
+
   // The proof of the query at the cursor: the clauses that prove its first answer.
   const proof = await page.evaluate(
     ({ uri, line }) =>
@@ -149,4 +164,30 @@ test("Prolog answers queries as tables, answers hover and completion, and underl
   await expect(editor.locator(".cm-lintRange-warning").first()).toBeAttached({ timeout: 60_000 });
 
   expect(violations, violations.join("\n")).toEqual([]);
+});
+
+test("Prolog does not run the program while it is only being checked", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto(`${SITE}/`);
+  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await page.evaluate(() => window.harness.load("prolog"));
+  // Each hook and condition would raise an error if it ran; the singleton
+  // warning shows that the check has finished.
+  await page.evaluate(({ uri, text }) => window.harness.editor("prolog", uri, text), {
+    uri: URI,
+    text: [
+      "term_expansion(_, _) :- throw(oops).",
+      "goal_expansion(_, _) :- throw(oops).",
+      "user:message_hook(_, _, _) :- throw(oops).",
+      ":- if(throw(oops)).",
+      ":- endif.",
+      ":- throw(oops).",
+      ":- initialization(throw(oops)).",
+      "lonely(X, Y) :- true(X).",
+      "",
+    ].join("\n"),
+  });
+  const editor = page.locator("#editor-prolog");
+  await expect(editor.locator(".cm-lintRange-warning").first()).toBeAttached({ timeout: 60_000 });
+  await expect(editor.locator(".cm-lintRange-error")).toHaveCount(0);
 });

@@ -13,11 +13,13 @@
  */
 import type { Item, OutputDecl } from "../../packages/protocol/index.ts";
 import { serve } from "../../packages/worker/index.ts";
-import { between, range, splitLines } from "./positions.ts";
+import { between, fromOffset, type Range, splitLines } from "./positions.ts";
 import { boot, fresh, Halted, type Stream } from "./swipl.ts";
 
 const MAX_ANSWERS = 100;
-const INFERENCES = "300 million";
+const INFERENCES = 300_000_000;
+const PROOF_INFERENCES = 20_000_000;
+const million = (n: number) => `${n / 1_000_000} million`;
 
 interface Config {
   outputs: OutputDecl[];
@@ -30,8 +32,8 @@ interface Loaded {
     main: boolean;
     file: string;
     text: string;
-    start: [number, number];
-    end: [number, number];
+    from: number;
+    to: number;
   }[];
 }
 
@@ -68,6 +70,11 @@ function program(document: { text: string }, context: { role: string; text: stri
   return { files, order };
 }
 
+/** The document range of a query: from its first character to its final `.`. */
+function queryRange(lines: string[], query: { from: number; to: number }): Range {
+  return { start: fromOffset(lines, query.from), end: fromOffset(lines, query.to) };
+}
+
 interface ProofNode {
   label: string;
   kind: string;
@@ -84,6 +91,8 @@ async function prove(
   const { files, order } = program(document, context);
   const prolog = await fresh(files, { write: () => {} });
   const loaded = prolog.call("load", "check", order) as Loaded;
+  const lines = splitLines(document.text);
+  const span = (q: Loaded["queries"][number]) => queryRange(lines, q);
   const own = loaded.queries.filter((q) => q.file === "main.pl" && !q.main);
   const text = (data: string): { status: Status; items: Item[] } => ({
     status: "ok",
@@ -93,21 +102,21 @@ async function prove(
   // The query the cursor is in, else the nearest one above it, else the first.
   const line = at?.line ?? 0;
   const query =
-    own.find((q) => q.start[0] <= line && line <= q.end[0]) ??
-    own.filter((q) => q.end[0] < line).at(-1) ??
+    own.find((q) => span(q).start.line <= line && line <= span(q).end.line) ??
+    own.filter((q) => span(q).end.line < line).at(-1) ??
     own[0];
   if (!query) return text("The document has no query (?- Goal.) to prove.\n");
-  const answer = prolog.call("proof", query.n) as {
+  const answer = prolog.call("proof", query.n, PROOF_INFERENCES) as {
     status: "true" | "false" | "large" | "limit" | "error";
     tree?: ProofNode;
   };
   prolog.flush();
-  const lines = splitLines(document.text);
-  const source = range(lines, query.start, query.end);
+  const source = span(query);
   if (answer.status === "false")
     return text("The query has no answer, so there is nothing to prove.\n");
-  if (answer.status === "large") return text("The proof has more than 300 steps.\n");
-  if (answer.status === "limit") return text("Stopped after 20 million inferences.\n");
+  if (answer.status === "large") return text("The proof has more than 300 steps or 40 levels.\n");
+  if (answer.status === "limit")
+    return text(`Stopped after ${million(PROOF_INFERENCES)} inferences.\n`);
   if (answer.status === "error" || !answer.tree) return { status: "error", items: [] };
   const convert = (node: ProofNode, root: boolean): Record<string, unknown> => ({
     label: node.label,
@@ -182,7 +191,7 @@ function start(config: Config) {
           for (const query of loaded.queries) {
             // A query of the document stands for its text; one of a context file has none.
             const own = query.file === "main.pl";
-            const source = own ? range(lines, query.start, query.end) : undefined;
+            const source = own ? queryRange(lines, query) : undefined;
             const at = source ? { source } : {};
             // The echo comes first: the query's own output follows it.
             if (!query.main)
@@ -193,12 +202,14 @@ function start(config: Config) {
                   ...at,
                 },
               ]);
-            const solved = prolog.call("solve", query.n, MAX_ANSWERS) as Solved;
+            const solved = prolog.call("solve", query.n, MAX_ANSWERS, INFERENCES) as Solved;
             prolog.flush();
             flush();
             if (solved.status !== "true" && solved.status !== "false") failed = true;
             if (solved.status === "limit")
-              note(`Stopped after ${INFERENCES} inferences: the query may not terminate.\n`);
+              note(
+                `Stopped after ${million(INFERENCES)} inferences: the query may not terminate.\n`,
+              );
             if (solved.status === "error" || solved.status === "limit") continue;
             if (solved.status === "false") {
               emit([{ kind: "text/plain", data: "false.\n", ...at }]);
