@@ -157,6 +157,11 @@ in
             config.packages.effekt
             config.packages.rust
             config.packages.agda
+            config.packages.logic
+            config.packages."linear-logic"
+            config.packages."modal-logic"
+            config.packages.lambda
+            config.packages.calculus
             config.packages.python
             config.packages.rocq
             config.packages.haskell
@@ -191,6 +196,11 @@ in
                       effekt.enable = true;
                       rust.enable = true;
                       agda.enable = true;
+                      logic.enable = true;
+                      "linear-logic".enable = true;
+                      "modal-logic".enable = true;
+                      lambda.enable = true;
+                      calculus.enable = true;
                       python.enable = true;
                       rocq.enable = true;
                       haskell.enable = true;

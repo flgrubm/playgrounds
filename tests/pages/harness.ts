@@ -110,6 +110,22 @@ const harness = {
     );
     return { streamed, result };
   },
+  /** A button an item offered, pressed: the items it answers with. */
+  async action(
+    id: string,
+    uri: string,
+    output: string,
+    item: string,
+    action: string,
+    args?: unknown,
+  ) {
+    const streamed: Item[] = [];
+    const result = await get(id).engine.action(
+      { output, textDocument: { uri }, item, action, ...(args === undefined ? {} : { args }) },
+      (items) => streamed.push(...items),
+    );
+    return { streamed, result };
+  },
   /**
    * An editor for a document of the package: highlighted at once, then
    * connected to the language server once the engine is active.

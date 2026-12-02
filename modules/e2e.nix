@@ -92,6 +92,26 @@
           name = "agda";
           path = config.packages.agda;
         }
+        {
+          name = "logic";
+          path = config.packages.logic;
+        }
+        {
+          name = "linear-logic";
+          path = config.packages.linear-logic;
+        }
+        {
+          name = "modal-logic";
+          path = config.packages.modal-logic;
+        }
+        {
+          name = "lambda";
+          path = config.packages.lambda;
+        }
+        {
+          name = "calculus";
+          path = config.packages.calculus;
+        }
       ];
     in
     {
