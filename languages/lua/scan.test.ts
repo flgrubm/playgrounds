@@ -72,6 +72,7 @@ describe("declared names", () => {
       "for i, v in ipairs(t) do end",
       "for j = 1, 3 do end",
       "local f = function(p) end",
+      "global <const> limit = 10",
       '-- local hidden = 1\nlocal s = "local also = 2"',
     ].join("\n"),
   );
@@ -93,6 +94,7 @@ describe("declared names", () => {
     expect(by("v")?.kind).toBe("variable");
     expect(by("j")?.kind).toBe("variable");
     expect(by("f")).toMatchObject({ kind: "function", signature: "function f(p)" });
+    expect(by("limit")?.kind).toBe("variable");
   });
 
   test("a method is not a name of its own; a comment or string declares nothing", () => {

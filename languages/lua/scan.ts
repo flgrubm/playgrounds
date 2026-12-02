@@ -26,7 +26,8 @@ function regions(text: string): Region[] {
   const found: Region[] = [];
   let i = 0;
   while (i < text.length) {
-    const long = /^(--)?\[(=*)\[/.exec(text.slice(i, i + 40));
+    const c = text[i];
+    const long = c === "-" || c === "[" ? /^(--)?\[(=*)\[/.exec(text.slice(i, i + 40)) : null;
     if (long) {
       const close = `]${long[2]}]`;
       const at = text.indexOf(close, i + long[0].length);
@@ -183,10 +184,10 @@ export function declared(text: string): Declared[] {
       signature: `function ${m[1]}(${(m[2] ?? "").replace(/\s+/g, " ").trim()})`,
       line: lineOf(m.index ?? 0),
     });
-  // local a, b <const> = …
+  // local a, b <const> = …; global <const> a, b (5.5: the attribute may come first)
   for (const m of clean.matchAll(
     new RegExp(
-      `\\b(?:local|global)\\s+(?!function\\b)(${NAME}(?:\\s*<\\s*\\w+\\s*>)?(?:\\s*,\\s*${NAME}(?:\\s*<\\s*\\w+\\s*>)?)*)`,
+      `\\b(?:local|global)\\s+(?!function\\b)(?:<\\s*\\w+\\s*>\\s*)?(${NAME}(?:\\s*<\\s*\\w+\\s*>)?(?:\\s*,\\s*${NAME}(?:\\s*<\\s*\\w+\\s*>)?)*)`,
       "g",
     ),
   ))
