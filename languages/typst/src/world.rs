@@ -24,8 +24,7 @@ impl Shared {
     /// `aliases` are `(name, family)`: the family's fonts also answer to `name`. The package
     /// uses it so that Typst's default families (a body, a monospace and a math font, which
     /// it may not ship) resolve to the fonts it does ship.
-    pub fn new(fonts: Vec<Font>, aliases: &[(String, String)]) -> Shared {
-        let mut fonts = fonts;
+    pub fn new(mut fonts: Vec<Font>, aliases: &[(String, String)]) -> Shared {
         let mut infos: Vec<_> = fonts.iter().map(|f| f.info().clone()).collect();
         let mut extra = Vec::new();
         for (name, family) in aliases {
@@ -71,6 +70,11 @@ impl PlaygroundWorld {
             extra.into_iter().map(|s| (s.id(), s)).collect();
         sources.insert(id, main);
         PlaygroundWorld { shared, main: id, sources }
+    }
+
+    /// The document.
+    pub fn main_source(&self) -> Source {
+        self.sources[&self.main].clone()
     }
 }
 

@@ -43,24 +43,13 @@ struct Document {
     compiled: Option<Compiled>,
 }
 
+#[derive(Default)]
 pub struct Server {
     documents: HashMap<String, Document>,
     fonts: Vec<Font>,
     aliases: Vec<(String, String)>,
     shared: Option<Shared>,
     initialized: bool,
-}
-
-impl Default for Server {
-    fn default() -> Server {
-        Server {
-            documents: HashMap::new(),
-            fonts: Vec::new(),
-            aliases: Vec::new(),
-            shared: None,
-            initialized: false,
-        }
-    }
 }
 
 type Answer = Result<Value, (i64, String)>;
@@ -86,14 +75,17 @@ fn range(source: &Source, bytes: std::ops::Range<usize>) -> Value {
     json!({ "start": position(source, bytes.start), "end": position(source, bytes.end) })
 }
 
-/// A byte offset in the source for an LSP position (UTF-16 columns).
+/// A byte offset in the source for an LSP position (UTF-16 columns), clamped to its line.
 fn offset(source: &Source, position: &Value) -> usize {
     let lines = source.lines();
+    let len = source.text().len();
     let line = position["line"].as_u64().unwrap_or(0) as usize;
     let character = position["character"].as_u64().unwrap_or(0) as usize;
-    let Some(start) = lines.line_to_byte(line) else { return source.text().len() };
+    let Some(start) = lines.line_to_byte(line) else { return len };
+    let end = lines.line_to_byte(line + 1).unwrap_or(len);
     let base = lines.byte_to_utf16(start).unwrap_or(0);
-    lines.utf16_to_byte(base + character).unwrap_or(source.text().len())
+    let at = lines.utf16_to_byte(base + character).unwrap_or(end);
+    at.clamp(start, end)
 }
 
 fn notification(method: &str, params: Value) -> String {
@@ -112,10 +104,10 @@ fn plain(text: &str) -> Value {
 /// language (a body, a monospace and a math font) are not in the fonts a package may ship.
 fn is_font_default_warning(d: &SourceDiagnostic) -> bool {
     d.severity == Severity::Warning
-        && d.message.starts_with("unknown font family: ")
-        && ["libertinus serif", "new computer modern", "dejavu sans mono", "new computer modern math"]
-            .iter()
-            .any(|f| d.message.ends_with(f))
+        && d.message.strip_prefix("unknown font family: ").is_some_and(|family| {
+            ["libertinus serif", "new computer modern", "dejavu sans mono", "new computer modern math"]
+                .contains(&family)
+        })
 }
 
 /// Compiles the main file with its hidden files.
@@ -135,7 +127,8 @@ fn compile(world: PlaygroundWorld) -> Compiled {
 
 /// A diagnostic as LSP's: in the main file at its range, elsewhere at the top with its
 /// file's name in front.
-fn lsp_diagnostic(world: &PlaygroundWorld, source: &Source, d: &SourceDiagnostic) -> Value {
+fn lsp_diagnostic(world: &PlaygroundWorld, d: &SourceDiagnostic) -> Value {
+    let source = world.main_source();
     let file: Option<FileId> = match d.span.get() {
         DiagSpanKind::Detached => None,
         DiagSpanKind::Number { id, .. } | DiagSpanKind::Range { id, .. } => Some(id),
@@ -149,7 +142,7 @@ fn lsp_diagnostic(world: &PlaygroundWorld, source: &Source, d: &SourceDiagnostic
         message.push_str("\nhint: this package has no font for it (maths needs a font with a MATH table)");
     }
     let bytes = match file {
-        Some(id) if id == source.id() => world.range(d.span),
+        Some(id) if id == world.main() => world.range(d.span),
         Some(id) => {
             message = format!("{}: {message}", id.vpath().get_without_slash());
             None
@@ -158,7 +151,7 @@ fn lsp_diagnostic(world: &PlaygroundWorld, source: &Source, d: &SourceDiagnostic
     };
     let bytes = bytes.unwrap_or(0..0);
     let severity = if d.severity == Severity::Error { 1 } else { 2 };
-    json!({ "range": range(source, bytes), "severity": severity, "message": message, "source": NAME })
+    json!({ "range": range(&source, bytes), "severity": severity, "message": message, "source": NAME })
 }
 
 fn completion_kind(kind: &CompletionKind) -> u32 {
@@ -176,7 +169,11 @@ fn completion_kind(kind: &CompletionKind) -> u32 {
     }
 }
 
-/// The headings under a node, nested by depth.
+fn lsp_diagnostics(compiled: &Compiled) -> Vec<Value> {
+    compiled.diagnostics.iter().map(|d| lsp_diagnostic(&compiled.world, d)).collect()
+}
+
+/// The headings of a document, nested by depth.
 fn outline(source: &Source) -> Vec<Value> {
     fn walk(node: &LinkedNode, found: &mut Vec<(usize, String, std::ops::Range<usize>)>) {
         if node.kind() == SyntaxKind::Heading {
@@ -255,7 +252,7 @@ impl Server {
         let params = &message["params"];
         match (message["method"].as_str(), message.get("id")) {
             (Some(method), Some(id)) => {
-                let answer = match self.request(method, params, id) {
+                let answer = match self.request(method, params) {
                     Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
                     Err((code, text)) => json!({
                         "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": text },
@@ -287,14 +284,9 @@ impl Server {
 
     fn publish(&mut self, uri: &str, out: &mut Vec<String>) {
         let Some(version) = self.documents.get(uri).map(|d| d.version) else { return };
-        let Some(source) = self.documents.get(uri).map(|d| d.source.clone()) else { return };
         let Some(compiled) = self.compiled(uri) else { return };
-        let diagnostics: Vec<Value> = compiled
-            .diagnostics
-            .iter()
-            .map(|d| lsp_diagnostic(&compiled.world, &source, d))
-            .collect();
-        let params = json!({ "uri": uri, "version": version, "diagnostics": diagnostics });
+        let params =
+            json!({ "uri": uri, "version": version, "diagnostics": lsp_diagnostics(compiled) });
         out.push(notification("textDocument/publishDiagnostics", params));
     }
 
@@ -327,7 +319,7 @@ impl Server {
         }
     }
 
-    fn request(&mut self, method: &str, params: &Value, _id: &Value) -> Answer {
+    fn request(&mut self, method: &str, params: &Value) -> Answer {
         if method == "initialize" {
             self.initialized = true;
             let source: Value = serde_json::from_str(SOURCE).expect("source.json is JSON");
@@ -422,80 +414,67 @@ impl Server {
 
     fn produce(&mut self, params: &Value) -> Answer {
         let uri = self.uri(params)?;
-        let output = params["output"].as_str().unwrap_or_default();
-        match output {
+        match params["output"].as_str().unwrap_or_default() {
             "outline" => {
-                let source = self.documents.get(uri).map(|d| d.source.clone());
-                let Some(source) = source else { return Ok(done("ok", vec![])) };
-                let headings = outline(&source);
-                if headings.is_empty() {
-                    return Ok(done("ok", vec![plain("No headings.\n")]));
-                }
-                let roots: Vec<Value> = headings;
-                let tree = if roots.len() == 1 {
-                    roots.into_iter().next().unwrap_or(Value::Null)
-                } else {
-                    json!({ "label": "Document", "children": roots })
+                let Some(document) = self.documents.get(uri) else { return Ok(done("ok", vec![])) };
+                let mut roots = outline(&document.source);
+                let tree = match roots.len() {
+                    0 => return Ok(done("ok", vec![plain("No headings.\n")])),
+                    1 => roots.remove(0),
+                    _ => json!({ "label": "Document", "children": roots }),
                 };
                 Ok(done("ok", vec![json!({
                     "kind": "application/vnd.playground.tree+json", "data": tree,
                 })]))
             }
             "run" => {
-                let context: Vec<Source> = params["context"]
-                    .as_array()
-                    .map(|files| {
-                        files
-                            .iter()
-                            .filter_map(|f| {
-                                let name = f["name"].as_str()?;
-                                let text = f["text"].as_str()?;
-                                Some(Source::new(file_id(name), text.to_string()))
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                if context.is_empty() {
+                let hidden = hidden_files(&params["context"]);
+                if hidden.is_empty() {
                     let Some(compiled) = self.compiled(uri) else { return Ok(done("ok", vec![])) };
-                    let source = compiled.world.source(compiled.world.main());
-                    Ok(Self::render(compiled, source.ok()))
+                    Ok(render(compiled))
                 } else {
-                    let Some(world) = self.world(uri, context) else { return Ok(done("ok", vec![])) };
-                    let source = world.source(world.main()).ok();
-                    Ok(Self::render(&compile(world), source))
+                    let Some(world) = self.world(uri, hidden) else { return Ok(done("ok", vec![])) };
+                    Ok(render(&compile(world)))
                 }
             }
-            _ => Err((INVALID_PARAMS, format!("no output {output}"))),
+            output => Err((INVALID_PARAMS, format!("no output {output}"))),
         }
     }
+}
 
-    /// The pages as SVG, and what Typst said; an error with no pages when it failed.
-    fn render(compiled: &Compiled, source: Option<Source>) -> Value {
-        let Some(source) = source else { return done("error", vec![]) };
-        let diagnostics: Vec<Value> = compiled
-            .diagnostics
-            .iter()
-            .map(|d| lsp_diagnostic(&compiled.world, &source, d))
-            .collect();
-        let report = (!diagnostics.is_empty()).then(|| json!({
-            "kind": "application/vnd.playground.diagnostics+json", "data": diagnostics,
-        }));
-        match &compiled.document {
-            Some(document) => {
-                let options = typst_svg::SvgOptions::default();
-                let mut items: Vec<Value> = document
-                    .pages()
-                    .iter()
-                    .map(|page| json!({
-                        "kind": "image/svg+xml",
-                        "data": typst_svg::svg(page, &options),
-                    }))
-                    .collect();
-                items.extend(report);
-                done("ok", items)
-            }
-            None => done("error", report.into_iter().collect()),
+/// The page's hidden files from a `playground/produce` request's `context`.
+fn hidden_files(context: &Value) -> Vec<Source> {
+    let files = context.as_array().map(Vec::as_slice).unwrap_or_default();
+    files
+        .iter()
+        .filter_map(|f| {
+            let (name, text) = (f["name"].as_str()?, f["text"].as_str()?);
+            Some(Source::new(file_id(name), text.to_string()))
+        })
+        .collect()
+}
+
+/// The pages as SVG, and what Typst said; an error with no pages when it failed.
+fn render(compiled: &Compiled) -> Value {
+    let diagnostics = lsp_diagnostics(compiled);
+    let report = (!diagnostics.is_empty()).then(|| json!({
+        "kind": "application/vnd.playground.diagnostics+json", "data": diagnostics,
+    }));
+    match &compiled.document {
+        Some(document) => {
+            let options = typst_svg::SvgOptions::default();
+            let mut items: Vec<Value> = document
+                .pages()
+                .iter()
+                .map(|page| json!({
+                    "kind": "image/svg+xml",
+                    "data": typst_svg::svg(page, &options),
+                }))
+                .collect();
+            items.extend(report);
+            done("ok", items)
         }
+        None => done("error", report.into_iter().collect()),
     }
 }
 
@@ -570,5 +549,63 @@ mod tests {
         let out = produce(&mut server, "run");
         assert_eq!(out[0]["result"]["status"], "ok");
         assert_eq!(out[0]["result"]["items"][0]["kind"], "image/svg+xml");
+    }
+
+    #[test]
+    fn an_empty_document_compiles() {
+        let mut server = started("");
+        let out = produce(&mut server, "run");
+        assert_eq!(out[0]["result"]["status"], "ok");
+        let outline = produce(&mut server, "outline");
+        assert_eq!(outline[0]["result"]["items"][0]["kind"], "text/plain");
+    }
+
+    #[test]
+    fn each_page_is_an_item() {
+        let mut server = started("a\n#pagebreak()\nb\n#pagebreak()\nc\n");
+        let items = produce(&mut server, "run")[0]["result"]["items"].clone();
+        assert_eq!(items.as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn columns_count_utf16_units() {
+        let source = Source::new(file_id("a.typ"), "😀é\nx".into());
+        // The emoji is two units and four bytes; é is one unit and two bytes.
+        assert_eq!(position(&source, 4)["character"], 2);
+        assert_eq!(position(&source, 6)["character"], 3);
+        assert_eq!(position(&source, 7), json!({ "line": 1, "character": 0 }));
+        assert_eq!(offset(&source, &json!({ "line": 0, "character": 3 })), 6);
+        // Past the end of a line, or inside a surrogate pair, stays on the line.
+        assert_eq!(offset(&source, &json!({ "line": 0, "character": 99 })), 7);
+        assert!(offset(&source, &json!({ "line": 0, "character": 1 })) <= 4);
+        assert_eq!(offset(&source, &json!({ "line": 9, "character": 0 })), 8);
+    }
+
+    #[test]
+    fn hidden_files_are_importable_in_run_only() {
+        let mut server = started("#import \"setup.typ\": greeting\n#greeting\n");
+        let out = exchange(&mut server, json!({
+            "jsonrpc": "2.0", "id": 3, "method": "playground/produce",
+            "params": {
+                "output": "run", "textDocument": { "uri": "playground:///a/a.typ" },
+                "context": [{ "name": "setup.typ", "text": "#let greeting = [Hi]", "role": "setup" }],
+            },
+        }));
+        assert_eq!(out[0]["result"]["status"], "ok");
+        assert_eq!(produce(&mut server, "run")[0]["result"]["status"], "error");
+    }
+
+    #[test]
+    fn a_bad_request_is_an_error_not_a_panic() {
+        let mut server = started("a");
+        let out = exchange(&mut server, json!({
+            "jsonrpc": "2.0", "id": 4, "method": "playground/produce",
+            "params": { "output": "nothing", "textDocument": { "uri": "playground:///a/a.typ" } },
+        }));
+        assert_eq!(out[0]["error"]["code"], INVALID_PARAMS);
+        let out = exchange(&mut server, json!({
+            "jsonrpc": "2.0", "id": 5, "method": "textDocument/hover", "params": {},
+        }));
+        assert_eq!(out[0]["error"]["code"], INVALID_PARAMS);
     }
 }
