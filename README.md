@@ -125,6 +125,11 @@ installs it from the store:
    playgrounds, with Sätteri (Astro 7's default) or the unified processor. In a Solid island:
    `<Playground client:visible language="ocaml" code="…" />`. Its `base` prop sets where
    the playgrounds are (default `/playgrounds/`).
+4. Add `precompute` to a fence (` ```ocaml playground precompute `), or `precompute: "all"` to
+   the integration's options, and its outputs are computed when the site builds: readers see
+   them before any engine downloads. Other static sites run
+   `node packages/build/precompute.ts <site> <playgrounds>` on `<code-playground precompute>`
+   elements (docs/plan.md D41).
 
 `tests/consumer` is such a site, built by `checks.consumer` and run in three browsers. A site
 that uses Astro's `security.csp` must also hash Solid's hydration script, which Astro leaves

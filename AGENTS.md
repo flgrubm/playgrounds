@@ -75,6 +75,8 @@ site or app, with or without a framework; Solid and Astro get integrations of th
   view and self-loops drawn, SVG items in the page's colours (D39).
 - Done: outputs as panes a site places and styles (`<code-playground-output>`, `outputs`,
   `<PlaygroundOutput>`, D40).
+- Done: outputs computed at build time (`precompute`), diagnostics and node links both ways,
+  element methods (`reset`, `shareLink`, `items`, `status`), graphs downloadable as SVG (D41).
 - Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules
