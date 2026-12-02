@@ -16,7 +16,7 @@ hexpm = { path = "../gleam/hexpm" }
 src-span = { path = "../gleam/src-span" }
 camino = "1"
 ecow = "0"
-imbl = { version = "7", features = ["serde"] }
+imbl = "7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 console_error_panic_hook = "0"

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2021 The Gleam contributors
 
-// Gleam's compiler-wasm/src/wasm_filesystem.rs, without its tracing calls.
+// Gleam's compiler-wasm/src/wasm_filesystem.rs, without its tracing calls, and
+// with `is_same_file` answering instead of panicking.
 
 use camino::{Utf8Path, Utf8PathBuf};
 use gleam_core::{
@@ -116,7 +117,7 @@ impl FileSystemReader for WasmFileSystem {
         self.imfs.canonicalise(path)
     }
 
-    fn is_same_file(&self, _left: &Utf8Path, _right: &Utf8Path) -> Result<bool, Error> {
-        unreachable!("is_same_file unimplemented")
+    fn is_same_file(&self, left: &Utf8Path, right: &Utf8Path) -> Result<bool, Error> {
+        Ok(left == right)
     }
 }

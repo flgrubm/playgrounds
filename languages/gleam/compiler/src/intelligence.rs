@@ -128,7 +128,7 @@ const PRELUDE: &[(&str, u8)] = &[
 fn item(label: &str, value: &ValueConstructor, names: &Names) -> Item {
     use gleam_core::type_::ValueConstructorVariant as V;
     let kind = match &value.variant {
-        V::ModuleFn { .. } | V::LocalVariable { .. } => FUNCTION,
+        V::ModuleFn { .. } => FUNCTION,
         V::Record { .. } => CONSTRUCTOR,
         _ => CONSTANT,
     };
@@ -166,11 +166,10 @@ fn imports(source: &str) -> Vec<(String, String)> {
             if module.is_empty() {
                 return None;
             }
-            let after = rest[module.len()..].trim_start();
+            // `import a/b.{c} as d`: the alias follows the unqualified list.
+            let after = rest[module.len()..].rsplit('}').next().unwrap_or("").trim_start();
             let alias = after
-                .find(" as ")
-                .map(|i| &after[i + 4..])
-                .or_else(|| after.strip_prefix("as "))
+                .strip_prefix("as ")
                 .map(|a| {
                     a.chars()
                         .take_while(|c| c.is_alphanumeric() || *c == '_')
@@ -181,6 +180,13 @@ fn imports(source: &str) -> Vec<(String, String)> {
             Some((module, used))
         })
         .collect()
+}
+
+/// Whether the text before the word is `import ` and nothing but the module path.
+fn after_import(head: &str) -> bool {
+    head.trim_start()
+        .strip_prefix("import")
+        .is_some_and(|rest| (rest.trim().is_empty() || rest.starts_with(' ')) && !head.contains('.'))
 }
 
 pub fn completion(
@@ -216,7 +222,7 @@ pub fn completion(
             .and_then(|(module, _)| stdlib.get(module.as_str()))
             .map(members)
             .unwrap_or_default()
-    } else if head.trim_start().strip_prefix("import").is_some_and(|r| r.trim().is_empty() || r.starts_with(' ')) && !head.contains('.') {
+    } else if after_import(head) {
         // `import `: the modules there are.
         let mut names: Vec<_> = stdlib
             .values()

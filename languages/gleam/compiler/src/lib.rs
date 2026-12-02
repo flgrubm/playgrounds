@@ -35,7 +35,11 @@ use gleam_core::{
 };
 use hexpm::version::Version;
 use serde::Serialize;
-use std::{cell::RefCell, collections::HashMap, collections::HashSet, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 use wasm_bindgen::prelude::*;
 
 use filesystem::WasmFileSystem;
@@ -57,10 +61,14 @@ pub(crate) struct Analysed {
     pub module: Option<gleam_core::build::Module>,
 }
 
+// A panic is a WebAssembly trap: destructors do not run, so a `RefCell` borrowed
+// at that moment stays borrowed. Nothing here is held across a call that can
+// panic: the library is a shared `Rc`, and `LAST` is taken out while hover and
+// completion read it and put back after.
 thread_local! {
     static FILES: WasmFileSystem = WasmFileSystem::default();
-    static STDLIB_STATE: RefCell<Option<Stdlib>> = const { RefCell::new(None) };
-    static LAST: RefCell<Option<Analysed>> = const { RefCell::new(None) };
+    static STDLIB_STATE: RefCell<Option<Rc<Stdlib>>> = const { RefCell::new(None) };
+    static LAST: Cell<Option<Analysed>> = const { Cell::new(None) };
 }
 
 /// Reports a panic in the compiler to the page's console.
@@ -68,6 +76,10 @@ thread_local! {
 pub fn initialise_panic_hook() {
     #[cfg(target_arch = "wasm32")]
     console_error_panic_hook::set_once();
+}
+
+fn stdlib() -> Option<Rc<Stdlib>> {
+    STDLIB_STATE.with(|s| s.borrow().clone())
 }
 
 fn files() -> WasmFileSystem {
@@ -193,7 +205,10 @@ pub fn load_stdlib(sources: &str, codegen: bool) -> Result<String, String> {
         }
     }
     fs.reset();
-    STDLIB_STATE.with(|s| *s.borrow_mut() = Some(Stdlib { interfaces, defined }));
+    STDLIB_STATE.with(|s| *s.borrow_mut() = Some(Rc::new(Stdlib { interfaces, defined })));
+    // Loading again is how the page recovers from a panic: nothing of an
+    // earlier program may remain.
+    LAST.set(None);
     serde_json::to_string(&javascript).map_err(|e| e.to_string())
 }
 
@@ -270,12 +285,8 @@ pub fn analyse(source: &str, target: &str) -> Result<String, String> {
         "erlang" => (Target::Erlang, true),
         other => return Err(format!("unknown target `{other}`")),
     };
-    let (mut interfaces, mut defined) = STDLIB_STATE.with(|s| {
-        s.borrow()
-            .as_ref()
-            .map(|s| (s.interfaces.clone(), s.defined.clone()))
-            .ok_or("the standard library is not loaded")
-    })?;
+    let stdlib = stdlib().ok_or("the standard library is not loaded")?;
+    let (mut interfaces, mut defined) = (stdlib.interfaces.clone(), stdlib.defined.clone());
 
     let fs = files();
     fs.write(&Utf8PathBuf::from(APP_SOURCE), source)
@@ -328,12 +339,10 @@ pub fn analyse(source: &str, target: &str) -> Result<String, String> {
         analysis.code = fs.read(Utf8Path::new(&path)).ok();
     }
     let module = modules.into_iter().find(|m| m.name == APP);
-    LAST.with(|last| {
-        *last.borrow_mut() = Some(Analysed {
-            source: source.to_string(),
-            module,
-        });
-    });
+    LAST.set(Some(Analysed {
+        source: source.to_string(),
+        module,
+    }));
     serde_json::to_string(&analysis).map_err(|e| e.to_string())
 }
 
@@ -341,27 +350,21 @@ pub fn analyse(source: &str, target: &str) -> Result<String, String> {
 /// Markdown to show and the range it is about, or `""`.
 #[wasm_bindgen]
 pub fn hover(line: u32, character: u32) -> String {
-    LAST.with(|last| {
-        last.borrow()
-            .as_ref()
-            .and_then(|analysed| intelligence::hover(analysed, line, character))
-            .unwrap_or_default()
-    })
+    let Some(analysed) = LAST.take() else {
+        return String::new();
+    };
+    let answer = intelligence::hover(&analysed, line, character).unwrap_or_default();
+    LAST.set(Some(analysed));
+    answer
 }
 
 /// Completion items at a position of the last program analysed: a JSON array.
 #[wasm_bindgen]
 pub fn completion(line: u32, character: u32) -> String {
-    STDLIB_STATE.with(|stdlib| {
-        LAST.with(|last| {
-            let stdlib = stdlib.borrow();
-            let last = last.borrow();
-            match (stdlib.as_ref(), last.as_ref()) {
-                (Some(stdlib), Some(analysed)) => {
-                    intelligence::completion(&stdlib.interfaces, analysed, line, character)
-                }
-                _ => "[]".to_string(),
-            }
-        })
-    })
+    let (Some(stdlib), Some(analysed)) = (stdlib(), LAST.take()) else {
+        return "[]".to_string();
+    };
+    let answer = intelligence::completion(&stdlib.interfaces, &analysed, line, character);
+    LAST.set(Some(analysed));
+    answer
 }
