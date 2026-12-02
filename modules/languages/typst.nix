@@ -3,7 +3,7 @@
 # warnings with ranges, and hover and completion from `typst-ide`; the outline lists the
 # headings.
 #
-#   lib.mkTypstEngine pkgs { fonts ? …, aliases ? …, mathFont ? null }
+#   lib.mkTypstEngine pkgs { fonts ? …, aliases ? …, mathFont ? "STIX Two Math" }
 #       The package directory built by `lib.mkLanguage'.
 #         fonts    a list of `{ package, files, license, licenseText, notice }': the font
 #                  files to ship (names inside `package'/share/fonts), their SPDX licence,
@@ -13,7 +13,7 @@
 #                  code, New Computer Modern Math for formulas) are fonts the repository
 #                  may not ship, so a document that sets no font resolves them to ours.
 #         mathFont the family name of a font in `fonts' with a MATH table, or null. It
-#                  is aliased as "New Computer Modern Math". Without one a formula is an
+#                  is aliased as "New Computer Modern Math". With null a formula is an
 #                  error, and the formula example is left out of the package.
 #   packages.typst           that, with the defaults
 #   packages.typst-wasm      typst_playground.wasm, languages/typst built by crane for
@@ -42,10 +42,9 @@
 #   - typst's `fonts' feature (the Libertinus, New Computer Modern and DejaVu fonts, all
 #     under the SIL Open Font License) is off, so none of those is in the module.
 #
-# Fonts: Typst draws nothing without fonts. The repository ships only fonts under licences
-# it accepts (docs/plan.md D47): Caladea (Apache-2.0) for text, Open Sans (Apache-2.0) as a
-# sans, Go Mono (BSD-3-Clause) for code. No font with a MATH table is under such a licence,
-# so formulas do not render until the author chooses one (`mathFont').
+# Fonts: Typst draws nothing without fonts. The package ships Caladea (Apache-2.0) for text,
+# Open Sans (Apache-2.0) as a sans, Go Mono (BSD-3-Clause) for code and STIX Two Math
+# (OFL-1.1, which the author allowed for fonts, 2026-12-02) for formulas (docs/plan.md D47).
 #
 # Licences: Typst and its crates are Apache-2.0, MIT, BSD, Zlib, Unicode-3.0 and alike
 # (crates.txt names every crate the module links); typst-assets' data for HTML and MathML
@@ -100,6 +99,13 @@ let
       licenseText = "${pkgs.go-font}/share/doc/go-font/LICENSE";
       notice = "Go Mono, Copyright (c) 2016 Bigelow & Holmes Inc.";
     }
+    {
+      package = pkgs.stix-two;
+      files = [ "STIXTwoMath-Regular.otf" ];
+      license = "OFL-1.1";
+      licenseText = "${pkgs.spdx-license-list-data.text}/text/OFL-1.1.txt";
+      notice = "STIX Two Math, Copyright 2001-2021 The STIX Fonts Project Authors";
+    }
   ];
   defaultAliases = [
     [
@@ -117,7 +123,7 @@ let
     {
       fonts ? defaultFonts pkgs,
       aliases ? defaultAliases,
-      mathFont ? null,
+      mathFont ? "STIX Two Math",
     }:
     let
       system = pkgs.stdenv.hostPlatform.system;

@@ -2021,17 +2021,14 @@ ranges, hover and completion from `typst-ide`; an outline lists the headings.
   default black to `currentColor` would break any document that sets a light background
   behind default text. A document that sets `page(fill: none)` is transparent and follows the
   page behind it.
-- **Fonts, the open question.** Typst draws nothing without fonts. Its own (Libertinus,
-  New Computer Modern, DejaVu: typst-assets' `fonts` feature, off here) are under the SIL Open
-  Font License, which is not on this repository's list; the author decides. Meanwhile the
-  package ships Caladea (Apache-2.0, text), Open Sans (Apache-2.0, sans) and Go Mono
-  (BSD-3-Clause, code), 0.8 MB brotli. No font with an OpenType MATH table is under an
-  accepted licence (Latin Modern Math is under the GUST licence; STIX Two, Libertinus Math,
-  Fira Math and the rest under the OFL), so **formulas do not render**: Typst reports "no font
-  could be found", with a hint. The formula example is in `languages/typst/examples` and in
-  the package only when `mkTypstEngine` gets `mathFont`; with STIX Two Math it renders (tried
-  natively, not shipped). Choose by passing `fonts`, `aliases` and `mathFont`; nothing else
-  changes.
+- **Fonts.** Typst draws nothing without fonts; its own (Libertinus, New Computer Modern,
+  DejaVu: typst-assets' `fonts` feature) stay off. The package ships Caladea (Apache-2.0, text),
+  Open Sans (Apache-2.0, sans), Go Mono (BSD-3-Clause, code) and STIX Two Math (OFL-1.1,
+  formulas). Why STIX Two Math: every font with an OpenType MATH table is under the OFL or the
+  GUST licence, and the author allowed the OFL for fonts (2026-12-02); STIX Two covers the
+  most of Unicode's mathematical symbols. A site passes its own `fonts`, `aliases` and
+  `mathFont` to `mkTypstEngine`; `mathFont = null` leaves formulas out (an error with a hint,
+  and no formula example).
 - **Aliases.** Typst's defaults name families the package may not have (Libertinus Serif for
   text, DejaVu Sans Mono for code, New Computer Modern Math for formulas); `fonts.json` maps
   each to a shipped family, so a document that sets no font renders. Typst's math looks only
@@ -2043,13 +2040,13 @@ ranges, hover and completion from `typst-ide`; an outline lists the headings.
 - **Grammar.** Shiki's Typst grammar, which comes from tinymist (Apache-2.0), with its licence
   text. Its raw blocks of other languages stay plain: the list of embedded grammars is
   dropped, since those are other packages' grammars.
-- **Size:** 6.8 MB brotli: the module 6.0 MB (23 MB on disk; most is Typst's bibliography
-  styles, syntax definitions and Unicode data inside the library), fonts 0.8 MB.
+- **Size:** 7.5 MB brotli: the module 6.0 MB (23 MB on disk; most is Typst's bibliography
+  styles, syntax definitions and Unicode data inside the library), fonts 1.5 MB.
 - **Licences:** the package's code GPL-3.0-or-later; typst and its crates Apache-2.0, MIT,
   BSD-2-Clause, BSD-3-Clause, Zlib, Unicode-3.0, 0BSD, CC0-1.0, Unlicense or alike, all as
   options GPL-3.0 allows (`typst.crates.txt` lists every crate). typst-assets' HTML and MathML
   tables are CC0, BSD-3-Clause and the W3C Document licence (data derived from the
-  specifications; the one licence on neither list, for the author to confirm). Fonts as above;
+  specifications; the author allowed it, 2026-12-02). Fonts as above;
   their notices and texts ship in `fonts.NOTICE.txt` and `licenses/`.
 - **Checks:** `typst-conformance`, `typst-examples` (`languages/typst/check.ts`: pages
   with drawn glyphs, the error at its line, UTF-16 columns, hidden files, no files and no
