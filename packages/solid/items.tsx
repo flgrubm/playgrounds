@@ -16,7 +16,7 @@ import {
   Switch,
 } from "solid-js";
 import { parseAnsi } from "../core/ansi.ts";
-import { layoutGraph } from "../core/graph.ts";
+import { edgePath, layoutGraph } from "../core/graph.ts";
 import { escapeHtml } from "../core/highlight.ts";
 import type { Language, Registry } from "../core/registry.ts";
 import { htmlRenderer, renderInFrame } from "../core/render-host.ts";
@@ -167,8 +167,6 @@ export function GraphItem(props: { data: Data<"application/vnd.playground.graph+
   });
   onCleanup(() => observer.disconnect());
   const wide = () => (layout()?.width ?? 0) * 0.75 > space();
-  const path = (points: { x: number; y: number }[]) =>
-    points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
   return (
     <Show when={layout()} fallback={<p class="pg-item pg-item-graph">Laying out the graph…</p>}>
       {(l) => (
@@ -201,7 +199,7 @@ export function GraphItem(props: { data: Data<"application/vnd.playground.graph+
           <For each={l().edges}>
             {(e) => (
               <g class="pg-graph-edge">
-                <path d={path(e.points)} marker-end="url(#pg-arrow)" />
+                <path d={edgePath(e.points)} marker-end="url(#pg-arrow)" />
                 <Show when={e.label}>
                   <text
                     x={e.points[Math.floor(e.points.length / 2)]?.x}
@@ -283,7 +281,7 @@ export function CustomItem(props: {
   );
 }
 
-/** Any item, by its kind; `onAction` for the buttons it offers. */
+/** Any item, by its kind; `onAction` for the buttons it offers (without it they are off). */
 export function ItemView(props: {
   item: Item;
   registry: Registry;
@@ -342,6 +340,7 @@ export function ItemView(props: {
               <button
                 type="button"
                 class="pg-action"
+                disabled={!props.onAction}
                 onClick={() => props.onAction?.(a.id, a.args)}
               >
                 {a.title}

@@ -11,8 +11,13 @@ import { createEffect, createSignal, For, on, onMount, Show } from "solid-js";
 import type { Editor, Keymap } from "../core/editor.ts";
 import { registry as defaultRegistry, type Registry } from "../core/registry.ts";
 import type { Storage } from "../core/storage.ts";
+import type { TextChange } from "../core/changes.ts";
 import type { ContextFile } from "../protocol/index.ts";
-import { createPlayground } from "./create-playground.ts";
+import {
+  createPlayground,
+  type ItemsEvent,
+  type Playground as PlaygroundState,
+} from "./create-playground.ts";
 import { ItemView } from "./items.tsx";
 
 export interface PlaygroundProps {
@@ -31,6 +36,12 @@ export interface PlaygroundProps {
   storage?: Storage;
   storageKey?: string;
   shareId?: string;
+  /** For a host with a shared document (D37): see `PlaygroundOptions`. */
+  authoritative?: boolean;
+  onChange?: (changes: TextChange[], text: string) => void;
+  onItems?: (event: ItemsEvent) => void;
+  /** Receives the playground's state and methods, once, as it is made. */
+  onCreate?: (playground: PlaygroundState) => void;
 }
 
 /** Bytes as the reader reads them: "840 kB", "2.8 MB". */
@@ -62,7 +73,11 @@ export function Playground(props: PlaygroundProps) {
     ...(props.storage ? { storage: props.storage } : {}),
     ...(props.storageKey ? { storageKey: props.storageKey } : {}),
     ...(props.shareId ? { shareId: props.shareId } : {}),
+    ...(props.authoritative ? { authoritative: true } : {}),
+    ...(props.onChange ? { onChange: props.onChange } : {}),
+    ...(props.onItems ? { onItems: props.onItems } : {}),
   });
+  props.onCreate?.(playground);
   const [selected, setSelected] = createSignal<string | undefined>();
   const current = () => selected() ?? playground.outputs()[0]?.id;
   /** Whether the package can run code; a check-only one just activates its server. */
@@ -167,9 +182,12 @@ export function Playground(props: PlaygroundProps) {
                 item={item}
                 registry={registryOf() ?? defaultRegistry(props.base)}
                 language={playground.language()}
-                onAction={(action, args) =>
-                  void playground.act(current() ?? "run", item, action, args)
-                }
+                {...(playground.inert(item)
+                  ? {}
+                  : {
+                      onAction: (action: string, args?: unknown) =>
+                        void playground.act(current() ?? "run", item, action, args),
+                    })}
               />
             )}
           </For>

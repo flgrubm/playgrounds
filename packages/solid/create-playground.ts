@@ -6,11 +6,17 @@
  * grammar only, for highlighting and the button's download size. All
  * playgrounds of a language on a page share its engine (`Registry`); when
  * one activates it, the others' editors connect to its language server too.
+ *
+ * For a host that keeps the code and outputs in a shared document (D37):
+ * `onChange` reports the reader's edits, `applyChanges` and `setCode` take
+ * other writers' as remote changes, `onItems` reports each output's items,
+ * and `seed` shows stored ones.
  */
 import type { LSPClient } from "@codemirror/lsp-client";
 import type { Text } from "@codemirror/state";
 import { createResource, createSignal, onCleanup, type Resource } from "solid-js";
 import { isServer } from "solid-js/web";
+import { applyTextChanges, diffText, type TextChange } from "../core/changes.ts";
 import { createEditor, type Editor, type Keymap } from "../core/editor.ts";
 import type { EngineState } from "../core/engine.ts";
 import { applyItems, releasedRefs } from "../core/items.ts";
@@ -18,9 +24,32 @@ import { flush } from "../core/flush.ts";
 import { type Language, type Registry, registry as pageRegistry } from "../core/registry.ts";
 import { Timeout } from "../core/rpc.ts";
 import { decodeProgram, encodeProgram, type Storage } from "../core/storage.ts";
-import type { ContextFile, Item, OutputDecl, Trigger } from "../protocol/index.ts";
+import {
+  type ContextFile,
+  checkItem,
+  type Item,
+  type OutputDecl,
+  type Trigger,
+} from "../protocol/index.ts";
 
 export type OutputStatus = "idle" | "running" | "ok" | "error" | "timeout" | "failed";
+
+/** Who started a run: the reader (Run, a demand output, an item's button) or a change. */
+export type Origin = "user" | "auto";
+
+/** An output's items while a run streams, and once more when it ends. */
+export interface ItemsEvent {
+  output: string;
+  /** Every item the output shows now, its ops applied: a snapshot. */
+  items: Item[];
+  /** The run ended: this is what it left. */
+  final: boolean;
+  trigger: Origin;
+  /** The text the run used. */
+  code: string;
+  /** How the run ended, on the final event. */
+  status?: Exclude<OutputStatus, "idle" | "running">;
+}
 
 export interface PlaygroundOptions {
   /** A package id or alias, as a code fence names it. */
@@ -50,6 +79,15 @@ export interface PlaygroundOptions {
    * itself (D5).
    */
   shareId?: string;
+  /**
+   * The code is the host's, from a shared document: a share link or stored
+   * edits never replace it.
+   */
+  authoritative?: boolean;
+  /** Each local change to the text (the reader's typing, Reset), not a remote one. */
+  onChange?: (changes: TextChange[], text: string) => void;
+  /** Each output's items while a run streams, and once more when it ends. */
+  onItems?: (event: ItemsEvent) => void;
 }
 
 export interface Playground {
@@ -64,8 +102,13 @@ export interface Playground {
   /** A failure's words, for the reader. */
   message: (output: string) => string | undefined;
   activate(): Promise<void>;
-  /** Runs an output (default `run`); activates first if needed. */
-  run(output?: string, trigger?: Trigger): Promise<void>;
+  /**
+   * Runs an output (default `run`); activates first if needed. The trigger
+   * defaults to the output's own: `run` if Run produces it, else `demand`,
+   * else `change`. `origin` defaults to "auto" for a `change` trigger given
+   * here, else "user".
+   */
+  run(output?: string, trigger?: Trigger, origin?: Origin): Promise<void>;
   /** A button an item offered. */
   act(output: string, item: Item, action: string, args?: unknown): Promise<void>;
   /** Restores the original code, forgets the stored edits, and clears the outputs. */
@@ -75,6 +118,22 @@ export interface Playground {
   /** Mounts the editor into `host` (its shadow root); returns the editor. */
   attach(host: HTMLElement): Promise<Editor>;
   text(): string;
+  /**
+   * Applies another writer's changes, against the current text: no undo
+   * entry, no `onChange`, no change-triggered output. Throws a RangeError for
+   * an invalid set.
+   */
+  applyChanges(changes: readonly TextChange[]): void;
+  /** Replaces the text, as a remote change. */
+  setCode(text: string): void;
+  /**
+   * Shows stored items for an output, in place of what it shows: once the
+   * package's manifest is loaded, and only for an output it declares. Items
+   * are checked as an engine's are; an invalid one is dropped. No `onItems`.
+   */
+  seed(output: string, items: readonly unknown[]): void;
+  /** A seeded item: its buttons are off, and its `ref` is no engine's here. */
+  inert(item: Item): boolean;
 }
 
 let next = 0;
@@ -110,8 +169,12 @@ export function createPlayground(options: PlaygroundOptions): Playground {
   const [status, setStatus] = createSignal<Record<string, OutputStatus>>({});
   const [messages, setMessages] = createSignal<Record<string, string>>({});
   let editor: Editor | undefined;
+  /** The editor being made (`attach`): its plugin opens the document on the server. */
+  let attaching: Promise<Editor> | undefined;
   let client: LSPClient | undefined;
   let text = options.code;
+  /** The code is the host's: set by it, or changed by a remote writer before the editor. */
+  let authoritative = options.authoritative ?? false;
   let changeTimer: ReturnType<typeof setTimeout> | undefined;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -122,6 +185,9 @@ export function createPlayground(options: PlaygroundOptions): Playground {
     return program?.language === options.language ? program.files[0]?.text : undefined;
   };
   const controllers = new Map<string, AbortController>();
+  /** The run each output is showing: its origin and code, for `onItems`. */
+  const runs = new Map<string, { origin: Origin; code: string }>();
+  const seeded = new WeakSet<Item>();
 
   const uri = () => {
     const l = language();
@@ -153,45 +219,148 @@ export function createPlayground(options: PlaygroundOptions): Playground {
   const ready = async (): Promise<Language> => {
     const l = await reg.language(options.language);
     await l.engine.activate();
+    // A run before the editor exists (Run pressed while stored edits load)
+    // would reach a server that has no document: wait for it.
+    await attaching?.catch(() => {});
     await connect(l);
     return l;
   };
 
-  const show = (output: string, next: Item[], replace: boolean) => {
+  const emit = (output: string, final: boolean, status?: ItemsEvent["status"]) => {
+    const run = runs.get(output);
+    if (!run || !options.onItems) return;
+    options.onItems({
+      output,
+      items: items()[output] ?? [],
+      final,
+      trigger: run.origin,
+      code: run.code,
+      ...(status ? { status } : {}),
+    });
+  };
+
+  /** Shows items for an output; `emit` reports them to `onItems` as a run's. */
+  const show = (output: string, next: Item[], replace: boolean, report = true) => {
     const l = language();
     setItems((all) => {
       const before = all[output] ?? [];
       const after = replace ? next : applyItems(before, next);
-      l?.engine.release(releasedRefs(before, after));
+      // A seeded item's ref is another engine's: nothing here to release.
+      l?.engine.release(
+        releasedRefs(
+          before.filter((i) => !seeded.has(i)),
+          after,
+        ),
+      );
       return { ...all, [output]: after };
     });
+    if (report) emit(output, false);
+  };
+
+  /** The trigger an output runs by when the reader asks for it. */
+  const ownTrigger = (l: Language, output: string): Trigger => {
+    const triggers = l.manifest.outputs.find((o) => o.id === output)?.triggers ?? [];
+    return triggers.includes("run") ? "run" : triggers.includes("demand") ? "demand" : "change";
   };
 
   const produce = async (
     output: string,
-    trigger: Trigger,
-    run: (l: Language, signal: AbortSignal) => Promise<{ status: "ok" | "error"; items?: Item[] }>,
+    wanted: Trigger | undefined,
+    origin: Origin | undefined,
+    run: (
+      l: Language,
+      trigger: Trigger,
+      signal: AbortSignal,
+    ) => Promise<{ status: "ok" | "error"; items?: Item[] }>,
   ) => {
     controllers.get(output)?.abort();
     const controller = new AbortController();
     controllers.set(output, controller);
+    runs.delete(output);
     setOne(setStatus, output, "running");
     setOne(setMessages, output, "");
+    const end = (status: NonNullable<ItemsEvent["status"]>) => {
+      if (!runs.has(output))
+        runs.set(output, {
+          origin: origin ?? (wanted === "change" ? "auto" : "user"),
+          code: playground.text(),
+        });
+      emit(output, true, status);
+      runs.delete(output);
+    };
     try {
       const l = await ready();
+      const trigger = wanted ?? ownTrigger(l, output);
       if (client) await flush(client);
-      if (trigger !== "change") show(output, [], true);
-      const streamed: Item[] = [];
-      const result = await run(l, controller.signal);
       if (controller.signal.aborted) return;
-      if (trigger === "change") show(output, [...streamed, ...(result.items ?? [])], true);
-      else show(output, result.items ?? [], false);
+      runs.set(output, {
+        origin: origin ?? (wanted === "change" ? "auto" : "user"),
+        code: playground.text(),
+      });
+      if (trigger !== "change") show(output, [], true);
+      const result = await run(l, trigger, controller.signal);
+      if (controller.signal.aborted) return;
+      if (trigger === "change") show(output, result.items ?? [], true, false);
+      else show(output, result.items ?? [], false, false);
       setOne(setStatus, output, result.status);
+      end(result.status);
     } catch (error) {
       if (controller.signal.aborted) return;
-      setOne(setStatus, output, error instanceof Timeout ? "timeout" : "failed");
+      const status = error instanceof Timeout ? "timeout" : "failed";
+      setOne(setStatus, output, status);
       setOne(setMessages, output, error instanceof Error ? error.message : String(error));
+      end(status);
     }
+  };
+
+  /** Makes the editor in `host`, from the shared, stored or given code. */
+  const mount = async (host: HTMLElement): Promise<Editor> => {
+    const l = await reg.language(options.language);
+    track(l);
+    const fromLink = await shared(options.shareId, options.language);
+    const fromStorage = await stored();
+    const initial = authoritative ? text : (fromLink ?? fromStorage ?? text);
+    editor = createEditor({
+      host,
+      doc: initial,
+      highlighter: l.highlighter,
+      language: l.grammar,
+      readOnly: options.readOnly ?? false,
+      ...(options.keymap ? { keymap: options.keymap } : {}),
+      label: options.label ?? `${l.manifest.name} code`,
+      ...(l.manifest.editor?.indentUnit ? { indent: l.manifest.editor.indentUnit } : {}),
+      ...(l.manifest.editor?.wordChars ? { wordChars: l.manifest.editor.wordChars } : {}),
+      onRun: () => void playground.run(),
+      ...(options.onChange ? { onLocalChange: options.onChange } : {}),
+      onChange: (t, remote) => {
+        text = t;
+        if (options.storage && options.storageKey) {
+          clearTimeout(saveTimer);
+          const { storage, storageKey } = options;
+          saveTimer = setTimeout(() => {
+            void storage
+              .save(storageKey, {
+                language: options.language,
+                files: [{ name: "main", text: t }],
+              })
+              .catch(() => {});
+          }, 1000);
+        }
+        if (remote || l.engine.state.kind !== "ready") return;
+        clearTimeout(changeTimer);
+        changeTimer = setTimeout(() => {
+          for (const o of l.manifest.outputs)
+            if (o.triggers.includes("change")) void playground.run(o.id, "change");
+        }, 500);
+      },
+    });
+    onCleanup(() => {
+      clearTimeout(changeTimer);
+      clearTimeout(saveTimer);
+      editor?.destroy();
+    });
+    if (l.engine.state.kind === "ready") await connect(l);
+    return editor;
   };
 
   const playground: Playground = {
@@ -208,8 +377,8 @@ export function createPlayground(options: PlaygroundOptions): Playground {
     activate: async () => {
       await ready();
     },
-    run: (output = "run", trigger = "run") =>
-      produce(output, trigger, (l, signal) => {
+    run: (output = "run", trigger, origin) =>
+      produce(output, trigger, origin, (l, trigger, signal) => {
         const decl = l.manifest.outputs.find((o) => o.id === output);
         const selection = editor?.view.state.selection.main;
         const range =
@@ -232,7 +401,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
         );
       }),
     act: (output, item, action, args) =>
-      produce(output, "demand", (l, signal) =>
+      produce(output, "demand", "user", (l, _trigger, signal) =>
         l.engine.action(
           {
             output,
@@ -266,53 +435,47 @@ export function createPlayground(options: PlaygroundOptions): Playground {
       url.hash = `pg.${options.shareId}=${encoded}`;
       return url.href;
     },
-    attach: async (host) => {
-      const l = await reg.language(options.language);
-      track(l);
-      const initial =
-        (await shared(options.shareId, options.language)) ?? (await stored()) ?? options.code;
-      editor = createEditor({
-        host,
-        doc: initial,
-        highlighter: l.highlighter,
-        language: l.grammar,
-        readOnly: options.readOnly ?? false,
-        ...(options.keymap ? { keymap: options.keymap } : {}),
-        label: options.label ?? `${l.manifest.name} code`,
-        ...(l.manifest.editor?.indentUnit ? { indent: l.manifest.editor.indentUnit } : {}),
-        ...(l.manifest.editor?.wordChars ? { wordChars: l.manifest.editor.wordChars } : {}),
-        onRun: () => void playground.run(),
-        onChange: (t) => {
-          text = t;
-          if (options.storage && options.storageKey) {
-            clearTimeout(saveTimer);
-            const { storage, storageKey } = options;
-            saveTimer = setTimeout(() => {
-              void storage
-                .save(storageKey, {
-                  language: options.language,
-                  files: [{ name: "main", text: t }],
-                })
-                .catch(() => {});
-            }, 1000);
-          }
-          if (l.engine.state.kind !== "ready") return;
-          clearTimeout(changeTimer);
-          changeTimer = setTimeout(() => {
-            for (const o of l.manifest.outputs)
-              if (o.triggers.includes("change")) void playground.run(o.id, "change");
-          }, 500);
-        },
-      });
-      onCleanup(() => {
-        clearTimeout(changeTimer);
-        clearTimeout(saveTimer);
-        editor?.destroy();
-      });
-      if (l.engine.state.kind === "ready") await connect(l);
-      return editor;
+    attach: (host) => {
+      attaching = mount(host);
+      return attaching;
     },
     text: () => editor?.text() ?? text,
+    applyChanges: (changes) => {
+      if (editor) editor.applyRemote(changes);
+      else {
+        text = applyTextChanges(text, changes);
+        authoritative = true;
+      }
+    },
+    setCode: (next) => {
+      if (editor) editor.applyRemote(diffText(editor.text(), next));
+      else {
+        text = next;
+        authoritative = true;
+      }
+    },
+    seed: (output, given) => {
+      const checked = given.flatMap((value) => {
+        if (value === null || typeof value !== "object") return [];
+        // `svg` is what `onItems`' host adds to a graph item; the item is the rest.
+        const { svg: _svg, ...rest } = value as Record<string, unknown>;
+        const item = checkItem(rest);
+        return typeof item === "string" || item.op === "clear" ? [] : [item];
+      });
+      void reg
+        .language(options.language)
+        .then((l) => {
+          if (!l.manifest.outputs.some((o) => o.id === output)) return;
+          for (const item of checked) seeded.add(item);
+          if (status()[output] !== "running") {
+            setOne(setStatus, output, "idle");
+            setOne(setMessages, output, "");
+          }
+          show(output, checked, true, false);
+        })
+        .catch(() => {});
+    },
+    inert: (item) => seeded.has(item),
   };
   return playground;
 }

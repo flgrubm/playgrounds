@@ -4,6 +4,8 @@
  * `playground.css` once, or write your own on the same classes.
  */
 export {
+  type ItemsEvent,
+  type Origin,
   type Playground as PlaygroundState,
   type PlaygroundOptions,
   createPlayground,
@@ -11,3 +13,4 @@ export {
 export * from "./items.tsx";
 export { formatBytes, Playground, type PlaygroundProps } from "./Playground.tsx";
 export { Registry, registry } from "../core/registry.ts";
+export type { TextChange } from "../core/changes.ts";
