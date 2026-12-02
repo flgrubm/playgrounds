@@ -24,10 +24,12 @@ The author's standing instruction (2026-11-30). It covers every text a person re
 - **No filler.** No introductions that repeat the heading, no summaries that repeat the text.
 - **Current.** A change that makes a text wrong fixes it in the same commit. Wrong guidance
   reads exactly like right guidance.
-- **Public.** This repository is public: never name the author's other projects, sites or
-  people, a local path (`~/…`), or a particular conversation, in a file or a commit message.
-  Describe a consumer by its kind ("a static site that adds `X-Frame-Options: DENY`"), not
-  its name. Consumer-specific notes go in `private/` (git-ignored).
+- **Public.** This repository is public. A file or commit message may name the author's other
+  projects only if they are public repositories meant for anyone to use (a public library
+  this one builds on); never their sites, private projects, people, a local path (`~/…`), or
+  a particular conversation. Describe a consumer by its kind ("a static site that adds
+  `X-Frame-Options: DENY`"), not its name. Consumer-specific notes go in `private/`
+  (git-ignored).
 
 Code comments say what the code does and why, where the code alone does not. They do not
 describe the change that introduced them.

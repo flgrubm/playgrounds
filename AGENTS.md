@@ -70,10 +70,11 @@ site or app, with or without a framework; Solid and Astro get integrations of th
    theme per commit. Never `jj new -m`. A machine-wide hook signs commits.
 2. **Never push, move a bookmark, publish or deploy** unless the author asks in this
    session. The remote is `git@github.com:flgrubm/playgrounds.git`.
-3. **This repository is public.** No tracked file and no commit message names the
-   author's other projects, sites or people, a local path, or a particular conversation.
-   Standing decisions are stated in their own terms. Notes for the projects that use this
-   one go in `private/` (git-ignored). Change nothing outside this repository.
+3. **This repository is public.** A tracked file or commit message may name the author's
+   other projects only if they are public repositories meant for anyone to use (as a flake
+   input, say); never their sites, private projects, people, a local path, or a particular
+   conversation. Standing decisions are stated in their own terms. Notes for the projects
+   that use this one go in `private/` (git-ignored). Change nothing outside this repository.
 4. **Work through the plan without asking** (the author, 2026-11-30). Take its next step
    and any fix-up as soon as it is ready. Choose the best current, idiomatic solution;
    research when unsure; record each decision in `docs/plan.md` with its date and reason.
