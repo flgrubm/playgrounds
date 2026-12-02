@@ -89,6 +89,10 @@
           path = config.packages.rust;
         }
         {
+          name = "gleam";
+          path = config.packages.gleam;
+        }
+        {
           name = "rocq";
           path = config.packages.rocq;
         }

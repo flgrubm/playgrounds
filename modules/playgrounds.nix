@@ -203,6 +203,7 @@ in
             config.packages.typescript
             config.packages.effekt
             config.packages.rust
+            config.packages.gleam
             config.packages.agda
             config.packages.logic
             config.packages."linear-logic"
@@ -245,6 +246,7 @@ in
                       typescript.enable = true;
                       effekt.enable = true;
                       rust.enable = true;
+                      gleam.enable = true;
                       agda.enable = true;
                       logic.enable = true;
                       "linear-logic".enable = true;
