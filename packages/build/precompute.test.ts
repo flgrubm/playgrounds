@@ -30,6 +30,10 @@ describe("outputs computed at build time", () => {
     ).toBe("a < b\n&!!");
   });
 
+  it("read a character reference outside Unicode as U+FFFD, not fail", () => {
+    expect(textOf("a&#99999999;b&#xD800;c&#0;")).toBe("a�b�c�");
+  });
+
   it("write outputs as JSON the HTML parser takes as text", () => {
     const html = outputsTemplate({ run: [{ kind: "text/plain", data: "</template><b>&amp;" }] });
     expect(html).not.toMatch(/<\/template>.*<\/template>/);

@@ -52,12 +52,16 @@ export function textOf(html: string): string {
     .replace(/<template\b[\s\S]*?<\/template>/gi, "")
     .replace(/<[^>]*>/g, "")
     .replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, name: string) => {
-      if (name[0] === "#")
-        return String.fromCodePoint(
+      if (name[0] === "#") {
+        const code =
           name[1] === "x" || name[1] === "X"
             ? Number.parseInt(name.slice(2), 16)
-            : Number.parseInt(name.slice(1), 10),
-        );
+            : Number.parseInt(name.slice(1), 10);
+        // Outside Unicode, as in an HTML parser: U+FFFD (String.fromCodePoint would throw).
+        return code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
+          ? String.fromCodePoint(code)
+          : "�";
+      }
       return ENTITIES[name.toLowerCase()] ?? whole;
     });
 }
