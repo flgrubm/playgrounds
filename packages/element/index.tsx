@@ -16,14 +16,67 @@
  * runs and without it. The UI lives in a shadow root with a
  * constructed stylesheet, so no page policy is involved; restyle it with
  * `--pg-*` custom properties and `::part(toolbar|run|reset|editor|tabs|tab|output)`.
+ *
+ * For a host that keeps the code and outputs in a shared document (D37):
+ *
+ *   el.code = "…"             before connecting: the code (the text is then not read);
+ *                             after: replaces the text as a remote change
+ *   el.applyChanges(changes)  another writer's `{ from, to, insert }[]`, as remote changes
+ *   el.seed(output, items)    shows stored items (queued until the package loads)
+ *   el.run(output?)           runs as if the reader pressed Run
+ *
+ * and these events, each a bubbling, composed CustomEvent:
+ *
+ *   playground-change   { changes, text }: a local edit
+ *   playground-items    { output, items, final, trigger, code, status? }
+ *   playground-state    { state, error? }
  */
-import { createSignal } from "solid-js";
+import { createEffect, createSignal } from "solid-js";
 import { render } from "solid-js/web";
+import { applyTextChanges, type TextChange } from "../core/changes.ts";
 import type { Keymap } from "../core/editor.ts";
+import { graphDataSvg } from "../core/graph.ts";
 import { registry as registryAt } from "../core/registry.ts";
 import { browserStorage } from "../core/storage.ts";
+import type { Item, KindData } from "../protocol/index.ts";
+import type { ItemsEvent, Playground as PlaygroundState } from "../solid/create-playground.ts";
 import css from "../solid/playground.css?raw";
 import { Playground } from "../solid/Playground.tsx";
+
+export type { TextChange };
+
+/** `playground-change`'s detail: a local transaction's changes, against the text before it. */
+export interface ChangeDetail {
+  changes: TextChange[];
+  text: string;
+}
+
+/** A graph item carries `svg`, the graph as drawn, standalone, in `currentColor`. */
+export type ItemWithSvg = Item & { svg?: string };
+
+/** `playground-items`' detail. */
+export interface ItemsDetail extends Omit<ItemsEvent, "items"> {
+  items: ItemWithSvg[];
+}
+
+/** `playground-state`'s detail: the language's engine, as this playground sees it. */
+export interface StateDetail {
+  state: "idle" | "loading" | "ready" | "failed";
+  error?: string;
+}
+
+const GRAPH = "application/vnd.playground.graph+json";
+
+/** The items, a graph item with its standalone SVG added. */
+async function withSvg(items: readonly Item[]): Promise<ItemWithSvg[]> {
+  return Promise.all(
+    items.map(async (item): Promise<ItemWithSvg> => {
+      if (item.kind !== GRAPH || item.op === "clear") return item;
+      const svg = await graphDataSvg(item.data as KindData<typeof GRAPH>).catch(() => undefined);
+      return svg === undefined ? item : { ...item, svg };
+    }),
+  );
+}
 
 
 let sheet: CSSStyleSheet | undefined;
@@ -49,6 +102,77 @@ export function dedent(text: string): string {
 export class CodePlayground extends HTMLElement {
   #dispose: (() => void) | undefined;
   readonly #keymap = createSignal<Keymap>("default");
+  /** The code set as a property (or changed remotely) before the playground exists. */
+  #code: string | undefined;
+  #playground: PlaygroundState | undefined;
+  #seeds: [string, readonly unknown[]][] = [];
+  #waiting: ((p: PlaygroundState) => void)[] = [];
+  /** `playground-items` events go out in order, each after its graphs are drawn. */
+  #events: Promise<void> = Promise.resolve();
+
+  /** The code: the editor's text once connected. */
+  get code(): string {
+    return this.#playground?.text() ?? this.#code ?? dedent(this.textContent ?? "");
+  }
+
+  set code(value: string) {
+    if (this.#playground) this.#playground.setCode(String(value));
+    else this.#code = String(value);
+  }
+
+  /** Applies another writer's changes, against the current text; no `playground-change`. */
+  applyChanges(changes: readonly TextChange[]): void {
+    if (this.#playground) this.#playground.applyChanges(changes);
+    else this.#code = applyTextChanges(this.code, changes);
+  }
+
+  /**
+   * Shows stored items for an output in place of what it shows, without an
+   * event. Queued until the package's manifest is loaded; an output it does
+   * not declare is ignored. Items with a `ref` or buttons stay inert until a
+   * run here replaces them.
+   */
+  seed(output: string, items: readonly unknown[]): void {
+    if (this.#playground) this.#playground.seed(output, items);
+    else this.#seeds.push([output, items]);
+  }
+
+  /**
+   * Runs an output (default `run`) as the reader's Run would; resolves when
+   * it ends, after its final `playground-items` event.
+   */
+  async run(output?: string): Promise<void> {
+    const playground =
+      this.#playground ?? (await new Promise<PlaygroundState>((r) => this.#waiting.push(r)));
+    await playground.run(output, undefined, "user");
+    await this.#events;
+  }
+
+  #fire(type: string, detail: unknown): void {
+    this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
+  }
+
+  #created(playground: PlaygroundState): void {
+    this.#playground = playground;
+    for (const [output, items] of this.#seeds) playground.seed(output, items);
+    this.#seeds = [];
+    for (const resolve of this.#waiting) resolve(playground);
+    this.#waiting = [];
+    let last = "";
+    createEffect(() => {
+      const engine = playground.state();
+      const detail: StateDetail =
+        playground.language.state === "errored"
+          ? { state: "failed", error: String(playground.language.error) }
+          : engine.kind === "failed"
+            ? { state: "failed", error: engine.reason }
+            : { state: engine.kind === "restarting" ? "loading" : engine.kind };
+      const key = JSON.stringify(detail);
+      if (key === last) return;
+      last = key;
+      this.#fire("playground-state", detail);
+    });
+  }
 
   static readonly observedAttributes = ["keymap"];
 
@@ -62,7 +186,8 @@ export class CodePlayground extends HTMLElement {
     root.adoptedStyleSheets = [stylesheet()];
     const mount = document.createElement("div");
     root.replaceChildren(mount);
-    const code = dedent(this.textContent ?? "");
+    const authoritative = this.#code !== undefined;
+    const code = this.#code ?? dedent(this.textContent ?? "");
     const language = this.getAttribute("language") ?? "";
     const registry = registryAt(this.getAttribute("base") ?? "/playgrounds/");
     const label = this.getAttribute("label") ?? undefined;
@@ -80,6 +205,20 @@ export class CodePlayground extends HTMLElement {
           keymap={this.#keymap[0]()}
           {...(storage && id ? { storage, storageKey: `${location.pathname}#${id}` } : {})}
           {...(id ? { shareId: id } : {})}
+          authoritative={authoritative}
+          onCreate={(p) => this.#created(p)}
+          onChange={(changes, text) =>
+            this.#fire("playground-change", { changes, text } satisfies ChangeDetail)
+          }
+          onItems={(event) => {
+            const ready = withSvg(event.items);
+            this.#events = this.#events.then(async () => {
+              this.#fire("playground-items", {
+                ...event,
+                items: await ready,
+              } satisfies ItemsDetail);
+            });
+          }}
         />
       ),
       mount,
@@ -87,6 +226,9 @@ export class CodePlayground extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    // Code set by the host stays the host's: a reconnect starts from the text as it is.
+    if (this.#code !== undefined && this.#playground) this.#code = this.#playground.text();
+    this.#playground = undefined;
     this.#dispose?.();
     this.#dispose = undefined;
     this.shadowRoot?.replaceChildren();

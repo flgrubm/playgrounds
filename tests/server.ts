@@ -42,7 +42,10 @@ const PAGE_CSP =
 
 function headersFor(path: string): Record<string, string> {
   if (mode === "none") return {};
-  const frame = Object.values(frames).find((f) => `${base}${f.path}` === path);
+  // A frame document under `base`, or under a nested playgrounds directory.
+  const frame = Object.values(frames).find(
+    (f) => `${base}${f.path}` === path || path.endsWith(`/playgrounds/${f.path}`),
+  );
   const common = {
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",

@@ -3,6 +3,11 @@
  * directory): the frame documents, the test packages (assembled with their
  * manifests), and the harness page with its bundled script.
  *
+ * `chat/playgrounds/` is a second playgrounds directory, assembled by
+ * `site.ts` under that nested base, precompressed, with the echo package
+ * (`nested.html`). `host.html` has the element's script and an empty main,
+ * for tests that make elements themselves.
+ *
  * Built language packages (from Nix, with their manifests) come from
  * `PLAYGROUND_PACKAGES`: a directory whose every subdirectory is a package,
  * served at /packages/<name>/. In the dev shell:
@@ -19,6 +24,7 @@ import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { build } from "vite";
 import { assemble, type ManifestSource } from "../packages/build/assemble.ts";
+import { assembleSite } from "../packages/build/site.ts";
 import { buildElement } from "../packages/element/build.ts";
 import { buildFrames } from "../packages/frame/build.ts";
 
@@ -79,6 +85,47 @@ await writeFile(
     '<code-playground id="third" language="checker" base="/">',
     "  done",
     "  TODO later",
+    "</code-playground>",
+    "</main></body>",
+    "</html>",
+    "",
+  ].join("\n"),
+);
+
+// A host page: the script, and elements the tests make.
+await writeFile(
+  join(out, "host.html"),
+  [
+    "<!doctype html>",
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><title>Playgrounds host test</title>',
+    '<script type="module" src="/element/code-playground.js"></script></head>',
+    "<body><main></main></body>",
+    "</html>",
+    "",
+  ].join("\n"),
+);
+
+// Under a nested base, as `lib.mkPlaygrounds { base; precompress = true; }` builds it.
+const nested = "/chat/playgrounds/";
+await assembleSite({
+  out: join(out, nested),
+  base: nested,
+  frames: out,
+  element: join(out, "element"),
+  packages: [join(out, "packages", "echo")],
+  precompress: true,
+});
+await writeFile(
+  join(out, "nested.html"),
+  [
+    "<!doctype html>",
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><title>Playgrounds under a nested base</title>',
+    `<script type="module" src="${nested}element/code-playground.js"></script></head>`,
+    "<body><main>",
+    `<code-playground id="nested" language="echo" base="${nested}">`,
+    '  echo "nested"',
     "</code-playground>",
     "</main></body>",
     "</html>",

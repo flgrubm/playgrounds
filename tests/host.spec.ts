@@ -1,0 +1,297 @@
+/**
+ * The element's API for a host that keeps code and outputs in a shared
+ * document (docs/plan.md D37): change events and remote changes between two
+ * elements relayed as a host would, the `code` property, item and state
+ * events, seeded outputs, `run()`, a graph's standalone SVG, and a nested
+ * base with precompressed files.
+ */
+import { expect, type Page, test } from "@playwright/test";
+import { FULL } from "./sites.ts";
+
+interface Logged {
+  id: string;
+  type: string;
+  detail: Record<string, unknown>;
+}
+
+/**
+ * Makes `<code-playground>` elements on host.html, logging their events in
+ * `window.events`. `code` is set as a property before connecting; the text
+ * inside is what the element would otherwise read.
+ */
+async function make(
+  page: Page,
+  elements: { id: string; code?: string; seeds?: [string, unknown[]][] }[],
+): Promise<void> {
+  await page.evaluate((elements) => {
+    const w = window as unknown as { events: Logged[] };
+    w.events ??= [];
+    for (const { id, code, seeds } of elements) {
+      const el = document.createElement("code-playground") as HTMLElement & {
+        code: string;
+        seed(output: string, items: unknown[]): void;
+      };
+      el.id = id;
+      el.setAttribute("language", "echo");
+      el.setAttribute("base", "/");
+      el.textContent = "\n    from the text\n";
+      if (code !== undefined) el.code = code;
+      for (const [output, items] of seeds ?? []) el.seed(output, items);
+      for (const type of ["playground-change", "playground-items", "playground-state"])
+        el.addEventListener(type, (e) =>
+          w.events.push({
+            id,
+            type,
+            detail: JSON.parse(JSON.stringify((e as CustomEvent).detail)),
+          }),
+        );
+      document.querySelector("main")?.append(el);
+    }
+  }, elements);
+}
+
+const events = (page: Page, id: string, type: string) =>
+  page.evaluate(
+    ([id, type]) =>
+      (window as unknown as { events: Logged[] }).events.filter(
+        (e) => e.id === id && e.type === type,
+      ),
+    [id, type] as const,
+  );
+
+/** Relays each element's changes to the other, as a host's shared document would. */
+async function relay(page: Page, a: string, b: string): Promise<void> {
+  await page.evaluate(
+    ([a, b]) => {
+      type El = HTMLElement & { applyChanges(c: unknown): void };
+      const ea = document.getElementById(a) as El;
+      const eb = document.getElementById(b) as El;
+      ea.addEventListener("playground-change", (e) =>
+        eb.applyChanges((e as CustomEvent).detail.changes),
+      );
+      eb.addEventListener("playground-change", (e) =>
+        ea.applyChanges((e as CustomEvent).detail.changes),
+      );
+    },
+    [a, b] as const,
+  );
+}
+
+test("two elements stay in step through change events, without echo or a moved cursor", async ({
+  page,
+}) => {
+  await page.goto(`${FULL}/host.html`);
+  // Code set as a property is taken as it is: not dedented, the text not read.
+  await make(page, [
+    { id: "a", code: '  echo "a"\nline two' },
+    { id: "b", code: '  echo "a"\nline two' },
+  ]);
+  await relay(page, "a", "b");
+  const a = page.locator("#a .cm-content");
+  const b = page.locator("#b .cm-content");
+  await expect(a).toHaveText('  echo "a"line two');
+  await expect(b).toHaveText('  echo "a"line two');
+
+  // The reader's cursor in b: at the end of line two.
+  await b.locator(".cm-line").nth(1).click();
+  await page.keyboard.press("End");
+  // Typing in a, before b's cursor.
+  await a.locator(".cm-line").first().click();
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.type("X");
+  await expect(b).toHaveText('X  echo "a"line two');
+
+  const changes = await events(page, "a", "playground-change");
+  expect(changes.at(-1)?.detail).toEqual({
+    changes: [{ from: 0, to: 0, insert: "X" }],
+    text: 'X  echo "a"\nline two',
+  });
+  // A remote change fires nothing.
+  expect(await events(page, "b", "playground-change")).toEqual([]);
+
+  // b's cursor moved with the text: back in b, typing lands at the end of line two.
+  await b.focus();
+  await page.keyboard.type("Y");
+  await expect(a).toHaveText('X  echo "a"line twoY');
+  // b's undo takes back its own typing only.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(b).toHaveText('X  echo "a"line two');
+  await expect(a).toHaveText('X  echo "a"line two');
+  const fromB = await events(page, "b", "playground-change");
+  expect(fromB.map((e) => e.detail["changes"])).toEqual([
+    [{ from: 20, to: 20, insert: "Y" }],
+    [{ from: 20, to: 21, insert: "" }],
+  ]);
+
+  // The code property after connecting: a remote change, no event.
+  const before = (await events(page, "a", "playground-change")).length;
+  await page.evaluate(() => {
+    (document.getElementById("a") as HTMLElement & { code: string }).code = "echo set";
+  });
+  await expect(a).toHaveText("echo set");
+  expect(await events(page, "a", "playground-change")).toHaveLength(before);
+  expect(
+    await page.evaluate(
+      () => (document.getElementById("a") as HTMLElement & { code: string }).code,
+    ),
+  ).toBe("echo set");
+  // An invalid change set is refused, and changes nothing.
+  const error = await page.evaluate(() => {
+    try {
+      (
+        document.getElementById("a") as HTMLElement & { applyChanges(c: unknown): void }
+      ).applyChanges([{ from: 0, to: 99, insert: "" }]);
+      return "";
+    } catch (e) {
+      return (e as Error).name;
+    }
+  });
+  expect(error).toBe("RangeError");
+  await expect(a).toHaveText("echo set");
+});
+
+test("run() and change-triggered outputs report items; remote changes trigger nothing", async ({
+  page,
+}) => {
+  await page.goto(`${FULL}/host.html`);
+  await make(page, [
+    { id: "a", code: 'echo "run"' },
+    { id: "b", code: 'echo "run"' },
+  ]);
+  await relay(page, "a", "b");
+  await expect(page.locator("#a .cm-content")).toHaveText('echo "run"');
+
+  // run() resolves once the run ends; it counts as the reader's.
+  await page.evaluate(() =>
+    (document.getElementById("a") as HTMLElement & { run(): Promise<void> }).run(),
+  );
+  await expect(page.locator("#a .pg-output")).toContainText('echo "run"');
+  const runs = (await events(page, "a", "playground-items")).map((e) => e.detail);
+  expect(runs.every((d) => d["output"] === "run" && d["trigger"] === "user")).toBe(true);
+  expect(runs.every((d) => d["code"] === 'echo "run"')).toBe(true);
+  // While it streams: cleared, then the greeting; finally the greeting and the output.
+  expect(runs.map((d) => [d["final"], (d["items"] as unknown[]).length])).toEqual([
+    [false, 0],
+    [false, 1],
+    [true, 2],
+  ]);
+  expect(runs.at(-1)?.["status"]).toBe("ok");
+  expect(((runs.at(-1)?.["items"] ?? []) as { kind: string }[]).map((i) => i.kind)).toEqual([
+    "text/plain",
+    "text/x-ansi",
+  ]);
+
+  const states = (await events(page, "a", "playground-state")).map((e) => e.detail["state"]);
+  expect(states[0]).toBe("idle");
+  expect(states).toContain("loading");
+  expect(states.at(-1)).toBe("ready");
+  // b shares the engine, and says so.
+  await expect
+    .poll(async () => (await events(page, "b", "playground-state")).at(-1)?.detail["state"])
+    .toBe("ready");
+
+  // The reader's edit in a produces the change-triggered output, as "auto".
+  await page.locator("#a .cm-content").click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("!");
+  await expect
+    .poll(async () =>
+      (await events(page, "a", "playground-items")).some(
+        (e) => e.detail["output"] === "lines" && e.detail["final"],
+      ),
+    )
+    .toBe(true);
+  const lines = (await events(page, "a", "playground-items")).filter(
+    (e) => e.detail["output"] === "lines",
+  );
+  expect(lines.every((e) => e.detail["trigger"] === "auto")).toBe(true);
+  expect(lines.at(-1)?.detail["code"]).toBe('echo "run"!');
+
+  // b got the same edit, remotely: no output of its own.
+  await expect(page.locator("#b .cm-content")).toHaveText('echo "run"!');
+  await page.waitForTimeout(1200);
+  expect(await events(page, "b", "playground-items")).toEqual([]);
+});
+
+test("seeded outputs show before and after loading, inert, with no event", async ({ page }) => {
+  await page.goto(`${FULL}/host.html`);
+  const stored = [
+    { kind: "text/plain", data: "stored before" },
+    {
+      id: "s",
+      kind: "text/plain",
+      data: "a button",
+      ref: "r1",
+      actions: [{ id: "go", title: "Go" }],
+    },
+    { kind: "text/plain", data: 42 },
+  ];
+  await make(page, [
+    {
+      id: "a",
+      code: 'echo "seed"',
+      seeds: [
+        ["run", stored],
+        ["missing", [{ kind: "text/plain", data: "ignored" }]],
+      ],
+    },
+  ]);
+  const output = page.locator("#a .pg-output");
+  await expect(output).toContainText("stored before");
+  // An invalid item (data not a string) is dropped; buttons are off.
+  await expect(output.locator(".pg-item")).toHaveCount(2);
+  await expect(output.locator(".pg-action")).toBeDisabled();
+  expect(await page.locator("iframe").count()).toBe(0);
+
+  // Again, once loaded: it replaces what the output shows.
+  await page.evaluate(() =>
+    (document.getElementById("a") as HTMLElement & { seed(o: string, i: unknown[]): void }).seed(
+      "run",
+      [{ kind: "text/plain", data: "stored after" }],
+    ),
+  );
+  await expect(output).toContainText("stored after");
+  await expect(output).not.toContainText("stored before");
+  expect(await events(page, "a", "playground-items")).toEqual([]);
+  // Nothing ran: no engine.
+  expect(await page.locator("iframe").count()).toBe(0);
+
+  // A run replaces the seeded items.
+  await page.locator("#a .pg-run").click();
+  await expect(output).toContainText('echo "seed"');
+  await expect(output).not.toContainText("stored after");
+});
+
+test("a graph item carries its SVG, which draws on its own", async ({ page }) => {
+  await page.goto(`${FULL}/host.html`);
+  await make(page, [{ id: "a", code: 'echo "one"\necho "two"' }]);
+  await expect(page.locator("#a .cm-content")).toContainText("two");
+  await page.evaluate(() =>
+    (document.getElementById("a") as HTMLElement & { run(o: string): Promise<void> }).run("graph"),
+  );
+  const final = (await events(page, "a", "playground-items")).find((e) => e.detail["final"]);
+  expect(final?.detail["output"]).toBe("graph");
+  expect(final?.detail["trigger"]).toBe("user");
+  const [item] = (final?.detail["items"] ?? []) as { kind: string; svg?: string }[];
+  expect(item?.kind).toBe("application/vnd.playground.graph+json");
+  expect(item?.svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+  expect(item?.svg).not.toMatch(/class=|var\(/);
+  // As an image: the page's policy allows blob: images, which parse as data: ones do.
+  const width = await page.evaluate(async (svg) => {
+    const img = new Image();
+    img.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    await img.decode();
+    return img.naturalWidth;
+  }, item?.svg ?? "");
+  expect(width).toBeGreaterThan(0);
+});
+
+test("runs under a nested base, from a precompressed directory", async ({ page }) => {
+  await page.goto(`${FULL}/nested.html`);
+  const el = page.locator("#nested");
+  await expect(el.locator(".pg-run")).toHaveText(/^Run \(Echo, \d+ (B|kB)\)$/);
+  await el.locator(".pg-run").click();
+  await expect(el.locator(".pg-output")).toContainText('echo "nested"');
+  const response = await page.request.get(`${FULL}/chat/playgrounds/index.json.br`);
+  expect(response.ok()).toBe(true);
+});
