@@ -58,6 +58,16 @@ export function unsolvedDiagnostic(
   };
 }
 
+/** The diagnostic for a run that gave no answer: Agda crashed or printed nothing. */
+export function stoppedDiagnostic(reason: string): Diagnostic {
+  return {
+    range: range("", undefined),
+    severity: 1,
+    source: "agda",
+    message: `Agda stopped: ${reason}`,
+  };
+}
+
 /** The diagnostics of a load: its messages and its goals. */
 export function diagnosticsOf(document: string, load: Response | undefined): Diagnostic[] {
   if (!load) return [];

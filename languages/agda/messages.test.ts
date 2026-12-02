@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { documentPath, haskellString } from "./commands.ts";
-import { parseMessage, parseResponses, toColumn, toPosition } from "./messages.ts";
+import { parseMessage, parseResponses, toPosition } from "./messages.ts";
 import { nameAt, namesIn } from "./names.ts";
 
 const FILE = "/home/playground/T.agda";
@@ -88,7 +88,6 @@ describe("positions", () => {
     const text = "a𝔸b = c";
     // Agda's column of `b` is 3 (a, 𝔸, b); the editor's character is 3 as well, since 𝔸 is two units.
     expect(toPosition(text, 1, 3)).toEqual({ line: 0, character: 3 });
-    expect(toColumn(text, 0, 3)).toBe(3);
   });
 
   test("a column past the end of the line", () => {

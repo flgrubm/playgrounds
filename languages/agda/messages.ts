@@ -272,9 +272,3 @@ export function toPosition(
   // A column past the line's end counts one per missing code point.
   return { line: line - 1, character: character + Math.max(0, column - 1 - points) };
 }
-
-/** The reverse of `toPosition`: Agda's column of a UTF-16 position. */
-export function toColumn(document: string, line: number, character: number): number {
-  const text = document.split("\n")[line] ?? "";
-  return [...text.slice(0, character)].length + 1;
-}

@@ -34,8 +34,6 @@ export const commands = {
     command(file, `Cmd_goal_type_context Normalised ${id} noRange ""`),
   infer: (file: string, expression: string) =>
     command(file, `Cmd_infer_toplevel Normalised ${haskellString(expression)}`),
-  inferIn: (file: string, id: number, expression: string) =>
-    command(file, `Cmd_infer Normalised ${id} noRange ${haskellString(expression)}`),
   compute: (file: string, expression: string) =>
     command(file, `Cmd_compute_toplevel DefaultCompute ${haskellString(expression)}`),
 };

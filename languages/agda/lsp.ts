@@ -13,7 +13,7 @@
  * does not queue a check per key.
  */
 import { serve } from "../../packages/worker/index.ts";
-import { contains, diagnosticsOf } from "./convert.ts";
+import { contains, diagnosticsOf, stoppedDiagnostic } from "./convert.ts";
 import { commands } from "./commands.ts";
 import { loadAgda, run } from "./load.ts";
 import { KEYWORDS, nameAt, namesIn } from "./names.ts";
@@ -31,14 +31,7 @@ function start(agda: Awaited<ReturnType<typeof loadAgda>>) {
       if (latest.get(document.uri) !== document.version) return [];
       const r = run(agda, document.text, (f) => [commands.load(f)]);
       if (r.crash !== undefined || r.responses[0] === undefined)
-        return [
-          {
-            range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
-            severity: 1,
-            source: "agda",
-            message: `Agda stopped: ${r.crash ?? "no answer"}`,
-          },
-        ];
+        return [stoppedDiagnostic(r.crash ?? "no answer")];
       return diagnosticsOf(document.text, r.responses[0]);
     },
 

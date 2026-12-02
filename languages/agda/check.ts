@@ -18,6 +18,7 @@ import {
   goalDiagnostic,
   messageDiagnostic,
   showContext,
+  stoppedDiagnostic,
 } from "./convert.ts";
 import { commands } from "./commands.ts";
 import type { Run } from "./engine.ts";
@@ -60,16 +61,7 @@ function failed(r: Run): { status: "error"; items: Item[] } | undefined {
   const log = r.log.filter((l) => !/nonblocking|might not behave/.test(l)).join("\n");
   return {
     status: "error",
-    items: [
-      diagnostics([
-        {
-          range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
-          severity: 1,
-          source: "agda",
-          message: `Agda stopped: ${r.crash ?? (log || "no answer")}`,
-        },
-      ]),
-    ],
+    items: [diagnostics([stoppedDiagnostic(r.crash ?? (log || "no answer"))])],
   };
 }
 
