@@ -9,7 +9,7 @@ Two complete examples, the same λ-calculus with five outputs. Copy one to start
 | Template | Server | Build |
 |---|---|---|
 | `templates/typescript/` | about 500 lines of TypeScript on `serve()` | `modules/languages/lambda-template.nix` |
-| `templates/rust/` | about 750 lines of Rust and 20 of JavaScript, JSON-RPC by hand, with `cargo test` | `modules/languages/lambda-template-rust.nix` |
+| `templates/rust/` | about 900 lines of Rust and 20 of JavaScript, JSON-RPC by hand, with `cargo test` | `modules/languages/lambda-template-rust.nix` |
 
 `languages/logic/` is a larger server of the TypeScript kind: one script on a Rust library built to
 WebAssembly, with proofs built step by step through `playground/action`, serving five packages

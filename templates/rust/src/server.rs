@@ -340,6 +340,9 @@ fn steps(program: &Program, emit: &mut dyn FnMut(Vec<Value>)) -> Value {
         }
         emit(vec![code(format!("→ {}", lambda::show(&t)))]);
     }
+    if lambda::step(&t).is_none() {
+        return json!({ "status": "ok" });
+    }
     done("ok", vec![plain(&format!("… ({STEPS} steps shown)\n"))])
 }
 

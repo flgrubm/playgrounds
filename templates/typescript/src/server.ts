@@ -18,7 +18,9 @@ import {
   unbound,
 } from "./lambda.ts";
 
+/** Steps `run` takes before it gives up, and steps `steps` shows. */
 const LIMIT = 1000;
+const SHOWN_STEPS = 50;
 
 /** LSP positions (line, UTF-16 column) for offsets, and back. */
 function lines(text: string) {
@@ -229,14 +231,18 @@ serve({
       let t = expand(program);
       if (!t) return "ok";
       emit([code(show(t))]);
-      for (let i = 0; i < 50 && !signal.aborted; i++) {
+      for (let i = 0; i < SHOWN_STEPS && !signal.aborted; i++) {
         const next = step(t);
         if (!next) return "ok";
         t = next;
         emit([code(`→ ${show(t)}`)]);
         await new Promise((r) => setTimeout(r, 0));
       }
-      return { status: "ok", items: [{ kind: "text/plain", data: "… (50 steps shown)\n" }] };
+      if (!step(t)) return "ok";
+      return {
+        status: "ok",
+        items: [{ kind: "text/plain", data: `… (${SHOWN_STEPS} steps shown)\n` }],
+      };
     },
 
     debruijn({ document }) {

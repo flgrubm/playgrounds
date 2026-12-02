@@ -1,6 +1,6 @@
 /**
  * The untyped λ-calculus: parsing with positions, normal-order reduction,
- * de Bruijn form. The language of the TypeScript template (README.md).
+ * de Bruijn form. The language of the TypeScript template (docs/guide.md).
  *
  *   id = \x. x;
  *   two = \f. \x. f (f x);
@@ -62,7 +62,11 @@ function tokenize(source: string): Token[] {
       while (i < source.length && /[A-Za-z0-9_']/.test(source[i] as string)) i++;
       tokens.push({ kind: "name", text: source.slice(start, i), span: { from: start, to: i } });
     } else {
-      throw new ParseError(`unexpected character ${JSON.stringify(c)}`, { from: i, to: i + 1 });
+      const character = String.fromCodePoint(source.codePointAt(i) as number);
+      throw new ParseError(`unexpected character ${JSON.stringify(character)}`, {
+        from: i,
+        to: i + character.length,
+      });
     }
   }
   return tokens;
