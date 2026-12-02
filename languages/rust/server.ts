@@ -15,6 +15,7 @@
  */
 import {
   type CompletionItem,
+  type Diagnostic,
   type Document,
   type Position,
   serve,
@@ -87,19 +88,14 @@ function start(created: Session) {
     outputs: OUTPUTS,
     diagnose: (document) =>
       guarded(document, (s) => {
-        const found = JSON.parse(s.diagnostics()) as {
-          range: unknown;
-          severity: number;
-          code: string;
-          message: string;
-          unnecessary?: boolean;
-        }[];
-        return found.map(({ unnecessary, ...d }) => ({
-          ...d,
-          range: d.range as never,
-          source: "rust-analyzer",
-          ...(unnecessary ? { tags: [1] } : {}),
-        })) as never;
+        const found = JSON.parse(s.diagnostics()) as (Diagnostic & { unnecessary?: boolean })[];
+        return found.map(
+          ({ unnecessary, ...d }): Diagnostic => ({
+            ...d,
+            source: "rust-analyzer",
+            ...(unnecessary ? { tags: [1] } : {}),
+          }),
+        );
       }),
     hover: (document, { line, character }: Position) =>
       guarded(document, (s) => {

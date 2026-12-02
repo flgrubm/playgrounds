@@ -33,7 +33,8 @@
 # root of a crate `main' that depends on `std', `core' and `alloc', which are the
 # standard library's own sources, loaded into the analysis from sysroot.json.
 # Nothing reads a file system, calls rustc or runs cargo; the diagnostics are
-# rust-analyzer's own.
+# rust-analyzer's own. Proc macros and build scripts never run (the analysis has no
+# proc-macro server); only declarative macros expand, within rust-analyzer's limits.
 #
 # What is pinned and why:
 #   - The compiler is rust-overlay's stable 1.100.1 with the wasm32 target and

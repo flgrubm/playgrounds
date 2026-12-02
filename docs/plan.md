@@ -1283,6 +1283,9 @@ threads.
   toolchain's `rust-src`, plus `hashbrown`, which std depends on). Nothing reads a file
   system, calls rustc or runs cargo. Left out: `core_arch`, `portable-simd`, `backtrace`
   and tests, which are most of the size and of the first analysis' time.
+- **No code of the reader's runs.** The analysis has no proc-macro server and runs no build
+  script: derive and attribute macros stay unexpanded and raise no diagnostic. Only
+  declarative macros expand, and constant evaluation, within rust-analyzer's own limits.
 - **Pinned:** rust-overlay's stable 1.100.1 for the build and the sources, so they agree;
   every crate by hash; salsa 0.28.5 and unicode-properties 0.1.4, which rust-analyzer is
   built against. One patch: `Path::is_absolute` is false on this target, and
