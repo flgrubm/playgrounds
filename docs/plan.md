@@ -1816,242 +1816,6 @@ evaluated. 1.17.0 is under 14 days old (`.npmrc`), hence 1.16.0.
   completion (`languages/sql/*.test.ts`), and `tests/sql.spec.ts` in Chromium, Firefox and
   WebKit.
 
-### D46. The Standard ML package (2026-12-02)
-`languages/sml` and `modules/languages/sml.nix`: `packages.sml` (id `sml`, alias `standard-ml`;
-extensions `.sml`, `.sig`). SOSML 1.6.11 (`@sosml/interpreter`, GPL-3.0, written in TypeScript,
-used in a course at Saarland University) interprets in plain JavaScript, so the policy is
-`wasm`: no `'unsafe-eval'`, no threads, no SharedArrayBuffer. Its release tarball is fetched in
-Nix by the hash npm records, and the built script loaded by `importScripts`; it is not a
-dependency in `package.json`, since no npm script imports it. Its licence is shipped as
-`sosml.LICENSE.txt`; the manifest says `GPL-3.0-or-later AND GPL-3.0-only`.
-- **Why SOSML, and its state.** It is the one Standard ML implementation that runs in a browser
-  with no build step of its own and a licence this repository takes. It covers the core
-  language, structures, signatures and (experimental) functors, with a partial Basis library.
-  The last release is 1.6.11 (August 2023). Not provided: `withtype`, `use`, `TextIO`, `Word`,
-  `Time`, `IntInf`, and parts of the others; a program that needs them fails with `Unbound value
-  identifier`.
-- **Two workers, one script.** Both load `sosml.js` (324 kB) with `importScripts`; the same
-  reason as D27: a program that never ends costs a restart of `run`, not of the editor.
-  - `lsp`: diagnostics, hover and completion, from SOSML's elaboration with evaluation
-    disabled (`disableEvaluation`), so nothing runs while the reader types.
-  - `run`: the `run` and `types` outputs.
-- **Declaration by declaration.** `analyse.ts` reads a program as a toplevel reads a file: it
-  finds the top-level declarations with SOSML's own parser (`parseSimpleDeclaration`, on the
-  token list; infix declarations and constructors are tracked by the parser), then interprets
-  each in the state the last one left. Why: SOSML's `interpret` takes a text and returns one
-  state; per declaration gives the output in order (what `print` wrote, then the bindings), a
-  failing declaration's place, and the types of the ones before it.
-- **Positions are found, not given.** SOSML's tokens and errors carry none. `lex.ts` is a lexer
-  with offsets (Definition ch. 2); its tokens are matched to SOSML's by index, and the two must
-  agree on every token's text (checked on a program with every kind of token; if they ever
-  disagree, the whole program is read as one declaration and errors are marked on its first
-  line).
-  - A syntax error is at the token the parser stopped on; running off the end is marked on the
-    last token.
-  - A type error is at the identifier its message names when it says "Unbound…" and the
-    declaration contains that identifier; otherwise on the declaration's first line. SOSML names
-    no position for a type clash.
-  - A warning (a non-exhaustive match) is shown on the declaration's first line.
-  - The first error stops the reading: what follows would only report what the failed
-    declaration left unbound.
-  - `run` (trigger `run`, 20 s): one `text/x-ansi` item per declaration, streamed: what the
-    program printed, then the bindings as the toplevel prints them (`val x = 1 : int`,
-    `val f = fn : int -> int`, `datatype 'a t = A | B of 'a`, `exception E of int`,
-    `structure S : sig … end`), its `source` the declaration. A syntax or type error: status
-    `error`, a diagnostics item, no program output of that declaration; an uncaught exception:
-    `uncaught exception Name` on stderr, status `error`; the declarations before keep their
-    output. Why the bindings are in `run`: a toplevel shows them, and a program with no `print`
-    would otherwise show nothing.
-  - `types` (trigger `change`): one `code` item per declaration (`language: "sml"`), each
-    binding with its type, its `source` the declaration, so the reader can hover a type to see
-    its code. Elaboration only, so it never runs the program.
-  - SOSML prints types and values in its own notation (`int → int`, `val x = 1: int;`, a block
-    for datatypes); `print.ts` writes SML's (`->`, ` : `, `datatype … = A | B of …`), drops the
-    quantifier prefix (`∀ 'a .`) and the structure of a Basis type (`List.list` is `list`), and
-    cuts a value after 400 characters.
-- **Editor.** Hover: the type of the identifier as the toplevel prints it, from the state
-  after its declaration (what the declaration binds) or before it (the rest). SOSML keeps types
-  only for top-level bindings, so a parameter or `let`-bound name has no hover, and one that
-  shares its name with a top-level binding shows that binding's type. Completion: the names in
-  scope after the last declaration that checked (the Basis library's, the program's own,
-  structures, types, keywords), and after `Name.` that structure's members (`.` triggers).
-- **Grammar.** Written for this repository (`sml.tmLanguage.json`; Shiki has none): nested
-  comments, strings and escapes, characters, numeric forms (`~1`, `0x1F`, `0w5`, `1.5e~3`),
-  reserved words, type variables, declarations (`fun`, `datatype`, `structure`, `exception`
-  names), long identifiers, constants and constructors.
-- **Examples.** `hello`, `lists` (recursion and a Basis call), `tree` (a datatype, pattern
-  matching, a fold), `error` (a type error, status `error`) and `exception` (an uncaught
-  exception, status `error`).
-- **Sizes** (brotli): `sosml.js` 49.6 kB (323 kB unpacked), the language worker 15.3 kB, the run
-  worker 14.2 kB; a reader downloads about 79 kB, the interpreter once.
-- **Limits.** One document, so no `use` and no module imports; no `withtype`; real numbers
-  are not an equality type (`realEquality: false`, as the Definition has it); a run that
-  recurses past the engine's stack ends with `uncaught exception: stack overflow`.
-- **Tested.** `sml-conformance` (diagnostic, hover, completion, each example, cancellation),
-  `sml-examples`, Vitest for `lex.ts`, and `tests/sml.spec.ts` in Chromium, Firefox and WebKit
-  (run, exception, type error, `types`, hover, completion).
-### D45. The Lua package (2026-12-02)
-`languages/lua` and `modules/languages/lua.nix`: `packages.lua` (id `lua`, extension `.lua`).
-Lua's own C sources built to one WebAssembly module, in two workers.
-- **Lua 5.5, not 5.4.** The current release (5.5.0, December 2025), and nixpkgs has it
-  (`lua5_5`, 5.5.1): the flake lock pins the source. Programs written for 5.4 run unchanged
-  except where 5.5 changed (read-only `for` variables, `global` declarations).
-- **Route: Emscripten, standalone.** `lua.wasm` is Lua's sources plus `playground.c` (three
-  entry points: `pg_check`, `pg_run`, `pg_list`), built with nixpkgs' Emscripten as
-  `STANDALONE_WASM`: no JavaScript glue, no `eval`, no `Function`. `engine.ts` supplies the
-  few imports (an empty environment and stdin, the clocks; everything else "not supported").
-  Why not wasmoon (MIT): its last stable release (December 2023) is Lua 5.4 behind an
-  asynchronous API over Emscripten's glue; building the C sources is one derivation and gives
-  the current release, a synchronous API and the bytecode listing.
-- **Errors by WebAssembly exception handling.** Lua reports errors with `setjmp`/`longjmp`;
-  `-sSUPPORT_LONGJMP=wasm` maps them to WebAssembly exceptions, which Chromium, Firefox and
-  WebKit all support. No threads, no SharedArrayBuffer, no JSPI.
-- **No filesystem** (`-sFILESYSTEM=0`): `io.open` fails, `require` finds nothing, `os.exit`
-  raises an error (the prelude), `io.read` returns nil. Memory grows to 256 MiB, then Lua
-  raises "not enough memory"; the stack is 1 MiB, so runaway recursion is Lua's "stack
-  overflow", not a trap.
-- **`run`:** a fresh state per run. `prelude.lua` routes `print`, `io.write` and
-  `io.stdout`/`io.stderr:write` to the host as they are called, not at a newline. An error
-  ends the run with `lua: main.lua:3: message`, Lua's traceback (the package's own frames
-  removed), status `error` and a diagnostics item at the line. The chunk is named
-  `main.lua`. Hidden `prelude` and `setup` context files go in front of the document in the
-  same chunk. No interrupt: a program that never ends is the host's timeout.
-- **`bytecode`** (trigger `change`): `luac -l -l`'s listing for the text, built from luac's
-  own `PrintFunction` (`playground.c` includes `luac.c`), so it is the real listing for this
-  version. Addresses are removed, and each instruction is linked to its source line
-  (`mappings`). It is served by the run worker, since `playground/*` goes to one worker. A
-  syntax error is status `error`.
-- **`lsp`:** Lua's parser (`pg_check`) for diagnostics: the message is Lua's own and so is
-  the line; Lua gives no column, so the range is the token after `near` if it occurs once on
-  the line, else the line's code, and for `near <eof>` the last line with code. Hover and
-  completion come from a table of the standard library (`docs.ts`: manual signatures and a
-  line each, only what a program here can use) and a lexical scan (`scan.ts`) of what the
-  chunk declares: functions with their signatures, locals, parameters, loop variables and
-  globals, in scope everywhere. After `lib.` the library's members; after `:` the string
-  methods; none in a comment or string.
-- **Two workers,** so a runaway program restarts the runner and not the editor's
-  diagnostics.
-- **Grammar:** written for this package (`lua.tmLanguage.json`, GPL with the rest). Shiki's
-  Lua grammar comes from the TextMate Lua bundle, whose licence ("permission to copy, use,
-  modify, sell and distribute") is none of those D-list licences and embeds the C grammar.
-  Lua's lexical structure is small enough to write: long strings and comments, escapes,
-  hex floats, `<const>`/`<close>` attributes, labels, the contextual `global`.
-- **Size:** 0.14 MB brotli (0.42 MB on disk): `lua.wasm` 105 KB, the two workers 27 KB.
-- **Licences:** Lua MIT; musl's C library (MIT) and Emscripten's runtime (MIT) in the module;
-  each licence text ships in the package. All compatible.
-- **Checks:** `lua-conformance` (a diagnostic, hover, completion, every example, both
-  outputs, cancellation) and `lua-examples`; unit tests of `scan.ts` and `messages.ts`;
-  `tests/lua.spec.ts` in three browsers.
-### D44. The Gleam package (2026-12-02)
-`languages/gleam` and `modules/languages/gleam.nix`: `packages.gleam` (id `gleam`, extension
-`.gleam`). Gleam 1.19.2's own compiler in the browser, with `gleam_stdlib` 1.3.0. Outputs
-`run`, `javascript` and `erlang`; diagnostics, hover and completion in the editor.
-- **Route.** Gleam's `compiler-wasm` crate is what its playground uses, but it returns errors
-  as text. `languages/gleam/compiler` is a crate of this repository on `gleam-core` (the
-  release's source archive, by hash) that keeps the spans of errors and warnings and the typed
-  syntax tree, so it can answer hover and completion. Built by crane for
-  `wasm32-unknown-unknown` (rust-overlay 1.100.1, as the other Rust packages) and bound by
-  wasm-bindgen (`no-modules`). Gleam's `wasm_filesystem.rs` (in-memory files) is copied, with
-  its notice. No release ships a browser build, so it is built, not downloaded.
-- **The library is a package.** The workers analyse `gleam_stdlib`'s sources once at start
-  (`stdlib.json`) and keep its module interfaces; a program is the module `main` of a package
-  that depends on it, as with `gleam build`. So `import gleam/io` needs no network, `echo`
-  works, and each check is one module's.
-- **Run.** The worker compiles to JavaScript and imports the module from a `blob:` URL: policy
-  `wasm`, not `eval`, as the JavaScript package (D27). A blob has no neighbours, so the library
-  is one ES module made at build time (`stdlib.mjs`: the WebAssembly compiler generates each
-  module, the hand-written `.mjs` files join them, Vite bundles them, cycles included), and each
-  import the compiler wrote becomes a one-line module re-exporting a namespace of it. `main` is
-  called on a fresh import. `io.print` writes to `process.stdout` where there is one, so the
-  run puts a `process` with `stdout` and `stderr` in place; `println`, `print_error` and `echo`
-  go through the console. A panic, a failed `let assert` or `todo` is status `error` with
-  `error: <kind>`, the message and the place; a compile error is status `error` with the
-  diagnostics and nothing runs.
-- **Two workers, as D27.** `lsp` (diagnostics, hover, completion) and `run` (the outputs), the
-  same WebAssembly module in both; a program that never ends costs the runner a restart, not
-  the editor's diagnostics.
-- **Outputs.** `run` (trigger `run`): `text/x-ansi`, streamed. `javascript` and `erlang`
-  (trigger `change`): the generated module as a `code` item (the compiler's Erlang is textual).
-  The `javascript` item is highlighted on a page that also has the JavaScript package.
-- **Editor.** Diagnostics are the compiler's own, errors and warnings, with its spans in UTF-16
-  columns. Hover: the type of an expression, pattern, argument, annotation or function, with
-  the documentation of a library function. Completion: a module's members after `module.`,
-  module names after `import`, otherwise keywords, the program's own names and its imports.
-  Not provided: definitions, references, rename, format, signature help, completion of local
-  variables. Gleam's `language-server` crate needs a file system and threads, so this is not
-  an LSP server of its own.
-- **Limits.** One module, `main`; no other packages than the standard library; an
-  `@external(javascript, "./x.mjs", …)` has no file to name.
-- **Sizes** (brotli): `gleam_playground_bg.wasm` 877 kB (3.8 MB), `stdlib.json` 45 kB,
-  `stdlib.mjs` 48 kB, the workers' own code 8 and 9 kB. A reader downloads the language worker
-  (0.93 MB) and the run worker (the same module and `stdlib.json`, with 57 kB more).
-- **Licences.** Gleam and `gleam_stdlib`: Apache-2.0. `gleam.crates.txt` lists the 330 crates the
-  module links: MIT, Apache-2.0, BSD, ISC, Unicode-3.0, Zlib, Unlicense, CC0-1.0 and BSL-1.0,
-  and four under MPL-2.0 (`imbl`, `imbl-sized-chunks`, `pubgrub`, `version-ranges`), which
-  `gleam-core` needs and which GPL-3.0 may be combined with (MPL-2.0 §3.3). MPL-2.0 is not on
-  the list AGENTS.md names: the author decides.
-- **Pinned:** Gleam's `Cargo.lock` is the base (every crate at the release's version), with
-  wasm-bindgen 0.2.130, the version nixpkgs' wasm-bindgen-cli has. `ring` (Hex's signature
-  checks, a dependency of `hexpm`) has C sources, so the build points `CC` at an unwrapped
-  clang that targets WebAssembly.
-- **Checks:** `gleam-conformance`, `gleam-examples`, `gleam-behaviour`
-  (`languages/gleam/check.ts`: how a run prints and fails, that every library module links,
-  where an error is underlined, hover, completion) and `gleam-wasm-bindgen`;
-  `tests/gleam.spec.ts` in three browsers.
-### D47. The Typst package (2026-12-02)
-`languages/typst` and `modules/languages/typst.nix`: `packages.typst` (id `typst`, alias
-`typ`, extension `.typ`). Typst's own compiler, in the browser: Run (and every pause in
-typing) draws the document as SVG pages; the editor gets Typst's errors and warnings with
-ranges, hover and completion from `typst-ide`; an outline lists the headings.
-- **Route.** A crate (`languages/typst`) on `typst`, `typst-ide`, `typst-layout` and
-  `typst-svg` 0.15.1 (crates.io, Apache-2.0), built by crane for `wasm32-unknown-unknown`
-  with rust-overlay's 1.100.1 and bound by wasm-bindgen (`no-modules`), as the Rust template
-  is. Not typst.ts: the library built from pinned source needs one pin and one toolchain,
-  and its `World` is a few lines. The crate's `World`
-  has the document as its main file, the page's hidden files (`context`) by name, the
-  package's fonts, no packages, no file system, no clock (`datetime.today()` is an error).
-  `Server::handle` is by hand JSON-RPC as in the template; `cargo test` drives it.
-- **Outputs.** `run` (triggers `run` and `change`, 30 s): one `image/svg+xml` item per page,
-  then a diagnostics item for warnings; status `error` with the diagnostics when Typst fails.
-  `outline` (`change`): a tree of the headings by depth, from the syntax tree, so it works
-  while the document has errors. Diagnostics are published on every change from one compile
-  that Run reuses.
-- **SVG colours.** Typst paints each page itself (a white fill by default), so the text is
-  black on white whatever the page's theme; the items use no `var(--pg-…)`. Mapping the
-  default black to `currentColor` would break any document that sets a light background
-  behind default text. A document that sets `page(fill: none)` is transparent and follows the
-  page behind it.
-- **Fonts.** Typst draws nothing without fonts; its own (Libertinus, New Computer Modern,
-  DejaVu: typst-assets' `fonts` feature) stay off. The package ships Caladea (Apache-2.0, text),
-  Open Sans (Apache-2.0, sans), Go Mono (BSD-3-Clause, code) and STIX Two Math (OFL-1.1,
-  formulas). Why STIX Two Math: every font with an OpenType MATH table is under the OFL or the
-  GUST licence, and the author allowed the OFL for fonts (2026-12-02); STIX Two covers the
-  most of Unicode's mathematical symbols. A site passes its own `fonts`, `aliases` and
-  `mathFont` to `mkTypstEngine`; `mathFont = null` leaves formulas out (an error with a hint,
-  and no formula example).
-- **Aliases.** Typst's defaults name families the package may not have (Libertinus Serif for
-  text, DejaVu Sans Mono for code, New Computer Modern Math for formulas); `fonts.json` maps
-  each to a shipped family, so a document that sets no font renders. Typst's math looks only
-  at the style's font list, with no fallback to any font that has a MATH table, so without the
-  alias even a package with a math font fails. Warnings about these default families are
-  dropped.
-- **Hidden files.** `setup` and `prelude` context files are importable by name (`#import
-  "setup.typ"`) in Run; diagnostics and hover, which carry no context, do not see them.
-- **Grammar.** Shiki's Typst grammar, which comes from tinymist (Apache-2.0), with its licence
-  text. Its raw blocks of other languages stay plain: the list of embedded grammars is
-  dropped, since those are other packages' grammars.
-- **Size:** 7.5 MB brotli: the module 6.0 MB (23 MB on disk; most is Typst's bibliography
-  styles, syntax definitions and Unicode data inside the library), fonts 1.5 MB.
-- **Licences:** the package's code GPL-3.0-or-later; typst and its crates Apache-2.0, MIT,
-  BSD-2-Clause, BSD-3-Clause, Zlib, Unicode-3.0, 0BSD, CC0-1.0, Unlicense or alike, all as
-  options GPL-3.0 allows (`typst.crates.txt` lists every crate). typst-assets' HTML and MathML
-  tables are CC0, BSD-3-Clause and the W3C Document licence (data derived from the
-  specifications; the author allowed it, 2026-12-02). Fonts as above;
-  their notices and texts ship in `fonts.NOTICE.txt` and `licenses/`.
-- **Checks:** `typst-conformance`, `typst-examples` (`languages/typst/check.ts`: pages
-  with drawn glyphs, the error at its line, UTF-16 columns, hidden files, no files and no
-  packages, outline, hover, completion), `typst-tests` (`cargo test`), `typst-wasm-bindgen`;
-  `tests/typst.spec.ts` in three browsers.
 ### D43. The Prolog package (2026-12-02)
 `languages/prolog` and `modules/languages/prolog.nix`: `packages.prolog` (id `prolog`, alias
 `swipl`, extensions `.pl`, `.pro`). Prolog is a language of queries, so Run answers them.
@@ -2132,6 +1896,247 @@ ranges, hover and completion from `typst-ide`; an outline lists the headings.
   echoed queries and text, not tables, so the tables are tested in the spec.
 - **Left out:** foreign libraries (`pcre`, `sgml`, sockets, `thread`), which are not in the
   image; `use_module` of them reports an error. Revisit if swipl-wasm ships them.
+
+### D44. The Gleam package (2026-12-02)
+`languages/gleam` and `modules/languages/gleam.nix`: `packages.gleam` (id `gleam`, extension
+`.gleam`). Gleam 1.19.2's own compiler in the browser, with `gleam_stdlib` 1.3.0. Outputs
+`run`, `javascript` and `erlang`; diagnostics, hover and completion in the editor.
+- **Route.** Gleam's `compiler-wasm` crate is what its playground uses, but it returns errors
+  as text. `languages/gleam/compiler` is a crate of this repository on `gleam-core` (the
+  release's source archive, by hash) that keeps the spans of errors and warnings and the typed
+  syntax tree, so it can answer hover and completion. Built by crane for
+  `wasm32-unknown-unknown` (rust-overlay 1.100.1, as the other Rust packages) and bound by
+  wasm-bindgen (`no-modules`). Gleam's `wasm_filesystem.rs` (in-memory files) is copied, with
+  its notice. No release ships a browser build, so it is built, not downloaded.
+- **The library is a package.** The workers analyse `gleam_stdlib`'s sources once at start
+  (`stdlib.json`) and keep its module interfaces; a program is the module `main` of a package
+  that depends on it, as with `gleam build`. So `import gleam/io` needs no network, `echo`
+  works, and each check is one module's.
+- **Run.** The worker compiles to JavaScript and imports the module from a `blob:` URL: policy
+  `wasm`, not `eval`, as the JavaScript package (D27). A blob has no neighbours, so the library
+  is one ES module made at build time (`stdlib.mjs`: the WebAssembly compiler generates each
+  module, the hand-written `.mjs` files join them, Vite bundles them, cycles included), and each
+  import the compiler wrote becomes a one-line module re-exporting a namespace of it. `main` is
+  called on a fresh import. `io.print` writes to `process.stdout` where there is one, so the
+  run puts a `process` with `stdout` and `stderr` in place; `println`, `print_error` and `echo`
+  go through the console. A panic, a failed `let assert` or `todo` is status `error` with
+  `error: <kind>`, the message and the place; a compile error is status `error` with the
+  diagnostics and nothing runs.
+- **Two workers, as D27.** `lsp` (diagnostics, hover, completion) and `run` (the outputs), the
+  same WebAssembly module in both; a program that never ends costs the runner a restart, not
+  the editor's diagnostics.
+- **Outputs.** `run` (trigger `run`): `text/x-ansi`, streamed. `javascript` and `erlang`
+  (trigger `change`): the generated module as a `code` item (the compiler's Erlang is textual).
+  The `javascript` item is highlighted on a page that also has the JavaScript package.
+- **Editor.** Diagnostics are the compiler's own, errors and warnings, with its spans in UTF-16
+  columns. Hover: the type of an expression, pattern, argument, annotation or function, with
+  the documentation of a library function. Completion: a module's members after `module.`,
+  module names after `import`, otherwise keywords, the program's own names and its imports.
+  Not provided: definitions, references, rename, format, signature help, completion of local
+  variables. Gleam's `language-server` crate needs a file system and threads, so this is not
+  an LSP server of its own.
+- **Limits.** One module, `main`; no other packages than the standard library; an
+  `@external(javascript, "./x.mjs", …)` has no file to name.
+- **Sizes** (brotli): `gleam_playground_bg.wasm` 877 kB (3.8 MB), `stdlib.json` 45 kB,
+  `stdlib.mjs` 48 kB, the workers' own code 8 and 9 kB. A reader downloads the language worker
+  (0.93 MB) and the run worker (the same module and `stdlib.json`, with 57 kB more).
+- **Licences.** Gleam and `gleam_stdlib`: Apache-2.0. `gleam.crates.txt` lists the 330 crates the
+  module links: MIT, Apache-2.0, BSD, ISC, Unicode-3.0, Zlib, Unlicense, CC0-1.0 and BSL-1.0,
+  and four under MPL-2.0 (`imbl`, `imbl-sized-chunks`, `pubgrub`, `version-ranges`), which
+  `gleam-core` needs and which GPL-3.0 may be combined with (MPL-2.0 §3.3). MPL-2.0 is not on
+  the list AGENTS.md names: the author decides.
+- **Pinned:** Gleam's `Cargo.lock` is the base (every crate at the release's version), with
+  wasm-bindgen 0.2.130, the version nixpkgs' wasm-bindgen-cli has. `ring` (Hex's signature
+  checks, a dependency of `hexpm`) has C sources, so the build points `CC` at an unwrapped
+  clang that targets WebAssembly.
+- **Checks:** `gleam-conformance`, `gleam-examples`, `gleam-behaviour`
+  (`languages/gleam/check.ts`: how a run prints and fails, that every library module links,
+  where an error is underlined, hover, completion) and `gleam-wasm-bindgen`;
+  `tests/gleam.spec.ts` in three browsers.
+
+### D45. The Lua package (2026-12-02)
+`languages/lua` and `modules/languages/lua.nix`: `packages.lua` (id `lua`, extension `.lua`).
+Lua's own C sources built to one WebAssembly module, in two workers.
+- **Lua 5.5, not 5.4.** The current release (5.5.0, December 2025), and nixpkgs has it
+  (`lua5_5`, 5.5.1): the flake lock pins the source. Programs written for 5.4 run unchanged
+  except where 5.5 changed (read-only `for` variables, `global` declarations).
+- **Route: Emscripten, standalone.** `lua.wasm` is Lua's sources plus `playground.c` (three
+  entry points: `pg_check`, `pg_run`, `pg_list`), built with nixpkgs' Emscripten as
+  `STANDALONE_WASM`: no JavaScript glue, no `eval`, no `Function`. `engine.ts` supplies the
+  few imports (an empty environment and stdin, the clocks; everything else "not supported").
+  Why not wasmoon (MIT): its last stable release (December 2023) is Lua 5.4 behind an
+  asynchronous API over Emscripten's glue; building the C sources is one derivation and gives
+  the current release, a synchronous API and the bytecode listing.
+- **Errors by WebAssembly exception handling.** Lua reports errors with `setjmp`/`longjmp`;
+  `-sSUPPORT_LONGJMP=wasm` maps them to WebAssembly exceptions, which Chromium, Firefox and
+  WebKit all support. No threads, no SharedArrayBuffer, no JSPI.
+- **No filesystem** (`-sFILESYSTEM=0`): `io.open` fails, `require` finds nothing, `os.exit`
+  raises an error (the prelude), `io.read` returns nil. Memory grows to 256 MiB, then Lua
+  raises "not enough memory"; the stack is 1 MiB, so runaway recursion is Lua's "stack
+  overflow", not a trap.
+- **`run`:** a fresh state per run. `prelude.lua` routes `print`, `io.write` and
+  `io.stdout`/`io.stderr:write` to the host as they are called, not at a newline. An error
+  ends the run with `lua: main.lua:3: message`, Lua's traceback (the package's own frames
+  removed), status `error` and a diagnostics item at the line. The chunk is named
+  `main.lua`. Hidden `prelude` and `setup` context files go in front of the document in the
+  same chunk. No interrupt: a program that never ends is the host's timeout.
+- **`bytecode`** (trigger `change`): `luac -l -l`'s listing for the text, built from luac's
+  own `PrintFunction` (`playground.c` includes `luac.c`), so it is the real listing for this
+  version. Addresses are removed, and each instruction is linked to its source line
+  (`mappings`). It is served by the run worker, since `playground/*` goes to one worker. A
+  syntax error is status `error`.
+- **`lsp`:** Lua's parser (`pg_check`) for diagnostics: the message is Lua's own and so is
+  the line; Lua gives no column, so the range is the token after `near` if it occurs once on
+  the line, else the line's code, and for `near <eof>` the last line with code. Hover and
+  completion come from a table of the standard library (`docs.ts`: manual signatures and a
+  line each, only what a program here can use) and a lexical scan (`scan.ts`) of what the
+  chunk declares: functions with their signatures, locals, parameters, loop variables and
+  globals, in scope everywhere. After `lib.` the library's members; after `:` the string
+  methods; none in a comment or string.
+- **Two workers,** so a runaway program restarts the runner and not the editor's
+  diagnostics.
+- **Grammar:** written for this package (`lua.tmLanguage.json`, GPL with the rest). Shiki's
+  Lua grammar comes from the TextMate Lua bundle, whose licence ("permission to copy, use,
+  modify, sell and distribute") is none of those D-list licences and embeds the C grammar.
+  Lua's lexical structure is small enough to write: long strings and comments, escapes,
+  hex floats, `<const>`/`<close>` attributes, labels, the contextual `global`.
+- **Size:** 0.14 MB brotli (0.42 MB on disk): `lua.wasm` 105 KB, the two workers 27 KB.
+- **Licences:** Lua MIT; musl's C library (MIT) and Emscripten's runtime (MIT) in the module;
+  each licence text ships in the package. All compatible.
+- **Checks:** `lua-conformance` (a diagnostic, hover, completion, every example, both
+  outputs, cancellation) and `lua-examples`; unit tests of `scan.ts` and `messages.ts`;
+  `tests/lua.spec.ts` in three browsers.
+
+### D46. The Standard ML package (2026-12-02)
+`languages/sml` and `modules/languages/sml.nix`: `packages.sml` (id `sml`, alias `standard-ml`;
+extensions `.sml`, `.sig`). SOSML 1.6.11 (`@sosml/interpreter`, GPL-3.0, written in TypeScript,
+used in a course at Saarland University) interprets in plain JavaScript, so the policy is
+`wasm`: no `'unsafe-eval'`, no threads, no SharedArrayBuffer. Its release tarball is fetched in
+Nix by the hash npm records, and the built script loaded by `importScripts`; it is not a
+dependency in `package.json`, since no npm script imports it. Its licence is shipped as
+`sosml.LICENSE.txt`; the manifest says `GPL-3.0-or-later AND GPL-3.0-only`.
+- **Why SOSML, and its state.** It is the one Standard ML implementation that runs in a browser
+  with no build step of its own and a licence this repository takes. It covers the core
+  language, structures, signatures and (experimental) functors, with a partial Basis library.
+  The last release is 1.6.11 (August 2023). Not provided: `withtype`, `use`, `TextIO`, `Word`,
+  `Time`, `IntInf`, and parts of the others; a program that needs them fails with `Unbound value
+  identifier`.
+- **Two workers, one script.** Both load `sosml.js` (324 kB) with `importScripts`; the same
+  reason as D27: a program that never ends costs a restart of `run`, not of the editor.
+  - `lsp`: diagnostics, hover and completion, from SOSML's elaboration with evaluation
+    disabled (`disableEvaluation`), so nothing runs while the reader types.
+  - `run`: the `run` and `types` outputs.
+- **Declaration by declaration.** `analyse.ts` reads a program as a toplevel reads a file: it
+  finds the top-level declarations with SOSML's own parser (`parseSimpleDeclaration`, on the
+  token list; infix declarations and constructors are tracked by the parser), then interprets
+  each in the state the last one left. Why: SOSML's `interpret` takes a text and returns one
+  state; per declaration gives the output in order (what `print` wrote, then the bindings), a
+  failing declaration's place, and the types of the ones before it.
+- **Positions are found, not given.** SOSML's tokens and errors carry none. `lex.ts` is a lexer
+  with offsets (Definition ch. 2); its tokens are matched to SOSML's by index, and the two must
+  agree on every token's text (checked on a program with every kind of token; if they ever
+  disagree, the whole program is read as one declaration and errors are marked on its first
+  line).
+  - A syntax error is at the token the parser stopped on; running off the end is marked on the
+    last token.
+  - A type error is at the identifier its message names when it says "Unbound…" and the
+    declaration contains that identifier; otherwise on the declaration's first line. SOSML names
+    no position for a type clash.
+  - A warning (a non-exhaustive match) is shown on the declaration's first line.
+  - The first error stops the reading: what follows would only report what the failed
+    declaration left unbound.
+  - `run` (trigger `run`, 20 s): one `text/x-ansi` item per declaration, streamed: what the
+    program printed, then the bindings as the toplevel prints them (`val x = 1 : int`,
+    `val f = fn : int -> int`, `datatype 'a t = A | B of 'a`, `exception E of int`,
+    `structure S : sig … end`), its `source` the declaration. A syntax or type error: status
+    `error`, a diagnostics item, no program output of that declaration; an uncaught exception:
+    `uncaught exception Name` on stderr, status `error`; the declarations before keep their
+    output. Why the bindings are in `run`: a toplevel shows them, and a program with no `print`
+    would otherwise show nothing.
+  - `types` (trigger `change`): one `code` item per declaration (`language: "sml"`), each
+    binding with its type, its `source` the declaration, so the reader can hover a type to see
+    its code. Elaboration only, so it never runs the program.
+  - SOSML prints types and values in its own notation (`int → int`, `val x = 1: int;`, a block
+    for datatypes); `print.ts` writes SML's (`->`, ` : `, `datatype … = A | B of …`), drops the
+    quantifier prefix (`∀ 'a .`) and the structure of a Basis type (`List.list` is `list`), and
+    cuts a value after 400 characters.
+- **Editor.** Hover: the type of the identifier as the toplevel prints it, from the state
+  after its declaration (what the declaration binds) or before it (the rest). SOSML keeps types
+  only for top-level bindings, so a parameter or `let`-bound name has no hover, and one that
+  shares its name with a top-level binding shows that binding's type. Completion: the names in
+  scope after the last declaration that checked (the Basis library's, the program's own,
+  structures, types, keywords), and after `Name.` that structure's members (`.` triggers).
+- **Grammar.** Written for this repository (`sml.tmLanguage.json`; Shiki has none): nested
+  comments, strings and escapes, characters, numeric forms (`~1`, `0x1F`, `0w5`, `1.5e~3`),
+  reserved words, type variables, declarations (`fun`, `datatype`, `structure`, `exception`
+  names), long identifiers, constants and constructors.
+- **Examples.** `hello`, `lists` (recursion and a Basis call), `tree` (a datatype, pattern
+  matching, a fold), `error` (a type error, status `error`) and `exception` (an uncaught
+  exception, status `error`).
+- **Sizes** (brotli): `sosml.js` 49.6 kB (323 kB unpacked), the language worker 15.3 kB, the run
+  worker 14.2 kB; a reader downloads about 79 kB, the interpreter once.
+- **Limits.** One document, so no `use` and no module imports; no `withtype`; real numbers
+  are not an equality type (`realEquality: false`, as the Definition has it); a run that
+  recurses past the engine's stack ends with `uncaught exception: stack overflow`.
+- **Tested.** `sml-conformance` (diagnostic, hover, completion, each example, cancellation),
+  `sml-examples`, Vitest for `lex.ts`, and `tests/sml.spec.ts` in Chromium, Firefox and WebKit
+  (run, exception, type error, `types`, hover, completion).
+
+### D47. The Typst package (2026-12-02)
+`languages/typst` and `modules/languages/typst.nix`: `packages.typst` (id `typst`, alias
+`typ`, extension `.typ`). Typst's own compiler, in the browser: Run (and every pause in
+typing) draws the document as SVG pages; the editor gets Typst's errors and warnings with
+ranges, hover and completion from `typst-ide`; an outline lists the headings.
+- **Route.** A crate (`languages/typst`) on `typst`, `typst-ide`, `typst-layout` and
+  `typst-svg` 0.15.1 (crates.io, Apache-2.0), built by crane for `wasm32-unknown-unknown`
+  with rust-overlay's 1.100.1 and bound by wasm-bindgen (`no-modules`), as the Rust template
+  is. Not typst.ts: the library built from pinned source needs one pin and one toolchain,
+  and its `World` is a few lines. The crate's `World`
+  has the document as its main file, the page's hidden files (`context`) by name, the
+  package's fonts, no packages, no file system, no clock (`datetime.today()` is an error).
+  `Server::handle` is by hand JSON-RPC as in the template; `cargo test` drives it.
+- **Outputs.** `run` (triggers `run` and `change`, 30 s): one `image/svg+xml` item per page,
+  then a diagnostics item for warnings; status `error` with the diagnostics when Typst fails.
+  `outline` (`change`): a tree of the headings by depth, from the syntax tree, so it works
+  while the document has errors. Diagnostics are published on every change from one compile
+  that Run reuses.
+- **SVG colours.** Typst paints each page itself (a white fill by default), so the text is
+  black on white whatever the page's theme; the items use no `var(--pg-…)`. Mapping the
+  default black to `currentColor` would break any document that sets a light background
+  behind default text. A document that sets `page(fill: none)` is transparent and follows the
+  page behind it.
+- **Fonts.** Typst draws nothing without fonts; its own (Libertinus, New Computer Modern,
+  DejaVu: typst-assets' `fonts` feature) stay off. The package ships Caladea (Apache-2.0, text),
+  Open Sans (Apache-2.0, sans), Go Mono (BSD-3-Clause, code) and STIX Two Math (OFL-1.1,
+  formulas). Why STIX Two Math: every font with an OpenType MATH table is under the OFL or the
+  GUST licence, and the author allowed the OFL for fonts (2026-12-02); STIX Two covers the
+  most of Unicode's mathematical symbols. A site passes its own `fonts`, `aliases` and
+  `mathFont` to `mkTypstEngine`; `mathFont = null` leaves formulas out (an error with a hint,
+  and no formula example).
+- **Aliases.** Typst's defaults name families the package may not have (Libertinus Serif for
+  text, DejaVu Sans Mono for code, New Computer Modern Math for formulas); `fonts.json` maps
+  each to a shipped family, so a document that sets no font renders. Typst's math looks only
+  at the style's font list, with no fallback to any font that has a MATH table, so without the
+  alias even a package with a math font fails. Warnings about these default families are
+  dropped.
+- **Hidden files.** `setup` and `prelude` context files are importable by name (`#import
+  "setup.typ"`) in Run; diagnostics and hover, which carry no context, do not see them.
+- **Grammar.** Shiki's Typst grammar, which comes from tinymist (Apache-2.0), with its licence
+  text. Its raw blocks of other languages stay plain: the list of embedded grammars is
+  dropped, since those are other packages' grammars.
+- **Size:** 7.5 MB brotli: the module 6.0 MB (23 MB on disk; most is Typst's bibliography
+  styles, syntax definitions and Unicode data inside the library), fonts 1.5 MB.
+- **Licences:** the package's code GPL-3.0-or-later; typst and its crates Apache-2.0, MIT,
+  BSD-2-Clause, BSD-3-Clause, Zlib, Unicode-3.0, 0BSD, CC0-1.0, Unlicense or alike, all as
+  options GPL-3.0 allows (`typst.crates.txt` lists every crate). typst-assets' HTML and MathML
+  tables are CC0, BSD-3-Clause and the W3C Document licence (data derived from the
+  specifications; the author allowed it, 2026-12-02). Fonts as above;
+  their notices and texts ship in `fonts.NOTICE.txt` and `licenses/`.
+- **Checks:** `typst-conformance`, `typst-examples` (`languages/typst/check.ts`: pages
+  with drawn glyphs, the error at its line, UTF-16 columns, hidden files, no files and no
+  packages, outline, hover, completion), `typst-tests` (`cargo test`), `typst-wasm-bindgen`;
+  `tests/typst.spec.ts` in three browsers.
+
 ### D48. The Scheme package (2026-12-02)
 `languages/scheme` and `modules/languages/scheme.nix`: `packages.scheme` (id `scheme`, aliases
 `r7rs`, `chibi`, extensions `.scm`, `.sld`). Chibi-Scheme, R7RS-small, built to WebAssembly.
@@ -2204,6 +2209,7 @@ ranges, hover and completion from `typst-ide`; an outline lists the headings.
 - **Checks:** `scheme-conformance` (a diagnostic, hover, completion, every example,
   cancellation) and `scheme-examples`; Vitest for the reader; `tests/scheme.spec.ts` in three
   browsers.
+
 ## 4. Repository layout
 
 ```

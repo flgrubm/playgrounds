@@ -38,8 +38,8 @@ test("the home page's JavaScript playground runs", async ({ page }) => {
 test("every language has a page of examples", async ({ page }) => {
   await page.goto(`${DOCS}/languages/`);
   const links = page.locator(".languages a");
-  // Eleven languages and the five logics: no template, no test package.
-  await expect(links).toHaveCount(16);
+  // Eighteen languages and the five logics: no template, no test package.
+  await expect(links).toHaveCount(23);
   for (const href of await links.evaluateAll((as) => as.map((a) => a.getAttribute("href")))) {
     await page.goto(`${DOCS}${href}`);
     await expect(page.locator("code-playground .pg-run").first()).toBeVisible();

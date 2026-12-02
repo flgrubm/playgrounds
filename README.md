@@ -6,9 +6,8 @@ graph. Any language can plug in through one interface. OCaml, OxCaml, Koka, Effe
 and others are built on it, and the logics of [deduxit](https://github.com/deduxit/deduxit)
 (classical, intuitionistic, linear and modal logic, λ-terms, natural deduction).
 
-**Status:** early. The protocol, the sandbox, the editor, the `<code-playground>` element and
-the OCaml package work, tested in Chromium, Firefox and WebKit; the other languages are being
-built (`docs/plan.md` §6).
+**Status:** the protocol, the sandbox, the editor, the `<code-playground>` element and every
+language below work, tested in Chromium, Firefox and WebKit (`docs/plan.md` §6).
 
 ## How it works
 

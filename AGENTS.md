@@ -11,8 +11,8 @@ Block comments like this one are stripped before an agent sees the file. -->
 In-browser code playgrounds as a framework. A **language package** (a manifest, a TextMate
 grammar, and workers speaking LSP plus `playground/*` methods) runs in a sandboxed frame on
 the reader's page. Built on it: OCaml, OxCaml, Koka, Effekt and Haskell (GHC), then
-JavaScript, TypeScript, Python, Lua, Prolog, Rocq, Agda, Rust, Gleam, SQL, Standard ML and
-Typst (`docs/plan.md` D21, D42–D47), and deduxit's logics (D37). For any static site or app,
+JavaScript, TypeScript, Python, Lua, Prolog, Scheme, Rocq, Agda, Rust, Gleam, SQL, Standard
+ML and Typst (`docs/plan.md` D21, D42–D48), and deduxit's logics (D37). For any static site or app,
 with or without a framework; Solid and Astro get integrations of their own.
 
 - `docs/plan.md`: the architecture and every decision (D1, D2, …; numbers are stable). Read

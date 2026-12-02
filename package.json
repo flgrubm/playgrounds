@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "In-browser code playgrounds: a framework for language packages (LSP plus run and output methods, sandboxed workers), with OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Rocq, Agda, Rust, SQL and Standard ML, and the logics of deduxit",
+  "description": "In-browser code playgrounds: a framework for language packages (LSP plus run and output methods, sandboxed workers), with OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Lua, Prolog, Scheme, Rocq, Agda, Rust, Gleam, SQL, Standard ML and Typst, and the logics of deduxit",
   "keywords": [
     "playground",
     "code-playground",
@@ -34,6 +34,12 @@
     "sqlite",
     "standard-ml",
     "sml",
+    "lua",
+    "prolog",
+    "scheme",
+    "r7rs",
+    "gleam",
+    "typst",
     "logic",
     "deduxit",
     "nix"
