@@ -2,7 +2,7 @@
 # (docs/plan.md D28): the `ty_wasm` crate of the ruff monorepo at a release tag,
 # compiled by crane with a Rust toolchain that has the wasm32 target, then
 # bound to JavaScript by wasm-bindgen's command-line tool. Called by
-# modules/languages/python.nix with `{ pkgs, inputs }`; answers
+# modules/languages/python.nix with `{ pkgs, inputs, ruffVersion }`; answers
 #
 #   ty-wasm   ty_wasm.wasm, the compiler's output
 #   ty-glue   ty_wasm.js and ty_wasm_bg.wasm for a classic worker
@@ -13,7 +13,11 @@
 # by hand but the source and the tool below. The command-line tool must be
 # the exact version of the `wasm-bindgen` crate in Cargo.lock; nixpkgs has
 # other versions only, so it is built here from its crates.io release.
-{ pkgs, inputs }:
+{
+  pkgs,
+  inputs,
+  ruffVersion,
+}:
 let
   rust = pkgs.extend inputs.rust-overlay.overlays.default;
   # The toolchain ruff pins (rust-toolchain.toml), with the wasm target.
@@ -22,7 +26,6 @@ let
   };
   craneLib = (inputs.crane.mkLib rust).overrideToolchain toolchain;
 
-  ruffVersion = "0.17.6";
   src = pkgs.fetchFromGitHub {
     owner = "astral-sh";
     repo = "ruff";

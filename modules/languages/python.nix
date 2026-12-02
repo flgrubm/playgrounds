@@ -9,6 +9,8 @@
 #   packages.python-ty-wasm, python-ty-glue
 #                             ty built to WebAssembly (_python/ty.nix)
 #   packages.python-grammar   the grammar, from Shiki
+#   packages.python-licenses  the licences of Pyodide, CPython and ty, which
+#                             travel with the package
 #   checks.python-conformance the conformance kit: a diagnostic, hover and
 #                             completion, every example, cancellation
 #   checks.python-examples    the examples again, as the kit does not count
@@ -43,6 +45,7 @@ let
 
   pyodideVersion = "314.0.8";
   pythonVersion = "3.14.2";
+  ruffVersion = "0.17.6";
 
   runOutput = {
     id = "run";
@@ -176,8 +179,6 @@ let
       id = "python";
       inherit src source;
     };
-
-  ruffVersion = "0.17.6";
 in
 {
   flake.playgroundEngines.python = pkgs: _args: mkPackage pkgs;
@@ -189,7 +190,7 @@ in
       ...
     }:
     let
-      ty = import ./_python/ty.nix { inherit pkgs inputs; };
+      ty = import ./_python/ty.nix { inherit pkgs inputs ruffVersion; };
       python = mkPackage pkgs;
     in
     {
