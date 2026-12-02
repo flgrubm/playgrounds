@@ -101,6 +101,23 @@ export const significant = (text: string, start: number, end: number): Token[] =
 
 const lower = (t: Token | undefined): string => (t?.kind === "word" ? t.text.toLowerCase() : "");
 
+/**
+ * Why a statement may not run, or undefined. The database is in memory and
+ * ends with the run, but a file ATTACHed or written by VACUUM INTO lives in
+ * the worker's memory file system, and the next run would find it.
+ */
+export function refusal(tokens: Token[]): string | undefined {
+  const first = lower(tokens[0]);
+  if (first === "vacuum" && tokens.some((t) => lower(t) === "into"))
+    return "VACUUM INTO is not available: the database is in memory";
+  if (first !== "attach") return undefined;
+  const file = tokens[lower(tokens[1]) === "database" ? 2 : 1];
+  const memory = file?.kind === "string" && ["':memory:'", "''"].includes(file.text);
+  return memory && lower(tokens[tokens.indexOf(file) + 1]) === "as"
+    ? undefined
+    : "ATTACH is available only for ':memory:': the database is in memory";
+}
+
 /** CREATE, ALTER and DROP change the schema. */
 export function changesSchema(tokens: Token[]): boolean {
   return ["create", "alter", "drop"].includes(lower(tokens[0]));

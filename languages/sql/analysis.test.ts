@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { analyze, schemaAt } from "./analysis.ts";
 import { complete, hover, references } from "./context.ts";
 import type { Sql } from "./engine.ts";
-import { changesSchema, eachStatement, isDml, schemaOnly, significant } from "./script.ts";
+import { changesSchema, eachStatement, isDml, refusal, schemaOnly, significant } from "./script.ts";
 
 let sql: Sql;
 beforeAll(async () => {
@@ -66,6 +66,17 @@ describe("statements", () => {
       "create table t (a)",
     );
   });
+
+  test("a run refuses what would leave a file behind", () => {
+    const why = (t: string) => refusal(significant(t, 0, t.length));
+    expect(why("attach 'x.db' as x")).toMatch(/ATTACH/);
+    expect(why("attach database ':' || 'memory:' as x")).toMatch(/ATTACH/);
+    expect(why("attach ':memory:' as x")).toBeUndefined();
+    expect(why("attach database '' as x")).toBeUndefined();
+    expect(why("vacuum main into 'x.db'")).toMatch(/VACUUM INTO/);
+    expect(why("vacuum")).toBeUndefined();
+    expect(why("select 'attach'")).toBeUndefined();
+  });
 });
 
 describe("problems", () => {
@@ -95,6 +106,16 @@ describe("problems", () => {
     const text =
       "create table big as with recursive c(x) as (select 1 union all select x + 1 from c) select x from c;\nselect x from big;";
     expect(blamed(text)).toEqual([]);
+  });
+
+  test("views too deep for SQLite to read are a problem, not a crash", () => {
+    let text = "create table b (a); create view v0 as select a from b;";
+    for (let i = 1; i <= 20; i++)
+      text += `create view v${i} as select x.a from v${i - 1} x, v${i - 1} y;`;
+    const analysis = analyze(sql, text);
+    expect(analysis.problems.length).toBeGreaterThan(0);
+    for (const p of analysis.problems) expect(p.message).toContain("too many references");
+    expect(analysis.schema.has("view:v10")).toBe(true);
   });
 
   test("every erroneous statement has its own problem", () => {

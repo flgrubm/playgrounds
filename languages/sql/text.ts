@@ -166,7 +166,9 @@ export function offsetAt(text: string, starts: number[], position: Position): nu
   const line = Math.min(Math.max(position.line, 0), starts.length - 1);
   const start = starts[line] ?? 0;
   const next = starts[line + 1] ?? text.length + 1;
-  return Math.min(start + Math.max(position.character, 0), next - 1, text.length);
+  // The line's end is before its line break, which may be `\r\n`.
+  const end = next - 1 - (text[next - 2] === "\r" && text[next - 1] === "\n" ? 1 : 0);
+  return Math.min(start + Math.max(position.character, 0), end, text.length);
 }
 
 export function rangeAt(starts: number[], start: number, end: number): Range {

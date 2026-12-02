@@ -61,7 +61,7 @@ export interface Analysis {
   schema: Schema;
 }
 
-export const keyOf = (kind: string, name: string) => `${kind}:${name.toLowerCase()}`;
+const keyOf = (kind: string, name: string) => `${kind}:${name.toLowerCase()}`;
 
 const SCHEMA_QUERY = `
   select m.type, m.name, m.tbl_name, p.name, p.type, p."notnull", p.pk, p.dflt_value
@@ -166,7 +166,15 @@ export function analyze(sql: Sql, text: string): Analysis {
         problems.push(locate(db, text, s.start, s.end, messageOf(thrown)));
         return;
       }
-      const found = readSchema(db);
+      let found: Map<string, Found>;
+      try {
+        found = readSchema(db);
+      } catch (thrown) {
+        // Reading a view's columns expands the views it uses, which SQLite caps
+        // (`too many references`): keep the schema as it was.
+        problems.push(locate(db, text, s.start, s.end, messageOf(thrown)));
+        return;
+      }
       const added = [...found.keys()].filter((k) => !schema.has(k));
       const removed = [...schema.keys()].filter((k) => !found.has(k));
       // A renamed table keeps the statement that made it.

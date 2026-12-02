@@ -57,4 +57,11 @@ describe("positions", () => {
     for (const offset of [0, 1, 2, 3, 4, 5, 7, 8, 9])
       expect(offsetAt(text, starts, positionAt(starts, offset))).toBe(offset);
   });
+
+  test("a column past the end of a line stops before its line break", () => {
+    expect(offsetAt(text, starts, { line: 0, character: 9 })).toBe(2);
+    expect(offsetAt(text, starts, { line: 1, character: 9 })).toBe(5);
+    expect(offsetAt(text, starts, { line: 2, character: 9 })).toBe(9);
+    expect(offsetAt(text, starts, { line: 9, character: 0 })).toBe(7);
+  });
 });

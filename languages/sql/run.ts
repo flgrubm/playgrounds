@@ -16,7 +16,7 @@ import type { Item, OutputDecl } from "../../packages/protocol/index.ts";
 import { serve } from "../../packages/worker/index.ts";
 import { analyze, type Entry, locate } from "./analysis.ts";
 import { load, type Sql } from "./engine.ts";
-import { eachStatement, isDml, messageOf, significant } from "./script.ts";
+import { eachStatement, isDml, messageOf, refusal, significant } from "./script.ts";
 import { lineStarts, type Range, rangeAt } from "./text.ts";
 
 interface Config {
@@ -26,6 +26,9 @@ interface Config {
 /** Rows shown for one statement; the rest are left out, and the output says so. */
 const MAX_ROWS = 1000;
 
+/** Characters shown of one text value; a longer one ends in `…`. */
+const MAX_CELL = 2000;
+
 const TABLE = "application/vnd.playground.table+json";
 const TREE = "application/vnd.playground.tree+json";
 
@@ -34,7 +37,7 @@ const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 const hex = (bytes: Uint8Array) =>
   `x'${[...bytes.slice(0, 32)].map((b) => b.toString(16).padStart(2, "0")).join("")}${bytes.length > 32 ? "…" : ""}'`;
 
-/** A value as the table shows it: a blob as hex, a number JSON cannot hold as text. */
+/** A value as the table shows it: a blob as hex, a number JSON cannot hold as text, a very long text cut. */
 const cell = (value: Value): string | number | null =>
   value instanceof Uint8Array
     ? hex(value)
@@ -44,7 +47,9 @@ const cell = (value: Value): string | number | null =>
         : value > 0
           ? "Inf"
           : "-Inf"
-      : value;
+      : typeof value === "string" && value.length > MAX_CELL
+        ? `${value.slice(0, MAX_CELL)}…`
+        : value;
 
 const text = (stream: "stdout" | "stderr", line: string, source: Range): Item => ({
   kind: "text/x-ansi",
@@ -116,8 +121,15 @@ function start(sql: Sql, config: Config) {
             }
             const statement = s.prepared;
             try {
+              const tokens = significant(source, s.start, s.end);
+              const refused = refusal(tokens);
+              if (refused !== undefined) {
+                status = "error";
+                print([text("stderr", `error: ${refused}`, range)]);
+                return false;
+              }
               const columns = statement.getColumnNames();
-              const dml = isDml(significant(source, s.start, s.end));
+              const dml = isDml(tokens);
               if (columns.length > 0) {
                 const rows: (string | number | null)[][] = [];
                 let more = false;
