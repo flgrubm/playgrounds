@@ -167,7 +167,7 @@ const waiting: (() => void)[] = [];
 
 // Requests we made of the server (negative ids, so the host's never clash), by id; and host requests we are running.
 const mine = new Map<number, (reply: Json) => void>();
-const running = new Map<number | string, { abort(): void; serverId?: number }>();
+const running = new Map<number | string, Running>();
 let counter = 0;
 let initializeId: number | string | undefined;
 
@@ -331,6 +331,25 @@ nativeAdd("message", (event: { data: unknown }) => {
   toServer(message);
 });
 
+interface Running {
+  abort(): void;
+  serverId?: number;
+}
+
+/** Registers host request `id` as running; cancelling it also cancels the request it made of the server. */
+function track(id: number | string): { controller: AbortController; entry: Running } {
+  const controller = new AbortController();
+  const entry: Running = {
+    abort: () => {
+      controller.abort();
+      if (entry.serverId !== undefined)
+        toServer({ jsonrpc: "2.0", method: "$/cancelRequest", params: { id: entry.serverId } });
+    },
+  };
+  running.set(id, entry);
+  return { controller, entry };
+}
+
 /**
  * Forwards a request about a position once the server has checked up to it.
  * coq-lsp answers such a request at once or not at all ("Document is not
@@ -348,15 +367,7 @@ async function afterChecking(message: Json): Promise<void> {
     toServer(message);
     return;
   }
-  const controller = new AbortController();
-  const entry: { abort(): void; serverId?: number } = {
-    abort: () => {
-      controller.abort();
-      if (entry.serverId !== undefined)
-        toServer({ jsonrpc: "2.0", method: "$/cancelRequest", params: { id: entry.serverId } });
-    },
-  };
-  running.set(id, entry);
+  const { controller, entry } = track(id);
   try {
     const request = ask("proof/goals", {
       textDocument: { uri: doc.uri, version: doc.version },
@@ -382,15 +393,7 @@ async function playground(method: string, id: number | string | undefined, param
     send({ id, result: null });
     return;
   }
-  const controller = new AbortController();
-  const entry: { abort(): void; serverId?: number } = {
-    abort: () => {
-      controller.abort();
-      if (entry.serverId)
-        toServer({ jsonrpc: "2.0", method: "$/cancelRequest", params: { id: entry.serverId } });
-    },
-  };
-  running.set(id, entry);
+  const { controller, entry } = track(id);
   try {
     if (method !== METHODS.produce) throw new Rpc(ErrorCodes.MethodNotFound, `unknown ${method}`);
     const uri = (params["textDocument"] as { uri: string }).uri;
@@ -462,7 +465,7 @@ let runs = 0;
 async function check(
   doc: Open,
   context: { text: string; role: string }[],
-  entry: { serverId?: number },
+  entry: Running,
   signal: AbortSignal,
 ): Promise<{ status: "ok" | "error"; items: unknown[] }> {
   const before = context.filter((c) => c.role !== "tests").map((c) => c.text);

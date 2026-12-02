@@ -148,10 +148,9 @@ let
     in
     self.lib.mkLanguage pkgs {
       id = "rocq";
-      inherit src;
       # core-fs.zip (coq-lsp's file system, Stdlib) is 67 MiB: assemble stores it in parts
       # (packages/build/assemble.ts), which the host joins.
-      inherit source;
+      inherit src source;
     };
 in
 {
