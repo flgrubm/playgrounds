@@ -9,9 +9,10 @@
 #                           three browsers (E2E_CONSUMER, modules/e2e.nix)
 #   checks.consumer         the island's static shell, the Markdown fence as
 #                           <code-playground>, a precompute fence's outputs
-#                           computed at build time, the CSP meta element, the
-#                           playgrounds directory at /playgrounds/, its header
-#                           rules in _headers
+#                           computed at build time, the CSP meta element, no
+#                           style attribute and no inline script on the Markdown
+#                           page, the playgrounds directory at /playgrounds/,
+#                           its header rules in _headers
 #
 # To change the site's dependencies: link `nix build .#npm' to
 # tests/consumer/.playgrounds and run `npm install' there (the lock only).
@@ -89,8 +90,12 @@
         grep -q 'content-security-policy' $site/index.html || fail "no CSP meta element"
         [ -f $site/playgrounds/frames.json ] || fail "no playgrounds directory at /playgrounds/"
         grep -q 'frame-ancestors' $site/_headers || fail "no header rules in _headers"
-        if grep -l '<script>\|<style\| style=' $site/index.html $site/fence/index.html; then
-          fail "an inline script, style element or style attribute, which the policy refuses"
+        # The island's page has Astro's hashed inline script and style; the Markdown page has none.
+        if grep -l ' style=' $site/index.html $site/fence/index.html; then
+          fail "a style attribute, which the policy refuses"
+        fi
+        if grep -l '<script>\|<style' $site/fence/index.html; then
+          fail "an inline script or style element on the Markdown page"
         fi
         touch $out
       '';

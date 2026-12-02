@@ -13,6 +13,9 @@
 # .cache/node-modules holds the store's copy. Nix reads the flake through the
 # git index, which only a jj command writes, so `check' snapshots the working
 # copy first. Command names avoid shell builtins (`test'), hence `tests'.
+#
+#   tests, lint, check   the verify commands; `e2e' is defined in e2e.nix
+#   up                   update flake.lock and commit it with jj
 { inputs, ... }:
 {
   imports = [ inputs.devshell.flakeModule ];

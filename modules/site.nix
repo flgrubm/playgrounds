@@ -5,7 +5,8 @@
 #   packages.site   the built site, with the playgrounds at /playgrounds/ and
 #                   the headers for Cloudflare or Netlify in _headers
 #   checks.site     a page per language, the guide and the protocol, the
-#                   strict policy and the frames' rules in _headers
+#                   strict policy and the frames' rules in _headers, no
+#                   inline script, style element or style attribute
 #
 # To change the site's dependencies: link `nix build .#npm' to
 # site/.playgrounds and run `npm install' there (the lock only).
