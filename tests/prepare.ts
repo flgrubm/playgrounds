@@ -113,6 +113,30 @@ await writeFile(
   ].join("\n"),
 );
 
+// Outputs as panes of their own (D40): one before its playground, one with
+// controls, and a playground whose tabs show only some outputs.
+await writeFile(
+  join(out, "panes.html"),
+  [
+    "<!doctype html>",
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><title>Playgrounds output panes test</title>',
+    '<script type="module" src="/element/code-playground.js"></script></head>',
+    "<body><main>",
+    '<code-playground-output id="lines" for="p" output="lines"></code-playground-output>',
+    '<code-playground id="p" language="echo" base="/" outputs="none">',
+    '  echo "pane"',
+    "</code-playground>",
+    '<code-playground-output id="out" for="p" output="run" controls></code-playground-output>',
+    '<code-playground id="q" language="echo" base="/" outputs="run graph">',
+    '  echo "q"',
+    "</code-playground>",
+    "</main></body>",
+    "</html>",
+    "",
+  ].join("\n"),
+);
+
 // A host page: the script, and elements the tests make.
 await writeFile(
   join(out, "host.html"),

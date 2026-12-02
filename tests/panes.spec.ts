@@ -1,0 +1,79 @@
+/**
+ * Outputs as panes of their own (docs/plan.md D40): `<code-playground-output>`
+ * before and after its playground, with and without controls, styled on its
+ * own; `outputs="none"` and a list of outputs on `<code-playground>`.
+ */
+import { expect, test } from "@playwright/test";
+import { FULL } from "./sites.ts";
+
+test("panes show a playground's outputs wherever they are, and run from their own button", async ({
+  page,
+}) => {
+  await page.goto(`${FULL}/panes.html`);
+  const p = page.locator("#p");
+  const out = page.locator("#out");
+  const lines = page.locator("#lines");
+
+  // The playground shows no outputs itself; its toolbar and editor stay.
+  await expect(p.locator(".cm-content")).toContainText('echo "pane"');
+  await expect(p.locator(".pg-tabs")).toHaveCount(0);
+  await expect(p.locator(".pg-output")).toHaveCount(0);
+
+  // A pane with controls: the output's title and a Run button.
+  await expect(out.locator(".pg-pane-title")).toHaveText("Output");
+  await expect(out).toHaveAttribute("data-output", "run");
+  await expect(out).toHaveAttribute("data-status", "idle");
+  expect(await page.locator("iframe").count()).toBe(0);
+
+  await out.locator(".pg-run").click();
+  await expect(out.locator(".pg-output")).toContainText('echo "pane"');
+  await expect(out).toHaveAttribute("data-status", "ok");
+
+  // The pane placed before its playground shows a change-triggered output
+  // once the engine runs; no tab had to be opened.
+  await expect(lines.locator(".pg-item-table td").first()).toHaveText('echo "pane"');
+  await expect(lines.locator(".pg-pane-toolbar")).toHaveCount(0);
+
+  // The playground's own Run button fills the panes too.
+  await p.locator(".cm-content").click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" again");
+  await p.locator(".pg-run").click();
+  await expect(out.locator(".pg-output")).toContainText('echo "pane" again');
+  await expect(lines.locator(".pg-item-table td").first()).toHaveText('echo "pane" again');
+});
+
+test("a pane is styled on its own, and follows its playground out and back", async ({ page }) => {
+  await page.goto(`${FULL}/panes.html`);
+  const out = page.locator("#out");
+  await expect(out.locator(".pg-pane-title")).toHaveText("Output");
+
+  // A token set on one pane (through CSSOM: the page's policy has no inline styles).
+  await out.evaluate((e) => (e as HTMLElement).style.setProperty("--pg-bg", "rgb(1, 2, 3)"));
+  await expect(out.locator(".pg-pane")).toHaveCSS("background-color", "rgb(1, 2, 3)");
+  await expect(page.locator("#lines .pg-pane")).not.toHaveCSS("background-color", "rgb(1, 2, 3)");
+
+  // The playground leaves: the pane empties. It comes back: the pane shows it again.
+  await page.evaluate(() => {
+    const p = document.getElementById("p");
+    p?.remove();
+    (window as unknown as { kept: Element | null }).kept = p;
+  });
+  await expect(out.locator(".pg-pane")).toHaveCount(0);
+  await expect(out).not.toHaveAttribute("data-status", /.*/);
+  await page.evaluate(() => {
+    const p = (window as unknown as { kept: Element }).kept;
+    document.querySelector("main")?.append(p);
+  });
+  await expect(out.locator(".pg-pane-title")).toHaveText("Output");
+});
+
+test("outputs lists the tabs a playground shows", async ({ page }) => {
+  await page.goto(`${FULL}/panes.html`);
+  const q = page.locator("#q");
+  await expect(q.locator(".pg-tab")).toHaveText(["Output", "Graph"]);
+  await q.locator(".pg-run").click();
+  await expect(q.locator(".pg-output")).toContainText('echo "q"');
+  await q.evaluate((e) => e.setAttribute("outputs", "tabs"));
+  await expect(q.locator(".pg-tab")).toHaveText(["Output", "Lines", "Graph", "Rich"]);
+});
