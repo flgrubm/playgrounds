@@ -11,7 +11,7 @@ Block comments like this one are stripped before an agent sees the file. -->
 In-browser code playgrounds as a framework. A **language package** (a manifest, a TextMate
 grammar, and workers speaking LSP plus `playground/*` methods) runs in a sandboxed frame on
 the reader's page. Built on it: OCaml, OxCaml, Koka, Effekt and Haskell (GHC), then
-JavaScript, TypeScript, Python, Rocq, Agda, Rust and Standard ML (`docs/plan.md` D21, D46), and deduxit's logics
+JavaScript, TypeScript, Python, Lua, Rocq, Agda, Rust, SQL and Standard ML (`docs/plan.md` D21, D42, D45, D46), and deduxit's logics
 (D37). For any static
 site or app, with or without a framework; Solid and Astro get integrations of their own.
 
@@ -54,6 +54,9 @@ site or app, with or without a framework; Solid and Astro get integrations of th
   WebAssembly, one run per request; check, goals, normalise, diagnostics and hover.
 - Done: the Python package (`languages/python`, `modules/languages/python.nix`, D28): Pyodide
   for running, ty built to WebAssembly for the editor; all three browsers.
+- Done: the Lua package (`languages/lua`, `modules/languages/lua.nix`, D45): Lua 5.5 built to
+  WebAssembly by Emscripten with no glue; run, bytecode listing, Lua's own parser for
+  diagnostics, hover and completion of the standard library; all three browsers.
 - Done: the Rust package (`languages/rust`, `modules/languages/rust.nix`, D31): rust-analyzer
   as WebAssembly, check only; diagnostics, hover, completion, macro expansion.
 - Not built: Lean (D21: every browser build needs threads).

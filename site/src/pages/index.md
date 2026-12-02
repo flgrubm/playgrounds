@@ -21,7 +21,7 @@ let () = Printf.printf "fib 20 = %d\n" (fib 20)
 
 ## Languages
 
-OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Rocq, Agda, Rust, SQL and Standard ML,
+OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Lua, Rocq, Agda, Rust, SQL and Standard ML,
 each with its own examples on [Languages](/languages/). Rust is checked, not run.
 
 ## On your site
