@@ -49,7 +49,14 @@ let output () =
 let limit = 20_000
 
 let cut s =
-  if String.length s <= limit then (s, false) else (String.sub s 0 limit, true)
+  if String.length s <= limit then (s, false)
+  else
+    (* Not inside a UTF-8 sequence: back up to the byte that starts it. *)
+    let n = ref limit in
+    while !n > 0 && Char.code s.[!n] land 0xC0 = 0x80 do
+      decr n
+    done;
+    (String.sub s 0 !n, true)
 
 let str s = Js.Unsafe.inject (Js.string s)
 let num (n : int) = Js.Unsafe.inject n
