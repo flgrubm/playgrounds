@@ -31,7 +31,6 @@ import {
   wordAt,
 } from "./declarations.ts";
 import {
-  type Compiler,
   type Diagnostic,
   messageOf,
   type Engine,
@@ -118,7 +117,7 @@ function start(engine: Engine) {
       const word = wordAt(document.text, position);
       let value: string | null = null;
       try {
-        value = (compiler as Compiler).infoAt(MAIN, position);
+        value = compiler.infoAt(MAIN, position);
       } catch {
         value = null;
       }
@@ -128,7 +127,7 @@ function start(engine: Engine) {
         if (first)
           value = `${markdown(first, matches.length - 1)}\n\n_As declared: the program does not type-check, so its types are not known here._`;
       }
-      return value ? String(value).trim() : null;
+      return value ? value.trim() : null;
     },
     completion: (document, position) =>
       complete(document.text, position, visible(document.text), paths),
