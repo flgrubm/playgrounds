@@ -4,10 +4,11 @@
  * several renderers, so every host gets the same policy.
  *
  *   rules(options)          the header rules for `base`
- *   pageAdditions(options)  what a page with playgrounds adds to its own CSP
+ *   pageAdditions()         what a page with playgrounds adds to its own CSP
  *   toHeadersFile(rules)    Cloudflare (Pages and Workers static assets) and Netlify `_headers`
  *   toNginx(rules)          `location` blocks
  *   toCaddy(rules)          a `header` block per path
+ *   mergeCsp(policy, adds)  a page's CSP with the additions merged in
  *
  * The frame documents need their own CSP: the page's would block their
  * inline script and WebAssembly. So their rule detaches the site's CSP
@@ -169,7 +170,10 @@ export function toNginx(list: Rule[]): string {
 }
 
 /**
- * Caddy: a named matcher and a `header` block per rule; `-Name` detaches.
+ * Caddy: a named matcher and a `header` block per rule. Each header is set
+ * deferred (`>Name`), after every other handler, so these win over a site's
+ * own `header /*` whichever comes first and send one value. A `-Name` in the
+ * same block would delete the value just set: Caddy runs deletions after sets.
  * A precompressed rule adds a `file_server` with `precompressed br` on the
  * same matcher. Caddy orders a directive with a matcher before the site's
  * own `file_server` without one, so it serves these paths.
@@ -177,10 +181,9 @@ export function toNginx(list: Rule[]): string {
 export function toCaddy(list: Rule[]): string {
   return list
     .map((rule, i) => {
-      const lines = [
-        ...rule.detach.map((name) => `\t-${name}`),
-        ...Object.entries(rule.set).map(([name, value]) => `\t${name} ${quote(value)}`),
-      ];
+      const lines = Object.entries(rule.set).map(
+        ([name, value]) => `\t>${name} ${quote(value)}`,
+      );
       const serve = rule.precompressed
         ? `\nfile_server @playgrounds${i} {\n\tprecompressed br\n}`
         : "";

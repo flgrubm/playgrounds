@@ -538,6 +538,10 @@ out of date.** GHC itself has run in the browser since 2025-10-25 [H1].
   detach `X-Content-Type-Options`: Fetch reads only the first value, so `nosniff, nosniff`
   still holds, and a host may reserve the header and refuse a rule that detaches it (one
   does).
+- **Caddy sets deferred** (2026-12-02): a `-Name` and a `Name value` in one `header` block
+  leave no header, since Caddy runs deletions after sets (tried with Caddy 2.11), so the
+  frame documents had no policy at all. The Caddy renderer writes `>Name value`, which sets
+  after every other handler: one value, whatever order the site's own `header` comes in.
 - **Hosts without headers.** The engines still work there (D6's meta policy). What is lost is
   `frame-ancestors`, `sandbox`-as-a-header and the cache rules.
 
