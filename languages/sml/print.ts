@@ -19,12 +19,15 @@ const MAX_VALUE = 400;
 
 /**
  * A type as SML writes it: ASCII arrows, no quantifier prefix (`∀ 'a . 'a list` is
- * `'a list`) and a Basis type without its structure (`List.list` is `list`).
+ * `'a list`), a Basis type without its structure (`List.list` is `list`), and an
+ * unresolved type variable `'_a` for SOSML's `'~A` without its ", '~A free" note.
  */
 export function printType(type: Type): string {
   return type
     .toString()
     .replace(/^∀ .*? \. /, "")
+    .replace(/, '~\w+(?:, '~\w+)* free$/, "")
+    .replaceAll("'~", "'_")
     .replaceAll(" → ", " -> ")
     .replace(/\b([A-Z][\w']*)\.([a-z][\w']*)/g, (whole, structure: string, name: string) =>
       name === structure.toLowerCase() ? name : whole,
@@ -36,26 +39,8 @@ function printValue(value: Value, state: State): string {
   return text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE)} ...` : text;
 }
 
-/** What a binding is, for a table and for hover. */
-export type Kind =
-  | "val"
-  | "con"
-  | "exception"
-  | "type"
-  | "datatype"
-  | "structure"
-  | "signature"
-  | "functor";
-
-export interface Binding {
-  kind: Kind;
-  name: string;
-  /** The printed declaration without a value: `val f : int -> int`. */
-  text: string;
-}
-
 /** `exception E of int` from a name and its type `int -> exn`. */
-function exceptionText(name: string, type: string): string {
+export function exceptionText(name: string, type: string): string {
   const argument = type.endsWith(" -> exn") ? type.slice(0, -" -> exn".length) : undefined;
   return argument === undefined ? `exception ${name}` : `exception ${name} of ${argument}`;
 }
@@ -108,16 +93,12 @@ function memberLines(basis: StaticBasis, indent: string): string[] {
   return lines;
 }
 
-/** Everything a declaration bound, from `state`'s changes since the state with `stopId` before it. */
-export function bindingsSince(state: State, stopId: number, withValues: boolean): Binding[] {
+/** Everything a declaration bound, one printed line (or block) each, from `state`'s changes since the state with `stopId` before it. */
+export function bindingsSince(state: State, stopId: number, withValues: boolean): string[] {
   const basis = state.getStaticChanges(stopId);
-  const bindings: Binding[] = [];
+  const bindings: string[] = [];
   for (const [name, information] of Object.entries(basis.typeEnvironment))
-    bindings.push({
-      kind: information.constructors.length > 0 ? "datatype" : "type",
-      name,
-      text: typeText(basis, name, information),
-    });
+    bindings.push(typeText(basis, name, information));
   const constructors = new Set(
     Object.values(basis.typeEnvironment).flatMap((information) => information.constructors),
   );
@@ -126,34 +107,23 @@ export function bindingsSince(state: State, stopId: number, withValues: boolean)
     const [type, status] = entry;
     const printed = printType(type);
     if (status === EXCEPTION) {
-      bindings.push({ kind: "exception", name, text: exceptionText(name, printed) });
+      bindings.push(exceptionText(name, printed));
       continue;
     }
     const dynamic = withValues ? state.getDynamicValue(name) : undefined;
     // A constructor `open`ed from a structure has no datatype in this declaration.
     const kind = status === CONSTRUCTOR ? "con" : "val";
-    bindings.push({
-      kind,
-      name,
-      text: dynamic
+    bindings.push(
+      dynamic
         ? `${kind} ${name} = ${printValue(dynamic[0], state)} : ${printed}`
         : `${kind} ${name} : ${printed}`,
-    });
+    );
   }
   for (const [name, inner] of Object.entries(basis.structureEnvironment))
-    bindings.push({
-      kind: "structure",
-      name,
-      text: [`structure ${name} : sig`, ...memberLines(inner, "  "), "end"].join("\n"),
-    });
+    bindings.push([`structure ${name} : sig`, ...memberLines(inner, "  "), "end"].join("\n"));
   for (const [name, inner] of Object.entries(basis.signatureEnvironment))
-    bindings.push({
-      kind: "signature",
-      name,
-      text: [`signature ${name} = sig`, ...memberLines(inner, "  "), "end"].join("\n"),
-    });
-  for (const name of Object.keys(basis.functorEnvironment))
-    bindings.push({ kind: "functor", name, text: `functor ${name}` });
+    bindings.push([`signature ${name} = sig`, ...memberLines(inner, "  "), "end"].join("\n"));
+  for (const name of Object.keys(basis.functorEnvironment)) bindings.push(`functor ${name}`);
   return bindings;
 }
 

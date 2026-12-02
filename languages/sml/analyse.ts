@@ -17,7 +17,7 @@
  * failed declaration left unbound. The declarations before it still count.
  */
 import { type Lexed, lex, type Token } from "./lex.ts";
-import { type Binding, bindingsSince } from "./print.ts";
+import { bindingsSince } from "./print.ts";
 import type { Interpreter, Options, State } from "./sosml.ts";
 
 /** SOSML's own defaults for `interpret`, with Basis vectors. */
@@ -46,7 +46,7 @@ export interface Step extends Span {
   stdout: string;
   warnings: Note[];
   /** What it bound, printed with values when evaluated. */
-  bindings: Binding[];
+  bindings: string[];
 }
 
 export interface Failure extends Span {
@@ -167,16 +167,30 @@ export function analyse(I: Interpreter, text: string, request: Request): Analysi
   const analysis: Analysis = { steps: [], state: initial, tokens };
 
   let sosmlTokens: { text: string }[];
+  // SOSML's lexer sees only what this lexer found: a lexical error ends the program there.
+  const sosmlLex = (end: number) => I.Lexer.lex(`${text.slice(0, end)}\n;`, OPTIONS);
   try {
-    // Only what this lexer found: a lexical error ends the program there.
-    sosmlTokens = I.Lexer.lex(`${text.slice(0, lexed.error?.start ?? text.length)}\n;`, OPTIONS);
+    sosmlTokens = sosmlLex(lexed.error?.start ?? text.length);
   } catch (error) {
-    const first = tokens[0];
+    // SOSML rejects something this lexer accepts (an invalid escape, say) and
+    // names no place: it is the first token whose end makes the prefix fail.
+    let low = 0;
+    let high = tokens.length - 1;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      try {
+        sosmlLex(tokens[mid]?.end ?? 0);
+        low = mid + 1;
+      } catch {
+        high = mid;
+      }
+    }
+    const culprit = tokens[low];
     analysis.failure = {
       kind: "syntax",
       message: messageOf(error),
-      start: first?.start ?? 0,
-      end: first?.end ?? 0,
+      start: culprit?.start ?? 0,
+      end: culprit?.end ?? 0,
     };
     return analysis;
   }

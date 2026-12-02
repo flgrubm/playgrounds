@@ -23,9 +23,9 @@ import {
 } from "../../packages/worker/index.ts";
 import { type Analysis, analyse } from "./analyse.ts";
 import { diagnosticsOf } from "./diagnostics.ts";
-import type { Token } from "./lex.ts";
+import { KEYWORDS, type Token } from "./lex.ts";
 import { lineStarts, offsetAt } from "./positions.ts";
-import { describeType, describeValue, printType } from "./print.ts";
+import { describeType, describeValue, exceptionText, printType } from "./print.ts";
 import type { Interpreter, State, StaticBasis } from "./sosml.ts";
 import { CONSTRUCTOR, EXCEPTION } from "./sosml.ts";
 
@@ -42,50 +42,6 @@ function analysisOf(document: Document): Analysis {
   analyses.set(document.uri, { text: document.text, analysis });
   return analysis;
 }
-
-const KEYWORDS = [
-  "abstype",
-  "and",
-  "andalso",
-  "as",
-  "case",
-  "datatype",
-  "do",
-  "else",
-  "end",
-  "eqtype",
-  "exception",
-  "fn",
-  "fun",
-  "functor",
-  "handle",
-  "if",
-  "in",
-  "include",
-  "infix",
-  "infixr",
-  "let",
-  "local",
-  "nonfix",
-  "of",
-  "op",
-  "open",
-  "orelse",
-  "raise",
-  "rec",
-  "sharing",
-  "sig",
-  "signature",
-  "struct",
-  "structure",
-  "then",
-  "type",
-  "val",
-  "where",
-  "while",
-  "with",
-  "withtype",
-];
 
 /** LSP's CompletionItemKind. */
 const KIND = { function: 3, variable: 6, module: 9, enumMember: 20, struct: 22, keyword: 14 };
@@ -114,7 +70,7 @@ function hoverText(state: State, text: string): string | null {
     const entry = structure?.valueEnvironment[name];
     if (entry) {
       const type = printType(entry[0]);
-      if (entry[1] === EXCEPTION) return `exception ${text}`;
+      if (entry[1] === EXCEPTION) return exceptionText(text, type);
       return `${entry[1] === CONSTRUCTOR ? "con" : "val"} ${text} : ${type}`;
     }
     const inner = structure?.getStructure(name);
@@ -143,48 +99,20 @@ function hover(document: Document, position: Position): string | null {
   return null;
 }
 
-/** Every name visible in `state`, with its entry: the state's own changes and its ancestors'. */
-function inScope(state: State): CompletionItem[] {
-  const items = new Map<string, CompletionItem>();
-  const add = (label: string, item: Omit<CompletionItem, "label">) => {
-    if (!items.has(label) && !label.startsWith("__")) items.set(label, { label, ...item });
-  };
-  for (let s: State | undefined = state; s; s = s.parent) {
-    const basis = s.staticBasis;
-    for (const [name, entry] of Object.entries(basis.valueEnvironment)) {
-      if (!entry) continue;
-      const type = printType(entry[0]);
-      add(name, {
-        kind:
-          entry[1] === CONSTRUCTOR || entry[1] === EXCEPTION
-            ? KIND.enumMember
-            : type.includes("->")
-              ? KIND.function
-              : KIND.variable,
-        detail: type,
-      });
-    }
-    for (const name of Object.keys(basis.structureEnvironment))
-      add(name, { kind: KIND.module, detail: "structure" });
-    for (const name of Object.keys(basis.typeEnvironment))
-      add(name, { kind: KIND.struct, detail: "type" });
-  }
-  return [...items.values()];
-}
-
-function membersOf(basis: StaticBasis): CompletionItem[] {
+/** The completion items for the names `basis` itself binds. */
+function itemsOf(basis: StaticBasis): CompletionItem[] {
   return [
-    ...Object.entries(basis.valueEnvironment).flatMap(([label, entry]) =>
-      entry
-        ? [
-            {
-              label,
-              kind: printType(entry[0]).includes("->") ? KIND.function : KIND.variable,
-              detail: printType(entry[0]),
-            },
-          ]
-        : [],
-    ),
+    ...Object.entries(basis.valueEnvironment).flatMap(([label, entry]): CompletionItem[] => {
+      if (!entry) return [];
+      const type = printType(entry[0]);
+      const kind =
+        entry[1] === CONSTRUCTOR || entry[1] === EXCEPTION
+          ? KIND.enumMember
+          : type.includes("->")
+            ? KIND.function
+            : KIND.variable;
+      return [{ label, kind, detail: type }];
+    }),
     ...Object.keys(basis.structureEnvironment).map((label) => ({
       label,
       kind: KIND.module,
@@ -198,6 +126,15 @@ function membersOf(basis: StaticBasis): CompletionItem[] {
   ];
 }
 
+/** Every name visible in `state`: the state's own changes and its ancestors', the newest first. */
+function inScope(state: State): CompletionItem[] {
+  const items = new Map<string, CompletionItem>();
+  for (let s: State | undefined = state; s; s = s.parent)
+    for (const item of itemsOf(s.staticBasis))
+      if (!items.has(item.label) && !item.label.startsWith("__")) items.set(item.label, item);
+  return [...items.values()];
+}
+
 function completion(document: Document, position: Position): CompletionItem[] {
   const analysis = analysisOf(document);
   const offset = offsetAt(document.text, lineStarts(document.text), position);
@@ -206,7 +143,7 @@ function completion(document: Document, position: Position): CompletionItem[] {
   const qualifier = match?.[1] ?? "";
   if (qualifier !== "") {
     const structure = structureAt(analysis.state, qualifier.slice(0, -1).split("."));
-    return structure ? membersOf(structure) : [];
+    return structure ? itemsOf(structure) : [];
   }
   return [
     ...inScope(analysis.state),

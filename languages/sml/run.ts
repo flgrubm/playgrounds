@@ -63,7 +63,7 @@ function start(config: Config) {
           onStep: (step) => {
             // What a hidden setup file prints or binds is not the reader's.
             if (hidden.some(([from, to]) => from <= step.start && step.end <= to)) return;
-            const out = step.stdout + step.bindings.map((b) => `${b.text}\n`).join("");
+            const out = step.stdout + step.bindings.map((b) => `${b}\n`).join("");
             if (out === "") return;
             emit([
               {
@@ -102,7 +102,7 @@ function start(config: Config) {
             : [
                 {
                   kind: "application/vnd.playground.code+json",
-                  data: { language: "sml", text: step.bindings.map((b) => b.text).join("\n") },
+                  data: { language: "sml", text: step.bindings.join("\n") },
                   source: {
                     start: positionAt(starts, step.start),
                     end: positionAt(starts, step.end),

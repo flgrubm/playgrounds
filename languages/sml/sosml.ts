@@ -76,7 +76,6 @@ export interface ParserInstance {
     topLevel: boolean,
     structureDeclaration: boolean,
   ): { constructor: { name: string } };
-  currentToken(): { text: string } | undefined;
 }
 
 export interface Token {
@@ -86,7 +85,6 @@ export interface Token {
 export interface Interpreter {
   interpret(text: string, state: State, options: Options): InterpretationResult;
   getFirstState(modules: string[] | undefined, options: Options): State;
-  getAvailableModules(): string[];
   Version: { VERSION: string };
   Lexer: { lex(text: string, options?: Options): Token[] };
   Parser: {

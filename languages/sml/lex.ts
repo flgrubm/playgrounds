@@ -1,7 +1,7 @@
 /**
  * A lexer for Standard ML that keeps what SOSML's does not: where each token
  * is. SOSML's tokens carry no positions and its errors name none, so the
- * packages' editor features (diagnostics, hover, the range of a declaration)
+ * package's editor features (diagnostics, hover, the range of a declaration)
  * come from this lexer's offsets, matched to SOSML's tokens by index
  * (analyse.ts checks that the two lexers agree on the token texts).
  *
@@ -32,7 +32,8 @@ export interface Lexed {
   error?: LexError;
 }
 
-const RESERVED = new Set([
+/** The reserved words made of letters, sorted; completion offers them too. */
+export const KEYWORDS = [
   "abstype",
   "and",
   "andalso",
@@ -74,7 +75,8 @@ const RESERVED = new Set([
   "struct",
   "structure",
   "where",
-]);
+].sort();
+const RESERVED = new Set(KEYWORDS);
 
 /** Reserved words made of symbols. */
 const RESERVED_SYMBOLS = new Set([":", "|", "=", "=>", "->", "#", ":>"]);
@@ -279,9 +281,11 @@ export function lex(text: string): Lexed {
       i = end;
       continue;
     }
+    // A character outside the BMP is two UTF-16 units.
+    const illegal = String.fromCodePoint(text.codePointAt(i) ?? 0);
     return {
       tokens,
-      error: { message: `Illegal character "${c}".`, start: i, end: i + 1 },
+      error: { message: `Illegal character "${illegal}".`, start: i, end: i + illegal.length },
     };
   }
   return { tokens };
