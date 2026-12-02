@@ -7,7 +7,8 @@
  *    "message":["…"],"hints":[],"reason":null,"rendered":"…"}
  *
  * Lines and columns count from 1; a span's end column is one past its last
- * character.
+ * character. GHC counts a column in code points, and advances a tab to the
+ * next multiple of 8; LSP counts UTF-16 units (`toCharacter`, `toColumn`).
  */
 import type { Diagnostic } from "../../packages/worker/index.ts";
 
@@ -27,6 +28,35 @@ function position(value: unknown): [number, number] | undefined {
   if (!isRecord(value)) return undefined;
   const { line, column } = value;
   return typeof line === "number" && typeof column === "number" ? [line, column] : undefined;
+}
+
+/** The next column (from 0) after the code point `c` at column `column`: a tab goes to the next multiple of 8. */
+function advance(column: number, c: string): number {
+  return c === "\t" ? (Math.floor(column / 8) + 1) * 8 : column + 1;
+}
+
+/** The UTF-16 offset in `line` of GHC's column (from 0); past the line's end, the column's excess is added. */
+export function toCharacter(line: string, column: number): number {
+  let at = 0;
+  let col = 0;
+  for (const c of line) {
+    if (col >= column) return at;
+    col = advance(col, c);
+    at += c.length;
+  }
+  return at + Math.max(0, column - col);
+}
+
+/** GHC's column (from 0) of the UTF-16 offset `character` in `line`. */
+export function toColumn(line: string, character: number): number {
+  let col = 0;
+  let at = 0;
+  for (const c of line) {
+    if (at >= character) return col;
+    col = advance(col, c);
+    at += c.length;
+  }
+  return col + Math.max(0, character - at);
 }
 
 /** The diagnostic a stderr line carries, or undefined for any other line. */
@@ -94,9 +124,9 @@ export function diagnosticsOf(messages: GhcDiagnostic[], text: string): Diagnost
         ...common,
       };
     const startLine = Math.max(0, m.span.startLine - 1);
-    const startCharacter = Math.max(0, m.span.startColumn - 1);
+    const startCharacter = toCharacter(lines[startLine] ?? "", Math.max(0, m.span.startColumn - 1));
     let endLine = Math.max(startLine, m.span.endLine - 1);
-    let endCharacter = Math.max(0, m.span.endColumn - 1);
+    let endCharacter = toCharacter(lines[endLine] ?? "", Math.max(0, m.span.endColumn - 1));
     // An empty span marks the rest of its word, or the line's end.
     if (endLine === startLine && endCharacter <= startCharacter) {
       const rest = /^[\w'.]+|^./.exec((lines[startLine] ?? "").slice(startCharacter));

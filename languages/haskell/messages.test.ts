@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diagnosticsOf, lineMessage, programError } from "./messages.ts";
+import { diagnosticsOf, lineMessage, programError, toCharacter, toColumn } from "./messages.ts";
 
 const ERROR = JSON.stringify({
   version: "1.1",
@@ -68,5 +68,35 @@ describe("programError", () => {
 
   it("keeps any other text", () => {
     expect(programError("hello\n")).toBe("hello\n");
+  });
+});
+
+describe("columns", () => {
+  it("counts GHC's code points as UTF-16 units, and back", () => {
+    const line = 'x = "😀" ++ y';
+    // GHC: the `y` is at column 12 (from 1), 11 from 0; one code point is two units.
+    expect(toCharacter(line, 11)).toBe(12);
+    expect(toColumn(line, 12)).toBe(11);
+    expect(toCharacter(line, 3)).toBe(3);
+  });
+
+  it("advances a tab to the next multiple of 8", () => {
+    expect(toCharacter("\tx", 8)).toBe(1);
+    expect(toColumn("\tx", 1)).toBe(8);
+    expect(toColumn("ab\tx", 3)).toBe(8);
+  });
+
+  it("goes past the line's end by the excess", () => {
+    expect(toCharacter("ab", 5)).toBe(5);
+    expect(toColumn("ab", 5)).toBe(5);
+  });
+
+  it("places a diagnostic after an astral character", () => {
+    const span = { startLine: 1, startColumn: 12, endLine: 1, endColumn: 13 };
+    const [d] = diagnosticsOf([{ severity: "error", message: "m", span }], 'x = "😀" ++ y');
+    expect(d?.range).toEqual({
+      start: { line: 0, character: 12 },
+      end: { line: 0, character: 13 },
+    });
   });
 });

@@ -1033,6 +1033,11 @@ route of D15, built.
     libraries are loaded through the linker (`dyld.mjs`) as boot libraries are. `makeLenses`,
     `makePrisms`, `makeFieldLabelsNoPrefix` (lens, optics-th) run in the browser GHC under the
     conformance kit's Node host (`languages/haskell/packages.check.ts`).
+    A splice runs whenever GHC typechecks the module, so also while typing (diagnostics, hover,
+    completion), not only on Run. It is contained as everything else is (no network, an
+    in-memory file system), but unbounded: a splice that does not end blocks the worker until a
+    `run` times out and restarts it. Left so; a bound would need a timeout for language-server
+    requests in the host.
   - Licences of lens and optics and their closure (read from the package entries): BSD-2-Clause
     (lens, adjunctions, semigroupoids, invariant, indexed-traversable), BSD-3-Clause, MIT
     (base-orphans, call-stack), ISC (th-abstraction): all compatible with GPL-3.0-or-later.

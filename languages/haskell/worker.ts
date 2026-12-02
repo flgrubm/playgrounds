@@ -18,13 +18,24 @@
  * reentrant. A compile cannot be interrupted; the host's timeout restarts the
  * worker (docs/protocol.md §4.4).
  *
+ * Template Haskell splices run whenever GHC typechecks the module, so also
+ * while typing (diagnostics, hover, completion), inside the sandbox's
+ * interpreter: no network and an in-memory file system, but a splice that
+ * does not end blocks the worker until a `run` times out and restarts it.
+ *
  * File system: `rootfs.json` and `rootfs.pack` give GHC's libraries and
  * interface files (./rootfs.ts); each library's bytes stay in its own file
  * and are compiled straight from it.
  */
 import type { Diagnostic, Item, OutputDecl } from "../../packages/protocol/index.ts";
 import { type CompletionItem, serve } from "../../packages/worker/index.ts";
-import { diagnosticsOf, type GhcDiagnostic, lineMessage, programError } from "./messages.ts";
+import {
+  diagnosticsOf,
+  type GhcDiagnostic,
+  lineMessage,
+  programError,
+  toColumn,
+} from "./messages.ts";
 
 const OUTPUTS: OutputDecl[] = [
   {
@@ -256,7 +267,13 @@ function ghc(
   });
 }
 
+/** The newest version of each document seen by `diagnose`. */
 const latest = new Map<string, number>();
+
+/** The column GHC counts (from 0) at an LSP position of `text`. */
+function ghcColumn(text: string, position: { line: number; character: number }): number {
+  return toColumn(text.split("\n")[position.line] ?? "", position.character);
+}
 
 /**
  * A module that is `Main` must define `main`, or GHC stops before it answers;
@@ -278,8 +295,10 @@ serve({
       document.text,
       () => {},
       () => {},
+      // A newer version that arrived while this one waited its turn makes it pointless.
+      (api, flags, text) =>
+        latest.get(document.uri) === document.version ? api.run(flags, text) : Promise.resolve(),
     );
-    // A newer version arrived while this one waited its turn.
     if (latest.get(document.uri) !== document.version) return [];
     return diagnosticsOf(outcome.diagnostics, document.text);
   },
@@ -290,7 +309,8 @@ serve({
       withMain(document.text),
       () => {},
       () => {},
-      (api, flags, text) => api.hover(flags, text, position.line, position.character),
+      (api, flags, text) =>
+        api.hover(flags, text, position.line, ghcColumn(document.text, position)),
     );
     return typeof outcome.value === "string" && outcome.value !== "" ? outcome.value : null;
   },
@@ -301,7 +321,8 @@ serve({
       withMain(document.text),
       () => {},
       () => {},
-      (api, flags, text) => api.complete(flags, text, position.line, position.character),
+      (api, flags, text) =>
+        api.complete(flags, text, position.line, ghcColumn(document.text, position)),
     );
     if (typeof outcome.value !== "string") return [];
     try {

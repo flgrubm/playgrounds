@@ -272,9 +272,14 @@ jsonString s = "\"" ++ concatMap escape s ++ "\""
       '\\' -> "\\\\"
       '\n' -> "\\n"
       _
-        | isControl c || not (isAscii c) -> "\\u" ++ pad (showHex (ord c) "")
+        | isControl c || not (isAscii c) -> concatMap unit (utf16 (ord c))
         | otherwise -> [c]
+    unit n = "\\u" ++ pad (showHex n "")
     pad h = replicate (4 - length h) '0' ++ h
+    -- JSON escapes a code point above U+FFFF as a surrogate pair.
+    utf16 n
+      | n < 0x10000 = [n]
+      | otherwise = let m = n - 0x10000 in [0xD800 + m `div` 0x400, 0xDC00 + m `mod` 0x400]
 
 foreign import javascript "wrapper"
   toRun ::
