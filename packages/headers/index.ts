@@ -181,9 +181,7 @@ export function toNginx(list: Rule[]): string {
 export function toCaddy(list: Rule[]): string {
   return list
     .map((rule, i) => {
-      const lines = Object.entries(rule.set).map(
-        ([name, value]) => `\t>${name} ${quote(value)}`,
-      );
+      const lines = Object.entries(rule.set).map(([name, value]) => `\t>${name} ${quote(value)}`);
       const serve = rule.precompressed
         ? `\nfile_server @playgrounds${i} {\n\tprecompressed br\n}`
         : "";
