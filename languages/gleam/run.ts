@@ -162,7 +162,7 @@ interface GleamError {
 
 /** How the program's failure reads: Gleam's own errors name their kind and place. */
 function explain(failure: unknown): string {
-  if (failure instanceof Error || (typeof failure === "object" && failure !== null)) {
+  if (typeof failure === "object" && failure !== null) {
     const e = failure as GleamError & { name?: string };
     if (e.gleam_error)
       return `error: ${e.gleam_error}\n${e.message ?? ""}${
@@ -179,9 +179,10 @@ function explain(failure: unknown): string {
 async function execute(js: string, print: Print): Promise<boolean> {
   // The library is imported once, on the first run (it prints nothing).
   library.namespaces ??= (await importUrl(library.url)) as Record<string, Namespace>;
-  const program = makeModule(link(js));
+  let program: { url: string; dispose(): void } | undefined;
   const restore = capture(print);
   try {
+    program = makeModule(link(js));
     const module = await importUrl(program.url);
     if (typeof module["main"] !== "function") {
       print("stderr", "error: the program has no `pub fn main()` to run.\n");
@@ -194,7 +195,7 @@ async function execute(js: string, print: Print): Promise<boolean> {
     return false;
   } finally {
     restore();
-    program.dispose();
+    program?.dispose();
   }
 }
 

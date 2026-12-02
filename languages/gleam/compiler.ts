@@ -57,17 +57,18 @@ async function load(): Promise<Compiler> {
   wasm_bindgen.load_stdlib(sources, false);
 
   // The hover and the completion answer for the last program analysed.
-  let last: { source: string; target: Target } | undefined;
+  let last: string | undefined;
   const analysed = (source: string) => {
-    if (last?.source !== source) {
+    if (last !== source) {
       wasm_bindgen.analyse(source, "check");
-      last = { source, target: "check" };
+      last = source;
     }
   };
   return {
     analyse: (source, target) => {
+      last = undefined;
       const analysis = JSON.parse(wasm_bindgen.analyse(source, target)) as Analysis;
-      last = { source, target };
+      last = source;
       return analysis;
     },
     hover: (source, { line, character }) => {
@@ -83,8 +84,10 @@ async function load(): Promise<Compiler> {
 }
 
 /**
- * The compiler. A panic in WebAssembly leaves the instance unusable: `use`
- * starts a fresh one after the call that panicked, and rethrows.
+ * The compiler. A panic in WebAssembly is a trap that leaves the compiler's state
+ * half-way: after the call that failed, `use` loads the library again, which
+ * resets that state (wasm-bindgen's glue keeps one instance, so this is not a
+ * new one), and rethrows.
  */
 export async function createCompiler(): Promise<{ use<T>(f: (c: Compiler) => T): Promise<T> }> {
   let compiler = await load();

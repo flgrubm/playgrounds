@@ -1,7 +1,7 @@
 /**
  * Checks the Gleam package's behaviour beyond the conformance kit's, under
  * Node.js in the world the sandbox frame gives a worker. Run by the
- * `gleam-examples` check:
+ * `gleam-behaviour` check:
  *
  *   node languages/gleam/check.ts <package-dir>
  *
@@ -168,6 +168,37 @@ const main = (body: string, imports = "import gleam/io\n") =>
 {
   const p = await produce("pub fn other() {\n  1\n}\n");
   expect("no main", p.status === "error" && p.stderr.includes("no `pub fn main()`"), () => show(p));
+}
+{
+  const p = await produce("");
+  expect(
+    "an empty module has no main",
+    p.status === "error" && p.stderr.includes("no `pub fn main()`"),
+    () => show(p),
+  );
+}
+{
+  const body = '  io.println("héllo 😀 世界")';
+  const first = await produce(main(body));
+  const second = await produce(main(body));
+  expect(
+    "Unicode output, and the same run again after a failed one",
+    first.status === "ok" &&
+      first.stdout === "héllo 😀 世界\n" &&
+      second.status === "ok" &&
+      second.stdout === first.stdout,
+    () => show(first) + show(second),
+  );
+}
+{
+  const p = await produce(
+    '@external(javascript, "./x.mjs", "f")\nfn f() -> Int\n\npub fn main() {\n  f()\n}\n',
+  );
+  expect(
+    "an import of a file that does not exist is an error of the run",
+    p.status === "error" && p.stderr.includes("does not exist"),
+    () => show(p),
+  );
 }
 {
   const p = await produce(main('  let unused = 1\n  io.println("runs")'));
