@@ -4,8 +4,14 @@
  * loaded on the first graph; `force` falls back to layered until a
  * language needs more. Sizes are estimated from the labels (a monospace
  * font), so this runs without a DOM.
+ *
+ * Two things dagre does not do for us: its size leaves out edges routed
+ * around the side (a rank-skipping edge can bend left of x = 0), so the
+ * bounds are taken from everything drawn; and its self-loops come back as
+ * points on one line, so a self-loop is drawn here, in the space dagre
+ * keeps for it right of the node.
  */
-import type { KindData } from "../protocol/index.ts";
+import type { KindData, Range } from "../protocol/index.ts";
 
 type GraphData = KindData<"application/vnd.playground.graph+json">;
 
@@ -13,6 +19,8 @@ export interface LaidOutNode {
   id: string;
   label: string;
   kind?: string;
+  /** The part of the document the node stands for. */
+  range?: Range;
   /** Centre. */
   x: number;
   y: number;
@@ -62,31 +70,84 @@ export async function layoutGraph(data: GraphData): Promise<Layout> {
     );
   });
   dagre.layout(g);
-  const graph = g.graph();
-  const nodes = data.nodes.map((n) => {
+  const nodes: LaidOutNode[] = data.nodes.map((n) => {
     const laid = g.node(n.id);
     return {
       id: n.id,
       label: n.label,
       ...(n.kind ? { kind: n.kind } : {}),
+      ...(n.range ? { range: n.range } : {}),
       x: laid.x,
       y: laid.y,
       width: laid.width,
       height: laid.height,
     };
   });
+  const byId = new Map(nodes.map((n) => [n.id, n]));
   const edges: LaidOutEdge[] = [];
   data.edges.forEach((e, i) => {
     const laid = g.edge({ v: e.from, w: e.to, name: String(i) });
     if (!laid) return;
+    const self = e.from === e.to ? byId.get(e.from) : undefined;
     edges.push({
       from: e.from,
       to: e.to,
       ...(e.label ? { label: e.label } : {}),
-      points: laid.points ?? [],
+      points: self ? selfLoop(self) : (laid.points ?? []),
     });
   });
-  return { width: graph.width ?? 0, height: graph.height ?? 0, nodes, edges };
+  return intoBox(nodes, edges);
+}
+
+/** A loop out of a node's right side and back, as a polyline. */
+function selfLoop(n: LaidOutNode): { x: number; y: number }[] {
+  const right = n.x + n.width / 2;
+  const h = n.height / 4;
+  return [
+    { x: right, y: n.y - h },
+    { x: right + 14, y: n.y - 2 * h },
+    { x: right + 24, y: n.y },
+    { x: right + 14, y: n.y + 2 * h },
+    { x: right, y: n.y + h },
+  ];
+}
+
+/** The edge label's anchor: the middle point of its path (text starts there). */
+export function labelPoint(points: readonly { x: number; y: number }[]) {
+  return points[Math.floor(points.length / 2)];
+}
+
+/** Moves everything drawn (nodes, edges, labels) into the box `MARGIN` from the origin. */
+function intoBox(nodes: LaidOutNode[], edges: LaidOutEdge[]): Layout {
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  const add = (x0: number, y0: number, x1: number, y1: number) => {
+    minX = Math.min(minX, x0);
+    minY = Math.min(minY, y0);
+    maxX = Math.max(maxX, x1);
+    maxY = Math.max(maxY, y1);
+  };
+  for (const n of nodes)
+    add(n.x - n.width / 2, n.y - n.height / 2, n.x + n.width / 2, n.y + n.height / 2);
+  for (const e of edges) {
+    for (const p of e.points) add(p.x, p.y, p.x, p.y);
+    const at = labelPoint(e.points);
+    if (e.label && at) add(at.x, at.y - 10, at.x + e.label.length * CHAR, at.y + 4);
+  }
+  if (minX > maxX) return { width: 2 * MARGIN, height: 2 * MARGIN, nodes, edges };
+  const dx = MARGIN - minX;
+  const dy = MARGIN - minY;
+  return {
+    width: maxX - minX + 2 * MARGIN,
+    height: maxY - minY + 2 * MARGIN,
+    nodes: nodes.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy })),
+    edges: edges.map((e) => ({
+      ...e,
+      points: e.points.map((p) => ({ x: p.x + dx, y: p.y + dy })),
+    })),
+  };
 }
 
 const escapeXml = (text: string) =>
@@ -113,7 +174,7 @@ export function graphSvg(layout: Layout): string {
   const w = num(layout.width);
   const h = num(layout.height);
   const edges = layout.edges.map((e) => {
-    const middle = e.points[Math.floor(e.points.length / 2)];
+    const middle = labelPoint(e.points);
     const label =
       e.label && middle
         ? `<text x="${num(middle.x)}" y="${num(middle.y)}" fill="currentColor" stroke="none">${escapeXml(e.label)}</text>`

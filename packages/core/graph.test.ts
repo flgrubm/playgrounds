@@ -26,6 +26,39 @@ describe("graph layout", () => {
     expect(layout.height).toBeGreaterThan(0);
   });
 
+  it("keeps a rank-skipping edge and a self-loop inside the box, the loop out of its node", async () => {
+    const label = "0.5";
+    const layout = await layoutGraph({
+      nodes: [
+        { id: "n0", label: "zero" },
+        { id: "n1", label: "one" },
+        { id: "n2", label: "two" },
+      ],
+      edges: [
+        { from: "n0", to: "n1", label },
+        { from: "n1", to: "n2", label },
+        { from: "n0", to: "n2", label },
+        { from: "n1", to: "n1", label },
+      ],
+    });
+    for (const e of layout.edges)
+      for (const p of e.points) {
+        expect(p.x).toBeGreaterThanOrEqual(0);
+        expect(p.x).toBeLessThanOrEqual(layout.width);
+        expect(p.y).toBeGreaterThanOrEqual(0);
+        expect(p.y).toBeLessThanOrEqual(layout.height);
+      }
+    for (const n of layout.nodes) expect(n.x - n.width / 2).toBeGreaterThanOrEqual(0);
+    const one = layout.nodes.find((n) => n.id === "n1");
+    const loop = layout.edges.find((e) => e.from === "n1" && e.to === "n1");
+    const right = (one?.x ?? 0) + (one?.width ?? 0) / 2;
+    // It leaves the node's right side, bulges out, and comes back below where it left.
+    expect(loop?.points[0]?.x).toBeCloseTo(right);
+    expect(loop?.points.at(-1)?.x).toBeCloseTo(right);
+    expect(loop?.points.at(-1)?.y).toBeGreaterThan(loop?.points[0]?.y ?? Infinity);
+    expect(Math.max(...(loop?.points ?? []).map((p) => p.x))).toBeGreaterThan(right + 10);
+  });
+
   it("draws a standalone SVG in currentColor, with every label escaped", async () => {
     const data = {
       nodes: [
