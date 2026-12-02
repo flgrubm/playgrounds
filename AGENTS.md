@@ -11,7 +11,7 @@ Block comments like this one are stripped before an agent sees the file. -->
 In-browser code playgrounds as a framework. A **language package** (a manifest, a TextMate
 grammar, and workers speaking LSP plus `playground/*` methods) runs in a sandboxed frame on
 the reader's page. Built on it: OCaml, OxCaml, Koka, Effekt and Haskell (GHC), then
-JavaScript, TypeScript, Python, Rocq, Agda and Rust (`docs/plan.md` D21), and deduxit's logics
+JavaScript, TypeScript, Python, Rocq, Agda, Rust and Standard ML (`docs/plan.md` D21, D46), and deduxit's logics
 (D37). For any static
 site or app, with or without a framework; Solid and Astro get integrations of their own.
 
@@ -60,6 +60,9 @@ site or app, with or without a framework; Solid and Astro get integrations of th
 - Done: the SQL package (`languages/sql`, `modules/languages/sql.nix`, D42): SQLite as WebAssembly
   from sql.js; run (a table per query), schema, SQLite's own diagnostics, hover and completion
   from the script's schema; all three browsers.
+- Done: the Standard ML package (`languages/sml`, `modules/languages/sml.nix`, D46): SOSML
+  (JavaScript) in two classic workers; run with each declaration's bindings, types, diagnostics,
+  hover and completion.
 - Done: the Rust template (`templates/rust`, `modules/languages/lambda-template-rust.nix`): the
   λ-calculus in Rust, built to WebAssembly. The templates' packages are `lambda-template` and
   `lambda-template-rust`; neither is in `packages.playgrounds` or on the site.
