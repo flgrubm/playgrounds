@@ -212,6 +212,7 @@ in
             config.packages.python
             config.packages.rocq
             config.packages.haskell
+            config.packages.sql
           ];
         };
 
@@ -251,6 +252,7 @@ in
                       python.enable = true;
                       rocq.enable = true;
                       haskell.enable = true;
+                      sql.enable = true;
                     };
                   };
                 };

@@ -69,6 +69,10 @@
           path = config.packages.typescript;
         }
         {
+          name = "sql";
+          path = config.packages.sql;
+        }
+        {
           name = "effekt";
           path = config.packages.effekt;
         }

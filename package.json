@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "In-browser code playgrounds: a framework for language packages (LSP plus run and output methods, sandboxed workers), with OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Rocq, Agda and Rust, and the logics of deduxit",
+  "description": "In-browser code playgrounds: a framework for language packages (LSP plus run and output methods, sandboxed workers), with OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Rocq, Agda, Rust and SQL, and the logics of deduxit",
   "keywords": [
     "playground",
     "code-playground",
@@ -30,6 +30,8 @@
     "rocq",
     "agda",
     "rust",
+    "sql",
+    "sqlite",
     "logic",
     "deduxit",
     "nix"
@@ -52,6 +54,7 @@
     "@shikijs/langs": "4.6.0",
     "@types/node": "24.19.2",
     "fast-check": "4.10.2",
+    "sql.js": "1.16.0",
     "typescript": "6.0.3",
     "vite": "8.3.8",
     "vite-plugin-solid": "2.11.16",
