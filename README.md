@@ -2,8 +2,9 @@
 
 Code playgrounds that run in the reader's browser: an editor with language-server support,
 a Run button, and outputs such as the program's output, an intermediate form, a tree or a
-graph. Any language can plug in through one interface. OCaml, OxCaml, Koka, Effekt and
-Haskell are built on it.
+graph. Any language can plug in through one interface. OCaml, OxCaml, Koka, Effekt, Haskell
+and others are built on it, and the logics of [deduxit](https://github.com/deduxit/deduxit)
+(classical, intuitionistic, linear and modal logic, λ-terms, natural deduction).
 
 **Status:** early. The protocol, the sandbox, the editor, the `<code-playground>` element and
 the OCaml package work, tested in Chromium, Firefox and WebKit; the other languages are being
@@ -36,11 +37,19 @@ built (`docs/plan.md` §6).
 | Rocq | coq-lsp 0.2.4's WebAssembly build (Rocq 9.1, Stdlib) | the same, with the goals at the cursor | built (`nix build .#rocq`: 39 MB) |
 | Haskell | GHC 9.14 on its WebAssembly backend, in the bytecode interpreter | diagnostics, hover (types) and completion (names in scope, with types) from GHC; Hackage packages such as lens and optics, with Template Haskell | built (`nix build .#haskell`: 53 MB; 64 MB with lens and optics) |
 | Agda | Agda 2.8.0 on GHC's WebAssembly backend, one run per request, with part of the standard library | goals, types and diagnostics from Agda itself | built (`nix build .#agda`: 29 MB) |
+| Logic | deduxit's ordinary-logic suite (Rust, WebAssembly): classical, intuitionistic and minimal, propositional and first-order; proofs as trees and step by step, countermodels, truth tables, tableaux | deduxit's parse errors; hover and completion for connectives and fragments | built (`nix build .#logic`: 2.1 MB) |
+| Linear logic | deduxit's linear suite: classical, intuitionistic, affine, Mix, cyclic, Lambek; proofs, proof nets, λ-terms | the same | built (`nix build .#linear-logic`: 2.1 MB) |
+| Modal logic | deduxit's modal suite, K to S5: derivations and Kripke countermodels | the same | built (`nix build .#modal-logic`: 2.1 MB) |
+| λ-calculus | deduxit's lambda suite: untyped, simply typed and System F terms, reduction, typing derivations, the terms of a type | deduxit's parse and type errors | built (`nix build .#lambda`: 2.1 MB) |
+| Calculi | deduxit's calculi given as rule files: natural deduction as trees and Fitch proofs, LK, LJ, LM, LL | deduxit's parse errors | built (`nix build .#calculus`: 2.1 MB) |
 
 The OCaml package is built from `languages/ocaml` by `modules/languages/ocaml.nix`;
 `lib.mkOcamlEngine pkgs { libraries = [ … ]; }` adds findlib libraries to its toplevel and to
 Merlin; `lib.mkHaskellEngine pkgs { packages = hs: [ hs.lens ]; }` adds Hackage packages (at
-nixpkgs' versions) to the Haskell package. Sizes are what a reader downloads from a host that compresses scripts, WebAssembly and JSON
+nixpkgs' versions) to the Haskell package. The logic packages take a default fragment
+(`lib.mkLogicEngine pkgs { fragment = "intuitionistic"; }`, likewise `mkLinearLogicEngine`,
+`mkModalLogicEngine`, `mkLambdaEngine`, `mkCalculusEngine`), which a cell overrides with a line
+`% fragment: minimal` (docs/plan.md D37). Sizes are what a reader downloads from a host that compresses scripts, WebAssembly and JSON
 (brotli); data files are gzip, stored that way (docs/plan.md D19).
 
 ## Using it on a site

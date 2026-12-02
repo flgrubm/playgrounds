@@ -30,6 +30,9 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
    - `templates/rust/` for a server in Rust, and the pattern for any language that compiles
      to WebAssembly. Replace `src/lambda.rs`; keep `src/server.rs` (JSON-RPC by hand) and
      `glue.js`. Copy `modules/languages/lambda-template-rust.nix` for the build.
+   - `languages/logic/` is a larger example of the first: a server in TypeScript on an existing
+     library built to WebAssembly (deduxit), with sessions behind `ref` and `actions`, and
+     one build for five packages that differ by `config.json`.
 2. For a server in another language, write `handle(message)` in that language and a few
    lines of JavaScript glue (`docs/guide.md` §2).
 3. Bundle each worker into one classic script.

@@ -11,7 +11,8 @@ Block comments like this one are stripped before an agent sees the file. -->
 In-browser code playgrounds as a framework. A **language package** (a manifest, a TextMate
 grammar, and workers speaking LSP plus `playground/*` methods) runs in a sandboxed frame on
 the reader's page. Built on it: OCaml, OxCaml, Koka, Effekt and Haskell (GHC), then
-JavaScript, TypeScript, Python, Rocq, Agda and Rust (`docs/plan.md` D21). For any static
+JavaScript, TypeScript, Python, Rocq, Agda and Rust (`docs/plan.md` D21), and deduxit's logics
+(D37). For any static
 site or app, with or without a framework; Solid and Astro get integrations of their own.
 
 - `docs/plan.md`: the architecture and every decision (D1, D2, …; numbers are stable). Read
@@ -62,6 +63,11 @@ site or app, with or without a framework; Solid and Astro get integrations of th
 - Done: Vim's key bindings (D33), narrow screens and touch (D34), the npm package for a
   site's own build, tested on an Astro site with Solid (`packages.npm`, `tests/consumer`,
   D35).
+- Done: the logic packages (`languages/logic`, `modules/languages/logic.nix`, D37): deduxit's
+  ordinary, linear and modal logic, λ-terms and calculi given as rule files, as `logic`,
+  `linear-logic`, `modal-logic`, `lambda` and `calculus`, from one build of its WebAssembly
+  module (the flake input `deduxit`, EUPL-1.2); a default fragment from Nix and a `% fragment:`
+  pragma per cell; proofs as trees, step by step through `playground/action`, countermodels.
 - Done: the repository's own site (`site/`, `packages.site`, D36), not deployed.
 - Next: nothing planned; fix-ups as consuming sites report them.
 
@@ -109,7 +115,7 @@ makes a doc, comment or instruction wrong fixes it in the same commit.
 | `packages/build/` | `assemble` (a package's manifest), `site` (a playgrounds directory), `npm` (the npm package) |
 | `packages/headers/` | headers as data, rendered for `_headers`, nginx and Caddy |
 | `packages/conformance/` | the conformance kit and its echo fixture |
-| `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks |
+| `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks; `languages/logic/` holds the five logic packages |
 | `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/` |
 | `tests/` | the Playwright specs, their harness page, test packages, and `consumer/` (an Astro site that installs the npm package) |
 | `schemas/` | JSON Schemas generated from `packages/protocol` |

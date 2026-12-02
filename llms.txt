@@ -2,7 +2,7 @@
 
 > In-browser code playgrounds as a framework: language packages (a manifest, a TextMate
 > grammar, workers speaking LSP plus `playground/*` methods) run sandboxed in the reader's
-> browser. OCaml, OxCaml, Koka, Effekt and Haskell are built on it. Early: the protocol and
+> browser. OCaml, OxCaml, Koka, Effekt, Haskell and more, and the logics of deduxit, are built on it. Early: the protocol and
 > its conformance kit exist; the rest is being built.
 
 To make a language playable, read the protocol, then check the package with the
