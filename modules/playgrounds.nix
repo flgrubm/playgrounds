@@ -29,6 +29,7 @@
 #   checks.playgrounds-nested   echo under a nested base, precompressed
 #   checks.flake-module     a consumer flake that enables the same languages
 #                           through flakeModules.default gets the same packages
+#   checks.flake-module-merge   two modules' engine arguments merge
 {
   config,
   inputs,
@@ -39,11 +40,19 @@
 let
   tools = lib.fileset.toSource {
     root = ../.;
-    fileset = lib.fileset.difference (lib.fileset.unions [
-      ../packages/protocol
-      ../packages/build
-      ../packages/headers
-    ]) (lib.fileset.fileFilter (f: lib.hasSuffix ".test.ts" f.name || f.name == "golden") ../packages);
+    fileset =
+      lib.fileset.difference
+        (lib.fileset.unions [
+          ../packages/protocol
+          ../packages/build
+          ../packages/headers
+        ])
+        (
+          lib.fileset.unions [
+            (lib.fileset.fileFilter (f: lib.hasSuffix ".test.ts" f.name) ../packages)
+            ../packages/headers/golden
+          ]
+        );
   };
 
   mkPlaygrounds =
@@ -183,6 +192,33 @@ in
         ...
       }:
       let
+        # Every language this flake builds, the demo included; not the templates.
+        languages = [
+          "echo"
+          "ocaml"
+          "oxcaml"
+          "koka"
+          "javascript"
+          "typescript"
+          "effekt"
+          "rust"
+          "gleam"
+          "agda"
+          "logic"
+          "linear-logic"
+          "modal-logic"
+          "lambda"
+          "calculus"
+          "python"
+          "lua"
+          "rocq"
+          "haskell"
+          "sql"
+          "sml"
+          "typst"
+          "prolog"
+          "scheme"
+        ];
         echoDir = ../packages/conformance/fixtures/echo;
         echo = inputs.self.lib.mkLanguage pkgs {
           id = "echo";
@@ -194,32 +230,7 @@ in
         packages.echo = echo;
         packages.playgrounds = mkPlaygrounds {
           inherit pkgs;
-          packages = [
-            echo
-            config.packages.ocaml
-            config.packages.oxcaml
-            config.packages.koka
-            config.packages.javascript
-            config.packages.typescript
-            config.packages.effekt
-            config.packages.rust
-            config.packages.gleam
-            config.packages.agda
-            config.packages.logic
-            config.packages."linear-logic"
-            config.packages."modal-logic"
-            config.packages.lambda
-            config.packages.calculus
-            config.packages.python
-            config.packages.lua
-            config.packages.rocq
-            config.packages.haskell
-            config.packages.sql
-            config.packages.sml
-            config.packages.typst
-            config.packages.prolog
-            config.packages.scheme
-          ];
+          packages = map (id: config.packages.${id}) languages;
         };
 
         checks.flake-module =
@@ -240,32 +251,9 @@ in
                   imports = [ inputs.self.flakeModules.default ];
                   perSystem = {
                     _module.args.pkgs = pkgs;
-                    playgrounds.languages = {
-                      echo.enable = true;
-                      ocaml.enable = true;
-                      oxcaml.enable = true;
-                      koka.enable = true;
-                      javascript.enable = true;
-                      typescript.enable = true;
-                      effekt.enable = true;
-                      rust.enable = true;
-                      gleam.enable = true;
-                      agda.enable = true;
-                      logic.enable = true;
-                      "linear-logic".enable = true;
-                      "modal-logic".enable = true;
-                      lambda.enable = true;
-                      calculus.enable = true;
-                      python.enable = true;
-                      lua.enable = true;
-                      rocq.enable = true;
-                      haskell.enable = true;
-                      sql.enable = true;
-                      sml.enable = true;
-                      typst.enable = true;
-                      prolog.enable = true;
-                      scheme.enable = true;
-                    };
+                    playgrounds.languages = lib.genAttrs languages (_: {
+                      enable = true;
+                    });
                   };
                 };
           in
@@ -366,6 +354,9 @@ in
               grep -q "location ^~ /chat/playgrounds/packages/" "$dir/headers/nginx.conf"
               grep -q "brotli_static on;" "$dir/headers/nginx.conf"
               grep -q "precompressed br" "$dir/headers/Caddyfile"
+              # Caddy deletes after it sets, so a `-Name` would remove what the block sets.
+              grep -qP '^	>Content-Security-Policy "' "$dir/headers/Caddyfile"
+              ! grep -qP '^	-' "$dir/headers/Caddyfile"
               ! grep -v '^\(/chat/playgrounds/\|  \)' "$dir/headers/_headers"
               # A sibling decodes to its file; the headers have none.
               for f in index.json frames.json element/code-playground.js "$path"manifest.json "$path"server.js; do

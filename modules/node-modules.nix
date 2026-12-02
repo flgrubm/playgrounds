@@ -102,9 +102,13 @@
           ../package-lock.json
           ../tsconfig.json
         ];
-        # The TypeScript sources of the framework, without their tests.
+        # The TypeScript sources of the framework, without their tests and
+        # the golden files those compare against.
         packages = lib.fileset.difference ../packages (
-          lib.fileset.fileFilter (f: lib.hasSuffix ".test.ts" f.name) ../packages
+          lib.fileset.unions [
+            (lib.fileset.fileFilter (f: lib.hasSuffix ".test.ts" f.name) ../packages)
+            ../packages/headers/golden
+          ]
         );
         sources = lib.fileset.unions [
           npm

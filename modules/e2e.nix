@@ -39,108 +39,40 @@
       };
 
       # The built language packages the specs of each language need.
-      e2ePackages = pkgs.linkFarm "e2e-packages" [
-        {
-          name = "ocaml";
-          path = config.packages.ocaml;
-        }
-        {
-          name = "oxcaml";
-          path = config.packages.oxcaml;
-        }
-        {
-          name = "koka";
-          path = config.packages.koka;
-        }
-        {
-          name = "lambda-template";
-          path = config.packages.lambda-template;
-        }
-        {
-          name = "lambda-template-rust";
-          path = config.packages.lambda-template-rust;
-        }
-        {
-          name = "javascript";
-          path = config.packages.javascript;
-        }
-        {
-          name = "typescript";
-          path = config.packages.typescript;
-        }
-        {
-          name = "sql";
-          path = config.packages.sql;
-        }
-        {
-          name = "effekt";
-          path = config.packages.effekt;
-        }
-        {
-          name = "python";
-          path = config.packages.python;
-        }
-        {
-          name = "lua";
-          path = config.packages.lua;
-        }
-        {
-          name = "prolog";
-          path = config.packages.prolog;
-        }
-        {
-          name = "rust";
-          path = config.packages.rust;
-        }
-        {
-          name = "gleam";
-          path = config.packages.gleam;
-        }
-        {
-          name = "typst";
-          path = config.packages.typst;
-        }
-        {
-          name = "rocq";
-          path = config.packages.rocq;
-        }
-        {
-          name = "haskell";
-          path = config.packages.haskell;
-        }
-        {
-          name = "agda";
-          path = config.packages.agda;
-        }
-        {
-          name = "sml";
-          path = config.packages.sml;
-        }
-        {
-          name = "logic";
-          path = config.packages.logic;
-        }
-        {
-          name = "linear-logic";
-          path = config.packages.linear-logic;
-        }
-        {
-          name = "modal-logic";
-          path = config.packages.modal-logic;
-        }
-        {
-          name = "lambda";
-          path = config.packages.lambda;
-        }
-        {
-          name = "calculus";
-          path = config.packages.calculus;
-        }
-        {
-          name = "scheme";
-          path = config.packages.scheme;
-        }
-      ];
+      e2ePackages = pkgs.linkFarm "e2e-packages" (
+        map
+          (name: {
+            inherit name;
+            path = config.packages.${name};
+          })
+          [
+            "ocaml"
+            "oxcaml"
+            "koka"
+            "lambda-template"
+            "lambda-template-rust"
+            "javascript"
+            "typescript"
+            "sql"
+            "effekt"
+            "python"
+            "lua"
+            "prolog"
+            "rust"
+            "gleam"
+            "typst"
+            "rocq"
+            "haskell"
+            "agda"
+            "sml"
+            "logic"
+            "linear-logic"
+            "modal-logic"
+            "lambda"
+            "calculus"
+            "scheme"
+          ]
+      );
     in
     {
       packages.e2e-packages = e2ePackages;

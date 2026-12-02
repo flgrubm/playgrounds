@@ -89,6 +89,9 @@
         grep -q 'content-security-policy' $site/index.html || fail "no CSP meta element"
         [ -f $site/playgrounds/frames.json ] || fail "no playgrounds directory at /playgrounds/"
         grep -q 'frame-ancestors' $site/_headers || fail "no header rules in _headers"
+        if grep -l '<script>\|<style\| style=' $site/index.html $site/fence/index.html; then
+          fail "an inline script, style element or style attribute, which the policy refuses"
+        fi
         touch $out
       '';
     };

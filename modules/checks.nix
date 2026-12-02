@@ -7,8 +7,10 @@
 #   lint        biome lint, from biome.json
 #   deadnix     no unused nix bindings or arguments
 #
-# Elsewhere: claude-hooks (claude-hooks.nix), e2e (e2e.nix), echo-conformance
-# (language-lib.nix), and each language's own (languages/ocaml.nix).
+# Elsewhere: claude-hooks (claude-hooks.nix), e2e (e2e.nix), consumer
+# (consumer.nix), site (site.nix), playgrounds, playgrounds-nested,
+# flake-module and flake-module-merge (playgrounds.nix), echo-conformance
+# (language-lib.nix), and each language's own (modules/languages/<id>.nix).
 {
   perSystem =
     {
