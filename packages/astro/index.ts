@@ -13,6 +13,11 @@
  *   the output at `base`, writable, and appends its header rules to the
  *   output's `_headers` (created if absent). It adds no inline script or
  *   style, so a site's CSP-hash step is unaffected, whichever runs first.
+ * - Outputs computed at build time (D41): after the build, each
+ *   `<code-playground precompute>` (a fence with `precompute` in its meta,
+ *   every fence with `precompute: "all"`, or an element written so) gets its
+ *   outputs, run once under Node.js (packages/build/precompute.ts).
+ *   `precompute: false` skips the step.
  * - Dev server: serves the directory at `base` (`astro dev`).
  * - Astro's own `base` (a site served at /sub/) prefixes the URLs only: the
  *   pages load /sub/playgrounds/…, the copy goes to <output>/playgrounds/.
@@ -29,6 +34,7 @@ import { appendFile, chmod, cp, readdir, readFile, stat } from "node:fs/promises
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { precomputeSite } from "../build/precompute.ts";
 import { remarkPlaygrounds } from "./remark.ts";
 import { satteriPlaygrounds } from "./satteri.ts";
 
@@ -39,6 +45,11 @@ export interface Options {
   base?: string;
   /** Append the header rules to the output's `_headers` (default true). */
   headers?: boolean;
+  /**
+   * Outputs computed at build time: for marked playgrounds (`true`, the
+   * default), for every fence (`"all"`), or not at all (`false`).
+   */
+  precompute?: boolean | "all";
 }
 
 interface SetupContext {
@@ -53,6 +64,7 @@ interface ServerContext {
 }
 interface BuildDoneContext {
   dir: URL;
+  logger?: { info(message: string): void; warn(message: string): void };
 }
 type Handler = (request: IncomingMessage, response: ServerResponse, next: () => void) => void;
 
@@ -70,7 +82,7 @@ export default function playgrounds(options: Options) {
     hooks: {
       "astro:config:setup": ({ config, updateConfig }: SetupContext) => {
         url = joinBase(config.base ?? "/", base);
-        const plugin = { dir: options.dir, base: url };
+        const plugin = { dir: options.dir, base: url, precomputeAll: options.precompute === "all" };
         const processor = config.markdown?.processor;
         const mdast = processor?.options?.mdastPlugins;
         // Sätteri's options are the processor's own, for integrations to extend.
@@ -84,7 +96,15 @@ export default function playgrounds(options: Options) {
       "astro:server:setup": ({ server }: ServerContext) => {
         (server.middlewares.use as (handler: Handler) => unknown)(serve(options.dir, url));
       },
-      "astro:build:done": async ({ dir }: BuildDoneContext) => {
+      "astro:build:done": async ({ dir, logger }: BuildDoneContext) => {
+        if (options.precompute !== false) {
+          const done = await precomputeSite(fileURLToPath(dir), {
+            playgrounds: options.dir,
+            ...(logger ? { warn: (m: string) => logger.warn(m) } : {}),
+          });
+          if (done.playgrounds > 0)
+            logger?.info(`precomputed ${done.playgrounds} playgrounds on ${done.pages} pages`);
+        }
         await copyInto(options.dir, fileURLToPath(dir), base, options.headers ?? true);
       },
     },

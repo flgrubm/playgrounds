@@ -11,7 +11,9 @@
  * the package's own grammar (classes, no inline styles), so the page reads
  * well before the element's script runs, and without it. The first one on a
  * page also emits the element's script. A block for a language the
- * playgrounds do not have is left as it is.
+ * playgrounds do not have is left as it is. `precompute` in the meta (or the
+ * integration's `precompute: "all"`) marks the element for outputs computed
+ * at build time (D41).
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -30,6 +32,8 @@ export interface RemarkOptions {
   dir: string;
   /** Where the site serves it: `/playgrounds/`. */
   base: string;
+  /** Mark every playground for outputs computed at build time, not only `precompute` blocks. */
+  precomputeAll?: boolean;
 }
 
 interface Entry {
@@ -76,6 +80,7 @@ export function playgroundHtml(
   base: string,
   block: { lang?: string | null | undefined; meta?: string | null | undefined; value?: string },
   script: boolean,
+  precomputeAll = false,
 ): string | undefined {
   const words = (block.meta ?? "").split(/\s+/);
   const language = block.lang ? languages.get(block.lang) : undefined;
@@ -88,7 +93,8 @@ export function playgroundHtml(
       : "") +
     `<code-playground language="${attribute(language.id)}" base="${attribute(base)}"` +
     `${label ? ` label="${attribute(label)}"` : ""}` +
-    `${words.includes("readonly") ? " readonly" : ""}>` +
+    `${words.includes("readonly") ? " readonly" : ""}` +
+    `${precomputeAll || words.includes("precompute") ? " precompute" : ""}>` +
     `<pre class="pg-static"><code>${language.highlighter.toHtml(language.grammar, code) || escapeHtml(code)}</code></pre>` +
     "</code-playground>"
   );
@@ -105,7 +111,9 @@ export function remarkPlaygrounds(options: RemarkOptions) {
     const visit = (node: Node) => {
       node.children?.forEach((child, i) => {
         const html =
-          child.type === "code" ? playgroundHtml(languages, base, child, first) : undefined;
+          child.type === "code"
+            ? playgroundHtml(languages, base, child, first, options.precomputeAll)
+            : undefined;
         if (html !== undefined && node.children) {
           first = false;
           node.children[i] = { type: "html", value: html };

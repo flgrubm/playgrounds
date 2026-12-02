@@ -26,7 +26,7 @@ export function satteriPlaygrounds(options: RemarkOptions) {
     return {
       name: "playgrounds",
       code(node: Code, ctx: Context) {
-        const html = playgroundHtml(languages, base, node, first);
+        const html = playgroundHtml(languages, base, node, first, options.precomputeAll);
         if (html === undefined) return;
         first = false;
         ctx.replaceNode(node, { type: "html", value: html });
