@@ -12,7 +12,11 @@
     "packages/core",
     "packages/solid",
     "packages/headers",
-    "packages/astro"
+    "packages/astro",
+    "packages/build/precompute.ts",
+    "packages/conformance/node-host.ts",
+    "packages/conformance/node-worker.ts",
+    "packages/frame/world.ts"
   ],
   "exclude": ["**/*.test.ts", "packages/protocol/write-schemas.ts", "packages/protocol/fixtures.ts"]
 }

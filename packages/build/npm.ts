@@ -54,6 +54,7 @@ const manifest = {
     "./solid/playground.css": "./solid/playground.css",
     "./headers": "./headers/index.js",
     "./astro": "./astro/index.js",
+    "./precompute": "./build/precompute.js",
   },
   peerDependencies: pick(shared),
   dependencies: pick((name) => !shared(name)),
@@ -70,7 +71,8 @@ await writeFile(
 
 The framework of in-browser code playgrounds, for a site's own build: the Solid
 components (\`playgrounds/solid\`), the Astro integration (\`playgrounds/astro\`),
-headers as data (\`playgrounds/headers\`), the core and the protocol. Built from
+headers as data (\`playgrounds/headers\`), outputs computed at build time
+(\`playgrounds/precompute\`), the core and the protocol. Built from
 https://github.com/flgrubm/playgrounds, whose README says how to use it ("In an npm build").
 `,
 );

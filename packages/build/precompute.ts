@@ -1,0 +1,355 @@
+/**
+ * Outputs computed at build time (docs/plan.md D41): for each
+ * `<code-playground precompute>` in a built site's HTML, runs its code once
+ * under Node.js, with the package's own workers (the conformance kit's
+ * host), and writes the outputs into the element as
+ * `<template data-outputs>{ "<output>": [items…] }</template>`. The element
+ * shows them as seeded outputs at once, before any engine downloads; a
+ * reader's Run replaces them. Nothing runs in the reader's browser by itself
+ * (D5).
+ *
+ * Outputs that run on Run or on change are produced; demand outputs, which
+ * need the reader's selection, are not. An output that fails or takes longer
+ * than `timeoutMs` is left out (and its workers started again for the next).
+ *
+ *   node packages/build/precompute.ts <site-dir> <playgrounds-dir>
+ */
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { startNodeWorker, type NodeWorker } from "../conformance/node-host.ts";
+import { dedent } from "../core/dedent.ts";
+import { applyItems } from "../core/items.ts";
+import { Router } from "../core/router.ts";
+import { Client } from "../core/rpc.ts";
+import {
+  checkItem,
+  formatIssues,
+  type Item,
+  KINDS,
+  type Manifest,
+  METHODS,
+  manifestSchema,
+  type ProduceResult,
+  validate,
+} from "../protocol/index.ts";
+
+export type Outputs = Record<string, Item[]>;
+
+export interface PrecomputeOptions {
+  /** The built playgrounds directory (`packages.playgrounds`): its index.json and packages. */
+  playgrounds: string;
+  /** How long one output may take (default 60 s). */
+  timeoutMs?: number;
+  /** Where to say what could not be computed (default `console.warn`). */
+  warn?: (message: string) => void;
+}
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+/** The text an element's HTML holds, as `textContent` gives it (a template's text is not). */
+export function textOf(html: string): string {
+  return html
+    .replace(/<template\b[\s\S]*?<\/template>/gi, "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, name: string) => {
+      if (name[0] === "#")
+        return String.fromCodePoint(
+          name[1] === "x" || name[1] === "X"
+            ? Number.parseInt(name.slice(2), 16)
+            : Number.parseInt(name.slice(1), 10),
+        );
+      return ENTITIES[name.toLowerCase()] ?? whole;
+    });
+}
+
+/** Outputs as a template's text: JSON with nothing the HTML parser reads as markup. */
+export function outputsTemplate(outputs: Outputs): string {
+  const json = JSON.stringify(outputs)
+    .replaceAll("<", "\\u003c")
+    .replaceAll(">", "\\u003e")
+    .replaceAll("&", "\\u0026");
+  return `<template data-outputs>${json}</template>`;
+}
+
+const ELEMENT = /<code-playground\b([^>]*)>([\s\S]*?)<\/code-playground>/gi;
+const attr = (attrs: string, name: string) =>
+  new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i")
+    .exec(attrs)
+    ?.slice(1)
+    .find((v) => v !== undefined);
+
+/**
+ * The page with each `<code-playground precompute>` given its outputs, by
+ * `compute(language, code)`; elements that have them already, or for which
+ * `compute` gives none, stay as they are.
+ */
+export async function precomputePage(
+  html: string,
+  compute: (language: string, code: string) => Promise<Outputs | undefined>,
+): Promise<string> {
+  let out = "";
+  let at = 0;
+  for (const match of html.matchAll(ELEMENT)) {
+    const [whole, attrs = "", inner = ""] = match;
+    const language = attr(attrs, "language");
+    if (
+      !/\sprecompute(\s|=|$)/i.test(attrs) ||
+      !language ||
+      /<template\s+data-outputs/i.test(inner)
+    )
+      continue;
+    const outputs = await compute(language, dedent(textOf(inner)));
+    if (!outputs || Object.keys(outputs).length === 0) continue;
+    const start = match.index ?? 0;
+    out +=
+      html.slice(at, start + whole.length - "</code-playground>".length) + outputsTemplate(outputs);
+    at = start + whole.length - "</code-playground>".length;
+  }
+  return out + html.slice(at);
+}
+
+interface Entry {
+  id: string;
+  aliases: string[];
+  path: string;
+}
+
+/** One package's workers under Node, kept for every block of that language. */
+class Session {
+  #next = 0;
+  readonly manifest: Manifest;
+  readonly client: Client;
+  readonly workers: NodeWorker[];
+  readonly streamed: Map<string | number, Item[]>;
+
+  private constructor(
+    manifest: Manifest,
+    client: Client,
+    workers: NodeWorker[],
+    streamed: Map<string | number, Item[]>,
+  ) {
+    this.manifest = manifest;
+    this.client = client;
+    this.workers = workers;
+    this.streamed = streamed;
+  }
+
+  static async start(dir: string, timeoutMs: number): Promise<Session> {
+    const result = validate(
+      manifestSchema,
+      JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")),
+    );
+    if (!result.ok) throw new Error(formatIssues(result.issues));
+    const manifest = result.value;
+    const workers: NodeWorker[] = [];
+    const routed = [];
+    try {
+      for (const worker of manifest.workers) {
+        let started: NodeWorker | undefined;
+        let failure: unknown;
+        // The first variant that starts here, as a browser takes the first its probes allow.
+        for (const variant of worker.variants) {
+          const node = startNodeWorker(dir, variant);
+          try {
+            await node.ready;
+            started = node;
+            break;
+          } catch (error) {
+            failure = error;
+            await node.terminate();
+          }
+        }
+        if (!started)
+          throw new Error(`worker ${worker.id}: no variant starts (${String(failure)})`);
+        workers.push(started);
+        routed.push({ id: worker.id, serves: worker.serves, channel: started.channel });
+      }
+    } catch (error) {
+      await Promise.all(workers.map((w) => w.terminate()));
+      throw error;
+    }
+    const client = new Client(new Router(routed));
+    const streamed = new Map<string | number, Item[]>();
+    client.onNotification(METHODS.items, (p) => {
+      const params = p as { request?: string | number; items?: unknown[] };
+      if (params.request === undefined) return;
+      const list = streamed.get(params.request) ?? [];
+      for (const raw of params.items ?? []) {
+        const item = checkItem(raw);
+        if (typeof item !== "string") list.push(item);
+      }
+      streamed.set(params.request, list);
+    });
+    const session = new Session(manifest, client, workers, streamed);
+    try {
+      await client.request(
+        "initialize",
+        {
+          processId: null,
+          rootUri: null,
+          capabilities: {
+            experimental: { playground: { version: 1, kinds: Object.keys(KINDS) } },
+          },
+        },
+        { timeoutMs },
+      ).result;
+    } catch (error) {
+      await session.close();
+      throw error;
+    }
+    client.notify("initialized", {});
+    return session;
+  }
+
+  /** Every Run and change output of `code`; throws if one timed out (the session is then spent). */
+  async outputs(code: string, timeoutMs: number, warn: (m: string) => void): Promise<Outputs> {
+    const uri = `playground:///precompute/${++this.#next}${this.manifest.extensions[0] ?? ""}`;
+    this.client.notify("textDocument/didOpen", {
+      textDocument: { uri, languageId: this.manifest.id, version: 1, text: code },
+    });
+    const outputs: Outputs = {};
+    try {
+      for (const output of this.manifest.outputs) {
+        const trigger = output.triggers.includes("run")
+          ? "run"
+          : output.triggers.includes("change")
+            ? "change"
+            : undefined;
+        if (!trigger) continue;
+        const pending = this.client.request<ProduceResult>(
+          METHODS.produce,
+          { output: output.id, textDocument: { uri }, trigger },
+          { timeoutMs },
+        );
+        let result: ProduceResult;
+        try {
+          result = await pending.result;
+        } catch (error) {
+          this.streamed.delete(pending.id);
+          warn(`${this.manifest.id}: ${output.id}: ${String(error)}`);
+          if (/took longer/.test(String(error))) throw error;
+          continue;
+        }
+        const items = [...(this.streamed.get(pending.id) ?? [])];
+        this.streamed.delete(pending.id);
+        for (const raw of result.items ?? []) {
+          const item = checkItem(raw);
+          if (typeof item !== "string") items.push(item);
+        }
+        const shown = applyItems([], items);
+        if (shown.length > 0) outputs[output.id] = shown;
+      }
+    } finally {
+      this.client.notify("textDocument/didClose", { textDocument: { uri } });
+    }
+    return outputs;
+  }
+
+  async close(): Promise<void> {
+    this.client.close();
+    await Promise.all(this.workers.map((w) => w.terminate()));
+  }
+}
+
+/** Computes outputs by language, one session per package, sessions kept until `close`. */
+export class Precomputer {
+  readonly #options: Required<PrecomputeOptions>;
+  #index: Promise<Entry[]> | undefined;
+  readonly #sessions = new Map<string, Promise<Session>>();
+  /** Results by language and code: a block twice on a site is run once. */
+  readonly #done = new Map<string, Promise<Outputs | undefined>>();
+
+  constructor(options: PrecomputeOptions) {
+    this.#options = { timeoutMs: 60_000, warn: (m) => console.warn(m), ...options };
+  }
+
+  async #entry(language: string): Promise<Entry | undefined> {
+    this.#index ??= readFile(join(this.#options.playgrounds, "index.json"), "utf8").then(
+      (text) => (JSON.parse(text) as { packages: Entry[] }).packages,
+    );
+    return (await this.#index).find((p) => p.id === language || p.aliases.includes(language));
+  }
+
+  /** The outputs of `code` in `language`, or undefined if the language is missing or fails. */
+  compute(language: string, code: string): Promise<Outputs | undefined> {
+    const key = `${language}\0${code}`;
+    let done = this.#done.get(key);
+    if (!done) {
+      done = this.#compute(language, code);
+      this.#done.set(key, done);
+    }
+    return done;
+  }
+
+  async #compute(language: string, code: string): Promise<Outputs | undefined> {
+    const { timeoutMs, warn } = this.#options;
+    const entry = await this.#entry(language);
+    if (!entry) {
+      warn(`precompute: no package for ${language}`);
+      return undefined;
+    }
+    let session = this.#sessions.get(entry.id);
+    if (!session) {
+      session = Session.start(join(this.#options.playgrounds, entry.path), timeoutMs);
+      this.#sessions.set(entry.id, session);
+    }
+    try {
+      return await (await session).outputs(code, timeoutMs, warn);
+    } catch (error) {
+      warn(`precompute: ${entry.id}: ${String(error)}`);
+      // A session that failed or timed out is not used again.
+      this.#sessions.delete(entry.id);
+      void session.then((s) => s.close()).catch(() => {});
+      return undefined;
+    }
+  }
+
+  async close(): Promise<void> {
+    const sessions = [...this.#sessions.values()];
+    this.#sessions.clear();
+    await Promise.all(sessions.map((s) => s.then((x) => x.close()).catch(() => {})));
+  }
+}
+
+/** Every `.html` file under `site`, `<code-playground precompute>` given its outputs. */
+export async function precomputeSite(
+  site: string,
+  options: PrecomputeOptions,
+): Promise<{ pages: number; playgrounds: number }> {
+  const precomputer = new Precomputer(options);
+  let pages = 0;
+  let playgrounds = 0;
+  try {
+    const entries = await readdir(site, { recursive: true, withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith(".html")) continue;
+      const file = join(entry.parentPath, entry.name);
+      const html = await readFile(file, "utf8");
+      if (!/<code-playground\b[^>]*\sprecompute/i.test(html)) continue;
+      let filled = 0;
+      const next = await precomputePage(html, async (language, code) => {
+        const outputs = await precomputer.compute(language, code);
+        if (outputs) filled++;
+        return outputs;
+      });
+      if (filled > 0) {
+        await writeFile(file, next);
+        pages++;
+        playgrounds += filled;
+      }
+    }
+  } finally {
+    await precomputer.close();
+  }
+  return { pages, playgrounds };
+}
+
+if (import.meta.main) {
+  const [site, playgrounds] = process.argv.slice(2);
+  if (!site || !playgrounds) {
+    console.error("usage: precompute.ts <site-dir> <playgrounds-dir>");
+    process.exit(2);
+  }
+  const { pages, playgrounds: n } = await precomputeSite(site, { playgrounds });
+  console.log(`precomputed ${n} playgrounds on ${pages} pages`);
+}

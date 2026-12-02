@@ -19,7 +19,9 @@ export interface NodeWorker {
 }
 
 export function startNodeWorker(dir: string, variant: Variant): NodeWorker {
-  const worker = new Worker(new URL("./node-worker.ts", import.meta.url), {
+  // Beside this module, compiled (`.js`, the npm package) or not (`.ts`).
+  const extension = import.meta.url.endsWith(".js") ? ".js" : ".ts";
+  const worker = new Worker(new URL(`./node-worker${extension}`, import.meta.url), {
     workerData: {
       dir,
       files: variant.files.map((f) => f.path),

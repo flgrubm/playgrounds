@@ -1,0 +1,87 @@
+import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { assemble, type ManifestSource } from "./assemble.ts";
+import { outputsTemplate, precomputePage, precomputeSite, textOf } from "./precompute.ts";
+
+/** A playgrounds directory with the echo fixture as its one package. */
+async function playgrounds(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "precompute-"));
+  const pkg = join(dir, "packages", "echo");
+  await cp(join(import.meta.dirname, "..", "conformance", "fixtures", "echo"), pkg, {
+    recursive: true,
+  });
+  const source = JSON.parse(await readFile(join(pkg, "source.json"), "utf8")) as ManifestSource;
+  await assemble(pkg, source);
+  await writeFile(
+    join(dir, "index.json"),
+    JSON.stringify({ packages: [{ id: "echo", aliases: ["e"], path: "packages/echo/" }] }),
+  );
+  return dir;
+}
+
+describe("outputs computed at build time", () => {
+  it("read an element's text as textContent does, a template's left out", () => {
+    expect(
+      textOf(
+        '<pre class="pg-static"><code><span class="x">a &lt; b</span>\n&amp;&#33;&#x21;</code></pre><template data-outputs>{}</template>',
+      ),
+    ).toBe("a < b\n&!!");
+  });
+
+  it("write outputs as JSON the HTML parser takes as text", () => {
+    const html = outputsTemplate({ run: [{ kind: "text/plain", data: "</template><b>&amp;" }] });
+    expect(html).not.toMatch(/<\/template>.*<\/template>/);
+    expect(html.match(/</g)).toHaveLength(2);
+    const json = html.slice("<template data-outputs>".length, -"</template>".length);
+    expect(JSON.parse(json)).toEqual({
+      run: [{ kind: "text/plain", data: "</template><b>&amp;" }],
+    });
+  });
+
+  it("fill only marked elements, with their dedented code", async () => {
+    const seen: string[] = [];
+    const page = await precomputePage(
+      [
+        '<code-playground language="echo" precompute>\n  echo "a"\n    b\n</code-playground>',
+        '<code-playground language="echo">echo "skip"</code-playground>',
+        "<code-playground language='echo' precompute>x<template data-outputs>{}</template></code-playground>",
+      ].join("\n"),
+      async (language, code) => {
+        seen.push(`${language}:${code}`);
+        return { run: [{ kind: "text/plain", data: code }] };
+      },
+    );
+    expect(seen).toEqual(['echo:echo "a"\n  b']);
+    expect(page.match(/<template data-outputs>/g)).toHaveLength(2);
+    expect(page).toContain('echo "skip"</code-playground>');
+  });
+
+  it("run a site's marked playgrounds with the package's own workers", async () => {
+    const dir = await playgrounds();
+    const site = await mkdtemp(join(tmpdir(), "site-"));
+    await writeFile(
+      join(site, "index.html"),
+      '<main><code-playground language="e" base="/" precompute>\n  echo "built"\n</code-playground>' +
+        '<code-playground language="missing" precompute>x</code-playground></main>',
+    );
+    const warnings: string[] = [];
+    const done = await precomputeSite(site, {
+      playgrounds: dir,
+      timeoutMs: 10_000,
+      warn: (m) => warnings.push(m),
+    });
+    expect(done).toEqual({ pages: 1, playgrounds: 1 });
+    expect(warnings).toEqual(["precompute: no package for missing"]);
+    const html = await readFile(join(site, "index.html"), "utf8");
+    const json = /<template data-outputs>(.*?)<\/template>/.exec(html)?.[1] ?? "";
+    const outputs = JSON.parse(json) as Record<string, { kind: string; data: unknown }[]>;
+    // Run: the greeting the worker streams, then the program printed back.
+    expect(outputs["run"]?.map((i) => i.kind)).toEqual(["text/plain", "text/x-ansi"]);
+    expect(JSON.stringify(outputs["run"])).toContain('echo \\"built\\"');
+    // Change-triggered: a table of the lines. Demand outputs are not run.
+    expect(outputs["lines"]?.[0]?.kind).toBe("application/vnd.playground.table+json");
+    expect(outputs["graph"]).toBeUndefined();
+  }, 30_000);
+});
