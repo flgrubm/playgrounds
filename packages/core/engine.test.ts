@@ -51,9 +51,13 @@ function manifest(): Manifest {
   };
 }
 
-/** Starts `server` in-process for every worker; `unavailable` entries fail to start. */
-function launcher(server: () => Server, unavailable: string[] = []) {
+/**
+ * Starts `server` in-process for every worker; `unavailable` entries fail to
+ * start, and so do the starts numbered in `failStarts` (from 1).
+ */
+function launcher(server: () => Server, unavailable: string[] = [], failStarts: number[] = []) {
   const log: string[] = [];
+  let starts = 0;
   const make = (policy: string): Launcher => {
     log.push(`open ${policy}`);
     return {
@@ -61,7 +65,8 @@ function launcher(server: () => Server, unavailable: string[] = []) {
         log.push(`start ${id} ${entry} ${Object.keys(files).join(",")}`);
         const [host, worker] = pair();
         let stopped = false;
-        if (!unavailable.includes(entry))
+        const fails = unavailable.includes(entry) || failStarts.includes(++starts);
+        if (!fails)
           serve(server(), {
             post: (m) => {
               if (!stopped) worker.send(m);
@@ -70,9 +75,7 @@ function launcher(server: () => Server, unavailable: string[] = []) {
           });
         const launched: Launched = {
           channel: host,
-          ready: unavailable.includes(entry)
-            ? Promise.reject(new Error("no gc here"))
-            : Promise.resolve(),
+          ready: fails ? Promise.reject(new Error("no gc here")) : Promise.resolve(),
           onFailed: () => {},
           refused: [],
           stop: () => {
@@ -406,6 +409,119 @@ describe("engine", () => {
       items: [{ kind: "text/plain", data: "again" }],
     });
     expect(seen).toEqual(["hello world", "loop", "again"]);
+  });
+
+  it("holds a run while the workers restart, and retries a restart that failed", async () => {
+    const server = (): Server => ({
+      name: "toy",
+      outputs: manifest().outputs,
+      produce: {
+        run: async ({ document }) => {
+          if (document.text.includes("loop")) await new Promise(() => {});
+          return { status: "ok", items: [{ kind: "text/plain", data: "done" }] };
+        },
+      },
+    });
+    const { launch } = launcher(server, [], [3]);
+    const engine = new Engine({
+      manifest: manifest(),
+      base,
+      launch,
+      fetch: fetchFiles,
+      missing: () => [],
+    });
+    await engine.activate();
+    const editor = new Client(engine.channel);
+    await editor.request("initialize", { capabilities: {} }).result;
+    editor.notify("textDocument/didOpen", {
+      textDocument: { uri, languageId: "toy", version: 1, text: "loop" },
+    });
+    const run = () => engine.produce({ output: "run", textDocument: { uri }, trigger: "run" });
+    // A run asked for as the restart begins waits for it, not "the connection is closed".
+    let during: ReturnType<typeof run> | undefined;
+    engine.onState((state) => {
+      if (state.kind !== "restarting" || during) return;
+      editor.notify("textDocument/didChange", {
+        textDocument: { uri, version: 2 },
+        contentChanges: [{ text: "quick" }],
+      });
+      during = run();
+    });
+    await expect(run()).rejects.toBeInstanceOf(Timeout);
+    expect(await during).toMatchObject({ status: "ok" });
+
+    // Start 3 fails: the engine is failed, and the next run restarts it (start 4).
+    await engine.restart("test");
+    expect(engine.state).toMatchObject({ kind: "failed", reason: "no gc here" });
+    expect(await run()).toMatchObject({ status: "ok" });
+    expect(engine.state.kind).toBe("ready");
+  });
+
+  it("survives a worker that answers wrongly, and reports it", async () => {
+    const [host, worker] = pair();
+    const say = (m: object) => worker.send(JSON.stringify(m));
+    let answer: (id: number | string) => void = () => {};
+    worker.subscribe((text) => {
+      const m = JSON.parse(text) as { id?: number | string; method?: string };
+      if (m.method === "playground/produce" && m.id !== undefined) answer(m.id);
+    });
+    const launch = async (): Promise<Launcher> => ({
+      start: () => ({
+        channel: host,
+        ready: Promise.resolve(),
+        onFailed: () => {},
+        refused: [],
+        stop: () => {},
+      }),
+      close: () => {},
+    });
+    const engine = new Engine({
+      manifest: manifest(),
+      base,
+      launch,
+      fetch: fetchFiles,
+      missing: () => [],
+    });
+    const reasons: string[] = [];
+    engine.onMalformed = (r) => reasons.push(r);
+    const produce = () =>
+      engine.produce({ output: "run", textDocument: { uri }, trigger: "run" }, (i) =>
+        got.push(...i),
+      );
+    const got: Item[] = [];
+    const notify = (params: unknown) => say({ jsonrpc: "2.0", method: "playground/items", params });
+
+    answer = (id) => {
+      notify(null);
+      notify({ request: id, items: "not a list" });
+      notify({ request: id, items: [{ kind: "text/plain", data: "fine" }, 7] });
+      say({ jsonrpc: "2.0", id, result: { status: "ok", items: 5 } });
+    };
+    expect(await produce()).toEqual({ status: "ok", items: [] });
+    expect(got).toEqual([{ kind: "text/plain", data: "fine" }]);
+    expect(reasons).toHaveLength(3);
+
+    answer = (id) => say({ jsonrpc: "2.0", id, result: null });
+    await expect(produce()).rejects.toThrow(/answered with null/);
+  });
+
+  it("does not start a run that was cancelled before it began", async () => {
+    const { launch, log } = launcher(() => ({ name: "toy" }));
+    const engine = new Engine({
+      manifest: manifest(),
+      base,
+      launch,
+      fetch: fetchFiles,
+      missing: () => [],
+    });
+    await expect(
+      engine.produce(
+        { output: "run", textDocument: { uri }, trigger: "run" },
+        () => {},
+        AbortSignal.abort(),
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(log).toEqual([]);
   });
 
   it("applies LSP changes as servers do", () => {

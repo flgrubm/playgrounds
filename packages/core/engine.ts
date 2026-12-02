@@ -29,16 +29,17 @@ import {
   type Item,
   type Manifest,
   METHODS,
-  type OutputDecl,
   type ActionParams,
   type ProduceParams,
   parseMessage,
   type ProduceResult,
+  type Trigger,
   type Variant,
 } from "../protocol/index.ts";
 import { applyChanges, type Position as Pos } from "../protocol/text.ts";
 import { type Channel, Listeners } from "./channel.ts";
 import { decodeBlob } from "./encoding.ts";
+import { streamedItems } from "./items.ts";
 import { missingProbes } from "./probes.ts";
 import { Router } from "./router.ts";
 import { Client, RpcError, Timeout } from "./rpc.ts";
@@ -61,6 +62,9 @@ export interface EngineOptions {
   /** Which of these probes fail here (default: `missingProbes`). */
   missing?: (probes: readonly string[]) => readonly string[];
 }
+
+/** How long a restarted worker may take to answer the replayed `initialize`. */
+const RESTART_TIMEOUT_MS = 120_000;
 
 const TYPES: Record<string, string> = {
   js: "text/javascript",
@@ -91,6 +95,12 @@ export class Engine {
   #client: Client | undefined;
   #files = new Map<number, Record<string, Blob>[]>();
   #activating: Promise<void> | undefined;
+  /** The restart in progress: runs wait for it. */
+  #restarting: Promise<void> | undefined;
+  /** Whether the workers ever ran: only then can a failed restart be retried. */
+  #started = false;
+  /** Counts `close()`s: a restart that began before one stops itself. */
+  #epoch = 0;
   #initialize: unknown;
   readonly #documents = new Map<string, { languageId: string; version: number; text: string }>();
   /** The editor's requests in flight, answered with an error if the workers restart. */
@@ -259,6 +269,7 @@ export class Engine {
     for (const l of launched)
       l.onFailed((message) => void this.restart(`a worker failed: ${message}`));
     this.#connect();
+    this.#started = true;
   }
 
   #closeLauncher(): void {
@@ -283,9 +294,9 @@ export class Engine {
     const client = new Client(router, { idPrefix: "pg-", answersRequests: false });
     client.onMalformed = this.onMalformed;
     client.onNotification(METHODS.items, (params) => {
-      const p = params as { request?: Id; items?: unknown[] };
-      const deliver = p.request === undefined ? undefined : this.#items.get(p.request);
-      if (deliver) deliver(this.#validItems(p.items ?? []));
+      const streamed = streamedItems(params);
+      if (!streamed) return this.onMalformed(`${METHODS.items}: expected { request, items }`);
+      this.#items.get(streamed.request)?.(this.#validItems(streamed.items));
     });
     this.#client = client;
   }
@@ -360,10 +371,23 @@ export class Engine {
     return this.#documents.get(uri)?.text;
   }
 
-  /** Restarts the workers (same variant, same files), and replays initialize and the documents. */
+  /**
+   * Restarts the workers (same variant, same files), and replays initialize and
+   * the documents. Does nothing unless the engine is ready, or a restart
+   * failed: a run then tries again.
+   */
   async restart(reason: string): Promise<void> {
-    if (this.#state.kind !== "ready") return;
+    const retry = this.#state.kind === "failed" && this.#started;
+    if (this.#state.kind !== "ready" && !retry) return;
     this.#set({ kind: "restarting", reason });
+    const done = this.#restart(reason);
+    this.#restarting = done;
+    await done;
+    if (this.#restarting === done) this.#restarting = undefined;
+  }
+
+  /** Never rejects: a failure is the state `failed`. */
+  async #restart(reason: string): Promise<void> {
     for (const l of this.#launched) l.stop();
     this.#router?.close();
     this.#client?.close(reason);
@@ -371,11 +395,14 @@ export class Engine {
     for (const id of this.#pending)
       this.#listeners.emit(JSON.stringify(failure(id, ErrorCodes.ContentModified, reason)));
     this.#pending.clear();
+    const epoch = this.#epoch;
     try {
       await this.#start((await this.#fetch(this.#variant)) as Record<string, Blob>[]);
+      if (epoch !== this.#epoch) return this.close();
       const client = this.#client as Client;
       if (this.#initialize !== undefined) {
-        await client.request("initialize", this.#initialize).result;
+        await client.request("initialize", this.#initialize, { timeoutMs: RESTART_TIMEOUT_MS })
+          .result;
         client.notify("initialized", {});
       }
       for (const [uri, doc] of this.#documents)
@@ -388,6 +415,7 @@ export class Engine {
         ...(this.#fallback ? { fallback: this.#fallback } : {}),
       });
     } catch (error) {
+      for (const l of this.#launched) l.stop();
       this.#set({ kind: "failed", reason: error instanceof Error ? error.message : String(error) });
     }
   }
@@ -402,16 +430,7 @@ export class Engine {
     onItems: (items: Item[]) => void = () => {},
     signal?: AbortSignal,
   ): Promise<ProduceResult> {
-    const output = this.manifest.outputs.find((o) => o.id === params.output);
-    if (!output) return Promise.reject(new Error(`no output ${params.output}`));
-    return this.#timed(
-      METHODS.produce,
-      params,
-      output,
-      defaultTimeout(output, params.trigger),
-      onItems,
-      signal,
-    );
+    return this.#run(METHODS.produce, params, params.trigger, onItems, signal);
   }
 
   /** A button an item offered. */
@@ -420,16 +439,7 @@ export class Engine {
     onItems: (items: Item[]) => void = () => {},
     signal?: AbortSignal,
   ): Promise<ProduceResult> {
-    const output = this.manifest.outputs.find((o) => o.id === params.output);
-    if (!output) return Promise.reject(new Error(`no output ${params.output}`));
-    return this.#timed(
-      METHODS.action,
-      params,
-      output,
-      defaultTimeout(output, "demand"),
-      onItems,
-      signal,
-    );
+    return this.#run(METHODS.action, params, "demand", onItems, signal);
   }
 
   /** Forgets every session in the workers. */
@@ -442,18 +452,33 @@ export class Engine {
     if (refs.length > 0) this.#client?.notify(METHODS.release, { refs });
   }
 
-  async #timed(
+  /** The client of workers that are ready: after a restart in progress, or a first start. */
+  async #running(): Promise<Client> {
+    await this.#restarting;
+    if (this.#state.kind === "failed" && this.#started) await this.restart("a run after a failure");
+    if (this.#state.kind !== "ready" && this.#state.kind !== "restarting") await this.activate();
+    await this.#restarting;
+    const client = this.#client;
+    if (this.#state.kind !== "ready" || !client) {
+      const why = this.#state.kind === "failed" ? `: ${this.#state.reason}` : "";
+      throw new Error(`the workers are not running${why}`);
+    }
+    return client;
+  }
+
+  async #run(
     method: string,
-    params: unknown,
-    _output: OutputDecl,
-    timeoutMs: number,
+    params: { output: string },
+    trigger: Trigger,
     onItems: (items: Item[]) => void,
     signal?: AbortSignal,
   ): Promise<ProduceResult> {
-    if (this.#state.kind !== "ready") await this.activate();
-    const client = this.#client;
-    if (!client) throw new Error("the engine is not running");
-    const pending = client.request<ProduceResult>(method, params);
+    const output = this.manifest.outputs.find((o) => o.id === params.output);
+    if (!output) throw new Error(`no output ${params.output}`);
+    const timeoutMs = defaultTimeout(output, trigger);
+    signal?.throwIfAborted();
+    const client = await this.#running();
+    const pending = client.request<unknown>(method, params);
     this.#items.set(pending.id, onItems);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let grace: ReturnType<typeof setTimeout> | undefined;
@@ -470,8 +495,13 @@ export class Engine {
     });
     try {
       const result = await Promise.race([pending.result, timedOut]);
-      const items = this.#validItems((result as { items?: unknown[] }).items ?? []);
-      return { status: result.status === "error" ? "error" : "ok", items };
+      if (typeof result !== "object" || result === null)
+        throw new Error(`${method}: the worker answered with ${JSON.stringify(result)}`);
+      const { status, items } = result as { status?: unknown; items?: unknown };
+      return {
+        status: status === "error" ? "error" : "ok",
+        items: this.#validItems(Array.isArray(items) ? items : []),
+      };
     } catch (error) {
       if (
         error instanceof RpcError &&
@@ -497,6 +527,9 @@ export class Engine {
     this.#router = undefined;
     this.#client = undefined;
     this.#activating = undefined;
+    this.#restarting = undefined;
+    this.#started = false;
+    this.#epoch++;
     this.#set({ kind: "idle" });
   }
 }

@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { decodeBlob } from "../core/encoding.ts";
 import { type Grammar, Highlighter } from "../core/highlight.ts";
-import { applyItems } from "../core/items.ts";
+import { applyItems, streamedItems } from "../core/items.ts";
 import { Client, RpcError, Timeout } from "../core/rpc.ts";
 import { Router } from "../core/router.ts";
 import {
@@ -370,10 +370,13 @@ async function checkVariant(
     // 5. Outputs on every example.
     const streamed = new Map<string | number, Item[]>();
     client.onNotification(METHODS.items, (p) => {
-      const params = p as { request?: string | number; items?: unknown[] };
-      if (params.request === undefined) return;
+      const params = streamedItems(p);
+      if (!params) {
+        malformed.push(`${METHODS.items}: expected { request, items }`);
+        return;
+      }
       const list = streamed.get(params.request) ?? [];
-      for (const raw of params.items ?? []) {
+      for (const raw of params.items) {
         const item = checkItem(raw);
         if (typeof item === "string") malformed.push(`an item: ${item}`);
         else list.push(item);

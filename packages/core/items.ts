@@ -4,7 +4,19 @@
  * takes that place) or `op: "clear"` (that item goes). Shared by the UI and
  * the conformance kit, so both read a stream the same way.
  */
-import type { Item } from "../protocol/index.ts";
+import type { Id, Item } from "../protocol/index.ts";
+
+/**
+ * The request and the raw items of a `playground/items` notification's
+ * params, or undefined if they are not that shape. The items are not yet
+ * checked (`checkItem`).
+ */
+export function streamedItems(params: unknown): { request: Id; items: unknown[] } | undefined {
+  if (typeof params !== "object" || params === null) return undefined;
+  const { request, items } = params as { request?: unknown; items?: unknown };
+  if (typeof request !== "number" && typeof request !== "string") return undefined;
+  return Array.isArray(items) ? { request, items } : undefined;
+}
 
 /** The items shown after applying `incoming` to `shown`, as a new array. */
 export function applyItems(shown: readonly Item[], incoming: readonly Item[]): Item[] {
