@@ -1,0 +1,99 @@
+// Outputs that link to the document, for the browser tests (docs/plan.md
+// D39). Run gives, for a document of lines:
+// - code: each line upper-cased, mapped to its line (`mappings`), the item's
+//   `source` the first line;
+// - a tree and a graph with a node per line (`range`), the graph with a
+//   rank-skipping edge and a self-loop;
+// - an SVG filled with the page's foreground colour.
+// Written without this repo's libraries.
+var documents = {};
+function send(m) {
+  postMessage(JSON.stringify(m));
+}
+function lineRange(i, line) {
+  return { start: { line: i, character: 0 }, end: { line: i, character: line.length } };
+}
+function items(text) {
+  var lines = text.split("\n");
+  var nodes = lines.map(function (line, i) {
+    return { id: "n" + i, label: line || "(empty)", range: lineRange(i, line) };
+  });
+  var edges = [];
+  if (lines.length >= 3)
+    edges = [
+      { from: "n0", to: "n1" },
+      { from: "n1", to: "n2" },
+      { from: "n0", to: "n2", label: "skip" },
+      { from: "n1", to: "n1", label: "loop" },
+    ];
+  return [
+    {
+      kind: "application/vnd.playground.code+json",
+      source: lineRange(0, lines[0]),
+      data: {
+        language: "text",
+        text: text.toUpperCase(),
+        mappings: lines.map(function (line, i) {
+          return { from: lineRange(i, line), to: lineRange(i, line) };
+        }),
+      },
+    },
+    {
+      kind: "application/vnd.playground.tree+json",
+      data: {
+        label: "lines",
+        children: lines.map(function (line, i) {
+          return { label: line || "(empty)", range: lineRange(i, line) };
+        }),
+      },
+    },
+    { kind: "application/vnd.playground.graph+json", data: { nodes: nodes, edges: edges } },
+    {
+      kind: "image/svg+xml",
+      data:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="var(--pg-fg, #ff00ff)"/></svg>',
+    },
+  ];
+}
+var OUTPUTS = [
+  {
+    id: "run",
+    title: "Output",
+    triggers: ["run"],
+    kinds: [
+      "application/vnd.playground.code+json",
+      "application/vnd.playground.tree+json",
+      "application/vnd.playground.graph+json",
+      "image/svg+xml",
+    ],
+  },
+];
+addEventListener("message", function (event) {
+  var m = JSON.parse(event.data);
+  if (m.method === "textDocument/didOpen") {
+    documents[m.params.textDocument.uri] = m.params.textDocument.text;
+    return;
+  }
+  if (m.method === "textDocument/didChange") {
+    documents[m.params.textDocument.uri] = m.params.contentChanges[0].text;
+    return;
+  }
+  if (m.id === undefined) return;
+  if (m.method === "initialize")
+    return send({
+      jsonrpc: "2.0",
+      id: m.id,
+      result: {
+        capabilities: { textDocumentSync: 1, experimental: { playground: { version: 1, outputs: OUTPUTS } } },
+        serverInfo: { name: "links" },
+      },
+    });
+  if (m.method === "shutdown") return send({ jsonrpc: "2.0", id: m.id, result: null });
+  if (m.method === "playground/produce")
+    return send({
+      jsonrpc: "2.0",
+      id: m.id,
+      result: { status: "ok", items: items(documents[m.params.textDocument.uri] || "") },
+    });
+  send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: m.method } });
+});

@@ -1,0 +1,30 @@
+{
+  "id": "links",
+  "name": "Links",
+  "version": "1.0.0",
+  "aliases": [],
+  "extensions": [".links"],
+  "grammar": { "scopeName": "source.links", "path": "links.tmLanguage.json" },
+  "workers": [
+    {
+      "id": "server",
+      "serves": ["lsp", "outputs"],
+      "variants": [{ "runtime": "js", "entry": "worker.js", "files": ["worker.js"], "policy": "wasm" }]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "run",
+      "title": "Output",
+      "triggers": ["run"],
+      "kinds": [
+        "application/vnd.playground.code+json",
+        "application/vnd.playground.tree+json",
+        "application/vnd.playground.graph+json",
+        "image/svg+xml"
+      ]
+    }
+  ],
+  "examples": [],
+  "license": "GPL-3.0-or-later"
+}

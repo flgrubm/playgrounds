@@ -39,6 +39,7 @@ const packages: Record<string, string> = {
   echo: join(root, "packages", "conformance", "fixtures", "echo"),
   escape: join(root, "tests", "packages", "escape"),
   checker: join(root, "tests", "packages", "checker"),
+  links: join(root, "tests", "packages", "links"),
 };
 const index: { id: string; aliases: string[]; path: string }[] = [];
 for (const [id, dir] of Object.entries(packages)) {
@@ -85,6 +86,26 @@ await writeFile(
     '<code-playground id="third" language="checker" base="/">',
     "  done",
     "  TODO later",
+    "</code-playground>",
+    "</main></body>",
+    "</html>",
+    "",
+  ].join("\n"),
+);
+
+// Outputs that link to the document (D39).
+await writeFile(
+  join(out, "links.html"),
+  [
+    "<!doctype html>",
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><title>Playgrounds links test</title>',
+    '<script type="module" src="/element/code-playground.js"></script></head>',
+    "<body><main>",
+    '<code-playground id="links" language="links" base="/">',
+    "  alpha",
+    "  beta",
+    "  gamma",
     "</code-playground>",
     "</main></body>",
     "</html>",
