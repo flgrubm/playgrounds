@@ -8,6 +8,8 @@ local tostring, select, type, error = tostring, select, type, error
 local stdout, stderr = io.stdout, io.stderr
 local file = getmetatable(stdout).__index
 
+-- The callers wrap `put(...)` in parentheses: a tail call would drop their frame,
+-- and `error`'s level 3 would then name no line of the program.
 local function put(stream, f, ...)
   for i = 1, select("#", ...) do
     local v = select(i, ...)
@@ -31,12 +33,12 @@ end
 
 local file_write = file.write
 function file.write(f, ...)
-  if f == stdout then return put(1, f, ...) end
-  if f == stderr then return put(2, f, ...) end
+  if f == stdout then return (put(1, f, ...)) end
+  if f == stderr then return (put(2, f, ...)) end
   return file_write(f, ...)
 end
 
-function io.write(...) return put(1, stdout, ...) end
+function io.write(...) return (put(1, stdout, ...)) end
 
 -- There is no process to leave: say so rather than end the worker.
 function os.exit() error("os.exit is not available here", 2) end

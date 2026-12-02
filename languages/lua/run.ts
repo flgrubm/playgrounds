@@ -13,7 +13,14 @@
 import type { Item, OutputDecl } from "../../packages/protocol/index.ts";
 import { serve } from "../../packages/worker/index.ts";
 import { loadEngine } from "./engine.ts";
-import { locate, syntaxRange, tidyListing, tidyTraceback } from "./messages.ts";
+import {
+  LINE_BREAK,
+  locate,
+  programLines,
+  syntaxRange,
+  tidyListing,
+  tidyTraceback,
+} from "./messages.ts";
 import PRELUDE from "./prelude.lua?raw";
 
 interface Config {
@@ -36,18 +43,19 @@ async function start(config: Config) {
     produce: {
       run: ({ document, context, emit }) => {
         // Hidden and visible context files come first, in the same chunk, so
-        // that a function they define is the program's. Lines then shift by
-        // the context's: with none, as the page's author usually leaves it,
-        // they are the document's own.
+        // that a function they define is the program's. Lua then counts lines
+        // from the context's first: `programLines` and `offset` undo that.
         const before = context
           .filter((c) => c.role === "prelude" || c.role === "setup")
           .map((c) => c.text.replace(/\n?$/, "\n"))
           .join("");
-        const offset = before.split("\n").length - 1;
+        const offset = before.split(LINE_BREAK).length - 1;
         const code = before + document.text;
 
         let pending: { stream: Stream; text: string } | undefined;
-        let flushed = performance.now();
+        // Output is sent at most every 40 ms, but the first write at once: a
+        // program that then never ends (the timeout) still shows it.
+        let flushed = Number.NEGATIVE_INFINITY;
         const flush = () => {
           if (pending === undefined) return;
           const item: Item = { kind: "text/x-ansi", data: pending };
@@ -69,7 +77,7 @@ async function start(config: Config) {
         })();
         if (outcome.status === 0) return "ok";
 
-        const message = tidyTraceback(outcome.text);
+        const message = tidyTraceback(programLines(outcome.text, offset));
         const located = locate(outcome.text);
         const line = located === undefined ? undefined : located.line - offset;
         const items: Item[] = [
@@ -102,7 +110,7 @@ async function start(config: Config) {
           };
         const listing = tidyListing(outcome.text);
         const lines = listing.text.split("\n");
-        const source = document.text.split(/\r\n|\r|\n/);
+        const source = document.text.split(LINE_BREAK);
         const mappings = listing.lines.map((l) => ({
           from: {
             start: { line: l.line, character: 0 },

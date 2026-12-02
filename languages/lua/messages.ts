@@ -29,7 +29,7 @@ export function locate(message: string): Located | undefined {
  * last line's code.
  */
 export function syntaxRange(text: string, located: Located): Range {
-  const lines = text.split(/\r\n|\r|\n/);
+  const lines = text.split(LINE_BREAK);
   let line = Math.min(located.line, lines.length - 1);
   // The end of the text is on a blank line, if the text ends with a newline.
   if (located.message.endsWith("near <eof>"))
@@ -51,17 +51,37 @@ export function syntaxRange(text: string, located: Located): Range {
   };
 }
 
+/** Lua's line breaks: `\n`, `\r`, and the pairs `\r\n` and `\n\r`, each one break. */
+export const LINE_BREAK = /\r\n|\n\r|\r|\n/;
+
+/**
+ * A message with the lines of the context files taken out of its line
+ * numbers. The run puts `offset` lines of context in front of the program
+ * (run.ts), so Lua counts from there: `main.lua:7:` is line `7 - offset` of
+ * the program, and a line within the context is `context:N:`. Only what Lua
+ * itself wrote is changed: an error message a program builds by hand keeps
+ * Lua's numbers.
+ */
+export function programLines(message: string, offset: number): string {
+  if (offset === 0) return message;
+  return message.replace(/main\.lua:(\d+):/g, (_, n: string) =>
+    Number(n) > offset ? `${CHUNK}:${Number(n) - offset}:` : `context:${n}:`,
+  );
+}
+
 /**
  * An error message with Lua's traceback, tidied: the package's own frames
- * (`prelude`) and the closing `[C]: in ?` of the host are not the
- * program's.
+ * (`prelude`), the `error` call they make, and the closing `[C]: in ?` of the
+ * host are not the program's.
  */
 export function tidyTraceback(message: string): string {
-  const lines = message
-    .split("\n")
-    .filter((l) => !/^\t(prelude:|\[C\]: in function 'os\.exit')/.test(l));
-  while (lines.at(-1) === "\t[C]: in ?") lines.pop();
-  return lines.join("\n");
+  const lines = message.split("\n");
+  const kept = lines.filter((line, i) => {
+    if (/^\tprelude:/.test(line)) return false;
+    return !(/^\t\[C\]: in .*'error'$/.test(line) && /^\tprelude:/.test(lines[i + 1] ?? ""));
+  });
+  while (kept.at(-1) === "\t[C]: in ?") kept.pop();
+  return kept.join("\n");
 }
 
 export interface Listing {

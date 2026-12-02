@@ -1,5 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { locate, syntaxRange, tidyListing, tidyTraceback } from "./messages.ts";
+import {
+  LINE_BREAK,
+  locate,
+  programLines,
+  syntaxRange,
+  tidyListing,
+  tidyTraceback,
+} from "./messages.ts";
 
 describe("error messages", () => {
   test("a message names its line, 0-based", () => {
@@ -38,8 +45,29 @@ describe("error messages", () => {
     const raw =
       "main.lua:1: os.exit is not available here\nstack traceback:\n\t[C]: in upvalue 'error'\n\tprelude:42: in field 'exit'\n\tmain.lua:1: in main chunk\n\t[C]: in ?";
     expect(tidyTraceback(raw)).toBe(
-      "main.lua:1: os.exit is not available here\nstack traceback:\n\t[C]: in upvalue 'error'\n\tmain.lua:1: in main chunk",
+      "main.lua:1: os.exit is not available here\nstack traceback:\n\tmain.lua:1: in main chunk",
     );
+  });
+
+  test("the program's own error call stays in its traceback", () => {
+    const raw =
+      "main.lua:2: x\nstack traceback:\n\t[C]: in global 'error'\n\tmain.lua:2: in main chunk\n\t[C]: in ?";
+    expect(tidyTraceback(raw)).toBe(
+      "main.lua:2: x\nstack traceback:\n\t[C]: in global 'error'\n\tmain.lua:2: in main chunk",
+    );
+  });
+
+  test("line numbers count from the program, not from the context before it", () => {
+    const raw = "main.lua:5: boom\nstack traceback:\n\tmain.lua:5: in main chunk";
+    expect(programLines(raw, 0)).toBe(raw);
+    expect(programLines(raw, 3)).toBe(
+      "main.lua:2: boom\nstack traceback:\n\tmain.lua:2: in main chunk",
+    );
+    expect(programLines("main.lua:2: boom", 3)).toBe("context:2: boom");
+  });
+
+  test("Lua's line breaks include the pair of a newline and a carriage return", () => {
+    expect("a\n\rb\r\nc\rd\ne".split(LINE_BREAK)).toEqual(["a", "b", "c", "d", "e"]);
   });
 });
 
