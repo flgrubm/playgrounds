@@ -131,8 +131,6 @@ function stylesheet(): CSSStyleSheet {
   return sheet;
 }
 
-export { dedent };
-
 export class CodePlayground extends HTMLElement {
   #dispose: (() => void) | undefined;
   readonly #keymap = createSignal<Keymap>("default");
