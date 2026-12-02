@@ -24,6 +24,9 @@ export interface PlaygroundOutputProps {
   class?: string;
   /** `tabpanel` inside the tab view. */
   role?: JSX.HTMLAttributes<HTMLDivElement>["role"];
+  /** The tab view's wiring: the pane's id, and the id of the tab that names it. */
+  id?: string;
+  labelledBy?: string;
 }
 
 const STATUS_WORDS: Record<string, string> = {
@@ -58,7 +61,9 @@ export function PlaygroundOutput(props: PlaygroundOutputProps) {
     <div
       class={`pg-output ${props.class ?? ""}`}
       part="output"
+      id={props.id}
       role={props.role}
+      {...(props.labelledBy ? { "aria-labelledby": props.labelledBy } : {})}
       aria-live="polite"
       data-output={props.output}
       data-status={status()}

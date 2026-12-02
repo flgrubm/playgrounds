@@ -7,7 +7,7 @@
  * says how much (D12). Classes are `pg-*`, themed by the page's custom
  * properties (`playground.css`); `class` adds the site's own.
  */
-import { createEffect, createSignal, For, on, onMount, Show } from "solid-js";
+import { createEffect, createSignal, createUniqueId, For, on, onMount, Show } from "solid-js";
 import type { Editor, Keymap } from "../core/editor.ts";
 import { registry as defaultRegistry, type Registry } from "../core/registry.ts";
 import type { Storage } from "../core/storage.ts";
@@ -78,6 +78,9 @@ export function Playground(props: PlaygroundProps) {
   });
   props.onCreate?.(playground);
   const [selected, setSelected] = createSignal<string | undefined>();
+  const uid = createUniqueId();
+  const tabId = (output: string) => `${uid}-tab-${output}`;
+  const panelId = `${uid}-panel`;
   /** The outputs the tabs show. */
   const tabs = () => {
     const all = playground.outputs();
@@ -98,6 +101,11 @@ export function Playground(props: PlaygroundProps) {
     if (playground.state().kind === "loading") return `Loading ${name}…`;
     const verb = runs() ? "Run" : "Activate";
     return bytes === undefined ? verb : `${verb} (${name}, ${formatBytes(bytes)})`;
+  };
+  /** Why the engine runs without its preferred build, if it does. */
+  const fallback = () => {
+    const state = playground.state();
+    return state.kind === "ready" ? state.fallback : undefined;
   };
   /** A check-only package's button goes once its server runs. */
   const showButton = () => runs() || playground.state().kind !== "ready";
@@ -145,13 +153,8 @@ export function Playground(props: PlaygroundProps) {
         <button type="button" class="pg-reset" part="reset" onClick={() => void playground.reset()}>
           Reset
         </button>
-        <Show
-          when={
-            playground.state().kind === "ready" &&
-            (playground.state() as { fallback?: string }).fallback
-          }
-        >
-          <span class="pg-note" title={(playground.state() as { fallback?: string }).fallback}>
+        <Show when={fallback()}>
+          <span class="pg-note" title={fallback()}>
             JavaScript fallback
           </span>
         </Show>
@@ -166,10 +169,14 @@ export function Playground(props: PlaygroundProps) {
               <button
                 type="button"
                 role="tab"
+                id={tabId(o.id)}
                 class="pg-tab"
                 part="tab"
                 aria-selected={current() === o.id}
+                aria-controls={panelId}
+                tabindex={current() === o.id ? 0 : -1}
                 onClick={() => setSelected(o.id)}
+                onKeyDown={(event) => moveTab(event, o.id)}
               >
                 {o.title}
               </button>
@@ -183,12 +190,32 @@ export function Playground(props: PlaygroundProps) {
               output={id}
               registry={registryOf()}
               role="tabpanel"
+              id={panelId}
+              labelledBy={tabId(id)}
             />
           )}
         </Show>
       </Show>
     </div>
   );
+
+  /** Arrow keys, Home and End move between the tabs, as the tabs pattern asks. */
+  function moveTab(event: KeyboardEvent, from: string): void {
+    const ids = tabs().map((o) => o.id);
+    const at = ids.indexOf(from);
+    const to = {
+      ArrowRight: ids[(at + 1) % ids.length],
+      ArrowLeft: ids[(at - 1 + ids.length) % ids.length],
+      Home: ids[0],
+      End: ids[ids.length - 1],
+    }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    setSelected(to);
+    (event.currentTarget as HTMLElement).parentElement
+      ?.querySelector<HTMLElement>(`[id="${tabId(to)}"]`)
+      ?.focus();
+  }
 
   /** The output Run produces: the selected one if it runs on Run, else `run`. */
   function runOutput(id: string): string {

@@ -77,3 +77,37 @@ test("outputs lists the tabs a playground shows", async ({ page }) => {
   await q.evaluate((e) => e.setAttribute("outputs", "tabs"));
   await expect(q.locator(".pg-tab")).toHaveText(["Output", "Lines", "Graph", "Rich"]);
 });
+
+test("tabs follow the tabs pattern: one tab stop, arrow keys, panel named by its tab", async ({
+  page,
+}) => {
+  await page.goto(`${FULL}/panes.html`);
+  const q = page.locator("#q");
+  await q.evaluate((e) => e.setAttribute("outputs", "tabs"));
+  const tabs = q.locator(".pg-tab");
+  await expect(tabs).toHaveCount(4);
+  await expect(tabs.nth(0)).toHaveAttribute("tabindex", "0");
+  await expect(tabs.nth(1)).toHaveAttribute("tabindex", "-1");
+  const panel = q.locator('[role="tabpanel"]');
+  const first = await tabs.nth(0).getAttribute("id");
+  await expect(panel).toHaveAttribute("aria-labelledby", first ?? "");
+  await expect(tabs.nth(0)).toHaveAttribute(
+    "aria-controls",
+    (await panel.getAttribute("id")) ?? "",
+  );
+
+  await tabs.nth(0).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.nth(1)).toBeFocused();
+  await expect(panel).toHaveAttribute(
+    "aria-labelledby",
+    (await tabs.nth(1).getAttribute("id")) ?? "",
+  );
+  await page.keyboard.press("End");
+  await expect(tabs.nth(3)).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(tabs.nth(0)).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(tabs.nth(3)).toBeFocused();
+});

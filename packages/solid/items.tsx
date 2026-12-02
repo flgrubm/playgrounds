@@ -9,6 +9,7 @@ import {
   createMemo,
   createResource,
   createSignal,
+  createUniqueId,
   For,
   Match,
   onCleanup,
@@ -362,6 +363,8 @@ export function GraphItem(props: {
   linker?: Linker | undefined;
 }) {
   const [layout] = createResource(() => props.data, layoutGraph);
+  /** Each graph has its own arrowhead: one id per page would end with the first graph shown. */
+  const arrow = `pg-arrow-${createUniqueId()}`;
   const [space, setSpace] = createSignal(Number.POSITIVE_INFINITY);
   const observer = new ResizeObserver(([entry]) => {
     if (entry) setSpace(entry.contentRect.width);
@@ -408,7 +411,7 @@ export function GraphItem(props: {
         >
           <defs>
             <marker
-              id="pg-arrow"
+              id={arrow}
               viewBox="0 0 10 10"
               refX="9"
               refY="5"
@@ -422,7 +425,7 @@ export function GraphItem(props: {
           <For each={l().edges}>
             {(e) => (
               <g class="pg-graph-edge">
-                <path d={edgePath(e.points)} marker-end="url(#pg-arrow)" />
+                <path d={edgePath(e.points)} marker-end={`url(#${arrow})`} />
                 <Show when={e.label}>
                   <text
                     x={labelPoint(e.points)?.x}
