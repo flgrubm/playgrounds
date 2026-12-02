@@ -16,12 +16,25 @@ import inspect
 import io
 import json
 import linecache
+import re
 import sys
 import sysconfig
 import traceback
 
 _FLAGS = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
 _STDLIB = sysconfig.get_paths()["stdlib"]
+# Python and the protocol end a line at \n, \r\n or \r, unlike `str.splitlines`.
+_LINE_END = re.compile(r"(?<=\n)|(?<=\r)(?!\n)")
+
+
+def _lines(source):
+    """The lines of `source` with their line ends."""
+    return [line for line in _LINE_END.split(source) if line]
+
+
+def _utf16(line, column):
+    """The UTF-16 length of the first `column` characters of `line`: the protocol's column."""
+    return len(line[:column].encode("utf-16-le", "surrogatepass")) // 2
 
 
 class _Stream(io.TextIOBase):
@@ -100,14 +113,18 @@ def _diagnostic(error, sources):
     message = "".join(traceback.format_exception_only(type(error), error)).strip()
     message = message.splitlines()[-1] if message else type(error).__name__
     if isinstance(error, SyntaxError) and error.filename in sources and error.lineno:
-        lines = sources[error.filename].splitlines()
-        line = lines[error.lineno - 1] if error.lineno <= len(lines) else ""
+        lines = _lines(sources[error.filename])
+        line = lines[error.lineno - 1].rstrip("\r\n") if error.lineno <= len(lines) else ""
         start = (error.offset or 1) - 1
         end = start + 1
         if error.end_lineno == error.lineno and error.end_offset:
             end = max(error.end_offset - 1, start + 1)
         return {
-            "range": _range(error.lineno, min(start, len(line)), min(end, max(len(line), 1))),
+            "range": _range(
+                error.lineno,
+                _utf16(line, min(start, len(line))),
+                _utf16(line, min(end, max(len(line), 1))),
+            ),
             "severity": 1,
             "source": "python",
             "message": message,
@@ -116,11 +133,11 @@ def _diagnostic(error, sources):
     if not frames:
         return None
     frame = frames[-1]
-    lines = sources[frame.filename].splitlines()
-    line = lines[frame.lineno - 1] if frame.lineno <= len(lines) else ""
+    lines = _lines(sources[frame.filename])
+    line = lines[frame.lineno - 1].rstrip("\r\n") if frame.lineno <= len(lines) else ""
     start = len(line) - len(line.lstrip())
     return {
-        "range": _range(frame.lineno, start, len(line)),
+        "range": _range(frame.lineno, _utf16(line, start), _utf16(line, len(line))),
         "severity": 1,
         "source": "python",
         "message": message,
@@ -140,7 +157,7 @@ async def run(parts, emit):
     parts = [(name, source) for name, source in json.loads(parts)]
     sources = dict(parts)
     for name, source in parts:
-        linecache.cache[name] = (len(source), None, source.splitlines(True), name)
+        linecache.cache[name] = (len(source), None, _lines(source), name)
     namespace = {"__name__": "__main__", "__builtins__": builtins, "__doc__": None}
     before = set(sys.modules)
     saved = sys.stdout, sys.stderr
