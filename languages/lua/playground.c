@@ -36,8 +36,12 @@ static void text_reset(void) { text_len = 0; }
 
 static void text_add(const char *s, size_t n) {
   if (text_len + n + 1 > text_cap) {
-    text_cap = (text_len + n + 1) * 2;
-    text = realloc(text, text_cap);
+    size_t cap = (text_len + n + 1) * 2;
+    char *grown = realloc(text, cap);
+    /* Out of memory: keep what the buffer holds rather than trap. */
+    if (!grown) return;
+    text = grown;
+    text_cap = cap;
   }
   memcpy(text + text_len, s, n);
   text_len += n;
@@ -52,11 +56,13 @@ static int pg_printf(const char *format, ...) {
   va_end(args);
   if (n >= (int)sizeof stack) {
     char *heap = malloc(n + 1);
-    va_start(args, format);
-    vsnprintf(heap, n + 1, format, args);
-    va_end(args);
-    text_add(heap, n);
-    free(heap);
+    if (heap) {
+      va_start(args, format);
+      vsnprintf(heap, n + 1, format, args);
+      va_end(args);
+      text_add(heap, n);
+      free(heap);
+    }
   } else if (n > 0) {
     text_add(stack, n);
   }

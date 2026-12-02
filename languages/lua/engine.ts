@@ -40,8 +40,8 @@ interface Exports {
 
 const ENOSYS = 52;
 
-/** Loads the module from its bytes. */
-export async function loadEngine(bytes: BufferSource): Promise<Engine> {
+/** One instance of the module. */
+function instantiate(module: WebAssembly.Module): Engine {
   const encoder = new TextEncoder();
   const decoders = [new TextDecoder(), new TextDecoder()];
   let exports: Exports | undefined;
@@ -49,7 +49,6 @@ export async function loadEngine(bytes: BufferSource): Promise<Engine> {
   const memory = () => new Uint8Array((exports as Exports).memory.buffer);
   const view = () => new DataView((exports as Exports).memory.buffer);
 
-  const module = await WebAssembly.compile(bytes);
   const wasi: Record<string, (...args: never[]) => unknown> = {
     // Lua's C streams are not used (the prelude routes output to `write`).
     fd_write: (_fd: number, iovs: number, count: number, written: number) => {
@@ -101,10 +100,10 @@ export async function loadEngine(bytes: BufferSource): Promise<Engine> {
     table[field] ??=
       name === "env" && field === "emscripten_notify_memory_growth" ? () => {} : () => -ENOSYS;
   }
-  const instance = await WebAssembly.instantiate(module, imports as WebAssembly.Imports);
-  exports = instance.exports as unknown as Exports;
-  exports._initialize();
-  const e = exports;
+  const e = new WebAssembly.Instance(module, imports as WebAssembly.Imports)
+    .exports as unknown as Exports;
+  exports = e;
+  e._initialize();
 
   /** Copies `text` into the module's memory; the caller frees it. */
   const put = (text: string): { pointer: number; length: number } => {
@@ -113,8 +112,10 @@ export async function loadEngine(bytes: BufferSource): Promise<Engine> {
     memory().set(bytes, pointer);
     return { pointer, length: bytes.length };
   };
-  const text = (): string =>
-    new TextDecoder().decode(memory().subarray(e.pg_text(), e.pg_text() + e.pg_text_len()));
+  const text = (): string => {
+    const start = e.pg_text();
+    return new TextDecoder().decode(memory().subarray(start, start + e.pg_text_len()));
+  };
   const cString = (pointer: number): string => {
     const m = memory();
     let end = pointer;
@@ -160,5 +161,29 @@ export async function loadEngine(bytes: BufferSource): Promise<Engine> {
         e.free(c.pointer);
       }
     },
+  };
+}
+
+/**
+ * Loads the module from its bytes. A call that throws (a trap, or the host's
+ * own stack overflow in deep C recursion) leaves the instance's stack pointer
+ * and heap in an unknown state, so the next call starts on a fresh instance.
+ */
+export async function loadEngine(bytes: BufferSource): Promise<Engine> {
+  const module = await WebAssembly.compile(bytes);
+  let current = instantiate(module);
+  const guarded = <T>(call: (instance: Engine) => T): T => {
+    try {
+      return call(current);
+    } catch (error) {
+      current = instantiate(module);
+      throw error;
+    }
+  };
+  return {
+    version: current.version,
+    check: (code) => guarded((i) => i.check(code)),
+    run: (prelude, code, write) => guarded((i) => i.run(prelude, code, write)),
+    list: (code) => guarded((i) => i.list(code)),
   };
 }
