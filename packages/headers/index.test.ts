@@ -63,6 +63,25 @@ describe("headers", () => {
     golden("Caddyfile", toCaddy(fixture));
   });
 
+  it("serve brotli siblings from nginx and Caddy when precompressed, under a nested base", () => {
+    const options = {
+      base: "/chat/playgrounds/",
+      frames: [{ path: "frame/wasm.0123456789ab.html", header: "default-src 'none'" }],
+    };
+    const nested = rules({ ...options, precompressed: true });
+    expect(nested.map((r) => r.pattern)).toEqual([
+      "/chat/playgrounds/frame/wasm.0123456789ab.html",
+      "/chat/playgrounds/packages/*",
+      "/chat/playgrounds/index.json",
+      "/chat/playgrounds/frames.json",
+      "/chat/playgrounds/element/*",
+    ]);
+    // `_headers` hosts compress by themselves: the same file as without.
+    expect(toHeadersFile(nested)).toBe(toHeadersFile(rules(options)));
+    golden("nginx-precompressed.conf", toNginx(nested));
+    golden("Caddyfile-precompressed", toCaddy(nested));
+  });
+
   it("merge a page's additions into its own policy", () => {
     expect(
       mergeCsp("default-src 'none'; script-src 'self' 'sha256-x'; img-src 'self'", pageAdditions()),

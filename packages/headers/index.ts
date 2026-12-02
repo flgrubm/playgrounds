@@ -16,6 +16,10 @@
  * so that a host that joins rules sends one valid value (see `rules`).
  * `X-Frame-Options` is left alone: `frame-ancestors` overrides it in every
  * browser, and some hosts refuse to let a site change it (D18).
+ *
+ * With `precompressed`, the nginx and Caddy renderers also serve each file's
+ * brotli sibling `<file>.br` (packages/build/site.ts) to a browser that
+ * accepts it. `_headers` hosts compress by themselves and ignore it.
  */
 
 export interface Frame {
@@ -31,6 +35,8 @@ export interface Rule {
   /** Headers to detach (`_headers`' `!`) before setting. */
   detach: string[];
   set: Record<string, string>;
+  /** Serve `<file>.br` where it exists (nginx and Caddy). */
+  precompressed?: boolean;
 }
 
 export interface Options {
@@ -40,6 +46,8 @@ export interface Options {
   frames: Frame[];
   /** Who may frame the frame documents (default `'self'`). */
   frameAncestors?: string;
+  /** The directory has brotli siblings (`site.ts --precompress`). */
+  precompressed?: boolean;
 }
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
@@ -64,7 +72,7 @@ export function rules(options: Options): Rule[] {
   // duplicate `nosniff` is harmless, and some hosts reserve the header and
   // refuse a rule that detaches it.
   const detach = ["Cross-Origin-Resource-Policy"];
-  return [
+  const list: Rule[] = [
     ...options.frames.map((frame) => ({
       pattern: `${base}${frame.path}`,
       detach: ["Content-Security-Policy", ...detach],
@@ -80,6 +88,7 @@ export function rules(options: Options): Rule[] {
     { pattern: `${base}frames.json`, detach, set: { ...common, "Cache-Control": REVALIDATE } },
     { pattern: `${base}element/*`, detach, set: { ...common, "Cache-Control": REVALIDATE } },
   ];
+  return options.precompressed ? list.map((rule) => ({ ...rule, precompressed: true })) : list;
 }
 
 /** The sources a page with playgrounds adds to its own CSP (same origin as the page). */
@@ -140,6 +149,8 @@ const quote = (value: string) => `"${value.replaceAll("\\", "\\\\").replaceAll('
  * nginx `location` blocks. nginx drops every inherited `add_header` in a
  * location that sets one, so these blocks detach the site's headers by
  * construction: repeat in them any other header the site needs everywhere.
+ * A precompressed rule turns on `brotli_static`, from the ngx_brotli module,
+ * and `gzip_vary`, with which it sends `Vary: Accept-Encoding`.
  */
 export function toNginx(list: Rule[]): string {
   return list
@@ -147,16 +158,22 @@ export function toNginx(list: Rule[]): string {
       const location = rule.pattern.endsWith("*")
         ? `location ^~ ${rule.pattern.slice(0, -1)}`
         : `location = ${rule.pattern}`;
-      const headers = Object.entries(rule.set)
-        .map(([name, value]) => `    add_header ${name} ${quote(value)} always;`)
-        .join("\n");
-      return `${location} {\n${headers}\n}`;
+      const lines = Object.entries(rule.set).map(
+        ([name, value]) => `    add_header ${name} ${quote(value)} always;`,
+      );
+      if (rule.precompressed) lines.push("    brotli_static on;", "    gzip_vary on;");
+      return `${location} {\n${lines.join("\n")}\n}`;
     })
     .join("\n\n")
     .concat("\n");
 }
 
-/** Caddy: a named matcher and a `header` block per rule; `-Name` detaches. */
+/**
+ * Caddy: a named matcher and a `header` block per rule; `-Name` detaches.
+ * A precompressed rule adds a `file_server` with `precompressed br` on the
+ * same matcher. Caddy orders a directive with a matcher before the site's
+ * own `file_server` without one, so it serves these paths.
+ */
 export function toCaddy(list: Rule[]): string {
   return list
     .map((rule, i) => {
@@ -164,7 +181,10 @@ export function toCaddy(list: Rule[]): string {
         ...rule.detach.map((name) => `\t-${name}`),
         ...Object.entries(rule.set).map(([name, value]) => `\t${name} ${quote(value)}`),
       ];
-      return `@playgrounds${i} path ${rule.pattern}\nheader @playgrounds${i} {\n${lines.join("\n")}\n}`;
+      const serve = rule.precompressed
+        ? `\nfile_server @playgrounds${i} {\n\tprecompressed br\n}`
+        : "";
+      return `@playgrounds${i} path ${rule.pattern}\nheader @playgrounds${i} {\n${lines.join("\n")}\n}${serve}`;
     })
     .join("\n\n")
     .concat("\n");
