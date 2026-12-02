@@ -71,6 +71,8 @@ site or app, with or without a framework; Solid and Astro get integrations of th
 - Done: the repository's own site (`site/`, `packages.site`, D36), not deployed.
 - Done: the element's API for a host with a shared document: change, item and state events,
   remote changes, seeded outputs; precompressed files; merging engine arguments (D38).
+- Done: outputs linked to the document (mappings, sources, node ranges), graph edges kept in
+  view and self-loops drawn, SVG items in the page's colours (D39).
 - Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules
