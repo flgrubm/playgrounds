@@ -12,6 +12,9 @@
  *   once activated: diagnostics, hover, completion and the rest.
  *   `@codemirror/lint` draws diagnostics with a `data:` image, which
  *   `img-src 'self'` refuses; the theme below draws a plain underline.
+ * - **Remote changes** (`applyRemote`, D37) are transactions marked
+ *   `Transaction.remote`, outside the undo history; the selection maps
+ *   through them. `onLocalChange` reports every other change.
  */
 import {
   autocompletion,
@@ -27,7 +30,7 @@ import {
   type StreamParser,
   syntaxHighlighting,
 } from "@codemirror/language";
-import { Compartment, EditorState, type Extension, Prec } from "@codemirror/state";
+import { Compartment, EditorState, type Extension, Prec, Transaction } from "@codemirror/state";
 import {
   drawSelection,
   EditorView,
@@ -37,6 +40,7 @@ import {
   lineNumbers,
 } from "@codemirror/view";
 import { Tag, tagHighlighter } from "@lezer/highlight";
+import { checkChanges, type TextChange } from "./changes.ts";
 import type { Highlighter, Token } from "./highlight.ts";
 import { ROLES } from "./highlight.ts";
 
@@ -165,7 +169,13 @@ export interface EditorOptions {
   readOnly?: boolean;
   /** Ctrl/⌘+Enter. */
   onRun?: () => void;
-  onChange?: (text: string) => void;
+  /** After each update that changed the text; `remote` when only remote changes did. */
+  onChange?: (text: string, remote: boolean) => void;
+  /**
+   * Each local transaction that changed the text: its changes, against the
+   * text before it, and the text after it.
+   */
+  onLocalChange?: (changes: TextChange[], text: string) => void;
   /** Accessible name. */
   label?: string;
   /** Key bindings: CodeMirror's (default), or Vim's, loaded on first use. */
@@ -185,6 +195,11 @@ export interface Editor {
   setLanguageServer(extension: Extension | null): void;
   /** Switches the key bindings; Vim's load on first use. */
   setKeymap(keymap: Keymap): Promise<void>;
+  /**
+   * Applies another writer's changes, against the current text: no undo
+   * entry and no `onLocalChange`. Throws a RangeError for an invalid set.
+   */
+  applyRemote(changes: readonly TextChange[]): void;
   text(): string;
   destroy(): void;
 }
@@ -239,7 +254,19 @@ export function createEditor(options: EditorOptions): Editor {
           indentWithTab,
         ]),
         EditorView.updateListener.of((u) => {
-          if (u.docChanged) options.onChange?.(u.state.doc.toString());
+          if (!u.docChanged) return;
+          let remote = true;
+          for (const tr of u.transactions) {
+            if (!tr.docChanged || tr.annotation(Transaction.remote)) continue;
+            remote = false;
+            if (!options.onLocalChange) continue;
+            const changes: TextChange[] = [];
+            tr.changes.iterChanges((from, to, _fromB, _toB, inserted) => {
+              changes.push({ from, to, insert: inserted.toString() });
+            });
+            options.onLocalChange(changes, tr.newDoc.toString());
+          }
+          options.onChange?.(u.state.doc.toString(), remote);
         }),
         lsp.of([]),
         keys.of([]),
@@ -261,6 +288,14 @@ export function createEditor(options: EditorOptions): Editor {
     view,
     setLanguageServer: (extension) => view.dispatch({ effects: lsp.reconfigure(extension ?? []) }),
     setKeymap,
+    applyRemote: (changes) => {
+      checkChanges(changes, view.state.doc.length);
+      if (changes.length === 0) return;
+      view.dispatch({
+        changes: changes.map(({ from, to, insert }) => ({ from, to, insert })),
+        annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],
+      });
+    },
     text: () => view.state.doc.toString(),
     destroy: () => {
       view.destroy();
