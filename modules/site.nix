@@ -65,6 +65,7 @@
           rocq
           agda
           rust
+          sml
           logic
           linear-logic
           modal-logic
@@ -90,7 +91,7 @@
       checks.site = pkgs.runCommand "check-site" { } ''
         site=${config.packages.site}
         fail() { echo "site: $*" >&2; exit 1; }
-        for id in ocaml oxcaml koka effekt haskell javascript typescript python rocq agda rust logic linear-logic modal-logic lambda calculus sql; do
+        for id in ocaml oxcaml koka effekt haskell javascript typescript python rocq agda rust sml logic linear-logic modal-logic lambda calculus sql; do
           grep -q "<code-playground language=\"$id\"" $site/languages/$id/index.html \
             || fail "no playground on /languages/$id/"
         done

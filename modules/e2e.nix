@@ -97,6 +97,10 @@
           path = config.packages.agda;
         }
         {
+          name = "sml";
+          path = config.packages.sml;
+        }
+        {
           name = "logic";
           path = config.packages.logic;
         }

@@ -213,6 +213,7 @@ in
             config.packages.rocq
             config.packages.haskell
             config.packages.sql
+            config.packages.sml
           ];
         };
 
@@ -253,6 +254,7 @@ in
                       rocq.enable = true;
                       haskell.enable = true;
                       sql.enable = true;
+                      sml.enable = true;
                     };
                   };
                 };
