@@ -2038,7 +2038,8 @@ dependency in `package.json`, since no npm script imports it. Its licence is shi
   disagree, the whole program is read as one declaration and errors are marked on its first
   line).
   - A syntax error is at the token the parser stopped on; running off the end is marked on the
-    last token.
+    last token. SOSML's lexer can reject what `lex.ts` accepts (an invalid escape): its error
+    names no place, so it is marked on the first token whose prefix SOSML's lexer rejects.
   - A type error is at the identifier its message names when it says "Unbound…" and the
     declaration contains that identifier; otherwise on the declaration's first line. SOSML names
     no position for a type clash.
@@ -2050,7 +2051,7 @@ dependency in `package.json`, since no npm script imports it. Its licence is shi
     `val f = fn : int -> int`, `datatype 'a t = A | B of 'a`, `exception E of int`,
     `structure S : sig … end`), its `source` the declaration. A syntax or type error: status
     `error`, a diagnostics item, no program output of that declaration; an uncaught exception:
-    `uncaught exception Name` on stderr, status `error`; the declarations before keep their
+    `uncaught exception Name` (with its argument, `E 3`) on stderr, status `error`; the declarations before keep their
     output. Why the bindings are in `run`: a toplevel shows them, and a program with no `print`
     would otherwise show nothing.
   - `types` (trigger `change`): one `code` item per declaration (`language: "sml"`), each
@@ -2058,7 +2059,8 @@ dependency in `package.json`, since no npm script imports it. Its licence is shi
     its code. Elaboration only, so it never runs the program.
   - SOSML prints types and values in its own notation (`int → int`, `val x = 1: int;`, a block
     for datatypes); `print.ts` writes SML's (`->`, ` : `, `datatype … = A | B of …`), drops the
-    quantifier prefix (`∀ 'a .`) and the structure of a Basis type (`List.list` is `list`), and
+    quantifier prefix (`∀ 'a .`) and the structure of a Basis type (`List.list` is `list`),
+    writes an unresolved type variable `'_a` (SOSML's `'~A`, with a ", '~A free" note), and
     cuts a value after 400 characters.
 - **Editor.** Hover: the type of the identifier as the toplevel prints it, from the state
   after its declaration (what the declaration binds) or before it (the rest). SOSML keeps types
@@ -2076,8 +2078,11 @@ dependency in `package.json`, since no npm script imports it. Its licence is shi
 - **Sizes** (brotli): `sosml.js` 49.6 kB (323 kB unpacked), the language worker 15.3 kB, the run
   worker 14.2 kB; a reader downloads about 79 kB, the interpreter once.
 - **Limits.** One document, so no `use` and no module imports; no `withtype`; real numbers
-  are not an equality type (`realEquality: false`, as the Definition has it); a run that
-  recurses past the engine's stack ends with `uncaught exception: stack overflow`.
+  are not an equality type (`realEquality: false`, as the Definition has it); a
+  JavaScript `RangeError` ends a run with `uncaught exception: stack overflow`. SOSML keeps its
+  evaluation stack on the heap, so a recursion that never ends grows memory until the 20 s
+  timeout (several GB in Node) and a loop that never ends is stopped by the timeout alone.
+  The language worker and `types` never evaluate, so only `run` is exposed.
 - **Tested.** `sml-conformance` (diagnostic, hover, completion, each example, cancellation),
   `sml-examples`, Vitest for `lex.ts`, and `tests/sml.spec.ts` in Chromium, Firefox and WebKit
   (run, exception, type error, `types`, hover, completion).
