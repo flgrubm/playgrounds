@@ -131,6 +131,8 @@ export class Router implements Channel {
       if (message.id === null) return;
       const collect = this.#collecting.get(message.id);
       if (collect) {
+        // One answer per worker: a repeat must not stand in for another worker's.
+        if (collect.responses.has(worker.id)) return;
         collect.responses.set(worker.id, message);
         if (--collect.waiting === 0) {
           this.#collecting.delete(message.id);

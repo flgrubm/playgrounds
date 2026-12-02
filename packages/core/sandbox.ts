@@ -7,7 +7,7 @@
  * `Launcher` is what the engine needs of it, so that the engine can be
  * tested without a browser.
  */
-import { type FromFrame, fromFrame, listening } from "../frame/messages.ts";
+import { fromFrame, listening } from "../frame/messages.ts";
 import { is } from "../protocol/schema.ts";
 import { type Channel, Listeners } from "./channel.ts";
 
@@ -28,6 +28,9 @@ export interface Launcher {
 }
 
 export class FrameError extends Error {}
+
+/** How many refused requests a launched worker remembers. */
+const MAX_REFUSED = 100;
 
 /** Opens a frame document and waits until it listens. */
 export async function openFrame(
@@ -88,21 +91,18 @@ export async function openFrame(
     parent.append(iframe);
   });
 
-  const workers = new Map<
-    string,
-    {
-      listeners: Listeners;
-      started(): void;
-      unavailable(message: string): void;
-      failed(message: string): void;
-      refused: string[];
-    }
-  >();
+  interface Running {
+    listeners: Listeners;
+    started(): void;
+    unavailable(message: string): void;
+    failed(message: string): void;
+    refused: string[];
+  }
+  const workers = new Map<string, Running>();
 
   port.onmessage = (event: MessageEvent) => {
-    const data: unknown = event.data;
-    if (!is(fromFrame, data)) return;
-    const message = data as FromFrame;
+    const message: unknown = event.data;
+    if (!is(fromFrame, message)) return;
     const worker = workers.get(message.worker);
     if (!worker) return;
     switch (message.type) {
@@ -119,7 +119,8 @@ export async function openFrame(
         worker.listeners.emit(message.message);
         break;
       case "refused":
-        worker.refused.push(message.what);
+        // A worker can repeat a refused request without end: keep the first few.
+        if (worker.refused.length < MAX_REFUSED) worker.refused.push(message.what.slice(0, 500));
         break;
     }
   };
@@ -134,7 +135,7 @@ export async function openFrame(
         settle = { resolve, reject };
       });
       ready.catch(() => {});
-      workers.set(id, {
+      const running: Running = {
         listeners,
         refused,
         started: () => settle.resolve(),
@@ -142,7 +143,8 @@ export async function openFrame(
         failed: (m) => {
           for (const h of failedHandlers) h(m);
         },
-      });
+      };
+      workers.set(id, running);
       port.postMessage({ type: "start", worker: id, entry, module, files });
       return {
         channel: {
@@ -153,7 +155,9 @@ export async function openFrame(
         ready,
         refused,
         onFailed: (handler) => failedHandlers.push(handler),
+        // Only this start's own worker: a later start under the same id is left running.
         stop: () => {
+          if (workers.get(id) !== running) return;
           workers.delete(id);
           port.postMessage({ type: "stop", worker: id });
         },

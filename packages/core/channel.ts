@@ -41,7 +41,14 @@ export class Listeners {
   delete = (handler: (message: string) => void): void => {
     this.#handlers.delete(handler);
   };
+  /** Calls every handler; one that throws is reported, and the others still get the message. */
   emit(message: string): void {
-    for (const handler of [...this.#handlers]) handler(message);
+    for (const handler of [...this.#handlers]) {
+      try {
+        handler(message);
+      } catch (error) {
+        console.error(error);
+      }
+    }
   }
 }
