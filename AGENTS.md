@@ -57,6 +57,9 @@ site or app, with or without a framework; Solid and Astro get integrations of th
 - Done: the Rust package (`languages/rust`, `modules/languages/rust.nix`, D31): rust-analyzer
   as WebAssembly, check only; diagnostics, hover, completion, macro expansion.
 - Not built: Lean (D21: every browser build needs threads).
+- Done: the SQL package (`languages/sql`, `modules/languages/sql.nix`, D42): SQLite as WebAssembly
+  from sql.js; run (a table per query), schema, SQLite's own diagnostics, hover and completion
+  from the script's schema; all three browsers.
 - Done: the Rust template (`templates/rust`, `modules/languages/lambda-template-rust.nix`): the
   λ-calculus in Rust, built to WebAssembly. The templates' packages are `lambda-template` and
   `lambda-template-rust`; neither is in `packages.playgrounds` or on the site.
