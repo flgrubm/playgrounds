@@ -220,6 +220,13 @@ in
             mkdir -p $out
             # Every file of liblua (everything but lua.c and luac.c, which
             # playground.c includes for its listing).
+            # -std=gnu99: what Lua's own makefile asks for. SUPPORT_LONGJMP=wasm:
+            # setjmp/longjmp as WebAssembly exceptions. STANDALONE_WASM and
+            # --no-entry: a module with no glue and an `_initialize`.
+            # FILESYSTEM=0: no file system. ALLOW_MEMORY_GROWTH up to
+            # MAXIMUM_MEMORY (256 MiB): Lua raises "not enough memory" there.
+            # STACK_SIZE: 1 MiB for C recursion (Lua limits it to 200 levels;
+            # the Lua stack is on the heap). EXPORTED_FUNCTIONS: what engine.ts calls.
             emcc -O2 -std=gnu99 -sSUPPORT_LONGJMP=wasm -I. \
               playground.c \
               lapi.c lcode.c lctype.c ldebug.c ldo.c ldump.c lfunc.c lgc.c llex.c lmem.c \
@@ -227,8 +234,8 @@ in
               lvm.c lzio.c lauxlib.c lbaselib.c lcorolib.c ldblib.c liolib.c lmathlib.c \
               loadlib.c loslib.c lstrlib.c ltablib.c lutf8lib.c linit.c \
               -sSTANDALONE_WASM -sFILESYSTEM=0 --no-entry \
-              -sALLOW_MEMORY_GROWTH -sINITIAL_MEMORY=16777216 -sMAXIMUM_MEMORY=268435456 \
-              -sSTACK_SIZE=1048576 -sERROR_ON_UNDEFINED_SYMBOLS=0 \
+              -sALLOW_MEMORY_GROWTH -sMAXIMUM_MEMORY=268435456 \
+              -sSTACK_SIZE=1048576 \
               -sEXPORTED_FUNCTIONS=_malloc,_free,_pg_check,_pg_run,_pg_list,_pg_text,_pg_text_len,_pg_version \
               -o $out/lua.wasm
           '';

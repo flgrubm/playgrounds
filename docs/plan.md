@@ -2004,7 +2004,12 @@ Lua's own C sources built to one WebAssembly module, in two workers.
   ends the run with `lua: main.lua:3: message`, Lua's traceback (the package's own frames
   removed), status `error` and a diagnostics item at the line. The chunk is named
   `main.lua`. Hidden `prelude` and `setup` context files go in front of the document in the
-  same chunk. No interrupt: a program that never ends is the host's timeout.
+  same chunk, so Lua counts lines from the context's first; the line of the diagnostic and
+  the numbers in Lua's own messages are corrected (a line of the context reads
+  `context:N`), but a message a program builds by hand keeps Lua's numbers. Output is sent
+  at most every 40 ms, the first write at once. No interrupt: a program that never ends is
+  the host's timeout. A call that traps leaves the instance unusable, so `engine.ts` starts
+  a fresh one for the next call.
 - **`bytecode`** (trigger `change`): `luac -l -l`'s listing for the text, built from luac's
   own `PrintFunction` (`playground.c` includes `luac.c`), so it is the real listing for this
   version. Addresses are removed, and each instruction is linked to its source line
@@ -2025,7 +2030,7 @@ Lua's own C sources built to one WebAssembly module, in two workers.
   modify, sell and distribute") is none of those D-list licences and embeds the C grammar.
   Lua's lexical structure is small enough to write: long strings and comments, escapes,
   hex floats, `<const>`/`<close>` attributes, labels, the contextual `global`.
-- **Size:** 0.14 MB brotli (0.42 MB on disk): `lua.wasm` 105 KB, the two workers 27 KB.
+- **Size:** 0.14 MB brotli (0.43 MB on disk): `lua.wasm` 105 KB, the two workers 28 KB.
 - **Licences:** Lua MIT; musl's C library (MIT) and Emscripten's runtime (MIT) in the module;
   each licence text ships in the package. All compatible.
 - **Checks:** `lua-conformance` (a diagnostic, hover, completion, every example, both
