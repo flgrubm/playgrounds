@@ -85,7 +85,8 @@ site or app, with or without a framework; Solid and Astro get integrations of th
    (`.claude/rules/sandbox.md`).
 6. **No language name in the core, frame or UI** (D1).
 7. **Licence: GPL-3.0-or-later.** A new dependency or vendored file must be compatible
-   (MIT, BSD, Apache-2.0, LGPL, GPL-3.0). EPL and GPL-2.0-only are not: ask first.
+   (MIT, BSD, Apache-2.0, LGPL, GPL-3.0, and EUPL-1.2, whose appendix lists GPL-3.0; the
+   author, 2026-12-02). EPL and GPL-2.0-only are not: ask first.
 
 ## Writing
 
