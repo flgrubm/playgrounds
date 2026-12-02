@@ -24,6 +24,7 @@ import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { build } from "vite";
 import { assemble, type ManifestSource } from "../packages/build/assemble.ts";
+import { precomputeSite } from "../packages/build/precompute.ts";
 import { assembleSite } from "../packages/build/site.ts";
 import { buildElement } from "../packages/element/build.ts";
 import { buildFrames } from "../packages/frame/build.ts";
@@ -136,6 +137,25 @@ await writeFile(
     "",
   ].join("\n"),
 );
+
+// Outputs computed at build time (D41), by the build step itself.
+await writeFile(
+  join(out, "precomputed.html"),
+  [
+    "<!doctype html>",
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><title>Playgrounds precomputed test</title>',
+    '<script type="module" src="/element/code-playground.js"></script></head>',
+    "<body><main>",
+    '<code-playground id="pre" language="echo" base="/" precompute>',
+    '  echo "ahead"',
+    "</code-playground>",
+    "</main></body>",
+    "</html>",
+    "",
+  ].join("\n"),
+);
+await precomputeSite(out, { playgrounds: out, timeoutMs: 20_000 });
 
 // A host page: the script, and elements the tests make.
 await writeFile(

@@ -21,7 +21,8 @@
         "application/vnd.playground.code+json",
         "application/vnd.playground.tree+json",
         "application/vnd.playground.graph+json",
-        "image/svg+xml"
+        "image/svg+xml",
+        "application/vnd.playground.diagnostics+json"
       ]
     }
   ],

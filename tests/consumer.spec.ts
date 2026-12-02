@@ -41,9 +41,18 @@ test("a Solid island hydrates, runs, and takes its props", async ({ page }) => {
 test("a Markdown fence becomes a playground that runs", async ({ page }) => {
   const found = violations(page);
   await page.goto(`${SITE}/fence/`);
-  const element = page.locator("code-playground");
+  const element = page.locator("code-playground").first();
   await expect(element.locator(".pg-run")).toBeVisible();
   await element.locator(".pg-run").click();
   await expect(element.locator(".pg-output")).toContainText('echo "fence"');
+  expect(found, found.join("\n")).toEqual([]);
+});
+
+test("a precompute fence shows outputs computed when the site was built", async ({ page }) => {
+  const found = violations(page);
+  await page.goto(`${SITE}/fence/`);
+  const element = page.locator("code-playground").nth(1);
+  await expect(element.locator(".pg-output")).toContainText('echo "computed at build time"');
+  expect(await page.locator("iframe").count()).toBe(0);
   expect(found, found.join("\n")).toEqual([]);
 });

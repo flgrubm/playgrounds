@@ -98,6 +98,48 @@ test("tree and graph nodes link to their ranges; the graph's edges stay inside i
   await expect(el.locator(".pg-graph-edge")).toHaveCount(4);
 });
 
+test("diagnostics link to their ranges, and the editor marks tree and graph nodes", async ({
+  page,
+}) => {
+  const el = await run(page);
+  // A diagnostic, output → document.
+  const diagnostic = el.locator(".pg-item-diagnostics li");
+  await expect(diagnostic).toContainText("the second line");
+  await pointer(diagnostic, "mouseenter");
+  await expect(linked(el)).toHaveText("beta");
+  await pointer(diagnostic, "mouseleave");
+  await expect(linked(el)).toHaveCount(0);
+
+  // Document → tree, graph and diagnostics: the pointer on the third line, then the second.
+  await el
+    .locator(".cm-line")
+    .nth(2)
+    .hover({ position: { x: 4, y: 4 } });
+  await expect(el.locator(".pg-tree-leaf.pg-linked")).toHaveText("gamma");
+  await expect(el.locator(".pg-graph-node.pg-linked")).toHaveText("gamma");
+  await el
+    .locator(".cm-line")
+    .nth(1)
+    .hover({ position: { x: 4, y: 4 } });
+  await expect(el.locator(".pg-item-diagnostics li.pg-linked")).toContainText("the second line");
+  await el.locator(".pg-toolbar").hover();
+  await expect(el.locator(".pg-linked")).toHaveCount(0);
+});
+
+test("a graph downloads as one SVG file", async ({ page }) => {
+  const el = await run(page);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    el.locator(".pg-graph-save").click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("graph.svg");
+  const path = await download.path();
+  const { readFile } = await import("node:fs/promises");
+  const svg = await readFile(path, "utf8");
+  expect(svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+  expect(svg).toContain(">gamma</text>");
+});
+
 test("an SVG item takes the page's colours, and follows a theme change", async ({ page }) => {
   const el = await run(page);
   const img = el.locator("img.pg-item-svg");

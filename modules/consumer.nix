@@ -8,7 +8,8 @@
 #   packages.consumer-site  the built site, after `astro check'; tests/consumer.spec.ts runs it in
 #                           three browsers (E2E_CONSUMER, modules/e2e.nix)
 #   checks.consumer         the island's static shell, the Markdown fence as
-#                           <code-playground>, the CSP meta element, the
+#                           <code-playground>, a precompute fence's outputs
+#                           computed at build time, the CSP meta element, the
 #                           playgrounds directory at /playgrounds/, its header
 #                           rules in _headers
 #
@@ -84,6 +85,7 @@
         grep -q 'class="pg' $site/index.html || fail "no playground shell in the island's page"
         grep -q 'island' $site/index.html || fail "the island's code is not in the page"
         grep -q '<code-playground' $site/fence/index.html || fail "the fence did not become <code-playground>"
+        grep -q '<template data-outputs>' $site/fence/index.html || fail "the precompute fence got no outputs at build time"
         grep -q 'content-security-policy' $site/index.html || fail "no CSP meta element"
         [ -f $site/playgrounds/frames.json ] || fail "no playgrounds directory at /playgrounds/"
         grep -q 'frame-ancestors' $site/_headers || fail "no header rules in _headers"

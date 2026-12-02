@@ -262,6 +262,47 @@ test("seeded outputs show before and after loading, inert, with no event", async
   await expect(output).not.toContainText("stored after");
 });
 
+test("reset, shareLink, declaredOutputs, items and status read and reset an element", async ({
+  page,
+}) => {
+  await page.goto(`${FULL}/host.html`);
+  await make(page, [{ id: "a", code: 'echo "m"' }]);
+  await expect(page.locator("#a .cm-content")).toHaveText('echo "m"');
+  type El = HTMLElement & {
+    run(o?: string): Promise<void>;
+    reset(): Promise<void>;
+    shareLink(): Promise<string | undefined>;
+    declaredOutputs(): { id: string }[];
+    items(o: string): { kind: string }[];
+    status(o: string): string;
+  };
+  const read = () =>
+    page.evaluate(async () => {
+      const el = document.getElementById("a") as El;
+      return {
+        outputs: el.declaredOutputs().map((o) => o.id),
+        kinds: el.items("run").map((i) => i.kind),
+        status: el.status("run"),
+      };
+    });
+  await expect.poll(async () => (await read()).outputs).toEqual(["run", "lines", "graph", "rich"]);
+  expect((await read()).status).toBe("idle");
+  await page.evaluate(() => (document.getElementById("a") as El).run());
+  expect(await read()).toMatchObject({ kinds: ["text/plain", "text/x-ansi"], status: "ok" });
+
+  // A share link names the element's id and pre-fills it with the code.
+  const link = await page.evaluate(() => (document.getElementById("a") as El).shareLink());
+  expect(link).toMatch(/#pg\.a=[A-Za-z0-9_-]+$/);
+
+  // Reset: the original code, no outputs.
+  await page.locator("#a .cm-content").click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" more");
+  await page.evaluate(() => (document.getElementById("a") as El).reset());
+  await expect(page.locator("#a .cm-content")).toHaveText('echo "m"');
+  expect(await read()).toMatchObject({ kinds: [], status: "idle" });
+});
+
 test("a graph item carries its SVG, which draws on its own", async ({ page }) => {
   await page.goto(`${FULL}/host.html`);
   await make(page, [{ id: "a", code: 'echo "one"\necho "two"' }]);

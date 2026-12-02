@@ -4,7 +4,8 @@
 //   `source` the first line;
 // - a tree and a graph with a node per line (`range`), the graph with a
 //   rank-skipping edge and a self-loop;
-// - an SVG filled with the page's foreground colour.
+// - an SVG filled with the page's foreground colour;
+// - a diagnostic on the second line.
 // Written without this repo's libraries.
 var documents = {};
 function send(m) {
@@ -53,6 +54,10 @@ function items(text) {
       data:
         '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="var(--pg-fg, #ff00ff)"/></svg>',
     },
+    {
+      kind: "application/vnd.playground.diagnostics+json",
+      data: lines.length > 1 ? [{ range: lineRange(1, lines[1]), severity: 2, message: "the second line" }] : [],
+    },
   ];
 }
 var OUTPUTS = [
@@ -65,6 +70,7 @@ var OUTPUTS = [
       "application/vnd.playground.tree+json",
       "application/vnd.playground.graph+json",
       "image/svg+xml",
+      "application/vnd.playground.diagnostics+json",
     ],
   },
 ];
