@@ -30,8 +30,19 @@ import {
   type StreamParser,
   syntaxHighlighting,
 } from "@codemirror/language";
-import { Compartment, EditorState, type Extension, Prec, Transaction } from "@codemirror/state";
 import {
+  Compartment,
+  EditorState,
+  type Extension,
+  Prec,
+  StateEffect,
+  StateField,
+  type Text,
+  Transaction,
+} from "@codemirror/state";
+import {
+  Decoration,
+  type DecorationSet,
   drawSelection,
   EditorView,
   highlightActiveLine,
@@ -43,6 +54,49 @@ import { Tag, tagHighlighter } from "@lezer/highlight";
 import { checkChanges, type TextChange } from "./changes.ts";
 import type { Highlighter, Token } from "./highlight.ts";
 import { ROLES } from "./highlight.ts";
+
+/** A place in the document as LSP gives it: a line and a UTF-16 column, from 0. */
+export interface Position {
+  line: number;
+  character: number;
+}
+
+/** A range of the document, as LSP gives it. */
+export interface Range {
+  start: Position;
+  end: Position;
+}
+
+/** The offset of a position, clamped to the document. */
+export function offsetOf(doc: Text, p: Position): number {
+  if (p.line >= doc.lines) return doc.length;
+  const line = doc.line(Math.max(0, p.line) + 1);
+  return Math.min(line.from + Math.max(0, p.character), line.to);
+}
+
+/** The position of an offset. */
+export function positionAt(doc: Text, offset: number): Position {
+  const line = doc.lineAt(offset);
+  return { line: line.number - 1, character: offset - line.from };
+}
+
+/** Ranges an output links to (`Editor.link`), drawn as marks. */
+const setLinked = StateEffect.define<{ from: number; to: number }[]>();
+const linkedMark = Decoration.mark({ class: "pg-linked" });
+const linked = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(marks, tr) {
+    let next = marks.map(tr.changes);
+    for (const effect of tr.effects)
+      if (effect.is(setLinked))
+        next = Decoration.set(
+          effect.value.filter((r) => r.to > r.from).map((r) => linkedMark.range(r.from, r.to)),
+          true,
+        );
+    return next;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
 
 type GrammarState = ReturnType<Highlighter["tokenizeLine"]>["state"];
 
@@ -101,6 +155,7 @@ const LIGHT: Record<string, string> = {
   warning: "#9a6700",
   info: "#0969da",
   "active-line": "rgba(127, 127, 127, 0.08)",
+  linked: "rgba(212, 167, 44, 0.35)",
   radius: "6px",
   "font-mono": "ui-monospace, monospace",
   "token-keyword": "#cf222e",
@@ -137,6 +192,7 @@ export const EDITOR_CSS = `
 :host .cm-editor .cm-activeLine, :host .cm-editor .cm-activeLineGutter {
   background: ${v("active-line")}; }
 :host .cm-editor .cm-cursor { border-left-color: ${v("fg")}; }
+:host .cm-editor .pg-linked { background: ${v("linked")}; border-radius: 2px; }
 :host .cm-editor .cm-lintRange-error, :host .cm-editor .cm-lintRange-warning,
 :host .cm-editor .cm-lintRange-info, :host .cm-editor .cm-lintRange-hint {
   background-image: none !important; text-decoration: underline wavy; text-underline-offset: 3px; }
@@ -176,6 +232,8 @@ export interface EditorOptions {
    * text before it, and the text after it.
    */
   onLocalChange?: (changes: TextChange[], text: string) => void;
+  /** The document position under the pointer, as it moves; `null` when it leaves. */
+  onHover?: (position: Position | null) => void;
   /** Accessible name. */
   label?: string;
   /** Key bindings: CodeMirror's (default), or Vim's, loaded on first use. */
@@ -200,6 +258,11 @@ export interface Editor {
    * entry and no `onLocalChange`. Throws a RangeError for an invalid set.
    */
   applyRemote(changes: readonly TextChange[]): void;
+  /**
+   * Marks ranges an output links to (none clears them); with `scroll`,
+   * scrolls the first into view.
+   */
+  link(ranges: readonly Range[], scroll?: boolean): void;
   text(): string;
   destroy(): void;
 }
@@ -270,6 +333,18 @@ export function createEditor(options: EditorOptions): Editor {
         }),
         lsp.of([]),
         keys.of([]),
+        linked,
+        options.onHover
+          ? EditorView.domEventHandlers({
+              mousemove: (event, view) => {
+                const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
+                options.onHover?.(at === null ? null : positionAt(view.state.doc, at));
+              },
+              mouseleave: () => {
+                options.onHover?.(null);
+              },
+            })
+          : [],
       ],
     }),
   });
@@ -294,6 +369,19 @@ export function createEditor(options: EditorOptions): Editor {
       view.dispatch({
         changes: changes.map(({ from, to, insert }) => ({ from, to, insert })),
         annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],
+      });
+    },
+    link: (ranges, scroll = false) => {
+      const doc = view.state.doc;
+      const marks = ranges
+        .map((r) => ({ from: offsetOf(doc, r.start), to: offsetOf(doc, r.end) }))
+        .map((r) => (r.from <= r.to ? r : { from: r.to, to: r.from }));
+      const first = marks[0];
+      view.dispatch({
+        effects: [
+          setLinked.of(marks),
+          ...(scroll && first ? [EditorView.scrollIntoView(first.from, { y: "nearest" })] : []),
+        ],
       });
     },
     text: () => view.state.doc.toString(),
