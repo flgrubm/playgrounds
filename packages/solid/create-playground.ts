@@ -13,11 +13,17 @@
  * and `seed` shows stored ones.
  */
 import type { LSPClient } from "@codemirror/lsp-client";
-import type { Text } from "@codemirror/state";
 import { createResource, createSignal, onCleanup, type Resource } from "solid-js";
 import { isServer } from "solid-js/web";
 import { applyTextChanges, diffText, type TextChange } from "../core/changes.ts";
-import { createEditor, type Editor, type Keymap } from "../core/editor.ts";
+import {
+  createEditor,
+  type Editor,
+  type Keymap,
+  type Position,
+  positionAt,
+  type Range,
+} from "../core/editor.ts";
 import type { EngineState } from "../core/engine.ts";
 import { applyItems, releasedRefs } from "../core/items.ts";
 import { flush } from "../core/flush.ts";
@@ -134,6 +140,13 @@ export interface Playground {
   seed(output: string, items: readonly unknown[]): void;
   /** A seeded item: its buttons are off, and its `ref` is no engine's here. */
   inert(item: Item): boolean;
+  /**
+   * Marks document ranges an output links to (none clears them); with
+   * `scroll`, scrolls the first into view (D39).
+   */
+  link(ranges: readonly Range[], scroll?: boolean): void;
+  /** The document position under the pointer in the editor, if any. */
+  hovered: () => Position | undefined;
 }
 
 let next = 0;
@@ -150,12 +163,6 @@ async function shared(shareId: string | undefined, language: string): Promise<st
   return program?.language === language ? program.files[0]?.text : undefined;
 }
 
-/** An LSP position (UTF-16 code units, as CodeMirror counts) of an offset. */
-function positionOf(doc: Text, offset: number): { line: number; character: number } {
-  const line = doc.lineAt(offset);
-  return { line: line.number - 1, character: offset - line.from };
-}
-
 export function createPlayground(options: PlaygroundOptions): Playground {
   const reg = options.registry ?? pageRegistry(options.base);
   const id = ++next;
@@ -168,6 +175,9 @@ export function createPlayground(options: PlaygroundOptions): Playground {
   const [items, setItems] = createSignal<Record<string, Item[]>>({});
   const [status, setStatus] = createSignal<Record<string, OutputStatus>>({});
   const [messages, setMessages] = createSignal<Record<string, string>>({});
+  const [hovered, setHovered] = createSignal<Position | undefined>(undefined, {
+    equals: (a, b) => a?.line === b?.line && a?.character === b?.character,
+  });
   let editor: Editor | undefined;
   /** The editor being made (`attach`): its plugin opens the document on the server. */
   let attaching: Promise<Editor> | undefined;
@@ -331,6 +341,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
       ...(l.manifest.editor?.indentUnit ? { indent: l.manifest.editor.indentUnit } : {}),
       ...(l.manifest.editor?.wordChars ? { wordChars: l.manifest.editor.wordChars } : {}),
       onRun: () => void playground.run(),
+      onHover: (position) => setHovered(position ?? undefined),
       ...(options.onChange ? { onLocalChange: options.onChange } : {}),
       onChange: (t, remote) => {
         text = t;
@@ -384,8 +395,8 @@ export function createPlayground(options: PlaygroundOptions): Playground {
         const range =
           decl?.needs && editor && selection
             ? {
-                start: positionOf(editor.view.state.doc, selection.from),
-                end: positionOf(editor.view.state.doc, selection.to),
+                start: positionAt(editor.view.state.doc, selection.from),
+                end: positionAt(editor.view.state.doc, selection.to),
               }
             : undefined;
         return l.engine.produce(
@@ -476,6 +487,8 @@ export function createPlayground(options: PlaygroundOptions): Playground {
         .catch(() => {});
     },
     inert: (item) => seeded.has(item),
+    link: (ranges, scroll) => editor?.link(ranges, scroll),
+    hovered,
   };
   return playground;
 }

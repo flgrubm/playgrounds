@@ -18,7 +18,7 @@ import {
   type ItemsEvent,
   type Playground as PlaygroundState,
 } from "./create-playground.ts";
-import { ItemView } from "./items.tsx";
+import { ItemView, type Linker } from "./items.tsx";
 
 export interface PlaygroundProps {
   language: string;
@@ -104,6 +104,11 @@ export function Playground(props: PlaygroundProps) {
   );
 
   const registryOf = () => props.registry;
+  /** Outputs link to the editor's document (D39). */
+  const linker: Linker = {
+    show: (ranges, scroll) => playground.link(ranges, scroll),
+    hovered: () => playground.hovered(),
+  };
 
   return (
     <div class={`pg ${props.class ?? ""}`} data-language={props.language}>
@@ -182,6 +187,7 @@ export function Playground(props: PlaygroundProps) {
                 item={item}
                 registry={registryOf() ?? defaultRegistry(props.base)}
                 language={playground.language()}
+                linker={linker}
                 {...(playground.inert(item)
                   ? {}
                   : {

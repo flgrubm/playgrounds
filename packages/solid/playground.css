@@ -27,6 +27,7 @@
   --pgd-font: system-ui, sans-serif;
   --pgd-font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
   --pgd-active-line: rgba(127, 127, 127, 0.08);
+  --pgd-linked: rgba(212, 167, 44, 0.35);
   --pgd-token-keyword: #cf222e;
   --pgd-token-string: #0a3069;
   --pgd-token-string-expression: #0a3069;
@@ -80,6 +81,7 @@
     --pgd-ok: #3fb950;
     --pgd-info: #4493f8;
     --pgd-active-line: rgba(255, 255, 255, 0.06);
+    --pgd-linked: rgba(187, 128, 9, 0.45);
     --pgd-token-keyword: #ff7b72;
     --pgd-token-string: #a5d6ff;
     --pgd-token-string-expression: #a5d6ff;
@@ -124,6 +126,7 @@
   --pgd-ok: #3fb950;
   --pgd-info: #4493f8;
   --pgd-active-line: rgba(255, 255, 255, 0.06);
+  --pgd-linked: rgba(187, 128, 9, 0.45);
   --pgd-token-keyword: #ff7b72;
   --pgd-token-string: #a5d6ff;
   --pgd-token-string-expression: #a5d6ff;
@@ -410,4 +413,25 @@
 }
 .pg-t-bold {
   font-weight: 700;
+}
+/* Links between an output and the document (docs/plan.md D39). */
+.pg-map.pg-linked,
+.pg-tree-leaf.pg-linkable:hover,
+.pg-tree-leaf.pg-linkable:focus-visible,
+summary.pg-linkable:hover,
+summary.pg-linkable:focus-visible {
+  background: var(--pg-linked, var(--pgd-linked));
+  border-radius: 2px;
+}
+.pg-map,
+.pg-linkable {
+  cursor: pointer;
+}
+.pg-graph-node.pg-linkable:hover rect,
+.pg-graph-node.pg-linkable:focus-visible rect {
+  stroke: var(--pg-accent, var(--pgd-accent));
+  stroke-width: 2;
+}
+.pg-graph-node.pg-linkable:focus {
+  outline: none;
 }
