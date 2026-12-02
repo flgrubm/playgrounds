@@ -124,7 +124,12 @@ const TYPES: Record<string, string> = {
 /** The dev server's handler: the playgrounds directory's files under `url`. */
 export function serve(dir: string, url: string): Handler {
   return (request, response, next) => {
-    const path = decodeURIComponent((request.url ?? "/").split("?")[0] ?? "/");
+    let path: string;
+    try {
+      path = decodeURIComponent((request.url ?? "/").split("?")[0] ?? "/");
+    } catch {
+      return next();
+    }
     if (!path.startsWith(url)) return next();
     const file = join(dir, normalize(path.slice(url.length)).replace(/^(\.\.[/\\])+/, ""));
     readFile(file).then(

@@ -59,6 +59,22 @@ describe("the remark plugin", () => {
     expect(plain?.type).toBe("code");
     expect(unknown?.type).toBe("code");
   });
+
+  it("reads a label with spaces, and escapes it into the attribute", async () => {
+    const plugin = remarkPlaygrounds({ dir: await playgroundsDir(), base: "/playgrounds/" });
+    const tree = {
+      type: "root",
+      children: [
+        { type: "code", lang: "echo", meta: 'label="a <b> "x" readonly" playground', value: "x" },
+        { type: "code", lang: "echo", meta: 'label="a playground"', value: "y" },
+      ],
+    };
+    plugin(tree);
+    const [first, second] = tree.children as { type: string; value: string }[];
+    expect(first?.value).toContain('label="a &lt;b&gt; "');
+    expect(first?.value).not.toContain(" readonly>");
+    expect(second?.type).toBe("code");
+  });
 });
 
 describe("the build hook", () => {
@@ -114,5 +130,6 @@ describe("the integration's helpers", () => {
     expect(index.body).toContain('"echo"');
     expect(await call("/other/index.json")).toEqual({ next: true });
     expect(await call("/sub/playgrounds/../../../etc/passwd")).toEqual({ next: true });
+    expect(await call("/sub/playgrounds/%E0%A4%A")).toEqual({ next: true });
   });
 });

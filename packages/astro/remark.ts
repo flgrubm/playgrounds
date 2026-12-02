@@ -68,7 +68,12 @@ export function load(dir: string): Languages {
   return languages;
 }
 
-const attribute = (value: string) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+const attribute = (value: string) =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 
 /**
  * The HTML for a fenced block, or undefined if it is no playground: its meta
@@ -82,11 +87,13 @@ export function playgroundHtml(
   script: boolean,
   precomputeAll = false,
 ): string | undefined {
-  const words = (block.meta ?? "").split(/\s+/);
+  // `label="…"` may hold spaces and the words `playground` or `readonly`: take it out first.
+  const meta = block.meta ?? "";
+  const label = /(?:^|\s)label="([^"]*)"/.exec(meta)?.[1];
+  const words = meta.replace(/(?:^|\s)label="[^"]*"/, " ").split(/\s+/);
   const language = block.lang ? languages.get(block.lang) : undefined;
   if (!words.includes("playground") || !language) return undefined;
   const code = block.value ?? "";
-  const label = /^label="([^"]*)"$/.exec(words.find((w) => w.startsWith("label=")) ?? "")?.[1];
   return (
     (script
       ? `<script type="module" src="${attribute(`${base}element/code-playground.js`)}"></script>\n`
