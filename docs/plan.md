@@ -1945,10 +1945,16 @@ evaluated. 1.17.0 is under 14 days old (`.npmrc`), hence 1.16.0.
   `stdlib.mjs` 48 kB, the workers' own code 8 and 9 kB. A reader downloads the language worker
   (0.93 MB) and the run worker (the same module and `stdlib.json`, with 57 kB more).
 - **Licences.** Gleam and `gleam_stdlib`: Apache-2.0. `gleam.crates.txt` lists the 330 crates the
-  module links: MIT, Apache-2.0, BSD, ISC, Unicode-3.0, Zlib, Unlicense, CC0-1.0 and BSL-1.0,
-  and four under MPL-2.0 (`imbl`, `imbl-sized-chunks`, `pubgrub`, `version-ranges`), which
-  `gleam-core` needs and which GPL-3.0 may be combined with (MPL-2.0 §3.3). MPL-2.0 is not on
-  the list AGENTS.md names: the author decides.
+  module links (the crate itself included): MIT, Apache-2.0, BSD, ISC, Unicode-3.0, Zlib,
+  Unlicense, CC0-1.0 and BSL-1.0, and five with MPL-2.0 (`imbl`, `imbl-sized-chunks`, `pubgrub`,
+  `version-ranges`, and `priority-queue`, which is also LGPL-3.0-or-later). `gleam-core` needs
+  them, and GPL-3.0 may be combined with MPL-2.0 (§3.3). The package ships Gleam's, `gleam_stdlib`'s
+  and the grammar's licence texts, and the crates' list; not the texts of the crates' MIT and BSD
+  notices (as the Rust package, D31).
+- **A panic in the compiler** (a bug in it, built with `panic = "abort"`) is a WebAssembly trap
+  that cannot be caught. The worker loads the library again right after, which resets the
+  crate's state; the error is reported for the call that failed. No crate state is held across a
+  call that can panic.
 - **Pinned:** Gleam's `Cargo.lock` is the base (every crate at the release's version), with
   wasm-bindgen 0.2.130, the version nixpkgs' wasm-bindgen-cli has. `ring` (Hex's signature
   checks, a dependency of `hexpm`) has C sources, so the build points `CC` at an unwrapped
