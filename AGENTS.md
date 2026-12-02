@@ -11,9 +11,9 @@ Block comments like this one are stripped before an agent sees the file. -->
 In-browser code playgrounds as a framework. A **language package** (a manifest, a TextMate
 grammar, and workers speaking LSP plus `playground/*` methods) runs in a sandboxed frame on
 the reader's page. Built on it: OCaml, OxCaml, Koka, Effekt and Haskell (GHC), then
-JavaScript, TypeScript, Python, Lua, Rocq, Agda, Rust, SQL and Standard ML (`docs/plan.md` D21, D42, D45, D46), and deduxit's logics
-(D37). For any static
-site or app, with or without a framework; Solid and Astro get integrations of their own.
+JavaScript, TypeScript, Python, Lua, Rocq, Agda, Rust, Gleam, SQL and Standard ML
+(`docs/plan.md` D21, D42, D44–D46), and deduxit's logics (D37). For any static site or app,
+with or without a framework; Solid and Astro get integrations of their own.
 
 - `docs/plan.md`: the architecture and every decision (D1, D2, …; numbers are stable). Read
   it before changing anything structural.
@@ -66,6 +66,9 @@ site or app, with or without a framework; Solid and Astro get integrations of th
 - Done: the Standard ML package (`languages/sml`, `modules/languages/sml.nix`, D46): SOSML
   (JavaScript) in two classic workers; run with each declaration's bindings, types, diagnostics,
   hover and completion.
+- Done: the Gleam package (`languages/gleam`, `modules/languages/gleam.nix`, D44): Gleam's own
+  compiler as WebAssembly with `gleam_stdlib`; run, the generated JavaScript and Erlang,
+  diagnostics, hover and completion.
 - Done: the Rust template (`templates/rust`, `modules/languages/lambda-template-rust.nix`): the
   λ-calculus in Rust, built to WebAssembly. The templates' packages are `lambda-template` and
   `lambda-template-rust`; neither is in `packages.playgrounds` or on the site.
