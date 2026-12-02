@@ -21,6 +21,8 @@
 #   packages.deduxit-web      deduxit's WebAssembly build, from its flake
 #   checks.<id>-conformance   the conformance kit on each package
 #   checks.<id>-examples      the examples again
+#   checks.logic-default-fragment
+#                             an engine's default fragment reaches its config.json
 #
 # The packages differ by `config.json': the package's id, its default
 # fragment and its outputs (the server keys its handlers by output id), and by

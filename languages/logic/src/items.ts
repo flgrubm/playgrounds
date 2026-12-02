@@ -1,5 +1,6 @@
 /** The items the server answers with (docs/protocol.md §5.3), and the diagnostics of a failure. */
-import type { Diagnostic, Item, Range, Tree } from "../../../packages/protocol/index.ts";
+import type { Item, Range, Tree } from "../../../packages/protocol/index.ts";
+import type { Diagnostic } from "../../../packages/worker/index.ts";
 import { type Doc, rangeOf } from "./document.ts";
 import type { Failure, Kripke, Structure } from "./wasm.ts";
 

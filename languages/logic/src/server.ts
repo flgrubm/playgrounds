@@ -18,9 +18,9 @@ import {
   serve,
 } from "../../../packages/worker/index.ts";
 import { calculusSuite } from "./calculus.ts";
-import { type Doc, offsetAt, lineStarts, parseDocument, rangeOf } from "./document.ts";
+import { type Doc, lineStarts, offsetAt, parseDocument } from "./document.ts";
 import { resolve } from "./fragments.ts";
-import { failureItems, text } from "./items.ts";
+import { diagnosticOf, failureItems, text } from "./items.ts";
 import { lambda } from "./lambda.ts";
 import { linear } from "./linear.ts";
 import { modal } from "./modal.ts";
@@ -105,36 +105,10 @@ async function start(): Promise<void> {
     outputs: config.outputs,
     diagnose(document: Document): Diagnostic[] {
       const { doc, chosen } = named(document);
-      const diagnostics: Diagnostic[] = [];
-      if ("failure" in chosen) {
-        const span = chosen.failure.span;
-        diagnostics.push({
-          range: rangeOf(doc.source, span?.start ?? 0, span?.end ?? 0),
-          severity: 1,
-          source: "deduxit",
-          message: chosen.failure.message,
-        });
-        return diagnostics;
-      }
-      if (doc.empty) return diagnostics;
+      if ("failure" in chosen) return [diagnosticOf(chosen.failure, doc)];
+      if (doc.empty) return [];
       const failure = suite.check(doc, chosen.fragment);
-      if (failure) {
-        const span = failure.span;
-        const end = doc.source.length;
-        const start = Math.min(span?.start ?? 0, end);
-        diagnostics.push({
-          range: rangeOf(
-            doc.source,
-            start,
-            Math.min(Math.max(span?.end ?? start + 1, start + 1), end),
-          ),
-          severity: 1,
-          source: "deduxit",
-          code: failure.code,
-          message: failure.message.replace(/^cannot parse the sequent: /, ""),
-        });
-      }
-      return diagnostics;
+      return failure ? [diagnosticOf(failure, doc)] : [];
     },
     hover(document: Document, position: Position): string | null {
       const { doc } = named(document);
