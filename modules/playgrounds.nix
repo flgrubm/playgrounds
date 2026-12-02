@@ -218,6 +218,7 @@ in
             config.packages.sml
             config.packages.typst
             config.packages.prolog
+            config.packages.scheme
           ];
         };
 
@@ -263,6 +264,7 @@ in
                       sml.enable = true;
                       typst.enable = true;
                       prolog.enable = true;
+                      scheme.enable = true;
                     };
                   };
                 };

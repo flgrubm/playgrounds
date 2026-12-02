@@ -136,6 +136,10 @@
           name = "calculus";
           path = config.packages.calculus;
         }
+        {
+          name = "scheme";
+          path = config.packages.scheme;
+        }
       ];
     in
     {
