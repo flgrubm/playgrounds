@@ -210,6 +210,7 @@ in
             config.packages.lambda
             config.packages.calculus
             config.packages.python
+            config.packages.lua
             config.packages.rocq
             config.packages.haskell
             config.packages.sql
@@ -251,6 +252,7 @@ in
                       lambda.enable = true;
                       calculus.enable = true;
                       python.enable = true;
+                      lua.enable = true;
                       rocq.enable = true;
                       haskell.enable = true;
                       sql.enable = true;

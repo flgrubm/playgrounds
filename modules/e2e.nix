@@ -81,6 +81,10 @@
           path = config.packages.python;
         }
         {
+          name = "lua";
+          path = config.packages.lua;
+        }
+        {
           name = "rust";
           path = config.packages.rust;
         }
