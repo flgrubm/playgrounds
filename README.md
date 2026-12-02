@@ -55,7 +55,9 @@ Merlin; `lib.mkHaskellEngine pkgs { packages = hs: [ hs.lens ]; }` adds Hackage 
 nixpkgs' versions) to the Haskell package. The logic packages take a default fragment
 (`lib.mkLogicEngine pkgs { fragment = "intuitionistic"; }`, likewise `mkLinearLogicEngine`,
 `mkModalLogicEngine`, `mkLambdaEngine`, `mkCalculusEngine`), which a cell overrides with a line
-`% fragment: minimal` (docs/plan.md D37). Sizes are what a reader downloads from a host that compresses scripts, WebAssembly and JSON
+`% fragment: minimal` (docs/plan.md D37).
+
+Sizes are what a reader downloads from a host that compresses scripts, WebAssembly and JSON
 (brotli); data files are gzip, stored that way (docs/plan.md D19).
 
 ## Using it on a site
@@ -78,7 +80,7 @@ frames, the element, the packages, and response headers for Cloudflare or Netlif
 With `precompress = true`, each file a host would compress gets a brotli `<file>.br`, and the
 nginx (with ngx_brotli) and Caddy headers serve them.
 Your pages' CSP needs `frame-src 'self'` and `connect-src 'self'`. Without flake-parts, call
-`inputs.playgrounds.lib.mkPlaygrounds { pkgs; packages = [ … ]; }`.
+`inputs.playgrounds.lib.mkPlaygrounds { inherit pkgs; packages = [ … ]; }`.
 
 On a page:
 
@@ -90,7 +92,9 @@ On a page:
 ```
 
 It fits any width down to 320 px and is sized for touch. Add `keymap="vim"` for Vim's key
-bindings. Restyle it with `--pg-*` custom properties and `::part()`.
+bindings, `readonly`, `label` (the editor's accessible name), or `storage="browser"` with an
+`id` to keep the reader's edits in this browser; the `id` also names the element in share
+links. Restyle it with `--pg-*` custom properties and `::part()`.
 
 Outputs can live anywhere on the page, each styled on its own: `outputs="none"` (or a list of
 ids) on `<code-playground>` limits its tabs, and `<code-playground-output for="p1"

@@ -76,7 +76,7 @@ self.addEventListener("message", (e) => instance.handle(e.data));
   returns the messages to post, so the server has no I/O and `cargo test` drives it;
   `glue.js` posts them.
 - OCaml: `Js_of_ocaml.Js.export`, or the toplevel's own glue (`languages/ocaml`).
-- Haskell: `foreign export javascript "handle"` with GHC's JSFFI (`languages/koka`).
+- Haskell: `foreign export javascript "handle"` with GHC's JSFFI (`languages/haskell`).
 
 ## 3. Your files
 
