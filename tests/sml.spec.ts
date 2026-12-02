@@ -104,16 +104,16 @@ test("Standard ML runs a program, answers hover and completion, and shows a type
 
   // Completion: the members of a Basis structure.
   await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.insertText("val n = List.le");
+  await page.keyboard.type("val n = List.le");
   await page.keyboard.press("Control+Space");
   await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("length", {
     timeout: 60_000,
   });
   await page.keyboard.press("Escape");
-  await page.keyboard.insertText("ngth [1]\n");
+  await page.keyboard.type("ngth [1]\n");
 
   // A type error: SOSML's diagnostic under the text.
-  await page.keyboard.insertText('val bad : int = "one"\n');
+  await page.keyboard.type('val bad : int = "one"\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
 
   expect(violations, violations.join("\n")).toEqual([]);
