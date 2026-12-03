@@ -43,9 +43,11 @@ test("two playgrounds share one engine, and break no policy", async ({ page }) =
   await expect(second.locator(".pg-output")).toContainText('echo "two"\n!wrong');
   expect(await page.locator("iframe").count()).toBe(1);
 
-  // The other output, as a table.
+  // The other output, produced on change: its text cannot give it (a line with "!"), so it
+  // answers error with the reason (D64).
   await second.locator(".pg-tab", { hasText: "Lines" }).click();
-  await expect(second.locator(".pg-item-table td").first()).toHaveText('echo "two"');
+  await expect(second.locator(".pg-output")).toHaveAttribute("data-status", "error");
+  await expect(second.locator(".pg-item-diagnostics")).toContainText("a bang");
 
   // A graph, laid out by the host and drawn as SVG.
   await second.locator(".pg-tab", { hasText: "Graph" }).click();
