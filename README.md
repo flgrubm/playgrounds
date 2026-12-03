@@ -39,7 +39,7 @@ language below work, tested in Chromium, Firefox and WebKit (`docs/plan.md` §6)
 | Gleam | Gleam 1.19.2's own compiler built to WebAssembly, to JavaScript, which runs with `gleam_stdlib` 1.3.0 | the compiler's errors and warnings with their places; hover with types and documentation; completion of a module's members; the generated JavaScript and Erlang | built (`nix build .#gleam`: 1.0 MB) |
 | Typst | Typst 0.15.1's compiler, built to WebAssembly; each page as SVG | errors and warnings with ranges, hover and completion from Typst's IDE library, the headings as an outline | built (`nix build .#typst`: 7.5 MB, with fonts for text, code and formulas) |
 | Rocq | coq-lsp 0.2.4's WebAssembly build (Rocq 9.1, Stdlib) | the same, with the goals at the cursor | built (`nix build .#rocq`: 39 MB) |
-| Haskell | GHC 9.14 on its WebAssembly backend, in the bytecode interpreter | diagnostics, hover (types) and completion (names in scope, with types) from GHC; Hackage packages such as lens and optics, with Template Haskell | built (`nix build .#haskell`: 53 MB; 64 MB with lens and optics) |
+| Haskell | GHC 9.14 on its WebAssembly backend, in the bytecode interpreter | diagnostics, hover (types) and completion (names in scope, with types) from GHC; Hackage packages such as lens and optics, with Template Haskell, and local cabal packages; a Compile output with GHC's own messages | built (`nix build .#haskell`: 53 MB; 64 MB with lens and optics) |
 | Agda | Agda 2.8.0 on GHC's WebAssembly backend, one run per request, with part of the standard library | goals, types and diagnostics from Agda itself | built (`nix build .#agda`: 29 MB) |
 | SQL | SQLite 3.54.1 as WebAssembly (sql.js), a script run in a fresh in-memory database, each query's result a table | SQLite's own parser, with the schema the script builds for hover and completion | built (`nix build .#sql`: 0.33 MB) |
 | Logic | deduxit's ordinary-logic suite (Rust, WebAssembly): classical, intuitionistic and minimal, propositional and first-order; proofs as trees and step by step, countermodels, truth tables, tableaux | deduxit's parse errors; hover and completion for connectives and fragments | built (`nix build .#logic`: 2.1 MB) |
@@ -52,7 +52,8 @@ language below work, tested in Chromium, Firefox and WebKit (`docs/plan.md` §6)
 The OCaml package is built from `languages/ocaml` by `modules/languages/ocaml.nix`;
 `lib.mkOcamlEngine pkgs { libraries = [ … ]; }` adds findlib libraries to its toplevel and to
 Merlin; `lib.mkHaskellEngine pkgs { packages = hs: [ hs.lens ]; }` adds Hackage packages (at
-nixpkgs' versions) to the Haskell package. The logic packages take a default fragment
+nixpkgs' versions) and local cabal packages (`{ name, src }`) to the Haskell package, whose
+native compiler of the same version is `packages.haskell-ghc`. The logic packages take a default fragment
 (`lib.mkLogicEngine pkgs { fragment = "intuitionistic"; }`, likewise `mkLinearLogicEngine`,
 `mkModalLogicEngine`, `mkLambdaEngine`, `mkCalculusEngine`), which a cell overrides with a line
 `% fragment: minimal` (docs/plan.md D37).
