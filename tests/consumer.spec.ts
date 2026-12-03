@@ -38,16 +38,51 @@ test("a Solid island hydrates, runs, and takes its props", async ({ page }) => {
   expect(found, found.join("\n")).toEqual([]);
 });
 
-test("a second island on the page runs too", async ({ page }) => {
+/** Marks each island's children as the server sent them: hydration keeps them, a render in their place does not. */
+const markServerHtml = (page: import("@playwright/test").Page) =>
+  page.addInitScript(() =>
+    document.addEventListener("DOMContentLoaded", () => {
+      for (const island of document.querySelectorAll("astro-island"))
+        for (const child of island.children) (child as Element & { mark?: number }).mark = 1;
+    }),
+  );
+
+const keptServerHtml = (island: import("@playwright/test").Locator) =>
+  island.evaluate((el) =>
+    [...el.children].every((c) => (c as Element & { mark?: number }).mark === 1),
+  );
+
+test("a second island, hydrated later, runs; the first keeps the server's HTML", async ({
+  page,
+}) => {
   const found = violations(page);
+  await markServerHtml(page);
   await page.goto(`${SITE}/`);
+  const first = page.locator("astro-island").first();
+  await expect(first.locator(".pg-run")).toHaveText(/^Run \(/);
+  expect(await keptServerHtml(first)).toBe(true);
   const island = page.locator("astro-island").nth(1);
+  await island.scrollIntoViewIfNeeded();
   await expect(island.locator(".pg-run")).toHaveText(/^Run \(Echo, \d+ (B|kB)\)$/);
   await island.locator(".pg-run").click();
   await expect(island.locator(".pg-output")).toContainText('echo "second"');
-  // One playground per island: a render over the server's HTML would leave two.
   await expect(island.locator(".pg")).toHaveCount(1);
   expect(found, found.join("\n")).toEqual([]);
+});
+
+// @astrojs/solid-js 8.0.0 with @solidjs/web 2.0.4: once the first island has
+// hydrated, `hydrate` sees `_$HY.done` and renders a later island over its
+// server HTML instead (D55). Expected to fail until the integration is fixed;
+// when it passes, drop `test.fail`.
+test("a second island, hydrated later, keeps the server's HTML", async ({ page }) => {
+  test.fail();
+  await markServerHtml(page);
+  await page.goto(`${SITE}/`);
+  await expect(page.locator("astro-island").first().locator(".pg-run")).toHaveText(/^Run \(/);
+  const island = page.locator("astro-island").nth(1);
+  await island.scrollIntoViewIfNeeded();
+  await expect(island.locator(".pg-run")).toHaveText(/^Run \(/);
+  expect(await keptServerHtml(island)).toBe(true);
 });
 
 test("a Markdown fence becomes a playground that runs", async ({ page }) => {

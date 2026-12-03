@@ -12,7 +12,14 @@ import "playgrounds/solid/playground.css";
   <body>
     <main>
       <Playground client:visible language="echo" code={'echo "island"'} keymap="vim" />
-      <Playground client:load language="echo" code={'echo "second"'} />
+      <div class="below"></div>
+      <Playground client:visible language="echo" code={'echo "second"'} />
     </main>
+    <style>
+      /* The second island hydrates only once scrolled into view, after the first. */
+      .below {
+        height: 150vh;
+      }
+    </style>
   </body>
 </html>
