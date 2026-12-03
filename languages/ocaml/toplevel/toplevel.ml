@@ -3,6 +3,7 @@
    worker's glue (toplevel.ts) speaks JSON-RPC and calls it.
 
      playgroundOcaml.run(setup, code, tests, onPhrase, options) -> { verdicts }
+     playgroundOcaml.language   (the package's id, if it is not "ocaml")
 
    [setup] runs first, then [code]; [tests] (or null) runs after, for the
    checks. Each starts from a fresh environment. [options] is
@@ -146,6 +147,10 @@ let run setup code tests (on_phrase : Js.Unsafe.any) options =
           verdicts );
     ]
 
+(* The language of the answers, when the package is not the plain "ocaml"
+   (modules/languages/ocaml.nix writes its id here). *)
+let language = "" (* @language@ *)
+
 let () =
   (* Init is init.common.ml or init.jsoo.ml, by the js_of_ocaml in use
      (dune). *)
@@ -157,7 +162,9 @@ let () =
   Sys_js.set_channel_flusher stdout (fun s -> Buffer.add_string out s);
   Sys_js.set_channel_flusher stderr (fun s -> Buffer.add_string err s);
   Js.Unsafe.set Js.Unsafe.global "playgroundOcaml"
-    (obj [ ("run", Js.Unsafe.inject (Js.wrap_callback run)) ]);
+    (obj
+       (("run", Js.Unsafe.inject (Js.wrap_callback run))
+       :: (if language = "" then [] else [ ("language", str language) ])));
   let ready = Js.Unsafe.get Js.Unsafe.global "playgroundReady" in
   if Js.typeof ready = Js.string "function" then
     ignore (Js.Unsafe.fun_call ready [||])

@@ -49,6 +49,8 @@ export type StartReport =
 
 /** The toplevel the worker loaded (toplevel.ml's `playgroundOcaml`). */
 export interface Toplevel {
+  /** The package's id, if it is not "ocaml". */
+  language?: string;
   run(
     setup: string,
     code: string,

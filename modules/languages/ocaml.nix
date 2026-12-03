@@ -1,12 +1,15 @@
 # The OCaml language package (languages/ocaml, docs/plan.md D8, D19, D20):
 #
-#   lib.mkOcamlEngine pkgs { libraries ? [ ]; }
+#   lib.mkOcamlEngine pkgs { id ? "ocaml"; name ? "OCaml"; aliases ? [ "ml" ]; libraries ? [ ]; }
 #       The package directory built by `lib.mkLanguage', with the extra
 #       libraries linked into the toplevel and visible to the language
 #       server. A library is a derivation that installs a findlib package
 #       (nixpkgs' ocamlPackages.*, or your own); its findlib names are its
 #       `passthru.libraries', else its `pname'
-#       (without nixpkgs' `ocaml<version>-' prefix).
+#       (without nixpkgs' `ocaml<version>-' prefix). A site that wants
+#       several OCaml engines, each with its own libraries, gives each its
+#       own `id', `name' and `aliases' (D63); the toplevel names the language
+#       of its answers after its `id'.
 #   packages.ocaml
 #       That, with no extra library.
 #   lib.ocamlCheck pkgs, packages.ocaml-check
@@ -34,6 +37,9 @@
 #       The time limits (languages/ocaml/limits.check.ts): twenty phrases of
 #       a second each run, one of six seconds is a timeout that names it and
 #       restarts the workers.
+#   checks.ocaml-engines
+#       Two packages with different ids and libraries (languages/ocaml/
+#       engines.check.ts): each sees its own library and not the other's.
 #
 # What is built, from languages/ocaml (a dune project; its dune files say how):
 #   - the toplevel twice: wasm_of_ocaml (`--effects=cps': effects without JSPI)
@@ -71,6 +77,7 @@ let
           ../../packages/conformance
           (root + "/behaviour.check.ts")
           (root + "/limits.check.ts")
+          (root + "/engines.check.ts")
           (root + "/harness.ts")
           (root + "/fixtures/exercises")
         ])
@@ -90,6 +97,9 @@ let
   mkOcamlEngine =
     pkgs:
     {
+      id ? "ocaml",
+      name ? "OCaml",
+      aliases ? [ "ml" ],
       libraries ? [ ],
     }:
     let
@@ -140,6 +150,8 @@ let
           } libraries.txt
           substituteInPlace toplevel/dune toplevel-wasm/dune \
             --replace-fail '; @libraries@' ${lib.escapeShellArg (lib.concatStringsSep " " names)}
+          substituteInPlace toplevel/toplevel.ml \
+            --replace-fail '"" (* @language@ *)' ${lib.escapeShellArg ''"${id}"''}
         '';
         DUNE_CACHE = "disabled";
         buildPhase = ''
@@ -166,11 +178,9 @@ let
       };
 
       source = {
-        id = "ocaml";
-        name = "OCaml";
+        inherit id name aliases;
         version = ocamlPackages.ocaml.version;
         description = "OCaml in the page: a toplevel with effect handlers, Check and QCheck, and Merlin's types, errors and completion.";
-        aliases = [ "ml" ];
         extensions = [ ".ml" ];
         grammar = {
           scopeName = "source.ocaml";
@@ -285,8 +295,7 @@ let
       '';
     in
     self.lib.mkLanguage pkgs {
-      id = "ocaml";
-      inherit src source;
+      inherit id src source;
     };
 
   ocamlCheck =
@@ -412,13 +421,31 @@ in
               touch $out
             '';
 
-        ocaml-limits =
-          pkgs.runCommand "check-ocaml-limits" { nativeBuildInputs = [ pkgs.nodejs_24 ]; }
-            ''
-              node ${behaviourSources}/languages/ocaml/limits.check.ts ${ocaml}
-              touch $out
-            '';
+        ocaml-limits = pkgs.runCommand "check-ocaml-limits" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
+          node ${behaviourSources}/languages/ocaml/limits.check.ts ${ocaml}
+          touch $out
+        '';
 
+        # Two engines on one site (D63): an id, a name, aliases and libraries each.
+        ocaml-engines =
+          let
+            strings = mkOcamlEngine pkgs {
+              id = "ocaml-strings";
+              name = "OCaml with Astring";
+              aliases = [ "ml-strings" ];
+              libraries = [ pkgs.ocamlPackages.astring ];
+            };
+            regex = mkOcamlEngine pkgs {
+              id = "ocaml-regex";
+              name = "OCaml with Re";
+              aliases = [ "ml-regex" ];
+              libraries = [ pkgs.ocamlPackages.re ];
+            };
+          in
+          pkgs.runCommand "check-ocaml-engines" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
+            node ${behaviourSources}/languages/ocaml/engines.check.ts ${strings} ${regex}
+            touch $out
+          '';
       };
     };
 }
