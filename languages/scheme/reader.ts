@@ -36,10 +36,10 @@ export interface List extends Span {
   closed: boolean;
 }
 
-/** A datum after a quote, quasiquote, unquote or unquote-splicing mark. */
+/** A datum after a quote, quasiquote, unquote or unquote-splicing mark, or a datum label (`#0=`). */
 export interface Quoted extends Span {
   type: "quoted";
-  mark: "'" | "`" | "," | ",@";
+  mark: "'" | "`" | "," | ",@" | "#=";
   datum: Datum | undefined;
 }
 
@@ -53,8 +53,12 @@ export interface Read {
   errors: ReadError[];
 }
 
-const isSpace = (c: string) => c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\f";
-/** What ends a symbol or a number (Chibi's separators). */
+const isSpace = (c: string) =>
+  c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\f" || c === "\v";
+/**
+ * What ends a symbol or a number (Chibi's separators). Square brackets end one
+ * but are not parentheses: Chibi reads `[a` and `]` as symbols.
+ */
 const isDelimiter = (c: string) =>
   isSpace(c) ||
   c === "(" ||
@@ -103,7 +107,10 @@ export function read(text: string): Read {
       else if (c === ";") {
         while (i < n && text[i] !== "\n") i++;
       } else if (c === "#" && text[i + 1] === "|") blockComment();
-      else if (c === "#" && text[i + 1] === ";") {
+      else if (c === "#" && text[i + 1] === "!" && (text[i + 2] === " " || text[i + 2] === "/")) {
+        // A shebang line, which Chibi reads as a comment.
+        while (i < n && text[i] !== "\n") i++;
+      } else if (c === "#" && text[i + 1] === ";") {
         const start = i;
         i += 2;
         const datum = datumOrEnd();
@@ -133,14 +140,14 @@ export function read(text: string): Read {
   function datumOrEnd(): Datum | undefined {
     skip();
     const c = text[i];
-    if (c === undefined || c === ")" || c === "]") return undefined;
+    if (c === undefined || c === ")") return undefined;
     return datum();
   }
 
   function datum(): Datum {
     const start = i;
     const c = text[i] as string;
-    if (c === "(" || c === "[") return list(start, c, 1);
+    if (c === "(") return list(start, c, 1);
     if (c === "'" || c === "`") {
       i++;
       return quoted(start, c);
@@ -171,17 +178,18 @@ export function read(text: string): Read {
       error(start, i, `unexpected ${c}`);
       return { type: "atom", text: c, start, end: i };
     }
-    return atom(start);
+    const word = atom(start);
+    if (/^#\d+=$/.test(word.text)) return quoted(start, "#=");
+    return word;
   }
 
   function quoted(start: number, mark: Quoted["mark"]): Quoted {
     const inner = datumOrEnd();
-    if (inner === undefined) error(start, i, `nothing after ${mark}`);
+    if (inner === undefined) error(start, i, `nothing after ${mark === "#=" ? "the label" : mark}`);
     return { type: "quoted", mark, datum: inner, start, end: i };
   }
 
   function list(start: number, open: string, width: number): List {
-    const close = text[start] === "[" ? "]" : ")";
     i += width;
     const items: Datum[] = [];
     for (;;) {
@@ -191,12 +199,10 @@ export function read(text: string): Read {
         continue;
       }
       if (i >= n) {
-        error(start, start + width, `missing ${close} for this ${open}`);
+        error(start, start + width, `missing ) for this ${open}`);
         return { type: "list", open, items, closed: false, start, end: i };
       }
-      const closing = text[i];
       i++;
-      if (closing !== close) error(i - 1, i, `${closing} does not match the ${open} before it`);
       return { type: "list", open, items, closed: true, start, end: i };
     }
   }
@@ -244,6 +250,7 @@ export function read(text: string): Read {
   }
 
   function atom(start: number): Atom {
+    if (text[i] === "[" || text[i] === "]") i++; // a symbol's first character, even a separator
     while (i < n && !isDelimiter(text[i] as string)) {
       if (text[i] === "|") {
         // |...| inside a symbol
@@ -270,8 +277,8 @@ export function read(text: string): Read {
     skip();
     if (i >= n) break;
     const c = text[i];
-    if (c === ")" || c === "]") {
-      error(i, i + 1, `${c} with no open parenthesis`);
+    if (c === ")") {
+      error(i, i + 1, ") with no open parenthesis");
       i++;
       continue;
     }
@@ -321,14 +328,7 @@ export function* atoms(datum: Datum, quoted = false): Generator<{ atom: Atom; qu
     case "quoted": {
       if (!datum.datum) break;
       // A quote makes everything inside data; a quasiquote does so until an unquote.
-      const inner =
-        datum.mark === "'"
-          ? true
-          : datum.mark === "`"
-            ? true
-            : datum.mark === "," || datum.mark === ",@"
-              ? false
-              : quoted;
+      const inner = datum.mark === "#=" ? quoted : datum.mark === "'" || datum.mark === "`";
       yield* atoms(datum.datum, inner);
       break;
     }

@@ -16,14 +16,31 @@ describe("read", () => {
       '#\\( #\\space #\\x41 #(1 2) #u8(1 2) #0=(a . #0#) #!fold-case #true #e1.5 "a\\"b"';
     const result = read(text);
     expect(result.errors).toEqual([]);
-    expect(result.forms).toHaveLength(11);
+    expect(result.forms).toHaveLength(10);
   });
 
-  it("keeps brackets, strings and bars from ending a form", () => {
-    const text = '(f "a)" |b c| #\\) [x])';
+  it("keeps strings, characters and bars from ending a form", () => {
+    const text = '(f "a)" |b c| #\\) #\\()';
     const result = read(text);
     expect(result.errors).toEqual([]);
     expect(spans(text)).toEqual([text]);
+  });
+
+  it("reads square brackets as Chibi does: symbols, not parentheses", () => {
+    const text = "(let ([a 1]) a)";
+    const { errors, forms } = read(text);
+    expect(errors).toEqual([]);
+    expect(forms).toHaveLength(1);
+    const [form] = forms;
+    expect(form).toMatchObject({ type: "list", closed: true });
+    expect((form as { items: unknown[] }).items).toHaveLength(3);
+  });
+
+  it("reads a datum label with its datum, and a shebang line as a comment", () => {
+    const text = "#!/usr/bin/env chibi-scheme\n#0=(a . #0#) (b)";
+    const { errors, forms } = read(text);
+    expect(errors).toEqual([]);
+    expect(forms.map((f) => text.slice(f.start, f.end))).toEqual(["#0=(a . #0#)", "(b)"]);
   });
 
   it("reports an unclosed list at its opening parenthesis", () => {
