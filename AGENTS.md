@@ -107,6 +107,7 @@ with or without a framework; Solid and Astro get integrations of their own.
 - Done: renderers of a package's own that link ranges and hear what is linked and marked
   (D53).
 - Done: `activate()` on the element, the language server without a run (D54).
+- Done: Solid 2 for the Solid front end, the element and the consuming site, written to its idioms (D55).
 - Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules

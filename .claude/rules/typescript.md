@@ -13,6 +13,10 @@ paths:
   properties. Node runs the files directly (type stripping), so imports name the `.ts` file.
 - **No framework in `packages/protocol`, `core`, `frame`, `worker`, `conformance`, `build`.**
   Solid lives only in `packages/solid` and `packages/element`. React never.
+- **Solid 2, not 1** (`docs/plan.md` D55). Check an API against
+  `node_modules/solid-js/CHEATSHEET.md` before using it: effects take a compute and an apply
+  function, writes never happen in a component body or a compute, async is a memo under
+  `<Loading>`, and `solid-js/web` is `@solidjs/web`.
 - **Untrusted data is validated before use** with `packages/protocol/schema.ts`: every
   message from a frame or worker, every output item, every manifest. Never zod (it probes
   `new Function`, which the CSP reports).

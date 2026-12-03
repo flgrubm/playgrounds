@@ -348,13 +348,13 @@ fallback" with the reason.
     headers as data.
   - State is exposed as small observable stores, so it stays framework-free.
   - Built by Nix into one ES module, plus the frame documents.
-- **`@playgrounds/solid`**: Solid 1.9 components (`<Playground>`, `<Editor>`, `<Outputs>`,
+- **`@playgrounds/solid`**: Solid 2 components (D55) (`<Playground>`, `<Editor>`, `<Outputs>`,
   one per item kind) and a headless `createPlayground()` returning signals.
-  - Shipped as **source** with `solid-js` a peer dependency, so a Solid site uses its own Solid
-    and builds its own panes.
+  - Shipped as **source** with `solid-js` and `@solidjs/web` peer dependencies, so a Solid
+    site uses its own Solid and builds its own panes.
   - Written to Solid's rules: read props, never destructure; components
     run once; `<Show>`/`<For>`.
-  - Renders a static shell on the server; workers and the editor start in `onMount`.
+  - Renders a static shell on the server; workers and the editor start in `onSettled`.
 - **`<code-playground>`**: the Solid UI with Solid bundled inside, as a custom element with a
   shadow root, for any page, apps included.
   - Attributes: `language`, `src` (a package base URL), `output`, `readonly`, `storage-key`.
@@ -371,7 +371,7 @@ fallback" with the reason.
 
 - **Solid 1.9 for now (2026-11-30).** `solid-js` 2.0.4 is published, but under the 14-day age
   gate, and Astro's Solid integration does not accept 2.x yet. The UI is written to 1.9's
-  rules and ports once both 2.x and the integration have aged.
+  rules and ports once both 2.x and the integration have aged. Superseded by D55.
 - **The element's size (2026-11-30):** 845 kB, 237 kB gzipped, for CodeMirror, the LSP client,
   Shiki's core and regex engine, Solid and the core. Loading the LSP client and its Markdown
   renderer only on activation would cut it (O11).
@@ -2410,6 +2410,49 @@ editor to the language server, running no output and firing no `playground-items
 once both are done, and waits for the element to connect if called before. It is what a
 check-only package's Activate button does, and `createPlayground().activate()` already did it.
 D5 holds: a host calls it on a reader's action.
+
+### D55. Solid 2 (2026-12-03)
+The Solid front end and the element move to Solid 2, written to its idioms, asked for by the
+author, who set aside the 14-day age gate for this change: `solid-js` and `@solidjs/web`
+2.0.4 (peer dependencies of the npm package), `@solidjs/vite-plugin` 3.0.1 (Solid's compiler,
+in place of `vite-plugin-solid`) for the element, and `@astrojs/solid-js` 8.0.0 in the
+consuming site. JSX types come from `@solidjs/web` (`jsxImportSource`).
+
+- **The playground's state stays signals** that the registry's and the engine's callbacks
+  write (`language()`, `failure()`, `state()`, items, statuses), not async memos: a page's own
+  calls (`el.items()`, `el.declaredOutputs()`) read it at any time, and in Solid 2 a pending
+  async value read outside a tracking scope throws. `language` was a `Resource`; it is an
+  accessor, and `failure()` says why a package could not load.
+- **A write reaches readers at the next flush.** The playground keeps each output's items and
+  status as written (`keyed` in `create-playground.ts`), so `onItems` reports the items a run
+  just wrote, not the last flushed ones.
+- **Async in components is an async memo under `<Loading>`:** a code item's highlighting
+  (plain text meanwhile), a graph's layout ("Laying out the graph…"), a renderer's module.
+  A component that acts on the loaded value (a renderer's frame, the highlighted code's
+  mappings) sits inside the boundary, so nothing outside it waits.
+- **Effects are split:** reads in the compute function, writes and the DOM in the apply
+  function, which returns its cleanup. Memos with `equals` replace the effects that compared
+  a key by hand; `onSettled` replaces `onMount`; classes are `class` arrays and objects;
+  `aria-selected` is the string `"true"` or `"false"`, since `false` now removes an attribute.
+- **`<Playground>` reads the props that make the playground once,** in `untrack`, which says
+  so: its language, code, files, registry, storage and callbacks. An editor keeps the
+  reader's text, and a new language is a new playground. `keymap`, `outputs` and `class`
+  follow their props.
+- **The element** applies marks and binds panes in `onSettled`: a write from a component body
+  is an error in Solid 2.
+- **Workarounds removed:**
+  - The `on:` listeners for `mouseover`, `focusin` and `focusout`. Solid 1 delegated events
+    to the document, which a move inside a shadow root never reached; Solid 2 delegates to
+    the render's container, inside the shadow root.
+  - The renderer item's draw counter (D53): the draw is an effect whose cleanup closes a frame
+    that a newer module overtook.
+- **Workarounds kept:** the CSP hash of Solid's hydration script in `tests/consumer` (Astro 7.4
+  still does not hash it; the hash changed with `@solidjs/web`), and the guard that destroys an
+  editor made after its owner went.
+- **Checked:** the unit tests, the browser tests in three browsers, the consuming site with two
+  islands on one page (`@astrojs/solid-js` 8.0.0 is reported to hydrate only the first; both
+  run, each with one playground), and a development build of the element on every test page,
+  which reports none of Solid's diagnostics.
 
 ## 4. Repository layout
 

@@ -140,9 +140,11 @@ installs it from the store:
 
 3. In Astro, add `playgrounds({ dir, base: "/playgrounds/" })` from `playgrounds/astro`, with
    `dir` the built playgrounds directory. Fences such as ` ```ocaml playground ` become
-   playgrounds, with Sätteri (Astro 7's default) or the unified processor. In a Solid island:
+   playgrounds, with Sätteri (Astro 7's default) or the unified processor. In a Solid island
+   (Solid 2: `solid-js`, `@solidjs/web` and `@astrojs/solid-js` 8):
    `<Playground client:visible language="ocaml" code="…" />`. Its `base` prop sets where
-   the playgrounds are (default `/playgrounds/`).
+   the playgrounds are (default `/playgrounds/`). The props that make the playground
+   (language, code, files) are read once.
 4. Add `precompute` to a fence (` ```ocaml playground precompute `), or `precompute: "all"` to
    the integration's options, and its outputs are computed when the site builds: readers see
    them before any engine downloads. Other static sites run
