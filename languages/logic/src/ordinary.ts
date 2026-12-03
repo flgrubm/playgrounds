@@ -17,6 +17,7 @@ import type { Doc } from "./document.ts";
 import { treeOf, inferencesOf } from "./derivation.ts";
 import {
   code,
+  diagnosticsOf,
   failureItems,
   kripkeItems,
   structureItems,
@@ -36,6 +37,7 @@ import {
   releaseSessions,
   resetSessions,
 } from "./steps.ts";
+import { remembered } from "./remembered.ts";
 import type { Context, Produced, Suite, TokenDoc } from "./suite.ts";
 import { logic as vocabulary } from "./fragments.ts";
 import {
@@ -212,20 +214,25 @@ const adapter: Adapter = {
   },
 };
 
-/** Starts a search for the cell's sequent and runs it. */
-function decide(doc: Doc, logic: string) {
-  const statement = statementOf(doc, logic);
-  const started = call<Started<View>>(() => deduxit.start("ordinary", statement, logic, SETTINGS));
-  const closed = call<Started<View>>(() =>
-    deduxit.close("ordinary", JSON.stringify(started.session), 0, SETTINGS),
-  );
-  return {
-    statement,
-    session: JSON.stringify(closed.session),
-    view: closed.view,
-    outcome: closed.outcome as Outcome,
-  };
-}
+/** Starts a search for the cell's sequent and runs it; Run's outputs share the last one. */
+const decide = remembered(
+  (doc: Doc, logic: string) => `${logic}\n${doc.body}`,
+  (doc: Doc, logic: string) => {
+    const statement = statementOf(doc, logic);
+    const started = call<Started<View>>(() =>
+      deduxit.start("ordinary", statement, logic, SETTINGS),
+    );
+    const closed = call<Started<View>>(() =>
+      deduxit.close("ordinary", JSON.stringify(started.session), 0, SETTINGS),
+    );
+    return {
+      statement,
+      session: JSON.stringify(closed.session),
+      view: closed.view,
+      outcome: closed.outcome as Outcome,
+    };
+  },
+);
 
 function proofTree(session: string): Tree | undefined {
   const drawn = attempt(() => deduxit.ordinary_draw(session, SETTINGS));
@@ -233,30 +240,57 @@ function proofTree(session: string): Tree | undefined {
   return treeOf(inferencesOf(descriptionOf(drawn)));
 }
 
+/** Run's verdict: one line (D56). */
 async function run({ doc, fragment }: Context): Promise<Produced> {
   const found = attempt(() => decide(doc, fragment));
   if (found instanceof Failure) return { status: "error", items: failureItems(found, doc) };
+  return { status: "ok", items: [text(verdictLine(found.outcome, logicName(fragment)))] };
+}
+
+/** Run's proof: the derivation found, as a tree. */
+async function proof({ doc, fragment }: Context): Promise<Produced> {
+  const found = attempt(() => decide(doc, fragment));
+  if (found instanceof Failure) return { status: "error", items: diagnosticsOf(found, doc) };
   const { outcome, session, view } = found;
-  const items: Item[] = [text(verdictLine(outcome, logicName(fragment)))];
-  if (outcome.verdict === "valid") {
-    const proof = view.inferences.length > 0 ? proofTree(session) : undefined;
-    if (proof) items.push(tree(proof));
-    else items.push(text("the proof is a clausal one from the SAT solver, which has no drawing"));
-  } else if (outcome.verdict === "not_valid") {
-    if (outcome.countermodel) {
-      const model = outcome.countermodel.model;
-      items.push(...kripkeItems(model));
-      const drawing = attempt(() =>
-        deduxit.ordinary_model_drawing(JSON.stringify(outcome), SETTINGS),
-      );
-      if (!(drawing instanceof Failure)) items.splice(1, 0, text(descriptionOf(drawing)));
-    } else if (outcome.structure) {
-      items.push(
-        text(`a finite structure of ${outcome.structure.structure.size} elements refutes it`),
-      );
-      items.push(...structureItems(outcome.structure.structure));
-    }
-  }
+  if (outcome.verdict !== "valid")
+    return {
+      status: "ok",
+      items: [text(`no proof: ${verdictLine(outcome, logicName(fragment))}`)],
+    };
+  const drawn = view.inferences.length > 0 ? proofTree(session) : undefined;
+  return {
+    status: "ok",
+    items: [
+      drawn
+        ? tree(drawn)
+        : text("the proof is a clausal one from the SAT solver, which has no drawing"),
+    ],
+  };
+}
+
+/** Run's countermodel: a Kripke model or a finite structure that refutes the sequent. */
+async function countermodel({ doc, fragment }: Context): Promise<Produced> {
+  const found = attempt(() => decide(doc, fragment));
+  if (found instanceof Failure) return { status: "error", items: diagnosticsOf(found, doc) };
+  const { outcome } = found;
+  if (outcome.verdict !== "not_valid")
+    return {
+      status: "ok",
+      items: [text(`no countermodel: ${verdictLine(outcome, logicName(fragment))}`)],
+    };
+  const items: Item[] = [];
+  if (outcome.countermodel) {
+    const drawing = attempt(() =>
+      deduxit.ordinary_model_drawing(JSON.stringify(outcome), SETTINGS),
+    );
+    if (!(drawing instanceof Failure)) items.push(text(descriptionOf(drawing)));
+    items.push(...kripkeItems(outcome.countermodel.model));
+  } else if (outcome.structure) {
+    items.push(
+      text(`a finite structure of ${outcome.structure.structure.size} elements refutes it`),
+      ...structureItems(outcome.structure.structure),
+    );
+  } else items.push(text("deduxit found no countermodel to show"));
   return { status: "ok", items };
 }
 
@@ -385,7 +419,16 @@ export const ordinary: Suite = {
   vocabulary,
   tokens,
   check,
-  produce: { run, steps, table: truthTable, tableau, drawing, export: exports },
+  produce: {
+    run,
+    proof,
+    countermodel,
+    steps,
+    table: truthTable,
+    tableau,
+    drawing,
+    export: exports,
+  },
   action: ({ action, args }) => act(action, args),
   release: releaseSessions,
   reset: resetSessions,

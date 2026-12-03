@@ -17,7 +17,8 @@ import type { Item } from "../../../packages/protocol/index.ts";
 import type { Doc } from "./document.ts";
 import { inferencesOf, treeOf } from "./derivation.ts";
 import { calculus as vocabulary } from "./fragments.ts";
-import { code, failureItems, svg, text, tree } from "./items.ts";
+import { code, diagnosticsOf, failureItems, svg, text, tree } from "./items.ts";
+import { remembered } from "./remembered.ts";
 import {
   act,
   type Adapter,
@@ -156,44 +157,55 @@ function start(doc: Doc, calculus: string) {
   );
 }
 
+/** The search's answer for the cell, or why the calculus has none; Run's outputs share the last. */
+const searched = remembered(
+  (doc: Doc, calculus: string) => `${calculus}\n${doc.body}`,
+  (doc: Doc, calculus: string) => {
+    const started = start(doc, calculus);
+    const goal = started.view.goals[0]?.goal ?? 0;
+    const closed = attempt(() =>
+      call<Started<RulesView>>(() =>
+        deduxit.close("rules", JSON.stringify(started.session), goal, SETTINGS),
+      ),
+    );
+    if (closed instanceof Failure) {
+      if (closed.code === "not_applicable") return { searchless: true as const };
+      throw closed;
+    }
+    return { closed };
+  },
+);
+
+/** The verdict's line for a search's outcome. */
+function verdictOf(outcome: Outcome, calculus: string): string {
+  if (outcome.verdict === "valid") return `derivable in ${calculus}`;
+  return outcome.verdict === "not_valid"
+    ? `not derivable in ${calculus}`
+    : `unknown in ${calculus}: the ${outcome.reason?.kind.replaceAll("_", " ") ?? "bound"} was reached`;
+}
+
+const searchless = (calculus: string) =>
+  `${calculus} has no proof search here: build the derivation with the steps output`;
+
+/** Run's verdict: one line (D56). */
 async function run({ doc, fragment }: Context): Promise<Produced> {
-  const started = attempt(() => start(doc, fragment));
-  if (started instanceof Failure) return { status: "error", items: failureItems(started, doc) };
-  const goal = started.view.goals[0]?.goal ?? 0;
-  const closed = attempt(() =>
-    call<Started<RulesView>>(() =>
-      deduxit.close("rules", JSON.stringify(started.session), goal, SETTINGS),
-    ),
-  );
-  if (closed instanceof Failure) {
-    if (closed.code === "not_applicable")
-      return {
-        status: "ok",
-        items: [
-          text(`${fragment} has no proof search here: build the derivation with the steps output`),
-        ],
-      };
-    return { status: "error", items: failureItems(closed, doc) };
-  }
-  const outcome = closed.outcome as Outcome;
+  const found = attempt(() => searched(doc, fragment));
+  if (found instanceof Failure) return { status: "error", items: failureItems(found, doc) };
+  if ("searchless" in found) return { status: "ok", items: [text(searchless(fragment))] };
+  return { status: "ok", items: [text(verdictOf(found.closed.outcome as Outcome, fragment))] };
+}
+
+/** Run's proof: the derivation the search found, as a tree. */
+async function proof({ doc, fragment }: Context): Promise<Produced> {
+  const found = attempt(() => searched(doc, fragment));
+  if (found instanceof Failure) return { status: "error", items: diagnosticsOf(found, doc) };
+  if ("searchless" in found) return { status: "ok", items: [text(searchless(fragment))] };
+  const outcome = found.closed.outcome as Outcome;
   if (outcome.verdict !== "valid")
-    return {
-      status: "ok",
-      items: [
-        text(
-          outcome.verdict === "not_valid"
-            ? `not derivable in ${fragment}`
-            : `unknown in ${fragment}: the ${outcome.reason?.kind.replaceAll("_", " ") ?? "bound"} was reached`,
-        ),
-      ],
-    };
-  const items: Item[] = [text(`derivable in ${fragment}`)];
-  const drawn = attempt(() => deduxit.rules_draw(JSON.stringify(closed.session), SETTINGS));
-  if (!(drawn instanceof Failure)) {
-    const proof = treeOf(inferencesOf(descriptionOf(drawn)));
-    if (proof) items.push(tree(proof));
-  }
-  return { status: "ok", items };
+    return { status: "ok", items: [text(`no proof: ${verdictOf(outcome, fragment)}`)] };
+  const drawn = attempt(() => deduxit.rules_draw(JSON.stringify(found.closed.session), SETTINGS));
+  const tree_ = drawn instanceof Failure ? undefined : treeOf(inferencesOf(descriptionOf(drawn)));
+  return { status: "ok", items: [tree_ ? tree(tree_) : text("the derivation has no drawing")] };
 }
 
 async function steps({ doc, fragment }: Context): Promise<Produced> {
@@ -263,7 +275,7 @@ export const calculusSuite: Suite = {
   vocabulary,
   tokens,
   check,
-  produce: { run, steps, drawing, fitch, export: exports },
+  produce: { run, proof, steps, drawing, fitch, export: exports },
   action: ({ action, args }) => act(action, args),
   release: releaseSessions,
   reset: resetSessions,

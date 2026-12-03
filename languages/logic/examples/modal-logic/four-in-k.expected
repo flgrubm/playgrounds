@@ -1,4 +1,5 @@
 not valid in K
+no proof: not valid in K
 A Kripke model of 3 worlds. An arrow points from a world to a world it sees.
 World 0, the model's world, forces nothing; it sees world 1.
 World 1 forces p; it sees world 2.

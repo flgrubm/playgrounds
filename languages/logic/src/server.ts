@@ -20,7 +20,7 @@ import {
 import { calculusSuite } from "./calculus.ts";
 import { type Doc, lineStarts, offsetAt, parseDocument } from "./document.ts";
 import { resolve } from "./fragments.ts";
-import { diagnosticOf, failureItems, text } from "./items.ts";
+import { diagnosticOf, diagnosticsOf, failureItems, text } from "./items.ts";
 import { lambda } from "./lambda.ts";
 import { linear } from "./linear.ts";
 import { modal } from "./modal.ts";
@@ -172,15 +172,20 @@ async function start(): Promise<void> {
         output.id,
         async ({ document, emit }) => {
           const { doc, chosen } = named(document);
+          // Run's other outputs (D56) leave the error and the prompt to `run`.
+          const beside = output.id !== "run" && output.triggers.includes("run");
           if ("failure" in chosen)
-            return { status: "error" as const, items: failureItems(chosen.failure, doc) };
+            return {
+              status: "error" as const,
+              items: (beside ? diagnosticsOf : failureItems)(chosen.failure, doc),
+            };
           const handler = suite.produce[output.id];
           if (!handler)
             return { status: "error" as const, items: [text(`no output ${output.id}`)] };
           if (doc.empty)
             return {
               status: "ok" as const,
-              items: [text("write a sequent, then run again")],
+              items: beside ? [] : [text("write a sequent, then run again")],
             };
           return handler({ doc, fragment: chosen.fragment, emit });
         },

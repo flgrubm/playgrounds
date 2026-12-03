@@ -77,6 +77,14 @@ export function failureItems(failure: Failure, doc: Doc): Item[] {
   ];
 }
 
+/**
+ * What an output that Run produces besides `run` shows for a cell deduxit
+ * refused: the diagnostics alone, since the verdict says the error (D56).
+ */
+export function diagnosticsOf(failure: Failure, doc: Doc): Item[] {
+  return [{ kind: KIND.diagnostics, data: [diagnosticOf(failure, doc)] }];
+}
+
 /** A Kripke model as a graph (an arrow from a world to a world it sees) and a table. */
 export function kripkeItems(model: Kripke): Item[] {
   const label = (i: number, atoms: string[]) =>

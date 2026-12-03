@@ -14,7 +14,8 @@ import type { Item } from "../../../packages/protocol/index.ts";
 import type { Doc } from "./document.ts";
 import { inferencesOf, treeOf } from "./derivation.ts";
 import { linearLogic as vocabulary } from "./fragments.ts";
-import { code, failureItems, svg, text, tree } from "./items.ts";
+import { code, diagnosticsOf, failureItems, svg, text, tree } from "./items.ts";
+import { remembered } from "./remembered.ts";
 import {
   act,
   type Adapter,
@@ -184,23 +185,27 @@ const adapter: Adapter = {
   },
 };
 
-function decide(doc: Doc, mode: string) {
-  const statement = statementOf(doc, mode);
-  const started = call<Started<View>>(() => deduxit.start("linear", statement, mode, SETTINGS));
-  const closed = call<Started<View>>(() =>
-    deduxit.close("linear", JSON.stringify(started.session), 0, SETTINGS),
-  );
-  return {
-    statement,
-    session: JSON.stringify(closed.session),
-    view: closed.view,
-    outcome: closed.outcome as Outcome & {
-      fragment?: string;
-      engine?: string;
-      sequent?: { atoms: string[] };
-    },
-  };
-}
+/** Searches for a proof of the cell's sequent; Run's outputs share the last search. */
+const decide = remembered(
+  (doc: Doc, mode: string) => `${mode}\n${doc.body}`,
+  (doc: Doc, mode: string) => {
+    const statement = statementOf(doc, mode);
+    const started = call<Started<View>>(() => deduxit.start("linear", statement, mode, SETTINGS));
+    const closed = call<Started<View>>(() =>
+      deduxit.close("linear", JSON.stringify(started.session), 0, SETTINGS),
+    );
+    return {
+      statement,
+      session: JSON.stringify(closed.session),
+      view: closed.view,
+      outcome: closed.outcome as Outcome & {
+        fragment?: string;
+        engine?: string;
+        sequent?: { atoms: string[] };
+      },
+    };
+  },
+);
 
 const modeName = (mode: string) =>
   mode === "lambek"
@@ -241,22 +246,29 @@ function refutationLine(outcome: Outcome & { sequent?: { atoms: string[] } }): s
   return `refuted (${r.kind.replaceAll("_", " ")}${rest ? `: ${rest}` : ""})`;
 }
 
+/** Run's verdict: one line, and why the sequent is unprovable where deduxit says (D56). */
 async function run({ doc, fragment }: Context): Promise<Produced> {
   const found = attempt(() => decide(doc, fragment));
   if (found instanceof Failure) return { status: "error", items: failureItems(found, doc) };
-  const { outcome, session } = found;
+  const { outcome } = found;
   const items: Item[] = [text(verdictLine(outcome, fragment))];
-  if (outcome.verdict === "proved") {
-    const drawn = attempt(() => callText(() => deduxit.draw(session, SETTINGS)));
-    if (!(drawn instanceof Failure)) {
-      const proof = treeOf(inferencesOf(descriptionOf(drawn)));
-      if (proof) items.push(tree(proof));
-    }
-  } else if (outcome.verdict === "unprovable") {
+  if (outcome.verdict === "unprovable") {
     const why = refutationLine(outcome);
     if (why) items.push(text(why));
   }
   return { status: "ok", items };
+}
+
+/** Run's proof: the derivation found, as a tree. */
+async function proof({ doc, fragment }: Context): Promise<Produced> {
+  const found = attempt(() => decide(doc, fragment));
+  if (found instanceof Failure) return { status: "error", items: diagnosticsOf(found, doc) };
+  const { outcome, session } = found;
+  if (outcome.verdict !== "proved")
+    return { status: "ok", items: [text(`no proof: ${verdictLine(outcome, fragment)}`)] };
+  const drawn = attempt(() => callText(() => deduxit.draw(session, SETTINGS)));
+  const tree_ = drawn instanceof Failure ? undefined : treeOf(inferencesOf(descriptionOf(drawn)));
+  return { status: "ok", items: [tree_ ? tree(tree_) : text("the proof has no drawing")] };
 }
 
 async function steps({ doc, fragment }: Context): Promise<Produced> {
@@ -330,7 +342,7 @@ export const linear: Suite = {
   vocabulary,
   tokens,
   check,
-  produce: { run, steps, net, term: lambdaTerm, drawing, export: exports },
+  produce: { run, proof, steps, net, term: lambdaTerm, drawing, export: exports },
   action: ({ action, args }) => act(action, args),
   release: releaseSessions,
   reset: resetSessions,

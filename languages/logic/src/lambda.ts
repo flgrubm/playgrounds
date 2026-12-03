@@ -16,7 +16,8 @@ import type { Item } from "../../../packages/protocol/index.ts";
 import type { Doc } from "./document.ts";
 import { inferencesOf, treeOf } from "./derivation.ts";
 import { lambda as vocabulary } from "./fragments.ts";
-import { code, failureItems, kripkeItems, svg, text, tree } from "./items.ts";
+import { code, diagnosticsOf, failureItems, kripkeItems, svg, text, tree } from "./items.ts";
+import { remembered } from "./remembered.ts";
 import type { Context, Produced, Suite, TokenDoc } from "./suite.ts";
 import {
   attempt,
@@ -133,6 +134,15 @@ function typingOf(term: string, calculus: string): string {
   return callText(() => deduxit.lambda_check(typed, SETTINGS));
 }
 
+/** The search for a term of a type; Run's outputs share the last one. */
+const inhabit = remembered(
+  (type: string) => type,
+  (type: string) =>
+    call<{ verdict: string; term?: TermDoc; countermodel?: { model: Kripke } }>(() =>
+      deduxit.lambda_inhabit(type, SETTINGS),
+    ),
+);
+
 /** What a cell's task is, as the typing derivation and the checked term. */
 function derivationOf(doc: Doc, calculus: string): { typing: string } | { message: string } {
   const task = read(doc, calculus);
@@ -140,9 +150,7 @@ function derivationOf(doc: Doc, calculus: string): { typing: string } | { messag
     const typing = attempt(() => typingOf(task.term, calculus));
     return typing instanceof Failure ? { message: typing.message } : { typing };
   }
-  const found = call<{ verdict: string; term?: unknown }>(() =>
-    deduxit.lambda_inhabit(task.type, SETTINGS),
-  );
+  const found = inhabit(task.type);
   if (found.verdict !== "inhabited" || !found.term)
     return { message: "the type has no term to draw" };
   return { typing: callText(() => deduxit.lambda_check(JSON.stringify(found.term), SETTINGS)) };
@@ -183,11 +191,7 @@ async function run({ doc, fragment }: Context): Promise<Produced> {
     }
     return { status: "ok", items };
   }
-  const found = attempt(() =>
-    call<{ verdict: string; term?: TermDoc; countermodel?: { model: Kripke } }>(() =>
-      deduxit.lambda_inhabit(task.type, SETTINGS),
-    ),
-  );
+  const found = attempt(() => inhabit(task.type));
   if (found instanceof Failure) return { status: "error", items: failureItems(found, doc) };
   if (found.verdict === "inhabited") {
     items.push(text(`inhabited: ${found.term?.judgement ?? ""}`));
@@ -207,7 +211,6 @@ async function run({ doc, fragment }: Context): Promise<Produced> {
     }
   } else if (found.verdict === "empty") {
     items.push(text("empty: no term has this type"));
-    if (found.countermodel) items.push(...kripkeItems(found.countermodel.model));
   } else items.push(text(`undecided: ${found.verdict.replaceAll("_", " ")}`));
   return { status: "ok", items };
 }
@@ -264,9 +267,34 @@ function exports({ doc, fragment }: Context): Produced {
   return { status: "ok", items };
 }
 
+/** Run's countermodel: for a type without terms, the Kripke model that shows it (D56). */
+async function countermodel({ doc, fragment }: Context): Promise<Produced> {
+  const task = attempt(() => read(doc, fragment));
+  if (task instanceof Failure) return { status: "error", items: diagnosticsOf(task, doc) };
+  if (task.kind === "term")
+    return {
+      status: "ok",
+      items: [text("no countermodel: a countermodel is for a type without terms")],
+    };
+  const found = attempt(() => inhabit(task.type));
+  if (found instanceof Failure) return { status: "error", items: diagnosticsOf(found, doc) };
+  if (found.verdict !== "empty" || !found.countermodel)
+    return {
+      status: "ok",
+      items: [
+        text(
+          found.verdict === "inhabited"
+            ? "no countermodel: the type has a term"
+            : `no countermodel: ${found.verdict.replaceAll("_", " ")}`,
+        ),
+      ],
+    };
+  return { status: "ok", items: kripkeItems(found.countermodel.model) };
+}
+
 export const lambda: Suite = {
   vocabulary,
   tokens,
   check,
-  produce: { run, steps, derivation, drawing, export: exports },
+  produce: { run, countermodel, steps, derivation, drawing, export: exports },
 };

@@ -73,14 +73,27 @@ let
       );
     };
 
-  run =
-    carries:
-    output {
-      id = "run";
-      title = "Result";
-      trigger = "run";
-      inherit carries;
-    };
+  # Run's outputs (D56): the verdict, and beside it the evidence, each a pane.
+  run = output {
+    id = "run";
+    title = "Verdict";
+    trigger = "run";
+  };
+  proof = output {
+    id = "proof";
+    title = "Proof";
+    trigger = "run";
+    carries = [ "tree" ];
+  };
+  countermodel = output {
+    id = "countermodel";
+    title = "Countermodel";
+    trigger = "run";
+    carries = [
+      "graph"
+      "table"
+    ];
+  };
   steps = output {
     id = "steps";
     title = "Step by step";
@@ -107,11 +120,9 @@ let
       scope = "source.deduxit.logic";
       fragment = "classical";
       outputs = [
-        (run [
-          "tree"
-          "graph"
-          "table"
-        ])
+        run
+        proof
+        countermodel
         steps
         (output {
           id = "table";
@@ -164,7 +175,8 @@ let
       scope = "source.deduxit.linear-logic";
       fragment = "classical";
       outputs = [
-        (run [ "tree" ])
+        run
+        proof
         steps
         (output {
           id = "net";
@@ -217,13 +229,11 @@ let
       scope = "source.deduxit.modal-logic";
       fragment = "K";
       outputs = [
-        (run [
-          "tree"
-          "graph"
-          "table"
-        ])
+        run
+        proof
+        countermodel
         drawing
-        (export)
+        export
       ];
       examples = [
         {
@@ -255,10 +265,8 @@ let
       scope = "source.deduxit.lambda";
       fragment = "system-f";
       outputs = [
-        (run [
-          "graph"
-          "table"
-        ])
+        (run // { title = "Result"; })
+        countermodel
         (output {
           id = "steps";
           title = "Reduction";
@@ -310,7 +318,8 @@ let
       scope = "source.deduxit.calculus";
       fragment = "NK";
       outputs = [
-        (run [ "tree" ])
+        run
+        proof
         steps
         drawing
         (output {

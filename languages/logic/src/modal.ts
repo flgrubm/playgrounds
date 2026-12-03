@@ -14,7 +14,8 @@ import type { Item } from "../../../packages/protocol/index.ts";
 import type { Doc } from "./document.ts";
 import { inferencesOf, treeOf } from "./derivation.ts";
 import { modalLogic as vocabulary } from "./fragments.ts";
-import { code, failureItems, kripkeItems, svg, text, tree } from "./items.ts";
+import { code, diagnosticsOf, failureItems, kripkeItems, svg, text, tree } from "./items.ts";
+import { remembered } from "./remembered.ts";
 import type { Context, Produced, Suite, TokenDoc } from "./suite.ts";
 import {
   attempt,
@@ -61,12 +62,14 @@ function check(doc: Doc, system: string): Failure | undefined {
   return result instanceof Failure ? result : undefined;
 }
 
-function decide(doc: Doc, system: string) {
-  const outcome = call<Outcome & { derivation?: unknown }>(() =>
-    deduxit.modal_decide(statementOf(doc, system), SETTINGS),
-  );
-  return outcome;
-}
+/** Decides the cell's sequent in a system; Run's outputs share the last answer. */
+const decide = remembered(
+  (doc: Doc, system: string) => `${system}\n${doc.body}`,
+  (doc: Doc, system: string) =>
+    call<Outcome & { derivation?: unknown }>(() =>
+      deduxit.modal_decide(statementOf(doc, system), SETTINGS),
+    ),
+);
 
 function verdictLine(outcome: Outcome, system: string): string {
   switch (outcome.verdict) {
@@ -81,20 +84,38 @@ function verdictLine(outcome: Outcome, system: string): string {
   }
 }
 
+/** Run's verdict: one line (D56). */
 async function run({ doc, fragment }: Context): Promise<Produced> {
   const outcome = attempt(() => decide(doc, fragment));
   if (outcome instanceof Failure) return { status: "error", items: failureItems(outcome, doc) };
-  const items: Item[] = [text(verdictLine(outcome, fragment))];
+  return { status: "ok", items: [text(verdictLine(outcome, fragment))] };
+}
+
+/** Run's proof: the derivation in the system's labelled calculus, as a tree. */
+async function proof({ doc, fragment }: Context): Promise<Produced> {
+  const outcome = attempt(() => decide(doc, fragment));
+  if (outcome instanceof Failure) return { status: "error", items: diagnosticsOf(outcome, doc) };
+  if (outcome.verdict !== "valid")
+    return { status: "ok", items: [text(`no proof: ${verdictLine(outcome, fragment)}`)] };
   const drawn = attempt(() =>
     callText(() => deduxit.modal_draw(JSON.stringify(outcome), SETTINGS)),
   );
-  if (outcome.verdict === "valid" && !(drawn instanceof Failure)) {
-    const proof = treeOf(inferencesOf(descriptionOf(drawn)));
-    if (proof) items.push(tree(proof));
-  } else if (outcome.verdict === "not_valid" && outcome.countermodel) {
-    if (!(drawn instanceof Failure)) items.push(text(descriptionOf(drawn)));
-    items.push(...kripkeItems(outcome.countermodel.model));
-  }
+  const found = drawn instanceof Failure ? undefined : treeOf(inferencesOf(descriptionOf(drawn)));
+  return { status: "ok", items: [found ? tree(found) : text("the derivation has no drawing")] };
+}
+
+/** Run's countermodel: a Kripke model of the system that refutes the sequent. */
+async function countermodel({ doc, fragment }: Context): Promise<Produced> {
+  const outcome = attempt(() => decide(doc, fragment));
+  if (outcome instanceof Failure) return { status: "error", items: diagnosticsOf(outcome, doc) };
+  if (outcome.verdict !== "not_valid" || !outcome.countermodel)
+    return { status: "ok", items: [text(`no countermodel: ${verdictLine(outcome, fragment)}`)] };
+  const items: Item[] = [];
+  const drawn = attempt(() =>
+    callText(() => deduxit.modal_draw(JSON.stringify(outcome), SETTINGS)),
+  );
+  if (!(drawn instanceof Failure)) items.push(text(descriptionOf(drawn)));
+  items.push(...kripkeItems(outcome.countermodel.model));
   return { status: "ok", items };
 }
 
@@ -131,5 +152,5 @@ export const modal: Suite = {
   vocabulary,
   tokens,
   check,
-  produce: { run, drawing, export: exports },
+  produce: { run, proof, countermodel, drawing, export: exports },
 };
