@@ -53,6 +53,20 @@ async function open(page: Page, id: string) {
   return { run, uri: (n: number) => `playground:///${id}/cell-${n}.txt` };
 }
 
+/** Presses a button of an item of output `steps`; the items it answers. */
+async function press(page: Page, id: string, uri: string, item: Item | undefined, title: RegExp) {
+  const action = item?.actions?.find((a) => title.test(a.title));
+  expect(action, `a button ${title} on ${item?.id}`).toBeDefined();
+  const { result } = await page.evaluate(
+    ([id, uri, item, action, args]) => window.harness.action(id, uri, "steps", item, action, args),
+    [id, uri, item?.id ?? "", action?.id ?? "", action?.args] as const,
+  );
+  expect(result.status).toBe("ok");
+  return (result.items ?? []) as Item[];
+}
+
+const goal0 = (items: Item[]) => items.find((i) => i.id === "goal-0" && i.op === "replace");
+
 const plain = (items: Item[]) =>
   items
     .filter((i) => i.kind === "text/plain")
@@ -148,6 +162,27 @@ test.describe("logic", () => {
     const after = (undone.result.items ?? []) as Item[];
     expect(after.filter((i) => i.id?.startsWith("goal-") && i.op === "replace").length).toBe(1);
     expect(after.some((i) => i.op === "clear")).toBe(true);
+  });
+
+  test("a goal's hint takes a step with its witness, and the rules that do not apply say why", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const { run, uri } = await open(page, "logic");
+    const first = await run("forall x. P(x) |- P(c)", "steps");
+    const why = await press(page, "logic", uri(1), goal0(first.items), /^Why not/);
+    expect(String(goal0(why)?.data)).toContain("rules that do not apply:");
+    expect(String(goal0(why)?.data)).toMatch(/ax on .*: the axiom needs/);
+    const hinted = await press(page, "logic", uri(1), goal0(why), /^Hint$/);
+    expect(String(goal0(hinted)?.data)).toContain("hint: ∀L on ∀x. P(x), with c");
+    const taken = await press(page, "logic", uri(1), goal0(hinted), /^Take the hint/);
+    expect(JSON.stringify(taken)).toContain("1 step taken");
+
+    // A goal that cannot be proved: the hint says so, and offers no step.
+    const lem = await run("% fragment: intuitionistic\na \\/ ~a", "steps");
+    const none = await press(page, "logic", uri(2), goal0(lem.items), /^Hint$/);
+    expect(String(goal0(none)?.data)).toContain("this goal cannot be proved");
+    expect(goal0(none)?.actions?.some((a) => a.title.startsWith("Take the hint"))).toBe(false);
   });
 
   test("underlines a syntax error in the editor, and answers hover", async ({ page }) => {
@@ -267,5 +302,19 @@ test.describe("calculus", () => {
     expect(kinds(fitch.items)).toContain("image/svg+xml");
     expect(plain(fitch.items)).toContain("hypothesis");
     expect(plain((await run("a, b |- a /\\ b")).items)).toContain("derivable in NK");
+  });
+
+  test("natural deduction step by step: a hint from the search, and the rules that need a formula", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const { run, uri } = await open(page, "calculus");
+    const first = await run("% fragment: NJ\na /\\ b -> b /\\ a", "steps");
+    const hinted = await press(page, "calculus", uri(1), goal0(first.items), /^Hint$/);
+    expect(String(goal0(hinted)?.data)).toContain("hint: →I");
+    const why = await press(page, "calculus", uri(1), goal0(hinted), /^Why not/);
+    expect(String(goal0(why)?.data)).toMatch(/∧E₁: needs B given/);
+    const taken = await press(page, "calculus", uri(1), goal0(why), /^Take the hint/);
+    expect(JSON.stringify(taken)).toContain("1 step taken");
   });
 });
