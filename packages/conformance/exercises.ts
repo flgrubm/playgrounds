@@ -1,0 +1,420 @@
+/**
+ * The harness for a site's cells and exercises (docs/plan.md D61): runs them
+ * on a built language package under Node.js, in every worker variant, with
+ * the package's own workers (the conformance kit's host), and reports what
+ * fails.
+ *
+ *   node packages/conformance/exercises.ts <package-dir> <dir>
+ *
+ * Under `<dir>`, a file with one of the package's extensions is a **cell**:
+ * its `run` outputs must end with status `ok` and show no error or warning.
+ * A directory holding `template`, `solution` and `tests` files (and
+ * optionally `setup` and `prelude`; each named by its role, with the
+ * package's extension) is an **exercise**:
+ *
+ *   - the template, with the tests, must compile (the `check` output answers
+ *     `ok`) and fail every verdict;
+ *   - the solution must pass every verdict.
+ *
+ * Setup and prelude go at the start of the document, as the host does
+ * (core/prefix.ts, D49); the tests go in `context` as a file of role `tests`.
+ */
+import { readdir, readFile } from "node:fs/promises";
+import { join, relative } from "node:path";
+import { applyItems } from "../core/items.ts";
+import { type Prefix, withPrefix } from "../core/prefix.ts";
+import { Router } from "../core/router.ts";
+import { Client } from "../core/rpc.ts";
+import {
+  checkItem,
+  formatIssues,
+  type Item,
+  type Manifest,
+  manifestSchema,
+  METHODS,
+  type OutputDecl,
+  type ProduceResult,
+  validate,
+  type Variant,
+} from "../protocol/index.ts";
+import { hasProbe, type Finding, report } from "./findings.ts";
+import { type NodeWorker, startNodeWorker } from "./node-host.ts";
+
+export interface ExerciseOptions {
+  /** The output that answers an exercise's tests (default `check`). */
+  checkOutput?: string;
+  /** Per-request patience, ms (default 120 s). */
+  patienceMs?: number;
+}
+
+/** What `<dir>` holds: cells (files) and exercises (directories), by path under `<dir>`. */
+export interface Found {
+  cells: string[];
+  exercises: { path: string; files: Record<string, string | undefined> }[];
+}
+
+const ROLES = ["setup", "prelude", "template", "solution", "tests"] as const;
+type Role = (typeof ROLES)[number];
+
+/** The role a file name plays in an exercise, if any: `template.ml` is `template`. */
+function roleOf(name: string, extensions: string[]): Role | undefined {
+  const ext = extensions.find((e) => name.endsWith(e));
+  if (ext === undefined) return undefined;
+  return ROLES.find((r) => r === name.slice(0, -ext.length));
+}
+
+/** The cells and exercises under `dir`, each sorted by path. */
+export async function discover(dir: string, extensions: string[]): Promise<Found> {
+  const found: Found = { cells: [], exercises: [] };
+  const walk = async (path: string): Promise<void> => {
+    const entries = await readdir(join(dir, path), { withFileTypes: true });
+    const files = entries.filter((e) => e.isFile()).map((e) => e.name);
+    const roles: Record<string, string | undefined> = {};
+    for (const name of files) {
+      const role = roleOf(name, extensions);
+      if (role && ["template", "solution", "tests"].includes(role)) roles[role] = name;
+    }
+    if (Object.keys(roles).length > 0) {
+      for (const name of files) {
+        const role = roleOf(name, extensions);
+        if (role) roles[role] = name;
+      }
+      found.exercises.push({ path: path || ".", files: roles });
+      return; // everything inside an exercise belongs to it
+    }
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      const sub = path ? join(path, entry.name) : entry.name;
+      if (entry.isDirectory()) await walk(sub);
+      else if (entry.isFile() && extensions.some((e) => entry.name.endsWith(e)))
+        found.cells.push(sub);
+    }
+  };
+  await walk("");
+  return found;
+}
+
+// --- The verdicts on what the package answered ------------------------------
+
+interface Answer {
+  status: string;
+  items: Item[];
+}
+
+type Verdict = { name: string; ok: boolean; message?: string };
+type Diagnostic = { severity?: number; message: string };
+
+const verdictsOf = (items: Item[]): Verdict[] =>
+  applyItems([], items)
+    .filter((i) => i.kind === "application/vnd.playground.verdicts+json")
+    .flatMap((i) => i.data as Verdict[]);
+
+/** Error (1) and warning (2) diagnostics: LSP's severities. */
+const problemsOf = (items: Item[], worst = 2): string[] =>
+  applyItems([], items)
+    .filter((i) => i.kind === "application/vnd.playground.diagnostics+json")
+    .flatMap((i) => i.data as Diagnostic[])
+    .filter((d) => (d.severity ?? 1) <= worst)
+    .map((d) => d.message);
+
+const quote = (messages: string[]) =>
+  messages
+    .slice(0, 3)
+    .map((m) => JSON.stringify(m))
+    .join("; ");
+
+/** Why a cell's answer is not clean, or undefined. */
+export function judgeCell(answer: Answer): string | undefined {
+  const problems = problemsOf(answer.items);
+  if (answer.status !== "ok")
+    return `status ${answer.status}${problems.length ? `: ${quote(problems)}` : ""}`;
+  if (problems.length > 0) return `${problems.length} error or warning items: ${quote(problems)}`;
+  return undefined;
+}
+
+/** Why a template's answer is not "compiles, and every check fails", or undefined. */
+export function judgeTemplate(answer: Answer): string | undefined {
+  const errors = problemsOf(answer.items, 1);
+  if (answer.status !== "ok")
+    return `does not compile (status ${answer.status})${errors.length ? `: ${quote(errors)}` : ""}`;
+  const verdicts = verdictsOf(answer.items);
+  if (verdicts.length === 0) return "the tests gave no verdict";
+  const passing = verdicts.filter((v) => v.ok).map((v) => v.name);
+  if (passing.length > 0) return `passes ${passing.length} checks it must fail: ${quote(passing)}`;
+  return undefined;
+}
+
+/** Why a solution's answer is not "every check passes", or undefined. */
+export function judgeSolution(answer: Answer): string | undefined {
+  const errors = problemsOf(answer.items, 1);
+  const verdicts = verdictsOf(answer.items);
+  const failing = verdicts.filter((v) => !v.ok);
+  if (failing.length > 0)
+    return `fails ${failing.length} of ${verdicts.length} checks: ${quote(failing.map((v) => (v.message ? `${v.name} (${v.message})` : v.name)))}`;
+  if (answer.status !== "ok")
+    return `status ${answer.status}${errors.length ? `: ${quote(errors)}` : ""}`;
+  if (verdicts.length === 0) return "the tests gave no verdict";
+  return undefined;
+}
+
+// --- One variant's session --------------------------------------------------
+
+class Session {
+  readonly client: Client;
+  readonly #workers: NodeWorker[];
+  readonly #router: Router;
+  readonly #streamed = new Map<string | number, Item[]>();
+  readonly #manifest: Manifest;
+  readonly #patience: number;
+  #n = 0;
+
+  private constructor(manifest: Manifest, workers: NodeWorker[], router: Router, patience: number) {
+    this.#manifest = manifest;
+    this.#workers = workers;
+    this.#router = router;
+    this.#patience = patience;
+    this.client = new Client(router);
+    this.client.onNotification(METHODS.items, (p) => {
+      const { request, items } = p as { request?: string | number; items?: unknown[] };
+      if (request === undefined) return;
+      const list = this.#streamed.get(request) ?? [];
+      for (const raw of items ?? []) {
+        const item = checkItem(raw);
+        if (typeof item !== "string") list.push(item);
+      }
+      this.#streamed.set(request, list);
+    });
+  }
+
+  static async start(
+    dir: string,
+    manifest: Manifest,
+    variants: { id: string; serves: Manifest["workers"][number]["serves"]; variant: Variant }[],
+    patience: number,
+  ): Promise<Session> {
+    const workers = variants.map((v) => startNodeWorker(dir, v.variant));
+    try {
+      await Promise.all(workers.map((w) => w.ready));
+    } catch (error) {
+      await Promise.all(workers.map((w) => w.terminate()));
+      throw error;
+    }
+    const router = new Router(
+      variants.map((v, i) => ({
+        id: v.id,
+        serves: v.serves,
+        channel: (workers[i] as NodeWorker).channel,
+      })),
+    );
+    const session = new Session(manifest, workers, router, patience);
+    try {
+      await session.client.request(
+        "initialize",
+        {
+          processId: null,
+          rootUri: null,
+          capabilities: { experimental: { playground: { version: 1, kinds: [] } } },
+        },
+        { timeoutMs: patience },
+      ).result;
+    } catch (error) {
+      await session.close();
+      throw error;
+    }
+    session.client.notify("initialized", {});
+    return session;
+  }
+
+  /** Opens `text` as a document and asks `output` for it. */
+  async produce(
+    output: OutputDecl,
+    text: string,
+    context?: { name: string; text: string; role: "tests" }[],
+  ): Promise<Answer> {
+    const uri = `playground:///exercises/${++this.#n}${this.#manifest.extensions[0] ?? ""}`;
+    this.client.notify("textDocument/didOpen", {
+      textDocument: { uri, languageId: this.#manifest.id, version: 1, text },
+    });
+    try {
+      const lines = text.split("\n");
+      const range = {
+        start: { line: 0, character: 0 },
+        end: { line: lines.length - 1, character: (lines.at(-1) ?? "").length },
+      };
+      const pending = this.client.request<ProduceResult>(
+        METHODS.produce,
+        {
+          output: output.id,
+          textDocument: { uri },
+          trigger: output.triggers[0] ?? "run",
+          ...(output.needs ? { range } : {}),
+          ...(context ? { context } : {}),
+        },
+        { timeoutMs: this.#patience },
+      );
+      const result = await pending.result;
+      const items = [...(this.#streamed.get(pending.id) ?? [])];
+      this.#streamed.delete(pending.id);
+      for (const raw of result.items ?? []) {
+        const item = checkItem(raw);
+        if (typeof item !== "string") items.push(item);
+      }
+      return { status: result.status, items };
+    } finally {
+      this.client.notify("textDocument/didClose", { textDocument: { uri } });
+    }
+  }
+
+  async close(): Promise<void> {
+    this.client.close();
+    this.#router.close();
+    await Promise.all(this.#workers.map((w) => w.terminate()));
+  }
+}
+
+// --- The harness ------------------------------------------------------------
+
+/**
+ * Every cell and exercise under `src` on the package in `dir`, in each worker
+ * variant (variant i of every worker, the last if a worker has fewer, as the
+ * conformance kit chooses). A variant the running Node.js lacks a probe for is
+ * skipped, with a note.
+ */
+export async function checkExercises(
+  dir: string,
+  src: string,
+  options: ExerciseOptions = {},
+): Promise<Finding[]> {
+  const findings: Finding[] = [];
+  const note = (check: string, ok: boolean, message?: string) =>
+    findings.push(message === undefined ? { check, ok } : { check, ok, message });
+
+  const parsed = validate(
+    manifestSchema,
+    JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")),
+  );
+  if (!parsed.ok) return [{ check: "manifest", ok: false, message: formatIssues(parsed.issues) }];
+  const manifest = parsed.value;
+  const checkId = options.checkOutput ?? "check";
+  const runOutputs = manifest.outputs.filter((o) => o.triggers.includes("run"));
+  const checkOutput = manifest.outputs.find((o) => o.id === checkId);
+  const found = await discover(src, manifest.extensions);
+  if (found.cells.length + found.exercises.length === 0) {
+    return [
+      {
+        check: "discovery",
+        ok: false,
+        message: `no cell (${manifest.extensions.join(", ")}) or exercise under ${src}`,
+      },
+    ];
+  }
+  if (found.exercises.length > 0 && !checkOutput)
+    note("package", false, `it has no output ${checkId}, which exercises need`);
+  if (found.cells.length > 0 && runOutputs.length === 0)
+    note("package", false, "it has no output that runs on Run, which cells need");
+
+  const text = (path: string) => readFile(join(src, path), "utf8");
+  const count = Math.max(...manifest.workers.map((w) => w.variants.length));
+  for (let i = 0; i < count; i++) {
+    const chosen = manifest.workers.map((w) => ({
+      id: w.id,
+      serves: w.serves,
+      variant: w.variants[Math.min(i, w.variants.length - 1)] as Variant,
+    }));
+    const label = chosen.map((c) => `${c.id}:${c.variant.runtime}`).join("+");
+    const missing = chosen.flatMap((c) => (c.variant.probes ?? []).filter((p) => !hasProbe(p)));
+    if (missing.length > 0) {
+      note(`variant ${label}`, true, `skipped: this Node.js lacks ${missing.join(", ")}`);
+      continue;
+    }
+    let session: Session;
+    try {
+      session = await Session.start(dir, manifest, chosen, options.patienceMs ?? 120_000);
+    } catch (error) {
+      note(`${label}: start`, false, String(error));
+      continue;
+    }
+    const attempt = async (
+      check: string,
+      run: () => Promise<string | undefined>,
+    ): Promise<void> => {
+      try {
+        const why = await run();
+        note(check, why === undefined, why);
+      } catch (error) {
+        note(check, false, String(error));
+      }
+    };
+    try {
+      for (const cell of found.cells) {
+        await attempt(`${label}: cell ${cell}`, async () => {
+          const code = await text(cell);
+          for (const output of runOutputs) {
+            const why = judgeCell(await session.produce(output, code));
+            if (why) return runOutputs.length > 1 ? `${output.id}: ${why}` : why;
+          }
+          return undefined;
+        });
+      }
+      for (const exercise of found.exercises) {
+        const read = async (role: Role) => {
+          const name = exercise.files[role];
+          return name === undefined ? undefined : text(join(exercise.path, name));
+        };
+        const absent = (["template", "solution", "tests"] as const).filter(
+          (r) => exercise.files[r] === undefined,
+        );
+        if (absent.length > 0 || !checkOutput) {
+          if (absent.length > 0)
+            note(
+              `${label}: exercise ${exercise.path}`,
+              false,
+              `no ${absent.join(", ")} file (${manifest.extensions[0]})`,
+            );
+          continue;
+        }
+        const [setup, prelude, template, solution, tests] = await Promise.all(ROLES.map(read));
+        const prefix: Prefix = {
+          ...(setup ? { setup: setup.replace(/\n$/, "") } : {}),
+          ...(prelude ? { prelude: prelude.replace(/\n$/, "") } : {}),
+        };
+        const context = [
+          {
+            name: `tests${manifest.extensions[0] ?? ""}`,
+            text: tests as string,
+            role: "tests" as const,
+          },
+        ];
+        await attempt(`${label}: exercise ${exercise.path}: template`, async () =>
+          judgeTemplate(
+            await session.produce(checkOutput, withPrefix(prefix, template as string), context),
+          ),
+        );
+        await attempt(`${label}: exercise ${exercise.path}: solution`, async () =>
+          judgeSolution(
+            await session.produce(checkOutput, withPrefix(prefix, solution as string), context),
+          ),
+        );
+      }
+    } finally {
+      await session.close();
+    }
+  }
+  return findings;
+}
+
+if (import.meta.main) {
+  const [dir, src] = process.argv.slice(2);
+  if (!dir || !src) {
+    console.error("usage: exercises.ts <package-dir> <dir>");
+    process.exit(2);
+  }
+  const findings = await checkExercises(dir, src);
+  console.log(report(findings));
+  const failed = findings.filter((f) => !f.ok).length;
+  console.log(
+    failed === 0
+      ? `\n${findings.length} checks passed (${relative(process.cwd(), src) || src})`
+      : `\n${failed} of ${findings.length} checks failed`,
+  );
+  process.exit(failed === 0 ? 0 : 1);
+}

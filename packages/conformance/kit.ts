@@ -40,13 +40,10 @@ import {
   type Variant,
   validate,
 } from "../protocol/index.ts";
+import { type Finding, hasProbe, report } from "./findings.ts";
 import { startNodeWorker } from "./node-host.ts";
 
-export interface Finding {
-  check: string;
-  ok: boolean;
-  message?: string;
-}
+export { type Finding, hasProbe, report };
 
 /** Optional probes of editor features, from the package's own sources. */
 export interface KitOptions {
@@ -77,13 +74,6 @@ export function printedText(items: Item[]): string {
     })
     .join("");
 }
-
-const hasProbe = (feature: string): boolean => {
-  // Node.js 24 (V8 13) has GC, tail calls, exceptions (with exnref), SIMD,
-  // memory64 and multi-memory; JSPI only behind a flag.
-  if (feature === "jspi") return "Suspending" in WebAssembly;
-  return true;
-};
 
 export async function checkPackage(dir: string, options: KitOptions = {}): Promise<Finding[]> {
   const findings: Finding[] = [];
@@ -512,12 +502,4 @@ async function checkVariant(
   } finally {
     await Promise.all(started.map((s) => s.node.terminate()));
   }
-}
-
-/** The findings as lines for a person, failures first. */
-export function report(findings: Finding[]): string {
-  const sorted = [...findings].sort((a, b) => Number(a.ok) - Number(b.ok));
-  return sorted
-    .map((f) => `${f.ok ? "ok  " : "FAIL"} ${f.check}${f.message ? `: ${f.message}` : ""}`)
-    .join("\n");
 }

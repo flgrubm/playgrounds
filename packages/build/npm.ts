@@ -59,6 +59,7 @@ const manifest = {
     "./headers": "./headers/index.js",
     "./astro": "./astro/index.js",
     "./precompute": "./build/precompute.js",
+    "./exercises": "./conformance/exercises.js",
   },
   peerDependencies: pick(shared),
   dependencies: pick((name) => !shared(name)),

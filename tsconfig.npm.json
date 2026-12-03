@@ -14,6 +14,8 @@
     "packages/headers",
     "packages/astro",
     "packages/build/precompute.ts",
+    "packages/conformance/exercises.ts",
+    "packages/conformance/findings.ts",
     "packages/conformance/node-host.ts",
     "packages/conformance/node-worker.ts",
     "packages/frame/world.ts"
