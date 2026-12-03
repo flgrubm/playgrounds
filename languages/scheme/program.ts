@@ -4,7 +4,7 @@
  * imports without running anything else of it (`prepare`).
  */
 import type { Chibi } from "./chibi.ts";
-import type { Atom, Datum, List, Span } from "./reader.ts";
+import { type Atom, atoms, type Datum, type List } from "./reader.ts";
 
 /** The head symbol of a form such as `(define ...)`, if it has one. */
 export function headOf(form: Datum): string | undefined {
@@ -17,6 +17,33 @@ export function headOf(form: Datum): string | undefined {
 const DECLARATIONS = new Set(["import", "define-syntax", "define-record-type"]);
 
 export const isDeclaration = (form: Datum): boolean => DECLARATIONS.has(headOf(form) ?? "");
+
+const MACRO_BINDERS = new Set(["define-syntax", "let-syntax", "letrec-syntax"]);
+
+/** Whether a form binds a macro (`define-syntax`, `let-syntax`, `letrec-syntax`), at any depth. */
+function bindsMacro(form: Datum): boolean {
+  if (form.type === "quoted") return form.datum !== undefined && bindsMacro(form.datum);
+  if (form.type !== "list") return false;
+  return MACRO_BINDERS.has(headOf(form) ?? "") || form.items.some(bindsMacro);
+}
+
+/** `(define-syntax name (syntax-rules ...))`: binds a macro and runs nothing of the program. */
+export function isRulesDefinition(form: Datum): boolean {
+  if (form.type !== "list" || headOf(form) !== "define-syntax") return false;
+  const spec = form.items[2];
+  return spec?.type === "list" && spec.open === "(" && headOf(spec) === "syntax-rules";
+}
+
+/** The names `define-syntax` binds in a form, at any depth. */
+function macroNames(form: Datum, into: Set<string>): void {
+  if (form.type === "quoted") {
+    if (form.datum) macroNames(form.datum, into);
+  } else if (form.type === "list") {
+    const name = form.items[1];
+    if (headOf(form) === "define-syntax" && name?.type === "atom") into.add(name.text);
+    for (const item of form.items) macroNames(item, into);
+  }
+}
 
 function formals(datum: Datum | undefined, into: Atom[]): void {
   if (datum === undefined) return;
@@ -58,7 +85,7 @@ export function definitions(form: Datum): Definition[] {
 export interface Prepared {
   /** For each form that failed, the interpreter's message. */
   errors: Map<Datum, string>;
-  /** For each other form that is not a declaration, the global names it uses that nothing defines. */
+  /** For each other form that is not a declaration, the global names it uses that nothing defines. Forms left alone (see `prepare`) are in neither map. */
   unbound: Map<Datum, string[]>;
 }
 
@@ -67,24 +94,38 @@ export interface Prepared {
  * definition is declared as a placeholder (so that a use before the
  * definition is not unbound), then each declaration (import, macro, record
  * type) is evaluated, and each other form is expanded and analysed, not run.
- * A form that is not closed is skipped.
+ *
+ * Left alone, with no diagnostics: a form that is not closed, and what would
+ * expand one of the program's own macros. Chibi cannot be interrupted, and a
+ * macro can expand forever (`(define-syntax f (syntax-rules () ((_) (f))))`),
+ * or be a procedure (`er-macro-transformer`) that runs the program's code
+ * while the reader types. So a `define-syntax` is evaluated only if its
+ * transformer is `syntax-rules` (that defines the macro and expands nothing),
+ * and a form that binds a macro of its own (`let-syntax`) or mentions a
+ * macro the program defines is not analysed.
  */
-export function prepare(
-  chibi: Chibi,
-  text: string,
-  forms: readonly Datum[],
-  upTo: (form: Datum) => boolean = () => true,
-): Prepared {
+export function prepare(chibi: Chibi, text: string, forms: readonly Datum[]): Prepared {
   const errors = new Map<Datum, string>();
   const unbound = new Map<Datum, string[]>();
   chibi.call("r");
   const names = new Set<string>();
-  for (const form of forms) for (const { atom } of definitions(form)) names.add(atom.text);
+  const macros = new Set<string>();
+  for (const form of forms) {
+    for (const { atom } of definitions(form)) names.add(atom.text);
+    macroNames(form, macros);
+  }
   chibi.call("d", [...names].join("\n"));
   for (const form of forms) {
-    if (!upTo(form)) break;
     if (form.type === "list" && !form.closed) continue;
     const source = text.slice(form.start, form.end);
+    if (headOf(form) === "define-syntax") {
+      if (!isRulesDefinition(form)) continue;
+    } else if (
+      bindsMacro(form) ||
+      (macros.size > 0 && [...atoms(form)].some(({ atom }) => macros.has(atom.text)))
+    ) {
+      continue;
+    }
     if (isDeclaration(form)) {
       const answer = chibi.call("s", source);
       if (answer.error !== undefined) errors.set(form, answer.error);
@@ -96,6 +137,3 @@ export function prepare(
   }
   return { errors, unbound };
 }
-
-export const contains = (span: Span, offset: number): boolean =>
-  span.start <= offset && offset <= span.end;

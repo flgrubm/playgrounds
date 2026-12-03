@@ -10,8 +10,11 @@
  * expands and analyses every other form without running it: an error of
  * the expansion (a malformed `if`, no matching `syntax-rules` pattern) is an
  * error at the form, and a global name that is used and defined nowhere is a
- * warning at the name. A macro transformer that is a procedure
- * (`er-macro-transformer`) is run when its macro is expanded, as it must be.
+ * warning at the name. A macro whose transformer is a procedure
+ * (`er-macro-transformer`) would run the program's own code, so a form that
+ * defines or uses one is left alone (`procedural`, program.ts). Each analysis
+ * gives up after two seconds, so that a macro that never stops expanding
+ * does not hang the worker.
  *
  * Hover and completion know the names the program defines and those of R7RS
  * (`standard.ts`).
