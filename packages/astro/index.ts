@@ -13,6 +13,10 @@
  *   the output at `base`, writable, and appends its header rules to the
  *   output's `_headers` (created if absent). It adds no inline script or
  *   style, so a site's CSP-hash step is unaffected, whichever runs first.
+ * - Islands: a bundled page script (not inline) marks an `astro-island` whose
+ *   server-rendered Run is pressed before it hydrates (`data-pg-pressed`);
+ *   `<Playground>` runs once it has settled. The mark is on the island, which
+ *   a later island's render keeps (D61).
  * - Outputs computed at build time (D41): after the build, each
  *   `<code-playground precompute>` (a fence with `precompute` in its meta,
  *   every fence with `precompute: "all"`, or an element written so) gets its
@@ -53,6 +57,7 @@ export interface Options {
 }
 
 interface SetupContext {
+  injectScript?(stage: "page", content: string): void;
   config: {
     base?: string;
     markdown?: { processor?: { name?: string; options?: { mdastPlugins?: unknown } } };
@@ -68,6 +73,16 @@ interface BuildDoneContext {
 }
 type Handler = (request: IncomingMessage, response: ServerResponse, next: () => void) => void;
 
+/**
+ * Keeps a Run pressed before an island hydrates on the island itself (D61):
+ * `<Playground>` reads it once it has settled.
+ */
+export const PRESSED = `document.addEventListener("click", (event) => {
+  const run = event.target instanceof Element ? event.target.closest(".pg-run") : null;
+  const island = run ? run.closest("astro-island") : null;
+  if (island && island.hasAttribute("ssr")) island.setAttribute("data-pg-pressed", "");
+}, true);`;
+
 /** `/a/` and `/b/` as `/a/b/`, with one slash at each end. */
 export function joinBase(...parts: string[]): string {
   const inner = parts.map((p) => p.replace(/^\/+|\/+$/g, "")).filter(Boolean);
@@ -80,8 +95,9 @@ export default function playgrounds(options: Options) {
   return {
     name: "playgrounds",
     hooks: {
-      "astro:config:setup": ({ config, updateConfig }: SetupContext) => {
+      "astro:config:setup": ({ config, updateConfig, injectScript }: SetupContext) => {
         url = joinBase(config.base ?? "/", base);
+        injectScript?.("page", PRESSED);
         const plugin = { dir: options.dir, base: url, precomputeAll: options.precompute === "all" };
         const processor = config.markdown?.processor;
         const mdast = processor?.options?.mdastPlugins;

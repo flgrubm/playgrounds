@@ -152,6 +152,12 @@ export function Playground(props: PlaygroundProps) {
   const [editor, setEditor] = createSignal<Editor>();
   onSettled(() => {
     void playground.attach(host).then((e) => setEditor(() => e));
+    // A Run pressed before the island hydrated, kept on the island (packages/astro, D61).
+    const island = host.closest("astro-island");
+    if (island?.hasAttribute("data-pg-pressed")) {
+      island.removeAttribute("data-pg-pressed");
+      void playground.runAll();
+    }
   });
   createEffect(
     () => [editor(), props.keymap ?? "default"] as const,
@@ -174,6 +180,8 @@ export function Playground(props: PlaygroundProps) {
               playground.state().kind === "loading"
             }
             onClick={() => {
+              // A press kept on the island (see onSettled) is this one.
+              host.closest("astro-island")?.removeAttribute("data-pg-pressed");
               // Show a tab Run fills: the selected one if Run produces it, else the first.
               const first = runOutputs()[0]?.id;
               if (first !== undefined && !runOutputs().some((o) => o.id === current()))
