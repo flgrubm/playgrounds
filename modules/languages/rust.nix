@@ -69,8 +69,9 @@
 #
 # Licences: rust-analyzer, wasm-bindgen, hashbrown and the standard library are
 # MIT OR Apache-2.0; the crates' list (crates.txt) names every crate the module
-# links, all of them MIT, Apache-2.0, Unicode-3.0, Zlib, Unlicense or alike. The
-# grammar is Shiki's (MIT).
+# links, all of them MIT, Apache-2.0, Unicode-3.0, Zlib, Unlicense or alike, and
+# rust_analysis.THIRD-PARTY-NOTICES.txt carries their licence and copyright texts
+# (_crates/notices.sh). The grammar is Shiki's (MIT).
 {
   config,
   inputs,
@@ -194,6 +195,7 @@ let
         cp ${rust-sysroot}/LICENSE-MIT $out/rust.LICENSE-MIT
         cp ${rust-sysroot}/LICENSE-APACHE $out/rust.LICENSE-APACHE
         cp ${rust-analysis}/crates.txt $out/rust_analysis.crates.txt
+        cp ${rust-analysis}/crates.NOTICE.txt $out/rust_analysis.THIRD-PARTY-NOTICES.txt
         cp ${rust-grammar}/rust.tmLanguage.json $out/
         cp ${rust-grammar}/rust.tmLanguage.LICENSE $out/
         cp ${root}/examples/* $out/examples/
@@ -293,6 +295,11 @@ in
                   | $m.packages | map(select(.id as $i | $ids | index($i)))
                   | sort_by(.name, .version) | .[]
                   | "\(.name) \(.version) \(.license // "unknown")"' > $out/crates.txt
+              # Their licence and copyright texts (_crates/notices.sh).
+              cargo metadata --format-version 1 --locked --offline \
+                --filter-platform wasm32-unknown-unknown > metadata.json
+              bash ${./_crates/notices.sh} metadata.json \
+                ${pkgs.spdx-license-list-data.text}/text > $out/crates.NOTICE.txt
             '';
           }
         );

@@ -608,6 +608,13 @@ out of date.** GHC itself has run in the browser since 2025-10-25 [H1].
     Agda 33.3 to 28.8 MB. The manifest's `downloadSize` (the button's label) is now the
     real download, so it rose where it had been a brotli estimate of what a host would not
     compress.
+  - **A Rust-built module carries its crates' notices** (2026-12-03). MIT, BSD and the like ask
+    that copies carry the licence and copyright texts. The Rust, Gleam and Typst packages and
+    the Rust template write `<name>.THIRD-PARTY-NOTICES.txt` at build time
+    (`modules/languages/_crates/notices.sh`): from `cargo metadata`, each linked crate's own
+    `LICENSE*`, `COPYING*`, `NOTICE*` and `COPYRIGHT*` files, or the SPDX texts of its declared
+    licences if it has none; identical texts once, with the crates that carry them. The build
+    fails for a crate with no text at all.
   - `lib.checkLanguage package` is a derivation that runs the conformance kit (D20) under
     Node.
   - Built-in engines are functions of what to build in: `lib.mkOcamlEngine { libraries =
@@ -1976,8 +1983,8 @@ evaluated. 1.17.0 is under 14 days old (`.npmrc`), hence 1.16.0.
   Unlicense, CC0-1.0 and BSL-1.0, and five with MPL-2.0 (`imbl`, `imbl-sized-chunks`, `pubgrub`,
   `version-ranges`, and `priority-queue`, which is also LGPL-3.0-or-later). `gleam-core` needs
   them, and GPL-3.0 may be combined with MPL-2.0 (§3.3). The package ships Gleam's, `gleam_stdlib`'s
-  and the grammar's licence texts, and the crates' list; not the texts of the crates' MIT and BSD
-  notices (as the Rust package, D31).
+  and the grammar's licence texts, the crates' list, and the crates' own licence and copyright
+  texts (`gleam.THIRD-PARTY-NOTICES.txt`, D19).
 - **A panic in the compiler** (a bug in it, built with `panic = "abort"`) is a WebAssembly trap
   that cannot be caught. The worker loads the library again right after, which resets the
   crate's state; the error is reported for the call that failed. No crate state is held across a
@@ -2181,8 +2188,8 @@ ranges, hover and completion from `typst-ide`; an outline lists the headings.
   licence's text, ships as `typst-assets.NOTICE.txt`. The manifest's `license` names each
   licence a file of the package is under and none of the `OR` alternatives (so MIT, Zlib,
   Unicode-3.0, BSD-2-Clause, and `LicenseRef-W3C-Document`, which has no SPDX id). Fonts as
-  above; their notices and texts ship in `fonts.NOTICE.txt` and `licenses/`. The texts of the
-  MIT and BSD crates are not shipped, as for the Rust and Gleam packages.
+  above; their notices and texts ship in `fonts.NOTICE.txt` and `licenses/`. The crates' own
+  licence and copyright texts ship in `typst.THIRD-PARTY-NOTICES.txt` (D19).
 - **Limits.** Typst caps a `while` loop at 10 000 iterations and function calls, show rules
   and layout at fixed depths (the module's stack is 16 MiB for them); nothing caps a `for`
   over a long range or heavy layout. Such a document is the host's timeout (30 s for Run),

@@ -47,7 +47,8 @@
 # (OFL-1.1, which the author allowed for fonts, 2026-12-02) for formulas (docs/plan.md D47).
 #
 # Licences: Typst and its crates are Apache-2.0, MIT, BSD, Zlib, Unicode-3.0 and alike
-# (typst.crates.txt names every crate the module links, with its licence). typst-assets' data
+# (typst.crates.txt names every crate the module links, with its licence, and
+# typst.THIRD-PARTY-NOTICES.txt carries their licence texts). typst-assets' data
 # for HTML and MathML export is CC0 and the W3C Document licence, whose text ships in
 # typst-assets.NOTICE.txt. The grammar is tinymist's (Apache-2.0, typst.tmLanguage.LICENSE).
 # The fonts' notices are in fonts.NOTICE.txt and licenses/, and their licences join the
@@ -184,6 +185,7 @@ let
         mkdir -p $out/examples $out/fonts $out/licenses
         cp ${typst-worker}/server.js ${typst-worker}/typst_playground_bg.wasm $out/
         cp ${typst-wasm}/crates.txt $out/typst.crates.txt
+        cp ${typst-wasm}/crates.NOTICE.txt $out/typst.THIRD-PARTY-NOTICES.txt
         cp ${typst-wasm}/typst-assets.NOTICE $out/typst-assets.NOTICE.txt
         cp ${typst-grammar}/typst.tmLanguage.json ${typst-grammar}/typst.tmLanguage.LICENSE $out/
         cp ${fontsJson} $out/fonts.json
@@ -261,6 +263,11 @@ in
                   | $m.packages | map(select(.id as $i | $ids | index($i)))
                   | sort_by(.name, .version) | .[]
                   | "\(.name) \(.version) \(.license // "unknown")"' > $out/crates.txt
+              # Their licence and copyright texts (_crates/notices.sh).
+              cargo metadata --format-version 1 --locked --offline \
+                --filter-platform wasm32-unknown-unknown > metadata.json
+              bash ${./_crates/notices.sh} metadata.json \
+                ${pkgs.spdx-license-list-data.text}/text > $out/crates.NOTICE.txt
               # typst-assets' notices: the W3C Document licence asks for its text with the data.
               cargo metadata --format-version 1 --locked --offline \
                 --filter-platform wasm32-unknown-unknown |

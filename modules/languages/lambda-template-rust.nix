@@ -6,7 +6,8 @@
 #   packages.lambda-template-rust        the package, built by lib.mkLanguage
 #   packages.lambda-template-rust-wasm   lambda.wasm, the crate built by crane for
 #                                        wasm32-unknown-unknown, with crates.txt (every
-#                                        linked crate and its licence)
+#                                        linked crate and its licence) and
+#                                        crates.NOTICE.txt (their licence texts)
 #   packages.lambda-template-rust-worker server.js (wasm-bindgen's glue, then glue.js)
 #                                        and lambda_bg.wasm
 #   checks.lambda-template-rust-tests    `cargo test`, natively
@@ -76,6 +77,11 @@ in
                 | $m.packages | map(select(.id as $i | $ids | index($i)))
                 | sort_by(.name, .version) | .[]
                 | "\(.name) \(.version) \(.license // "unknown")"' > $out/crates.txt
+            # Their licence and copyright texts (_crates/notices.sh).
+            cargo metadata --format-version 1 --locked --offline \
+              --filter-platform wasm32-unknown-unknown > metadata.json
+            bash ${./_crates/notices.sh} metadata.json \
+              ${pkgs.spdx-license-list-data.text}/text > $out/crates.NOTICE.txt
           '';
         }
       );
@@ -99,6 +105,7 @@ in
           mkdir -p $out
           cp ${worker}/server.js ${worker}/lambda_bg.wasm $out/
           cp ${wasm}/crates.txt $out/lambda.crates.txt
+          cp ${wasm}/crates.NOTICE.txt $out/lambda.THIRD-PARTY-NOTICES.txt
           cp ${dir + "/lambda-template.tmLanguage.json"} $out/lambda-template.tmLanguage.json
           cp -r ${dir + "/examples"} $out/examples
         '';

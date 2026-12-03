@@ -214,8 +214,9 @@ let
           }
         ];
     # The package's own code; Gleam and gleam_stdlib (Apache-2.0); the crates
-    # the module links (gleam.crates.txt: mostly MIT and Apache-2.0, four of
-    # them MPL-2.0, which GPL-3.0 may be combined with); the grammar (MIT).
+    # the module links (gleam.crates.txt: mostly MIT and Apache-2.0, five of
+    # them MPL-2.0, which GPL-3.0 may be combined with; their licence texts in
+    # gleam.THIRD-PARTY-NOTICES.txt); the grammar (MIT).
     license = "GPL-3.0-or-later AND Apache-2.0 AND MIT AND MPL-2.0 AND BSD-3-Clause AND ISC AND Unicode-3.0 AND Zlib AND BSL-1.0 AND CC0-1.0";
   };
 
@@ -240,6 +241,7 @@ let
         cp ${gleam-source}/LICENCE $out/gleam.LICENCE
         cp ${gleam-stdlib-source}/LICENCE $out/gleam_stdlib.LICENCE
         cp ${gleam-compiler}/crates.txt $out/gleam.crates.txt
+        cp ${gleam-compiler}/crates.NOTICE.txt $out/gleam.THIRD-PARTY-NOTICES.txt
         cp ${gleam-grammar}/gleam.tmLanguage.json $out/
         cp ${gleam-grammar}/gleam.tmLanguage.LICENSE $out/
         cp ${root}/examples/* $out/examples/
@@ -345,6 +347,11 @@ in
                 | $m.packages | map(select(.id as $i | $ids | index($i)))
                 | sort_by(.name, .version) | .[]
                 | "\(.name) \(.version) \(.license // "unknown")"' > $out/crates.txt
+            # Their licence and copyright texts (_crates/notices.sh).
+            cargo metadata --format-version 1 --locked --offline --manifest-path compiler/Cargo.toml \
+              --filter-platform wasm32-unknown-unknown > metadata.json
+            bash ${./_crates/notices.sh} metadata.json \
+              ${pkgs.spdx-license-list-data.text}/text > $out/crates.NOTICE.txt
           '';
         };
 
