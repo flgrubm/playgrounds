@@ -30,6 +30,7 @@ import {
   WASI,
   WASIProcExit,
 } from "@bjorn3/browser_wasi_shim";
+import { hazardMessages } from "./jsbugs.ts";
 import { type Message, parseResult, toMessage, withoutModule } from "./messages.ts";
 
 /** The compiler's flags: the file system above, JavaScript, plain messages. */
@@ -210,6 +211,24 @@ export async function evaluate(modules: Map<string, string>, entry: string): Pro
   }
 }
 
+/**
+ * What a failure of the running JavaScript says. A Koka program's own failures
+ * (an unhandled exception, a pattern match failure) are printed by its
+ * runtime and never get here; a JavaScript error does, and is a fault of the
+ * generated code or of the host's limits, not a result of the program. The
+ * JavaScript backend has known bugs (docs/plan.md D23), so a TypeError or a
+ * ReferenceError gets a note that says only that.
+ */
+export function runtimeFailure(error: unknown): string {
+  const text = String(error instanceof Error ? (error.stack ?? error.message) : error);
+  const name = (error as { name?: unknown } | null)?.name;
+  if (name === "TypeError" || name === "ReferenceError")
+    return `${text}\n\nThis error comes from the JavaScript that Koka's compiler generated for the program, not from the program's own logic. Koka's JavaScript backend has known bugs; native Koka compiles to C and may run the program.`;
+  if (name === "RangeError" && /call stack/i.test(text))
+    return `${text}\n\nThe JavaScript stack is exhausted: the recursion is deeper than the browser's stack allows.`;
+  return text;
+}
+
 export interface Outcome {
   ok: boolean;
   messages: Message[];
@@ -226,7 +245,8 @@ export async function run(
   code: string,
   print: (text: string) => void,
 ): Promise<Outcome> {
-  const compiled = compile(module, files, "main", withoutModule(code));
+  const source = withoutModule(code);
+  const compiled = compile(module, files, "main", source);
   const all = compiled.errors.map((m) => toMessage(m, MAIN_FILE));
   // Messages about other files are the standard library's or the package's
   // warnings, which every compile that recompiles them repeats.
@@ -243,6 +263,13 @@ export async function run(
   const entry = [...modules.keys()].find((f) => f.endsWith("_at_main.mjs"));
   if (entry === undefined) return fail("the program has no `main' function");
 
+  // Wrong code of the JavaScript backend (./jsbugs.ts): fail rather than run it.
+  const hazards = hazardMessages(modules.get("main.mjs") ?? "", source);
+  if (hazards.length > 0) {
+    messages.push(...hazards);
+    return { ok: false, messages };
+  }
+
   // Koka decides where to print by whether `importScripts' exists.
   const scope = globalThis as { importScripts?: unknown; console: Console };
   const hadImportScripts = scope.importScripts !== undefined;
@@ -254,7 +281,7 @@ export async function run(
     await evaluate(modules, entry);
     return { ok: true, messages };
   } catch (error) {
-    return fail(String(error instanceof Error ? (error.stack ?? error.message) : error));
+    return fail(runtimeFailure(error));
   } finally {
     scope.console.log = saved.log;
     scope.console.info = saved.info;

@@ -11,10 +11,20 @@
  * fail to compile instead: its `.expected` lists the diagnostics, one per
  * line, as `line:column severity: first line of the message`. (The
  * conformance kit takes only examples that run, so these are checked here.)
+ * An example with a `<name>.diagnostics` file also has its diagnostics (any
+ * severity, same format) compared, and one with a `<name>.compile` file has the
+ * `compile` output's text compared (the compiler's own rendering of its messages).
  * The fixed programs after that cover warnings, an exception the program does
- * not handle, and a program without `main`.
+ * not handle, and a program without `main`, and the language server's
+ * diagnostics for a `fip` function that is not one.
+ *
+ * With a third argument, the verdicts directory: every `<name>.kk` in it runs
+ * and is compared with `<name>.native`, what native Koka 3.2.9 made of it
+ * (`ok` or `error` on the first line, then the program's output). A name in
+ * KNOWN_DIFFERENCES differs on purpose: it must still differ from native, so
+ * that a fix is noticed, and equal `<name>.expected`.
  */
-import { readdir, readFile } from "node:fs/promises";
+import { access, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Client } from "../../packages/core/rpc.ts";
 import { printedText } from "../../packages/conformance/kit.ts";
@@ -27,8 +37,9 @@ import {
   type ProduceResult,
 } from "../../packages/protocol/index.ts";
 
-const [dir, examples] = process.argv.slice(2);
-if (!dir || !examples) throw new Error("usage: check.ts <package-dir> <examples-dir>");
+const [dir, examples, verdicts] = process.argv.slice(2);
+if (!dir || !examples)
+  throw new Error("usage: check.ts <package-dir> <examples-dir> [<verdicts-dir>]");
 
 const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as Manifest;
 const compiler = manifest.workers.find((w) => w.serves.includes("outputs"));
@@ -63,15 +74,21 @@ interface Run {
   diagnostics: string[];
 }
 
+const exists = (path: string) =>
+  access(path).then(
+    () => true,
+    () => false,
+  );
+
 let count = 0;
-async function run(code: string): Promise<Run> {
+async function run(code: string, output = "run"): Promise<Run> {
   const uri = `playground:///check/p${++count}.kk`;
   client.notify("textDocument/didOpen", {
     textDocument: { uri, languageId: "koka", version: 1, text: code },
   });
   const pending = client.request<ProduceResult>(
     METHODS.produce,
-    { output: "run", textDocument: { uri }, trigger: "run" },
+    { output, textDocument: { uri }, trigger: output === "run" ? "run" : "demand" },
     { timeoutMs: 120_000 },
   );
   const result = await pending.result;
@@ -95,7 +112,12 @@ async function run(code: string): Promise<Run> {
       (d) =>
         `${d.range.start.line + 1}:${d.range.start.character + 1} ${d.severity === 1 ? "error" : "warning"}: ${d.message.split("\n")[0]}`,
     );
-  return { status: result.status, text: printedText(items), diagnostics };
+  const plain = items.filter((i) => i.kind === "text/plain").map((i) => i.data as string);
+  return {
+    status: result.status,
+    text: output === "run" ? printedText(items) : plain.join(""),
+    diagnostics,
+  };
 }
 
 let failed = 0;
@@ -122,6 +144,25 @@ for (const name of names.sort()) {
         `status ${got.status}, got ${JSON.stringify(shown)}, expected ${JSON.stringify(expected)}`,
     );
   }
+  if (await exists(join(examples, `${name}.diagnostics`))) {
+    const wanted = await readFile(join(examples, `${name}.diagnostics`), "utf8");
+    const got = await run(code);
+    expect(
+      `examples/${name} diagnostics`,
+      `${got.diagnostics.join("\n")}\n` === wanted,
+      () => `got ${JSON.stringify(got.diagnostics)}, expected ${JSON.stringify(wanted)}`,
+    );
+  }
+  if (await exists(join(examples, `${name}.compile`))) {
+    const wanted = await readFile(join(examples, `${name}.compile`), "utf8");
+    const got = await run(code, "compile");
+    expect(
+      `examples/${name} compile output`,
+      got.text === wanted && got.status === (fails ? "error" : "ok"),
+      () =>
+        `status ${got.status}, got ${JSON.stringify(got.text)}, expected ${JSON.stringify(wanted)}`,
+    );
+  }
 }
 
 {
@@ -145,6 +186,78 @@ for (const name of names.sort()) {
   expect("a program without main", got.status === "error" && got.diagnostics.length > 0, () =>
     JSON.stringify(got),
   );
+}
+
+// The language server: the `fip` warnings while typing, with the compiler's text.
+{
+  const lspVariant = manifest.workers.find((w) => w.serves.includes("lsp"))?.variants[0];
+  if (!lspVariant) throw new Error("the package has no worker serving lsp");
+  const server = startNodeWorker(dir, lspVariant);
+  await server.ready;
+  const lsp = new Client(server.channel);
+  await lsp.request(
+    "initialize",
+    { processId: null, rootUri: null, capabilities: {} },
+    { timeoutMs: 120_000 },
+  ).result;
+  lsp.notify("initialized", {});
+  const code = await readFile(join(examples, "fip-warning.kk"), "utf8");
+  const uri = "playground:///check/lsp.kk";
+  const published = new Promise<{ message: string; severity: number }[]>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("no diagnostics published")), 120_000);
+    lsp.onNotification("textDocument/publishDiagnostics", (p) => {
+      const params = p as { uri?: string; diagnostics?: { message: string; severity: number }[] };
+      if (params.uri !== uri) return;
+      clearTimeout(timer);
+      resolve(params.diagnostics ?? []);
+    });
+  });
+  lsp.notify("textDocument/didOpen", {
+    textDocument: { uri, languageId: "koka", version: 1, text: code },
+  });
+  const got = await published;
+  const fip = got.filter((d) => d.message.includes("fip fun stutter"));
+  expect(
+    "the language server reports the fip warnings",
+    fip.length === 2 && fip.every((d) => d.severity === 2),
+    () => JSON.stringify(got),
+  );
+  await server.terminate();
+}
+
+// Verdicts against native Koka's.
+if (verdicts) {
+  /** Programs on which the JavaScript backend (D23, D60) differs from the C backend, and why. */
+  const KNOWN_DIFFERENCES: Record<string, string> = {
+    "rbtree-fbip": "a self tail call reads a parameter after assigning it; the run refuses",
+    interleave: "the same, in a call that swaps its lists; native prints [1,2,3,4,5,6]",
+    "swap-loop": "the same; unchecked, the JavaScript prints (2,2) where native prints (2,1)",
+  };
+  for (const name of (await readdir(verdicts))
+    .filter((f) => f.endsWith(".kk"))
+    .map((f) => f.slice(0, -3))
+    .sort()) {
+    const code = await readFile(join(verdicts, `${name}.kk`), "utf8");
+    const native = await readFile(join(verdicts, `${name}.native`), "utf8");
+    const got = await run(code);
+    const verdict = `${got.status === "ok" ? "ok" : "error"}\n${got.status === "ok" ? got.text : ""}`;
+    const nativeVerdict = native.startsWith("error") ? "error\n" : native;
+    const known = KNOWN_DIFFERENCES[name];
+    if (known === undefined)
+      expect(
+        `verdicts/${name} as native Koka`,
+        verdict === nativeVerdict,
+        () => `got ${JSON.stringify(verdict)}, native ${JSON.stringify(nativeVerdict)}`,
+      );
+    else {
+      const expected = await readFile(join(verdicts, `${name}.expected`), "utf8");
+      expect(
+        `verdicts/${name} differs from native Koka (${known})`,
+        verdict !== nativeVerdict && verdict === expected,
+        () => `got ${JSON.stringify(verdict)}`,
+      );
+    }
+  }
 }
 
 await worker.terminate();

@@ -3,7 +3,8 @@
 # it and the modules it imports to JavaScript, and prints one JSON line
 # (`{"success": true}', or the errors). Built as Koka's own workflow builds it
 # (.github/workflows/playground.yml) and optimised by wasm-opt -O4, as
-# util/playground.kk does.
+# util/playground.kk does, with one change (playground.patch): it prints the
+# compiler's warnings on success too, which it dropped (docs/plan.md D60).
 #
 # koka-playground needs only GHC's own libraries and four packages from
 # Hackage, fetched by hash and built as local packages with no package index
@@ -20,6 +21,7 @@ pkgs.stdenvNoCC.mkDerivation {
   pname = "koka-playground-wasm";
   inherit (toolchain) version;
   src = inputs.koka-dev;
+  patches = [ ./playground.patch ];
   inherit (toolchain) nativeBuildInputs;
   postPatch = ''
     ${toolchain.cut}

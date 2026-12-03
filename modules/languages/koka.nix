@@ -19,14 +19,20 @@
 #   checks.koka-conformance  the conformance kit on the package: a diagnostic,
 #                            hover and completion, every example, cancellation
 #   checks.koka-examples     the examples again, with the type error and other
-#                            programs the kit cannot take (languages/koka/check.ts)
+#                            programs the kit cannot take, the `compile` output,
+#                            the language server's warnings, and the programs of
+#                            languages/koka/verdicts against native Koka's
+#                            verdicts (languages/koka/check.ts)
 #
 # Two workers (docs/protocol.md §3):
-#   compiler  serves `run`. It compiles the document to JavaScript with Koka's
-#             compiler and runs it by importing blob: URLs, which the frame's
-#             `script-src blob:' allows, so the package needs policy `wasm',
-#             not `eval'. Its output is `text/x-ansi' for the program's text
-#             and a diagnostics item for compile errors (status `error').
+#   compiler  serves `run` and `compile`. `run` compiles the document to
+#             JavaScript with Koka's compiler and runs it by importing blob:
+#             URLs, which the frame's `script-src blob:' allows, so the package
+#             needs policy `wasm', not `eval'. Its output is `text/x-ansi' for
+#             the program's text and a diagnostics item for the compiler's
+#             errors and warnings (`fip' among them; status `error' for an
+#             error). `compile' (on demand) returns the compiler's messages as
+#             text, unchanged, without running anything.
 #   lsp       serves the language features. Koka's own server, rebuilt as a
 #             reactor: it blocks on nothing, so it needs no SharedArrayBuffer
 #             and no cross-origin isolation (D7).
@@ -41,11 +47,16 @@
 # workers; it is not an npm dependency of this repository, and
 # languages/koka/shim.d.ts declares the part of it the workers use.
 #
-# Koka's JavaScript backend on this commit gets some programs wrong: a
-# generated `compose' that reads a variable its code has set to null (the
-# lens libraries' optics fail with "Cannot read properties of null"), and an
-# exception of a `trees' program escapes the handler that should catch it.
-# The examples avoid such programs.
+# Koka's JavaScript backend on this commit gets some programs wrong: a self
+# tail call assigns a parameter and then reads it to compute another (`a = b;
+# b = a'), which prints a wrong answer or fails with "Cannot read properties of
+# null" (the lens libraries' optics). `run' finds it in the generated code and
+# refuses (languages/koka/jsbugs.ts, docs/plan.md D60). An exception of a
+# `trees' program that escapes the handler that should catch it is not
+# reproduced. The examples avoid such programs.
+#
+# The compiler is patched (_koka/playground.patch) to print its warnings when
+# the build succeeds, which it dropped.
 #
 # To move to a newer commit of Koka: change koka-dev's rev in flake.nix and
 # `nix flake lock', adjust _koka/hackage.nix to what its koka.cabal needs (the
@@ -78,6 +89,7 @@ let
     fileset = lib.fileset.unions (
       map (f: ../../languages/koka + "/${f}") [
         "engine.ts"
+        "jsbugs.ts"
         "messages.ts"
         "stdlib.ts"
       ]
@@ -218,6 +230,7 @@ in
                   ../../packages/frame/world.ts
                   ../../languages/koka/check.ts
                   ../../languages/koka/examples
+                  ../../languages/koka/verdicts
                 ];
               };
             }
@@ -226,7 +239,7 @@ in
               cp -r $tools src
               chmod -R u+w src
               ln -s ${config.packages.node-modules}/node_modules src/node_modules
-              node src/languages/koka/check.ts ${koka} src/languages/koka/examples
+              node src/languages/koka/check.ts ${koka} src/languages/koka/examples src/languages/koka/verdicts
               touch $out
             '';
       };

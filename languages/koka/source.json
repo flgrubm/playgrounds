@@ -46,6 +46,13 @@
       "triggers": ["run"],
       "kinds": ["text/x-ansi", "application/vnd.playground.diagnostics+json"],
       "timeoutMs": 20000
+    },
+    {
+      "id": "compile",
+      "title": "Compiler",
+      "triggers": ["demand"],
+      "kinds": ["text/plain", "application/vnd.playground.diagnostics+json"],
+      "timeoutMs": 20000
     }
   ],
   "examples": [
@@ -54,6 +61,16 @@
       "name": "An effect handler",
       "path": "examples/handler.kk",
       "expected": "examples/handler.expected"
+    },
+    {
+      "name": "Reusing memory with fip",
+      "path": "examples/fip.kk",
+      "expected": "examples/fip.expected"
+    },
+    {
+      "name": "A function that is not fip",
+      "path": "examples/fip-warning.kk",
+      "expected": "examples/fip-warning.expected"
     },
     {
       "name": "Exceptions",

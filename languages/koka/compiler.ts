@@ -14,8 +14,8 @@
  */
 import type { Diagnostic, Item, OutputDecl } from "../../packages/protocol/index.ts";
 import { serve } from "../../packages/worker/index.ts";
-import { type Bundle, filesOf, run } from "./engine.ts";
-import type { Message } from "./messages.ts";
+import { type Bundle, compile, filesOf, MAIN_FILE, run } from "./engine.ts";
+import { type Message, toMessage, withoutModule } from "./messages.ts";
 
 const OUTPUTS: OutputDecl[] = [
   {
@@ -23,6 +23,13 @@ const OUTPUTS: OutputDecl[] = [
     title: "Output",
     triggers: ["run"],
     kinds: ["text/x-ansi", "application/vnd.playground.diagnostics+json"],
+    timeoutMs: 20_000,
+  },
+  {
+    id: "compile",
+    title: "Compiler",
+    triggers: ["demand"],
+    kinds: ["text/plain", "application/vnd.playground.diagnostics+json"],
     timeoutMs: 20_000,
   },
 ];
@@ -81,6 +88,16 @@ function toDiagnostic(m: Message, text: string, skip: number): Diagnostic {
   };
 }
 
+/** Hidden and visible context files come first, as one source: the document's own lines are `skip` lines further down. */
+function withContext(context: { role: string; text: string }[]): {
+  prefix: string;
+  skip: number;
+} {
+  const before = context.filter((c) => c.role === "prelude" || c.role === "setup");
+  const prefix = before.map((c) => `${c.text}\n`).join("");
+  return { prefix, skip: prefix === "" ? 0 : prefix.split("\n").length - 1 };
+}
+
 function start(module: WebAssembly.Module, bundle: Bundle) {
   const files = filesOf(bundle);
   serve({
@@ -88,12 +105,28 @@ function start(module: WebAssembly.Module, bundle: Bundle) {
     version: bundle.version,
     outputs: OUTPUTS,
     produce: {
+      // The compiler's own words, as `koka` prints them compiling a file: its
+      // messages in order, a blank line after each. Nothing runs.
+      compile: async ({ document, context }) => {
+        const { prefix, skip } = withContext(context);
+        const compiled = compile(module, files, "main", withoutModule(prefix + document.text));
+        const diagnostics = compiled.errors
+          .map((e) => toMessage(e, MAIN_FILE))
+          .filter((m) => m.line > 0)
+          .map((m) => toDiagnostic(m, document.text, skip));
+        const text = compiled.errors.map((e) => `${e}\n`).join("\n");
+        const items: Item[] = [
+          {
+            kind: "text/plain",
+            data: text === "" ? "The compiler had nothing to say.\n" : text,
+          },
+        ];
+        if (diagnostics.length > 0)
+          items.push({ kind: "application/vnd.playground.diagnostics+json", data: diagnostics });
+        return { status: compiled.success ? "ok" : "error", items };
+      },
       run: async ({ document, context, emit }) => {
-        // Hidden and visible context files come first, as one source: the
-        // document's own lines are `skip` lines further down.
-        const before = context.filter((c) => c.role === "prelude" || c.role === "setup");
-        const prefix = before.map((c) => `${c.text}\n`).join("");
-        const skip = prefix === "" ? 0 : prefix.split("\n").length - 1;
+        const { prefix, skip } = withContext(context);
 
         let pending = "";
         let flushed = performance.now();
