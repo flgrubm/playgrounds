@@ -636,7 +636,10 @@ out of date.** GHC itself has run in the browser since 2025-10-25 [H1].
   same `lib` functions.
 - **OxCaml's opam solve** is import-from-derivation. It is evaluated only when OxCaml is
   enabled, so a consumer of OCaml alone never pays for it.
-- **npm under Nix:** `importNpmLock`, `.npmrc` with the age gate, and
+- **npm under Nix:** `importNpmLock`, `.npmrc` with the age gate (until 2027-01-15, a
+  temporary exception of the author's from 2026-12-03: a version released before 2027 may be
+  taken whatever its age, `before=` beside `min-release-age`; it, the dev shell's reminder and
+  this note go on 2027-01-15), and
   `@playwright/test` equal to nixpkgs' `playwright-driver` (a check).
 
 ### D20. Tests (2026-11-30)

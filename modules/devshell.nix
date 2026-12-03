@@ -43,6 +43,16 @@
           [ -e "$root/flake.nix" ] && export PRJ_ROOT=$root
         '';
 
+        # The temporary exception to the npm age gate (`before=` in the .npmrc
+        # files) ends on 2027-01-15: from then, say so until the lines are gone.
+        devshell.startup.age-gate.deps = [ "prj-root" ];
+        devshell.startup.age-gate.text = ''
+          if [ "$(date -u +%Y%m%d)" -ge 20270115 ] \
+            && grep -qs '^before=' "$PRJ_ROOT/.npmrc" "$PRJ_ROOT/tests/consumer/.npmrc" "$PRJ_ROOT/site/.npmrc"; then
+            echo "The age-gate exception ended on 2027-01-15: delete the before= lines in the .npmrc files, and their notes in AGENTS.md, .claude/rules/typescript.md and docs/plan.md D19." >&2
+          fi
+        '';
+
         devshell.startup.node-modules.deps = [ "prj-root" ];
         devshell.startup.node-modules.text = ''
           nm="$PRJ_ROOT/node_modules"

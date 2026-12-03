@@ -196,5 +196,8 @@ them.
 - TypeScript is strict and erasable; tests sit beside the code (`.claude/rules/typescript.md`).
 - Validate untrusted data with `packages/protocol/schema.ts`, never zod.
 - npm only updates `package-lock.json`; Nix installs `node_modules`. New packages must be
-  at least 14 days old (`.npmrc`).
+  at least 14 days old (`.npmrc`). Temporary exception, the author's of 2026-12-03: until
+  2027-01-15, any version released before 2027 may be taken whatever its age (`before=` in
+  the `.npmrc` files); versions released in 2027 keep the gate. On or after 2027-01-15, the
+  `before=` lines, the dev shell's reminder and these notes go.
 - Every Nix module opens with a header comment (`.claude/rules/nix.md`).
