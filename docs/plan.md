@@ -2669,10 +2669,14 @@ reasonable ones.
   a Web Storage under a site's own keys and format, and moves an entry from a renamed key the
   first time it is read; `storage="local"` on the element. IndexedDB (`browserStorage`) stays
   the default.
-- **A Run pressed before an island hydrates** is answered: Solid replays the click once the
-  island hydrates, and Run now waits for the manifest instead of taking a package not yet
-  loaded for one that only checks. (A later island that `@astrojs/solid-js` 8 renders over
-  instead of hydrating loses the press: D55.)
+- **A Run pressed before an island hydrates** is answered. The Astro integration adds a
+  bundled page script (not inline) that marks the `astro-island` whose server-rendered Run
+  is pressed before it hydrates (`data-pg-pressed`); `<Playground>` runs once it has settled
+  and the mark is there. The mark is on the island element, which `@astrojs/solid-js` 8 keeps
+  when it renders a later island over its HTML (D55), so later islands keep the press too (a
+  learning site's way, which it suggested). Solid also replays the click on a hydrated
+  island; Run clears the mark, so the two do not both run. Run waits for the manifest instead
+  of taking a package not yet loaded for one that only checks.
 - **Exercises** need no new element API: `<template data-setup>`, `data-prelude` and
   `data-tests` exist (D49, D22); README shows an exercise. The protocol's `context` files of
   role prelude or setup reach runs only; the setup and prelude options put them in the
