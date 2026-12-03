@@ -53,6 +53,8 @@ export interface PlaygroundProps {
   authoritative?: boolean;
   /** Code before the reader's (D49): see `PlaygroundOptions`. */
   prelude?: string;
+  /** What starts the engine besides Run: `edit` or `focus` (D62); see `PlaygroundOptions`. */
+  start?: "run" | "edit" | "focus";
   setup?: string;
   onChange?: (changes: TextChange[], text: string) => void;
   onItems?: (event: ItemsEvent) => void;
@@ -89,6 +91,7 @@ export function Playground(props: PlaygroundProps) {
       ...(props.authoritative ? { authoritative: true } : {}),
       ...(props.prelude ? { prelude: props.prelude } : {}),
       ...(props.setup ? { setup: props.setup } : {}),
+      ...(props.start ? { start: props.start } : {}),
       ...(props.onChange ? { onChange: props.onChange } : {}),
       ...(props.onItems ? { onItems: props.onItems } : {}),
     });
@@ -127,6 +130,18 @@ export function Playground(props: PlaygroundProps) {
     const state = playground.state();
     return state.kind === "ready" ? state.fallback : undefined;
   };
+  /** What a screen reader hears of the playground's state: loading, running, how a run ended (D62). */
+  const said = () => {
+    const name = playground.language()?.manifest.name ?? props.language;
+    if (playground.state().kind === "loading") return `Loading ${name}…`;
+    const statuses = runOutputs().map((o) => playground.status(o.id));
+    if (statuses.includes("running")) return "Running…";
+    if (statuses.includes("timeout")) return "Stopped: it ran too long.";
+    if (statuses.includes("failed")) return "Could not run.";
+    if (statuses.includes("error")) return "Finished with an error.";
+    if (statuses.includes("ok")) return "Finished.";
+    return "";
+  };
   /** A check-only package's button goes once its server runs. */
   const showButton = () => runs() || playground.state().kind !== "ready";
   let host!: HTMLDivElement;
@@ -156,13 +171,10 @@ export function Playground(props: PlaygroundProps) {
               playground.state().kind === "loading"
             }
             onClick={() => {
-              if (!runs()) {
-                void playground.activate();
-                return;
-              }
               // Show a tab Run fills: the selected one if Run produces it, else the first.
-              const c = current();
-              if (!runOutputs().some((o) => o.id === c)) setSelected(runOutputs()[0]?.id);
+              const first = runOutputs()[0]?.id;
+              if (first !== undefined && !runOutputs().some((o) => o.id === current()))
+                setSelected(first);
               void playground.runAll();
             }}
           >
@@ -177,6 +189,9 @@ export function Playground(props: PlaygroundProps) {
             JavaScript fallback
           </span>
         </Show>
+        <span class="pg-sr" role="status">
+          {said()}
+        </span>
       </div>
       <div class="pg-editor" part="editor" ref={host}>
         <pre class="pg-static">{props.code}</pre>

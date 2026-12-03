@@ -102,6 +102,12 @@ export interface PlaygroundOptions {
    */
   prelude?: string;
   setup?: string;
+  /**
+   * What starts the language's engine besides Run (D62): `run` (the default),
+   * the reader's first `edit`, or the editor taking `focus`. Each is the
+   * reader's action (D5); the page chooses.
+   */
+  start?: "run" | "edit" | "focus";
   /** Each local change to the text (the reader's typing, Reset), not a remote one. */
   onChange?: (changes: TextChange[], text: string) => void;
   /** Each output's items while a run streams, and once more when it ends. */
@@ -134,7 +140,9 @@ export interface Playground {
   /**
    * What the Run button does (D56): every output that runs on Run, in the
    * manifest's order, one after another; activates first. A later call
-   * supersedes it. `args` go to each.
+   * supersedes it. `args` go to each. A package with no such output (one
+   * that only checks) is activated. It waits for the manifest, so a press
+   * replayed before it loaded is answered (D62).
    */
   runAll(origin?: Origin, args?: unknown): Promise<void>;
   /** A button an item offered. */
@@ -412,6 +420,13 @@ export function createPlayground(options: PlaygroundOptions): Playground {
       ...(l.manifest.editor?.wordChars ? { wordChars: l.manifest.editor.wordChars } : {}),
       onRun: () => void playground.runAll(),
       onHover: (position) => setHovered(position ?? undefined),
+      ...(options.start === "focus"
+        ? {
+            onFocus: () => {
+              if (l.engine.state.kind === "idle") void playground.activate();
+            },
+          }
+        : {}),
       ...(options.onChange ? { onLocalChange: options.onChange } : {}),
       onChange: (t, remote) => {
         text = t;
@@ -427,6 +442,8 @@ export function createPlayground(options: PlaygroundOptions): Playground {
               .catch(() => {});
           }, 1000);
         }
+        if (!remote && options.start === "edit" && l.engine.state.kind === "idle")
+          void playground.activate();
         if (remote || l.engine.state.kind !== "ready") return;
         clearTimeout(changeTimer);
         changeTimer = setTimeout(() => {
@@ -488,6 +505,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
       const mine = ++runs_;
       const l = await reg.language(options.language);
       const outputs = l.manifest.outputs.filter((o) => o.triggers.includes("run"));
+      if (outputs.length === 0) return playground.activate();
       for (const o of outputs) {
         if (mine !== runs_) return;
         await playground.run(o.id, "run", origin, args);

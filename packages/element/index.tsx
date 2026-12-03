@@ -9,9 +9,11 @@
  * Attributes: `language` (a package id or alias), `base` (where the
  * packages are; default `/playgrounds/`), `label` (the editor's accessible
  * name), `readonly`, `keymap="vim"` (Vim's key bindings, loaded on first
- * use; changing the attribute switches them), and `storage="browser"`, which
- * keeps the reader's edits in this browser under the page's path and the
- * element's `id`. The `id` also names it in share links (`#pg.<id>=…`), which
+ * use; changing the attribute switches them), `start="edit"` or `start="focus"`
+ * (the reader's first edit, or the editor taking focus, starts the language
+ * server, not only Run; D62), and `storage="browser"` (IndexedDB) or
+ * `storage="local"` (localStorage, D62), which keep the reader's edits in
+ * this browser under the page's path and the element's `id`. The `id` also names it in share links (`#pg.<id>=…`), which
  * pre-fill it. The code is the element's text, so it shows before the script
  * runs and without it. The UI lives in a shadow root with a
  * constructed stylesheet, so no page policy is involved; restyle it with
@@ -78,7 +80,7 @@ import { dedent } from "../core/dedent.ts";
 import type { Keymap } from "../core/editor.ts";
 import { graphDataSvg } from "../core/graph.ts";
 import { type Registry, registry as registryAt } from "../core/registry.ts";
-import { browserStorage } from "../core/storage.ts";
+import { browserStorage, webStorage } from "../core/storage.ts";
 import type { Item, KindData, OutputDecl, Range } from "../protocol/index.ts";
 import type {
   ItemsEvent,
@@ -346,9 +348,12 @@ export class CodePlayground extends HTMLElement {
     const language = this.getAttribute("language") ?? "";
     const registry = registryAt(this.getAttribute("base") ?? "/playgrounds/");
     const label = this.getAttribute("label") ?? undefined;
+    const start = this.getAttribute("start");
     const readOnly = this.hasAttribute("readonly");
     const id = this.id || undefined;
-    const storage = this.getAttribute("storage") === "browser" && id ? browserStorage() : undefined;
+    const kept = this.getAttribute("storage");
+    const storage =
+      !id ? undefined : kept === "browser" ? browserStorage() : kept === "local" ? webStorage() : undefined;
     this.#dispose = render(
       () => (
         <Playground
@@ -356,6 +361,7 @@ export class CodePlayground extends HTMLElement {
           code={code}
           registry={registry}
           {...(label ? { label } : {})}
+          {...(start === "edit" || start === "focus" ? { start } : {})}
           readOnly={readOnly}
           keymap={this.#keymap[0]()}
           outputs={this.#outputs[0]()}
