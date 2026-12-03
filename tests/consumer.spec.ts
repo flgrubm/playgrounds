@@ -29,12 +29,24 @@ const violations = (page: import("@playwright/test").Page) => {
 test("a Solid island hydrates, runs, and takes its props", async ({ page }) => {
   const found = violations(page);
   await page.goto(`${SITE}/`);
-  const island = page.locator("astro-island");
+  const island = page.locator("astro-island").first();
   await expect(island.locator(".pg-run")).toHaveText(/^Run \(Echo, \d+ (B|kB)\)$/);
   // keymap="vim" reached the editor.
   await expect(island.locator(".cm-fat-cursor, .cm-vimMode").first()).toBeAttached();
   await island.locator(".pg-run").click();
   await expect(island.locator(".pg-output")).toContainText('echo "island"');
+  expect(found, found.join("\n")).toEqual([]);
+});
+
+test("a second island on the page runs too", async ({ page }) => {
+  const found = violations(page);
+  await page.goto(`${SITE}/`);
+  const island = page.locator("astro-island").nth(1);
+  await expect(island.locator(".pg-run")).toHaveText(/^Run \(Echo, \d+ (B|kB)\)$/);
+  await island.locator(".pg-run").click();
+  await expect(island.locator(".pg-output")).toContainText('echo "second"');
+  // One playground per island: a render over the server's HTML would leave two.
+  await expect(island.locator(".pg")).toHaveCount(1);
   expect(found, found.join("\n")).toEqual([]);
 });
 
