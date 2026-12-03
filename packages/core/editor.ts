@@ -318,9 +318,14 @@ export const EDITOR_CSS = `
 .pg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   white-space: nowrap; }
 .pg-inlay-hint { color: ${v("muted")}; font-style: italic; }
-:host .cm-editor { color: ${v("fg")}; background: ${v("code-bg")};
-  border-radius: ${v("radius")}; font-family: ${v("font-mono")};
-  font-size: var(--pg-font-size-code, 0.9em); }
+:host .cm-editor { color: ${v("fg")}; background: var(--pg-editor-bg, ${v("code-bg")});
+  border: var(--pg-editor-border, none); border-radius: var(--pg-editor-radius, ${v("radius")});
+  font-family: ${v("font-mono")}; font-size: var(--pg-font-size-code, 0.9em); }
+/* The editor's geometry as tokens, so that a page can match a static code block line for line (D65). */
+:host .cm-editor .cm-scroller { line-height: var(--pg-line-height, 1.4); }
+:host .cm-editor .cm-content { padding-block: var(--pg-editor-padding-block, 4px); }
+:host .cm-editor .cm-line { padding-inline: var(--pg-editor-padding-inline, 6px 2px); }
+:host .cm-editor .cm-gutters { display: var(--pg-editor-gutters, flex); }
 @media (pointer: coarse) {
   /* iOS zooms in on focus into text under 16 px. */
   :host .cm-editor { font-size: max(16px, var(--pg-font-size-code, 0.9em)); } }

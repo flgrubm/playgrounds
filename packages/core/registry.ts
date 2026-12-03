@@ -66,6 +66,11 @@ export class Registry {
     this.#releaseAfterMs = options.releaseAfterMs ?? 30_000;
   }
 
+  /** How many playgrounds hold a language now. */
+  holders(name: string): number {
+    return this.#held.get(name) ?? 0;
+  }
+
   /**
    * Holds a language while a playground lives; the function returned lets go.
    * When the last holder lets go, the language's engine is stopped (its frame

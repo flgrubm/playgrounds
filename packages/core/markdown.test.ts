@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { itemsToMarkdown } from "./markdown.ts";
+
+const KIND = "application/vnd.playground.";
+
+describe("items as Markdown (D65)", () => {
+  it("writes each kind as a readable block", () => {
+    expect(
+      itemsToMarkdown([
+        { kind: "text/x-ansi", data: { stream: "stdout", text: "\u001b[31mred\u001b[0m\n" } },
+        { kind: `${KIND}code+json`, data: { language: "ocaml", text: "let x = `a`" } },
+        { kind: `${KIND}table+json`, data: { columns: ["a", "b|c"], rows: [[1, null]] } },
+        { kind: `${KIND}tree+json`, data: { label: "root", children: [{ label: "leaf" }] } },
+        {
+          kind: `${KIND}graph+json`,
+          data: {
+            nodes: [
+              { id: "x", label: "X" },
+              { id: "y", label: "Y" },
+              { id: "z", label: "Z" },
+            ],
+            edges: [{ from: "x", to: "y", label: "f" }],
+          },
+        },
+        {
+          kind: `${KIND}diagnostics+json`,
+          data: [
+            {
+              range: { start: { line: 1, character: 4 }, end: { line: 1, character: 5 } },
+              severity: 1,
+              message: "Unbound x",
+            },
+          ],
+        },
+        {
+          kind: `${KIND}verdicts+json`,
+          data: [
+            { name: "adds", ok: true },
+            { name: "subtracts", ok: false, message: "got 3" },
+          ],
+        },
+        { kind: "image/svg+xml", data: "<svg/>" },
+      ]),
+    ).toBe(
+      [
+        "```text\nred\n```",
+        "```ocaml\nlet x = `a`\n```",
+        "| a | b\\|c |\n| --- | --- |\n| 1 |  |",
+        "- root\n  - leaf",
+        "- X → Y (f)\n- Z",
+        "- 2:5 error: Unbound x",
+        "- ✓ adds\n- ✗ subtracts: got 3",
+        "*(an image)*",
+      ].join("\n\n"),
+    );
+  });
+
+  it("applies ops first, and fences text that holds backticks with a longer fence", () => {
+    expect(
+      itemsToMarkdown([
+        { kind: "text/plain", data: "old", id: "a" },
+        { kind: "text/plain", data: "has ``` in it", id: "a", op: "replace" },
+      ]),
+    ).toBe("````text\nhas ``` in it\n````");
+  });
+});
