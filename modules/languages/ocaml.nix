@@ -40,6 +40,9 @@
 #   checks.ocaml-engines
 #       Two packages with different ids and libraries (languages/ocaml/
 #       engines.check.ts): each sees its own library and not the other's.
+#   checks.ocaml-messages
+#       A corpus of erroneous programs (languages/ocaml/messages.check.ts):
+#       Merlin's message beside the toplevel's, as a table.
 #
 # What is built, from languages/ocaml (a dune project; its dune files say how):
 #   - the toplevel twice: wasm_of_ocaml (`--effects=cps': effects without JSPI)
@@ -78,6 +81,8 @@ let
           (root + "/behaviour.check.ts")
           (root + "/limits.check.ts")
           (root + "/engines.check.ts")
+          (root + "/messages.check.ts")
+          (root + "/fixtures")
           (root + "/harness.ts")
           (root + "/fixtures/exercises")
         ])
@@ -425,6 +430,12 @@ in
           node ${behaviourSources}/languages/ocaml/limits.check.ts ${ocaml}
           touch $out
         '';
+
+        ocaml-messages =
+          pkgs.runCommand "check-ocaml-messages" { nativeBuildInputs = [ pkgs.nodejs_24 ]; }
+            ''
+              node ${behaviourSources}/languages/ocaml/messages.check.ts ${ocaml} | tee $out
+            '';
 
         # Two engines on one site (D63): an id, a name, aliases and libraries each.
         ocaml-engines =
