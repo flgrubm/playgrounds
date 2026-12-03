@@ -28,6 +28,7 @@
   --pgd-font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
   --pgd-active-line: rgba(127, 127, 127, 0.08);
   --pgd-linked: rgba(212, 167, 44, 0.35);
+  --pgd-marked: rgba(9, 105, 218, 0.18);
   --pgd-token-keyword: #cf222e;
   --pgd-token-string: #0a3069;
   --pgd-token-string-expression: #0a3069;
@@ -82,6 +83,7 @@
     --pgd-info: #4493f8;
     --pgd-active-line: rgba(255, 255, 255, 0.06);
     --pgd-linked: rgba(187, 128, 9, 0.45);
+    --pgd-marked: rgba(68, 147, 248, 0.25);
     --pgd-token-keyword: #ff7b72;
     --pgd-token-string: #a5d6ff;
     --pgd-token-string-expression: #a5d6ff;
@@ -127,6 +129,7 @@
   --pgd-info: #4493f8;
   --pgd-active-line: rgba(255, 255, 255, 0.06);
   --pgd-linked: rgba(187, 128, 9, 0.45);
+  --pgd-marked: rgba(68, 147, 248, 0.25);
   --pgd-token-keyword: #ff7b72;
   --pgd-token-string: #a5d6ff;
   --pgd-token-string-expression: #a5d6ff;
@@ -468,4 +471,23 @@ summary.pg-linked,
   padding: 0.1rem 0.5rem;
   min-height: 24px;
   cursor: pointer;
+}
+/* Marks the page keeps (`el.mark`, D52), and items linked through their source. */
+.pg-map.pg-marked,
+.pg-tree-leaf.pg-marked,
+summary.pg-marked,
+.pg-item-diagnostics li.pg-marked {
+  background: var(--pg-marked, var(--pgd-marked));
+  border-radius: 2px;
+}
+.pg-graph-node.pg-linkable.pg-marked rect {
+  stroke: var(--pg-accent, var(--pgd-accent));
+  stroke-dasharray: 4 2;
+  stroke-width: 2;
+}
+.pg-item-frame.pg-linked {
+  box-shadow: inset 3px 0 0 var(--pg-linked, var(--pgd-linked));
+}
+.pg-item-frame.pg-marked {
+  box-shadow: inset 3px 0 0 var(--pg-accent, var(--pgd-accent));
 }

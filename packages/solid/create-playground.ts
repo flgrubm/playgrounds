@@ -119,9 +119,10 @@ export interface Playground {
    * Runs an output (default `run`); activates first if needed. The trigger
    * defaults to the output's own: `run` if Run produces it, else `demand`,
    * else `change`. `origin` defaults to "auto" for a `change` trigger given
-   * here, else "user".
+   * here, else "user". `args`, the page's parameters (a seed, a count), go
+   * to the package as given (D52).
    */
-  run(output?: string, trigger?: Trigger, origin?: Origin): Promise<void>;
+  run(output?: string, trigger?: Trigger, origin?: Origin, args?: unknown): Promise<void>;
   /** A button an item offered. */
   act(output: string, item: Item, action: string, args?: unknown): Promise<void>;
   /** Restores the original code, forgets the stored edits, and clears the outputs. */
@@ -152,6 +153,15 @@ export interface Playground {
    * `scroll`, scrolls the first into view (D39).
    */
   link(ranges: readonly Range[], scroll?: boolean): void;
+  /** The ranges an output links to now (what `link` set): every output marks what overlaps them (D52). */
+  linked: () => readonly Range[];
+  /**
+   * Marks document ranges until the next call (null clears them): in the
+   * editor and in every output, as hover does, but kept (D52). With
+   * `scroll`, the editor scrolls the first into view, without taking focus.
+   */
+  mark(ranges: readonly Range[] | null, options?: { scroll?: boolean }): void;
+  marked: () => readonly Range[];
   /** The document position under the pointer in the editor, if any. */
   hovered: () => Position | undefined;
   /** Lines of the document before the reader's code (the setup and prelude, D49). */
@@ -184,6 +194,8 @@ export function createPlayground(options: PlaygroundOptions): Playground {
   const [items, setItems] = createSignal<Record<string, Item[]>>({});
   const [status, setStatus] = createSignal<Record<string, OutputStatus>>({});
   const [messages, setMessages] = createSignal<Record<string, string>>({});
+  const [linked, setLinked] = createSignal<readonly Range[]>([]);
+  const [marked, setMarked] = createSignal<readonly Range[]>([]);
   const [hovered, setHovered] = createSignal<Position | undefined>(undefined, {
     equals: (a, b) => a?.line === b?.line && a?.character === b?.character,
   });
@@ -396,6 +408,8 @@ export function createPlayground(options: PlaygroundOptions): Playground {
       offState?.();
       editor.destroy();
     }
+    // Marks the page set before the editor existed (D52).
+    if (marked().length > 0) editor.mark(marked());
     if (l.engine.state.kind === "ready") await connect(l);
     return editor;
   };
@@ -414,7 +428,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
     activate: async () => {
       await ready();
     },
-    run: (output = "run", trigger, origin) =>
+    run: (output = "run", trigger, origin, args) =>
       produce(output, trigger, origin, (l, trigger, signal) => {
         const decl = l.manifest.outputs.find((o) => o.id === output);
         const selection = editor?.view.state.selection.main;
@@ -432,6 +446,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
             trigger,
             ...(range ? { range } : {}),
             ...(options.context ? { context: options.context } : {}),
+            ...(args === undefined ? {} : { args }),
           },
           (streamed) => show(output, streamed, false),
           signal,
@@ -512,7 +527,16 @@ export function createPlayground(options: PlaygroundOptions): Playground {
         .catch(() => {});
     },
     inert: (item) => seeded.has(item),
-    link: (ranges, scroll) => editor?.link(ranges, scroll),
+    link: (ranges, scroll) => {
+      setLinked(ranges);
+      editor?.link(ranges, scroll);
+    },
+    linked,
+    mark: (ranges, options) => {
+      setMarked(ranges ?? []);
+      editor?.mark(ranges ?? [], options?.scroll ?? false);
+    },
+    marked,
     hovered,
     lineOffset: () => editor?.prefixLines ?? 0,
   };

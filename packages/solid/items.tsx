@@ -22,7 +22,7 @@ import { edgePath, graphSvg, labelPoint, layoutGraph } from "../core/graph.ts";
 import { escapeHtml } from "../core/highlight.ts";
 import type { Language, Registry } from "../core/registry.ts";
 import { htmlRenderer, renderInFrame } from "../core/render-host.ts";
-import { offsetIn, rangeHas } from "../core/ranges.ts";
+import { offsetIn, rangeHas, rangesOverlap } from "../core/ranges.ts";
 import { themeSvgFor } from "../core/svg.ts";
 import type { Diagnostic, Item, KindData, KnownKind, Range, Tree } from "../protocol/index.ts";
 
@@ -43,6 +43,21 @@ export interface Linker {
   hovered(): { line: number; character: number } | undefined;
   /** Lines of the document before the reader's code: places are shown from the code (D49). */
   lineOffset?(): number;
+  /** The ranges an output links to now: a part overlapping one is marked too (D52). */
+  linked?(): readonly Range[];
+  /** The ranges the page marks: a part overlapping one is marked until they change (D52). */
+  marked?(): readonly Range[];
+}
+
+/** Whether a part with `range` is linked now (hover, here or in another output) or marked by the page. */
+function linkState(linker: Linker | undefined, range: Range) {
+  const hovered = linker?.hovered();
+  return {
+    linked:
+      (!!hovered && rangeHas(range, hovered)) ||
+      (linker?.linked?.() ?? []).some((r) => rangesOverlap(r, range)),
+    marked: (linker?.marked?.() ?? []).some((r) => rangesOverlap(r, range)),
+  };
 }
 
 /**
@@ -53,9 +68,9 @@ function linkTo(linker: Linker | undefined, range: Range | undefined) {
   if (!linker || !range) return {};
   const on = () => linker.show([range]);
   const off = () => linker.show([]);
-  const hovered = linker.hovered();
+  const state = linkState(linker, range);
   return {
-    classList: { "pg-linkable": true, "pg-linked": !!hovered && rangeHas(range, hovered) },
+    classList: { "pg-linkable": true, "pg-linked": state.linked, "pg-marked": state.marked },
     tabindex: 0,
     onMouseEnter: on,
     onMouseLeave: off,
@@ -160,23 +175,19 @@ export function CodeItem(props: {
       mappings.map((m) => ({ from: offsetIn(text, m.from.start), to: offsetIn(text, m.from.end) })),
     );
   });
-  // The pieces to mark: those hovered here, else those mapped from the document's hovered place.
+  // The pieces to mark: those hovered here, and those whose document range is
+  // linked now (the editor's pointer, a part hovered in any output) or marked.
   createEffect(() => {
     const mappings = props.data.mappings ?? [];
-    const hovered = props.linker?.hovered();
-    const active = new Set(
-      here().length > 0
-        ? here()
-        : hovered
-          ? mappings.flatMap((m, i) => (rangeHas(m.to, hovered) ? [i] : []))
-          : [],
-    );
+    const states = mappings.map((m) => linkState(props.linker, m.to));
+    const linked = new Set([...here(), ...states.flatMap((s, i) => (s.linked ? [i] : []))]);
+    const marked = new Set(states.flatMap((s, i) => (s.marked ? [i] : [])));
     html();
-    for (const span of code.querySelectorAll<HTMLElement>(".pg-map"))
-      span.classList.toggle(
-        "pg-linked",
-        (span.dataset["maps"] ?? "").split(" ").some((i) => active.has(Number(i))),
-      );
+    for (const span of code.querySelectorAll<HTMLElement>(".pg-map")) {
+      const maps = (span.dataset["maps"] ?? "").split(" ").map(Number);
+      span.classList.toggle("pg-linked", maps.some((i) => linked.has(i)));
+      span.classList.toggle("pg-marked", maps.some((i) => marked.has(i)));
+    }
   });
   const mapsAt = (target: EventTarget | null): number[] => {
     const span = target instanceof Element ? target.closest<HTMLElement>(".pg-map") : null;
@@ -545,6 +556,9 @@ export function ItemView(props: {
         if (scroll) outer.show(ranges, true);
       },
       hovered: () => outer.hovered(),
+      ...(outer.lineOffset ? { lineOffset: () => outer.lineOffset?.() ?? 0 } : {}),
+      ...(outer.linked ? { linked: () => outer.linked?.() ?? [] } : {}),
+      ...(outer.marked ? { marked: () => outer.marked?.() ?? [] } : {}),
     };
   };
   let last = "[]";
@@ -561,6 +575,10 @@ export function ItemView(props: {
     // biome-ignore lint/a11y/noStaticElementInteractions: the handlers only mark the document; focus within does the same for the keyboard.
     <div
       class="pg-item-frame"
+      classList={{
+        "pg-linked": !!i().source && !!props.linker && linkState(props.linker, i().source as Range).linked,
+        "pg-marked": !!i().source && !!props.linker && linkState(props.linker, i().source as Range).marked,
+      }}
       onMouseEnter={() => source(true)}
       onMouseLeave={() => source(false)}
       on:focusin={() => source(true)}
