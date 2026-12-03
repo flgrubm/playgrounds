@@ -85,6 +85,23 @@ test("a second island, hydrated later, keeps the server's HTML", async ({ page }
   expect(await keptServerHtml(island)).toBe(true);
 });
 
+test("a Run pressed before the island hydrates is answered once it has", async ({ page }) => {
+  // Hold the island's scripts back, so the reader presses the server's button.
+  let release = () => {};
+  const held = new Promise<void>((r) => {
+    release = r;
+  });
+  await page.route(/\/_astro\/.*\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`${SITE}/`, { waitUntil: "domcontentloaded" });
+  const island = page.locator("astro-island").first();
+  await island.locator(".pg-run").click();
+  release();
+  await expect(island.locator(".pg-output")).toContainText('echo "island"');
+});
+
 test("a Markdown fence becomes a playground that runs", async ({ page }) => {
   const found = violations(page);
   await page.goto(`${SITE}/fence/`);

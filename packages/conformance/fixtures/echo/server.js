@@ -45,13 +45,21 @@ addEventListener("message", function (event) {
       jsonrpc: "2.0",
       id: m.id,
       result: {
-        capabilities: { textDocumentSync: 1, hoverProvider: true, completionProvider: {}, semanticTokensProvider: { legend: { tokenTypes: ["type"], tokenModifiers: [] }, full: true }, experimental: { playground: { version: 1, outputs: OUTPUTS } } },
+        capabilities: { textDocumentSync: 1, hoverProvider: true, completionProvider: {}, semanticTokensProvider: { legend: { tokenTypes: ["type"], tokenModifiers: [] }, full: true }, inlayHintProvider: true, experimental: { playground: { version: 1, outputs: OUTPUTS } } },
         serverInfo: { name: "echo" },
       },
     });
   if (m.method === "shutdown") return send({ jsonrpc: "2.0", id: m.id, result: null });
   if (m.method === "textDocument/hover")
     return send({ jsonrpc: "2.0", id: m.id, result: { contents: "echo: " + documents[m.params.textDocument.uri].length + " characters" } });
+  if (m.method === "textDocument/inlayHint") {
+    // Each line's length, after it: a hint only the server gives.
+    var hints = [];
+    documents[m.params.textDocument.uri].split("\n").forEach(function (line, n) {
+      if (line.trim()) hints.push({ position: { line: n, character: line.length }, label: ": " + line.length, paddingLeft: true });
+    });
+    return send({ jsonrpc: "2.0", id: m.id, result: hints });
+  }
   if (m.method === "textDocument/semanticTokens/full") {
     // Capitalised words are types: something only the server says.
     var data = [];

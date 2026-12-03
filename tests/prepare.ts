@@ -94,6 +94,25 @@ await writeFile(
   ].join("\n"),
 );
 
+// The keyboard, screen readers, a start on the first edit, localStorage (D62).
+await writeFile(
+  join(out, "access.html"),
+  [
+    "<!doctype html>",
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><title>Playgrounds access test</title>',
+    '<script type="module" src="/element/code-playground.js"></script></head>',
+    "<body><main>",
+    '<code-playground id="keys" language="echo" base="/" start="edit" storage="local">',
+    '  echo "keys"',
+    "</code-playground>",
+    '<button id="after" type="button">After</button>',
+    "</main></body>",
+    "</html>",
+    "",
+  ].join("\n"),
+);
+
 // Outputs that link to the document (D39).
 await writeFile(
   join(out, "links.html"),
