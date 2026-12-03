@@ -331,6 +331,12 @@ export function render(data: unknown, element: HTMLElement, host: {
   tokens: Record<string, string>;   // the page's resolved design tokens: --pg-bg, …
   action(id: string, args?: unknown): void;   // as an item action
   resize(): void;                   // after a change of height
+  // Links document ranges as hovering a part of an output does (null: none); the editor and
+  // every output mark them. At most 64 ranges, 30 calls a second.
+  link(ranges: Range[] | null, options?: { scroll?: boolean }): void;
+  // What is linked and marked now (a part hovered anywhere, the page's marks), at once and on
+  // every change: mark your own parts that overlap.
+  onLinks(handler: (links: { linked: Range[]; marked: Range[] }) => void): void;
 }): void | (() => void);            // optional cleanup
 ```
 

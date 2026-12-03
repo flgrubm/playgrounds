@@ -104,6 +104,8 @@ with or without a framework; Solid and Astro get integrations of their own.
   hash checks for the grammar and renderer modules (D51).
 - Done: outputs that link to each other, marks the page keeps (`mark`), the `playground-link`
   event, and parameters for a run (`args`, D52).
+- Done: renderers of a package's own that link ranges and hear what is linked and marked
+  (D53).
 - Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules
