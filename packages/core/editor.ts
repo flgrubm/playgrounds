@@ -51,21 +51,12 @@ import {
   lineNumbers,
 } from "@codemirror/view";
 import { Tag, tagHighlighter } from "@lezer/highlight";
+import type { Position, Range } from "../protocol/index.ts";
 import { checkChanges, type TextChange } from "./changes.ts";
 import type { Highlighter, Token } from "./highlight.ts";
 import { ROLES } from "./highlight.ts";
 
-/** A place in the document as LSP gives it: a line and a UTF-16 column, from 0. */
-export interface Position {
-  line: number;
-  character: number;
-}
-
-/** A range of the document, as LSP gives it. */
-export interface Range {
-  start: Position;
-  end: Position;
-}
+export type { Position, Range };
 
 /** The offset of a position, clamped to the document. */
 export function offsetOf(doc: Text, p: Position): number {

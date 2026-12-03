@@ -16,13 +16,4 @@ export function rangeHas(r: Range, p: Position): boolean {
 }
 
 /** The offset in `text` of a position, clamped to its line and to the text. */
-export function offsetIn(text: string, p: Position): number {
-  let start = 0;
-  for (let line = 0; line < p.line; line++) {
-    const next = text.indexOf("\n", start);
-    if (next < 0) return text.length;
-    start = next + 1;
-  }
-  const end = text.indexOf("\n", start);
-  return Math.min(start + Math.max(0, p.character), end < 0 ? text.length : end);
-}
+export { offsetAt as offsetIn } from "../protocol/text.ts";

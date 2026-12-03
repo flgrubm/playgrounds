@@ -26,7 +26,8 @@ export function applyChanges(
   }
   return result;
 }
-function offsetAt(text: string, pos: Pos): number {
+/** The offset in `text` of a position, clamped to its line and to the text. */
+export function offsetAt(text: string, pos: Pos): number {
   let offset = 0;
   for (let line = 0; line < pos.line; line++) {
     const next = text.indexOf("\n", offset);
@@ -34,5 +35,5 @@ function offsetAt(text: string, pos: Pos): number {
     offset = next + 1;
   }
   const lineEnd = text.indexOf("\n", offset);
-  return Math.min(offset + pos.character, lineEnd < 0 ? text.length : lineEnd);
+  return Math.min(offset + Math.max(0, pos.character), lineEnd < 0 ? text.length : lineEnd);
 }
