@@ -18,6 +18,7 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { startNodeWorker, type NodeWorker } from "../conformance/node-host.ts";
 import { dedent } from "../core/dedent.ts";
+import { withPrefix } from "../core/prefix.ts";
 import { applyItems } from "../core/items.ts";
 import { Router } from "../core/router.ts";
 import { Client } from "../core/rpc.ts";
@@ -76,6 +77,27 @@ export function outputsTemplate(outputs: Outputs): string {
 }
 
 const ELEMENT = /<code-playground\b([^>]*)>([\s\S]*?)<\/code-playground>/gi;
+
+/** A child template's text, as the element reads it (`data-prelude`, `data-setup`). */
+function templateText(inner: string, role: string): string | undefined {
+  const found = new RegExp(`<template\\s+data-${role}\\b[^>]*>([\\s\\S]*?)</template>`, "i").exec(
+    inner,
+  );
+  return found ? dedent(textOf(found[1] ?? "")) || undefined : undefined;
+}
+
+/**
+ * The document a package sees for an element: its setup and prelude, then its
+ * code (core/prefix.ts, D49), as the element's editor composes it.
+ */
+export function documentOf(inner: string): string {
+  const setup = templateText(inner, "setup");
+  const prelude = templateText(inner, "prelude");
+  return withPrefix(
+    { ...(setup ? { setup } : {}), ...(prelude ? { prelude } : {}) },
+    dedent(textOf(inner)),
+  );
+}
 const attr = (attrs: string, name: string) =>
   new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i")
     .exec(attrs)
@@ -102,7 +124,7 @@ export async function precomputePage(
       /<template\s+data-outputs/i.test(inner)
     )
       continue;
-    const outputs = await compute(language, dedent(textOf(inner)));
+    const outputs = await compute(language, documentOf(inner));
     if (!outputs || Object.keys(outputs).length === 0) continue;
     const start = match.index ?? 0;
     out +=

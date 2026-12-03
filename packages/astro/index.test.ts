@@ -33,6 +33,28 @@ async function playgroundsDir(): Promise<string> {
 }
 
 describe("the remark plugin", () => {
+  it("gives a prelude or setup fence to the next playground of its language, as templates", async () => {
+    const plugin = remarkPlaygrounds({ dir: await playgroundsDir(), base: "/playgrounds" });
+    const tree = {
+      type: "root",
+      children: [
+        { type: "code", lang: "echo", meta: "setup", value: "echo <s>" },
+        { type: "code", lang: "ech", meta: "prelude", value: "echo p" },
+        { type: "code", lang: "echo", meta: "playground", value: "echo code" },
+        { type: "code", lang: "echo", meta: "playground", value: "echo second" },
+      ],
+    };
+    plugin(tree);
+    const [setup, prelude, first, second] = tree.children as { type: string; value: string }[];
+    // The part fences leave nothing on the page.
+    expect(setup).toEqual({ type: "html", value: "" });
+    expect(prelude).toEqual({ type: "html", value: "" });
+    expect(first?.value).toContain("<template data-prelude>echo p</template>");
+    expect(first?.value).toContain("<template data-setup>echo &lt;s&gt;</template>");
+    // Taken once: the next playground has none.
+    expect(second?.value).not.toContain("<template");
+  });
+
   it("turns playground fences into elements, highlighted, with one script per page", async () => {
     const plugin = remarkPlaygrounds({ dir: await playgroundsDir(), base: "/playgrounds" });
     const tree = {

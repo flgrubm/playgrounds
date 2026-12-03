@@ -3,7 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assemble, type ManifestSource } from "./assemble.ts";
-import { outputsTemplate, precomputePage, precomputeSite, textOf } from "./precompute.ts";
+import {
+  documentOf,
+  outputsTemplate,
+  precomputePage,
+  precomputeSite,
+  textOf,
+} from "./precompute.ts";
 
 /** A playgrounds directory with the echo fixture as its one package. */
 async function playgrounds(): Promise<string> {
@@ -42,6 +48,14 @@ describe("outputs computed at build time", () => {
     expect(JSON.parse(json)).toEqual({
       run: [{ kind: "text/plain", data: "</template><b>&amp;" }],
     });
+  });
+
+  it("run an element's setup and prelude before its code, as its editor composes them", () => {
+    expect(
+      documentOf(
+        '\n  <template data-setup>\n    s &amp; t\n  </template>\n  <template data-prelude>p</template>\n  echo "x"\n',
+      ),
+    ).toBe('s & t\np\necho "x"');
   });
 
   it("fill only marked elements, with their dedented code", async () => {

@@ -7,7 +7,14 @@
  * this package needs no `satteri`: a factory, called once per document, that
  * returns a visitor for `code` blocks.
  */
-import { load, normaliseBase, playgroundHtml, type RemarkOptions } from "./remark.ts";
+import {
+  load,
+  normaliseBase,
+  PartsByLanguage,
+  partOf,
+  playgroundHtml,
+  type RemarkOptions,
+} from "./remark.ts";
 
 interface Code {
   lang?: string | null;
@@ -23,10 +30,24 @@ export function satteriPlaygrounds(options: RemarkOptions) {
   const base = normaliseBase(options.base);
   return () => {
     let first = true;
+    const parts = new PartsByLanguage();
     return {
       name: "playgrounds",
       code(node: Code, ctx: Context) {
-        const html = playgroundHtml(languages, base, node, first, options.precomputeAll);
+        const part = partOf(languages, node);
+        if (part) {
+          parts.add(part);
+          ctx.replaceNode(node, { type: "html", value: "" });
+          return;
+        }
+        const html = playgroundHtml(
+          languages,
+          base,
+          node,
+          first,
+          options.precomputeAll,
+          parts.take(languages, node.lang),
+        );
         if (html === undefined) return;
         first = false;
         ctx.replaceNode(node, { type: "html", value: html });

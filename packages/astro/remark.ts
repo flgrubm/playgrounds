@@ -13,7 +13,9 @@
  * page also emits the element's script. A block for a language the
  * playgrounds do not have is left as it is. `precompute` in the meta (or the
  * integration's `precompute: "all"`) marks the element for outputs computed
- * at build time (D41).
+ * at build time (D41). A fence marked `prelude`, `setup` or `tests` instead of
+ * `playground` is removed and given to the next playground of its language,
+ * as a child template (D49).
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -80,12 +82,51 @@ const attribute = (value: string) =>
  * has no `playground`, or the playgrounds lack its language. `script` adds
  * the element's script, for the first playground of a page.
  */
+/** Code a fence gives the next playground of its language: `prelude`, `setup` or `tests` (D49). */
+export type Parts = Partial<Record<(typeof PART_ROLES)[number], string>>;
+const PART_ROLES = ["prelude", "setup", "tests"] as const;
+
+/**
+ * The part a fence holds, if it is one: ` ```ocaml prelude ` (or `setup`,
+ * `tests`) without `playground`, for a language the playgrounds have. It
+ * attaches to the next playground fence of that language on the page.
+ */
+export function partOf(
+  languages: Languages,
+  block: { lang?: string | null | undefined; meta?: string | null | undefined; value?: string },
+): { language: string; role: keyof Parts; text: string } | undefined {
+  const words = (block.meta ?? "").split(/\s+/);
+  const language = block.lang ? languages.get(block.lang) : undefined;
+  const role = PART_ROLES.find((r) => words.includes(r));
+  if (!language || !role || words.includes("playground")) return undefined;
+  return { language: language.id, role, text: block.value ?? "" };
+}
+
+/** Collects part fences and hands them to the next playground of their language. */
+export class PartsByLanguage {
+  readonly #pending = new Map<string, Parts>();
+  add(part: { language: string; role: keyof Parts; text: string }): void {
+    this.#pending.set(part.language, {
+      ...this.#pending.get(part.language),
+      [part.role]: part.text,
+    });
+  }
+  take(languages: Languages, lang: string | null | undefined): Parts | undefined {
+    const id = lang ? languages.get(lang)?.id : undefined;
+    if (!id) return undefined;
+    const parts = this.#pending.get(id);
+    this.#pending.delete(id);
+    return parts;
+  }
+}
+
 export function playgroundHtml(
   languages: Languages,
   base: string,
   block: { lang?: string | null | undefined; meta?: string | null | undefined; value?: string },
   script: boolean,
   precomputeAll = false,
+  parts: Parts = {},
 ): string | undefined {
   // `label="…"` may hold spaces and the words `playground` or `readonly`: take it out first.
   const meta = block.meta ?? "";
@@ -103,6 +144,11 @@ export function playgroundHtml(
     `${words.includes("readonly") ? " readonly" : ""}` +
     `${precomputeAll || words.includes("precompute") ? " precompute" : ""}>` +
     `<pre class="pg-static"><code>${language.highlighter.toHtml(language.grammar, code) || escapeHtml(code)}</code></pre>` +
+    PART_ROLES.map((role) =>
+      parts[role] === undefined
+        ? ""
+        : `<template data-${role}>${escapeHtml(parts[role])}</template>`,
+    ).join("") +
     "</code-playground>"
   );
 }
@@ -115,11 +161,25 @@ export function remarkPlaygrounds(options: RemarkOptions) {
   const base = normaliseBase(options.base);
   return (tree: Node): void => {
     let first = true;
+    const parts = new PartsByLanguage();
     const visit = (node: Node) => {
       node.children?.forEach((child, i) => {
+        const part = child.type === "code" ? partOf(languages, child) : undefined;
+        if (part && node.children) {
+          parts.add(part);
+          node.children[i] = { type: "html", value: "" };
+          return;
+        }
         const html =
           child.type === "code"
-            ? playgroundHtml(languages, base, child, first, options.precomputeAll)
+            ? playgroundHtml(
+                languages,
+                base,
+                child,
+                first,
+                options.precomputeAll,
+                parts.take(languages, child.lang),
+              )
             : undefined;
         if (html !== undefined && node.children) {
           first = false;
