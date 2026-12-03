@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { assemble, type ManifestSource } from "./assemble.ts";
 import {
   documentOf,
+  firstLineOf,
   outputsTemplate,
   precomputePage,
   precomputeSite,
@@ -56,6 +57,13 @@ describe("outputs computed at build time", () => {
         '\n  <template data-setup>\n    s &amp; t\n  </template>\n  <template data-prelude>p</template>\n  echo "x"\n',
       ),
     ).toBe('s & t\np\necho "x"');
+  });
+
+  it("say where the element's own code starts, after its setup and prelude (D62)", () => {
+    expect(
+      firstLineOf("<template data-setup>a\nb</template><template data-prelude>c</template>x"),
+    ).toBe(3);
+    expect(firstLineOf("x")).toBe(0);
   });
 
   it("fill only marked elements, with their dedented code", async () => {

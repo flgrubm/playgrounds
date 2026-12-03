@@ -18,7 +18,7 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { startNodeWorker, type NodeWorker } from "../conformance/node-host.ts";
 import { dedent } from "../core/dedent.ts";
-import { withPrefix } from "../core/prefix.ts";
+import { prefixLayout, withPrefix } from "../core/prefix.ts";
 import { applyItems } from "../core/items.ts";
 import { Router } from "../core/router.ts";
 import { Client } from "../core/rpc.ts";
@@ -91,12 +91,20 @@ function templateText(inner: string, role: string): string | undefined {
  * code (core/prefix.ts, D49), as the element's editor composes it.
  */
 export function documentOf(inner: string): string {
+  return withPrefix(prefixOf(inner), dedent(textOf(inner)));
+}
+
+/** The element's setup and prelude, from its templates. */
+function prefixOf(inner: string) {
   const setup = templateText(inner, "setup");
   const prelude = templateText(inner, "prelude");
-  return withPrefix(
-    { ...(setup ? { setup } : {}), ...(prelude ? { prelude } : {}) },
-    dedent(textOf(inner)),
-  );
+  return { ...(setup ? { setup } : {}), ...(prelude ? { prelude } : {}) };
+}
+
+/** The document's line where the element's own code starts: the lines of its setup and prelude (D62). */
+export function firstLineOf(inner: string): number {
+  const layout = prefixLayout(prefixOf(inner));
+  return layout.setupLines + layout.preludeLines;
 }
 const attr = (attrs: string, name: string) =>
   new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i")
@@ -106,12 +114,13 @@ const attr = (attrs: string, name: string) =>
 
 /**
  * The page with each `<code-playground precompute>` given its outputs, by
- * `compute(language, code)`; elements that have them already, or for which
- * `compute` gives none, stay as they are.
+ * `compute(language, code, firstLine)` (`firstLine`: where the element's own
+ * code starts in `code`, after its setup and prelude); elements that have
+ * them already, or for which `compute` gives none, stay as they are.
  */
 export async function precomputePage(
   html: string,
-  compute: (language: string, code: string) => Promise<Outputs | undefined>,
+  compute: (language: string, code: string, firstLine: number) => Promise<Outputs | undefined>,
 ): Promise<string> {
   let out = "";
   let at = 0;
@@ -124,7 +133,7 @@ export async function precomputePage(
       /<template\s+data-outputs/i.test(inner)
     )
       continue;
-    const outputs = await compute(language, documentOf(inner));
+    const outputs = await compute(language, documentOf(inner), firstLineOf(inner));
     if (!outputs || Object.keys(outputs).length === 0) continue;
     const start = match.index ?? 0;
     out +=
@@ -228,7 +237,12 @@ class Session {
   }
 
   /** Every Run and change output of `code`; throws if one timed out (the session is then spent). */
-  async outputs(code: string, timeoutMs: number, warn: (m: string) => void): Promise<Outputs> {
+  async outputs(
+    code: string,
+    timeoutMs: number,
+    warn: (m: string) => void,
+    firstLine = 0,
+  ): Promise<Outputs> {
     const uri = `playground:///precompute/${++this.#next}${this.manifest.extensions[0] ?? ""}`;
     this.client.notify("textDocument/didOpen", {
       textDocument: { uri, languageId: this.manifest.id, version: 1, text: code },
@@ -244,7 +258,12 @@ class Session {
         if (!trigger) continue;
         const pending = this.client.request<ProduceResult>(
           METHODS.produce,
-          { output: output.id, textDocument: { uri }, trigger },
+          {
+            output: output.id,
+            textDocument: { uri },
+            trigger,
+            ...(firstLine > 0 ? { firstLine } : {}),
+          },
           { timeoutMs },
         );
         let result: ProduceResult;
@@ -297,17 +316,17 @@ export class Precomputer {
   }
 
   /** The outputs of `code` in `language`, or undefined if the language is missing or fails. */
-  compute(language: string, code: string): Promise<Outputs | undefined> {
-    const key = `${language}\0${code}`;
+  compute(language: string, code: string, firstLine = 0): Promise<Outputs | undefined> {
+    const key = `${language}\0${firstLine}\0${code}`;
     let done = this.#done.get(key);
     if (!done) {
-      done = this.#compute(language, code);
+      done = this.#compute(language, code, firstLine);
       this.#done.set(key, done);
     }
     return done;
   }
 
-  async #compute(language: string, code: string): Promise<Outputs | undefined> {
+  async #compute(language: string, code: string, firstLine = 0): Promise<Outputs | undefined> {
     const { timeoutMs, warn } = this.#options;
     const entry = await this.#entry(language);
     if (!entry) {
@@ -320,7 +339,7 @@ export class Precomputer {
       this.#sessions.set(entry.id, session);
     }
     try {
-      return await (await session).outputs(code, timeoutMs, warn);
+      return await (await session).outputs(code, timeoutMs, warn, firstLine);
     } catch (error) {
       warn(`precompute: ${entry.id}: ${String(error)}`);
       // A session that failed or timed out is not used again.
@@ -353,8 +372,8 @@ export async function precomputeSite(
       const html = await readFile(file, "utf8");
       if (!/<code-playground\b[^>]*\sprecompute/i.test(html)) continue;
       let filled = 0;
-      const next = await precomputePage(html, async (language, code) => {
-        const outputs = await precomputer.compute(language, code);
+      const next = await precomputePage(html, async (language, code, firstLine) => {
+        const outputs = await precomputer.compute(language, code, firstLine);
         if (outputs) filled++;
         return outputs;
       });
