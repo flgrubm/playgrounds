@@ -183,8 +183,14 @@ export function checkItem(value: unknown): Item | string {
   const it = value as Item;
   if (it.op === "clear") return it;
   const schema = (KINDS as Record<string, Schema<unknown>>)[it.kind];
-  if (schema && !schema.check(it.data, "data", issues))
-    return issues.map((i) => `${i.path}: ${i.message}`).join("; ");
+  try {
+    if (schema && !schema.check(it.data, "data", issues))
+      return issues.map((i) => `${i.path}: ${i.message}`).join("; ");
+  } catch (error) {
+    // A tree nested thousands deep overflows the validator's stack.
+    if (error instanceof RangeError) return "data: nested too deeply";
+    throw error;
+  }
   return it;
 }
 

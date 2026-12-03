@@ -84,4 +84,11 @@ describe("items", () => {
     expect(defaultTimeout(o, "change")).toBe(2000);
     expect(defaultTimeout({ ...o, timeoutMs: 100 }, "run")).toBe(100);
   });
+
+  it("refuses a tree nested past the validator's stack instead of throwing", () => {
+    let data: object = { label: "leaf" };
+    for (let i = 0; i < 200_000; i++) data = { label: "n", children: [data] };
+    const result = checkItem({ kind: "application/vnd.playground.tree+json", data });
+    expect(result).toBe("data: nested too deeply");
+  });
 });
