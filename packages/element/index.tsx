@@ -10,6 +10,9 @@
  * packages are; default `/playgrounds/`), `scope` (playgrounds share their
  * language's engine, which runs all their code, only within a scope: give
  * playgrounds whose authors do not trust each other different scopes; D63),
+ * `chrome="none"` (the editor alone, without toolbar, tabs and outputs, for a
+ * page that draws its own; D65; see also `<code-playground-items>`,
+ * `highlight()` and `itemsToMarkdown()` below),
  * `label` (the editor's accessible
  * name), `readonly`, `keymap="vim"` (Vim's key bindings, loaded on first
  * use; changing the attribute switches them), `start="edit"` or `start="focus"`
@@ -47,6 +50,8 @@
  *   el.run(output?, args?)    runs as if the reader pressed Run: every output that
  *                             runs on Run, or only `output` (D56); `args`, the page's
  *                             parameters (a seed, a count), go to the package (D52)
+ *   el.stop()                 stops the engine now if no other playground of its scope uses
+ *                             it; the next run starts it again (D65)
  *   el.mark(ranges | null, { scroll? })
  *                             marks document ranges in the editor and every output
  *                             until the next call, as hover does but kept (D52)
@@ -77,14 +82,15 @@
  *                                         D41): shown at once, inert, until a run here
  */
 import { render } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled } from "solid-js";
 import { applyTextChanges, type TextChange } from "../core/changes.ts";
 import { dedent } from "../core/dedent.ts";
 import type { Keymap } from "../core/editor.ts";
 import { graphDataSvg } from "../core/graph.ts";
-import { type Registry, registry as registryAt } from "../core/registry.ts";
+import { type Language, type Registry, registry as registryAt } from "../core/registry.ts";
 import { browserStorage, webStorage } from "../core/storage.ts";
-import type { Item, KindData, OutputDecl, Range } from "../protocol/index.ts";
+import { applyItems } from "../core/items.ts";
+import { checkItem, type Item, type KindData, type OutputDecl, type Range } from "../protocol/index.ts";
 import type {
   ItemsEvent,
   OutputStatus,
@@ -93,11 +99,30 @@ import type {
 import css from "../solid/playground.css?raw";
 import { Playground } from "../solid/Playground.tsx";
 import { PlaygroundOutput } from "../solid/PlaygroundOutput.tsx";
+import { ItemView, type Linker } from "../solid/items.tsx";
+
+export { itemsToMarkdown } from "../core/markdown.ts";
+
+/**
+ * Code highlighted as the editor highlights it, for a static block (D65):
+ * HTML whose spans carry the `pg-t-*` classes, which `playground.css` (beside
+ * this module) colours with the same tokens inside an element of class
+ * `pg-code` (or `pg`). Loads the package's manifest and
+ * grammar only, never an engine (D5).
+ */
+export async function highlight(
+  language: string,
+  code: string,
+  options: { base?: string } = {},
+): Promise<string> {
+  const l = await registryAt(options.base ?? "/playgrounds/").language(language);
+  return l.highlighter.toHtml(l.grammar, code);
+}
 
 /** Each connected playground's state and registry, for its output panes. */
 const live = new WeakMap<CodePlayground, { playground: PlaygroundState; registry: Registry }>();
 /** Every connected pane: told when a playground comes or goes. */
-const panes = new Set<CodePlaygroundOutput>();
+const panes = new Set<{ bind(): void }>();
 
 /** `outputs`' value as `<Playground>` takes it. */
 function outputsOf(value: string | null): "tabs" | "none" | string[] {
@@ -235,6 +260,14 @@ export class CodePlayground extends HTMLElement {
     else this.#marks = { ranges, options };
   }
 
+  /**
+   * Stops this playground's engine now, if no other playground of its scope
+   * uses it; it starts again on the next run or `activate()` (D65).
+   */
+  stop(): void {
+    this.#playground?.stop();
+  }
+
   /** As the Reset button: the original code, the stored edits forgotten, the outputs cleared. */
   async reset(): Promise<void> {
     await this.#playground?.reset();
@@ -308,11 +341,14 @@ export class CodePlayground extends HTMLElement {
 
   readonly #outputs = createSignal<"tabs" | "none" | string[]>("tabs");
 
-  static readonly observedAttributes = ["keymap", "outputs"];
+  readonly #chrome = createSignal<"full" | "none">("full");
+
+  static readonly observedAttributes = ["keymap", "outputs", "chrome"];
 
   attributeChangedCallback(name: string, _old: string | null, value: string | null): void {
     if (name === "keymap") this.#keymap[1](value === "vim" ? "vim" : "default");
     if (name === "outputs") this.#outputs[1](outputsOf(value));
+    if (name === "chrome") this.#chrome[1](value === "none" ? "none" : "full");
   }
 
   connectedCallback(): void {
@@ -371,6 +407,7 @@ export class CodePlayground extends HTMLElement {
           readOnly={readOnly}
           keymap={this.#keymap[0]()}
           outputs={this.#outputs[0]()}
+          chrome={this.#chrome[0]()}
           {...(storage && id ? { storage, storageKey: `${location.pathname}#${id}` } : {})}
           {...(id ? { shareId: id } : {})}
           authoritative={authoritative}
@@ -485,7 +522,125 @@ export class CodePlaygroundOutput extends HTMLElement {
   }
 }
 
+/**
+ * `<code-playground-items [for="<id>" output="<output id>"] [language] [base]
+ * [scope]>`: a list of items a page holds, drawn as an output pane draws
+ * them (D65), for a page that keeps outputs itself (a chat's tabs). Set them
+ * with the `items` property, as `playground-items` gives them; each is checked
+ * as `seed` checks, and an invalid one is dropped. With `for` and `output`,
+ * their buttons act through that playground (its `playground-items` events
+ * then bring the new items) and their parts link to its editor; without, the
+ * buttons are off. `language` (and `base`, `scope`) names the package whose
+ * renderers draw its own kinds, when there is no playground to take it from.
+ */
+export class CodePlaygroundItems extends HTMLElement {
+  readonly #items = createSignal<Item[]>([]);
+  readonly #bound = createSignal<{ playground: PlaygroundState; registry: Registry }>();
+  #dispose: (() => void) | undefined;
+
+  static readonly observedAttributes = ["for", "output", "language", "base", "scope"];
+
+  /** The items drawn now (a copy). */
+  get items(): Item[] {
+    return [...this.#items[0]()];
+  }
+
+  set items(value: readonly unknown[]) {
+    const checked = (Array.isArray(value) ? value : []).flatMap((v: unknown) => {
+      if (v === null || typeof v !== "object") return [];
+      // `svg` is what `playground-items` adds to a graph item; the item is the rest.
+      const { svg: _svg, ...rest } = v as Record<string, unknown>;
+      const item = checkItem(rest);
+      return typeof item === "string" ? [] : [item];
+    });
+    this.#items[1](applyItems([], checked));
+  }
+
+  connectedCallback(): void {
+    panes.add(this);
+    this.bind();
+    if (this.#dispose) return;
+    const shadow = this.shadowRoot ?? this.attachShadow({ mode: "open" });
+    shadow.adoptedStyleSheets = [stylesheet()];
+    const mount = document.createElement("div");
+    shadow.replaceChildren(mount);
+    const fallback = () =>
+      registryAt(this.getAttribute("base") ?? "/playgrounds/", this.getAttribute("scope") ?? "");
+    const [language, setLanguage] = createSignal<Language>();
+    const name = this.getAttribute("language");
+    if (name)
+      void fallback()
+        .language(name)
+        .then((l) => setLanguage(() => l))
+        .catch(() => {});
+    this.#dispose = render(() => {
+      const bound = this.#bound[0];
+      const output = () => this.getAttribute("output") ?? "";
+      const linker = (): Linker | undefined => {
+        const b = bound();
+        if (!b) return undefined;
+        const pg = b.playground;
+        return {
+          show: (ranges, scroll) => pg.link(ranges, scroll),
+          hovered: () => pg.hovered(),
+          lineOffset: () => pg.lineOffset(),
+          linked: () => pg.linked(),
+          marked: () => pg.marked(),
+        };
+      };
+      return (
+        <div class="pg pg-items" part="items">
+          <For each={this.#items[0]()}>
+            {(item) => (
+              <ItemView
+                item={item}
+                registry={bound()?.registry ?? fallback()}
+                language={bound()?.playground.language() ?? language()}
+                linker={linker()}
+                {...(bound() && output()
+                  ? {
+                      onAction: (action: string, args?: unknown) =>
+                        void bound()?.playground.act(output(), item, action, args),
+                    }
+                  : {})}
+              />
+            )}
+          </For>
+        </div>
+      );
+    }, mount);
+  }
+
+  disconnectedCallback(): void {
+    panes.delete(this);
+    this.#dispose?.();
+    this.#dispose = undefined;
+    this.shadowRoot?.replaceChildren();
+  }
+
+  attributeChangedCallback(name: string): void {
+    if (!this.isConnected) return;
+    if (name === "for" || name === "output") this.bind();
+    else {
+      // The package for renderers changed: draw again.
+      this.disconnectedCallback();
+      this.connectedCallback();
+    }
+  }
+
+  /** Takes the playground `for` names, if it is connected; else none. */
+  bind(): void {
+    const id = this.getAttribute("for");
+    const root = this.getRootNode() as Document | ShadowRoot;
+    const target = id ? root.getElementById(id) : null;
+    const entry = target instanceof CodePlayground ? live.get(target) : undefined;
+    this.#bound[1](() => entry);
+  }
+}
+
 if (!customElements.get("code-playground"))
   customElements.define("code-playground", CodePlayground);
 if (!customElements.get("code-playground-output"))
   customElements.define("code-playground-output", CodePlaygroundOutput);
+if (!customElements.get("code-playground-items"))
+  customElements.define("code-playground-items", CodePlaygroundItems);

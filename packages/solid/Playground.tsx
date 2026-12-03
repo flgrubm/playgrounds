@@ -55,6 +55,11 @@ export interface PlaygroundProps {
   authoritative?: boolean;
   /** Code before the reader's (D49): see `PlaygroundOptions`. */
   prelude?: string;
+  /**
+   * `none`: the editor alone, without the toolbar, tabs and outputs (D65), for
+   * a page that draws its own controls and outputs (`run()`, panes, events).
+   */
+  chrome?: "full" | "none";
   /** What starts the engine besides Run: `edit` or `focus` (D61); see `PlaygroundOptions`. */
   start?: "run" | "edit" | "focus";
   setup?: string;
@@ -108,7 +113,7 @@ export function Playground(props: PlaygroundProps) {
   /** The outputs the tabs show. */
   const tabs = () => {
     const all = playground.outputs();
-    const wanted = props.outputs ?? "tabs";
+    const wanted = props.chrome === "none" ? "none" : (props.outputs ?? "tabs");
     if (wanted === "tabs") return all;
     if (wanted === "none") return [];
     return all.filter((o) => wanted.includes(o.id));
@@ -168,6 +173,10 @@ export function Playground(props: PlaygroundProps) {
 
   return (
     <div class={["pg", props.class]} data-language={props.language}>
+      <span class="pg-sr" role="status">
+        {said()}
+      </span>
+      <Show when={props.chrome !== "none"}>
       <div class="pg-toolbar" part="toolbar">
         <span class="pg-language">{playground.language()?.manifest.name ?? props.language}</span>
         <Show when={showButton()}>
@@ -200,10 +209,8 @@ export function Playground(props: PlaygroundProps) {
             JavaScript fallback
           </span>
         </Show>
-        <span class="pg-sr" role="status">
-          {said()}
-        </span>
       </div>
+      </Show>
       <div class="pg-editor" part="editor" ref={host}>
         <pre class="pg-static">{props.code}</pre>
       </div>

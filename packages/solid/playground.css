@@ -9,8 +9,12 @@
  * Narrow screens: the toolbar and the tabs wrap instead of squeezing their
  * labels; long code and wide outputs scroll inside their own box. With a
  * coarse pointer, controls are 44 px tall (tests/narrow.spec.ts).
+ *
+ * `.pg-code` holds code a page highlighted with `highlight()` (D65): it gets
+ * the same token defaults, so static code and the editor colour alike.
  */
-.pg {
+.pg,
+.pg-code {
   --pgd-bg: #ffffff;
   --pgd-fg: #1f2328;
   --pgd-muted: #6e7781;
@@ -69,6 +73,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .pg,
+  :root:not([data-theme="light"]) .pg-code,
   :host(:not([data-theme="light"])) .pg {
     --pgd-bg: #0d1117;
     --pgd-fg: #e6edf3;
@@ -115,6 +120,7 @@
   }
 }
 [data-theme="dark"] .pg,
+[data-theme="dark"] .pg-code,
 :host([data-theme="dark"]) .pg {
   --pgd-bg: #0d1117;
   --pgd-fg: #e6edf3;
