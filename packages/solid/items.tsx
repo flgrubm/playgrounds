@@ -490,6 +490,8 @@ export function CustomItem(props: {
   registry: Registry;
   language?: Language | undefined;
   onAction?: (action: string, args?: unknown) => void;
+  /** The renderer links document ranges, and hears what is linked and marked (D53). */
+  linker?: Linker | undefined;
 }) {
   const [module] = createResource(
     () => ({ kind: props.item.kind, language: props.language }),
@@ -501,22 +503,42 @@ export function CustomItem(props: {
           : undefined,
   );
   let container!: HTMLDivElement;
-  let dispose: (() => void) | undefined;
+  let frame: ReturnType<typeof renderInFrame> | undefined;
+  /** Counts draws: one that a later draw overtook while it waited drops its frame. */
+  let drawn = 0;
+  let disposed = false;
+  const links = () => ({
+    linked: [...(props.linker?.linked?.() ?? [])],
+    marked: [...(props.linker?.marked?.() ?? [])],
+  });
   const draw = async (blob: Blob) => {
-    dispose?.();
-    dispose = renderInFrame({
+    const mine = ++drawn;
+    const frameUrl = await props.registry.rendererFrame();
+    if (mine !== drawn || disposed) return;
+    frame?.close();
+    frame = renderInFrame({
       container,
-      frameUrl: await props.registry.rendererFrame(),
+      frameUrl,
       module: blob,
       data: props.item.data,
       ...(props.onAction ? { onAction: props.onAction } : {}),
+      onLink: (ranges, scroll) => props.linker?.show(ranges ?? [], scroll),
     });
+    frame.links(links());
   };
   createEffect(() => {
     const blob = module();
     if (blob) void draw(blob);
   });
-  onCleanup(() => dispose?.());
+  // What is linked and marked now, for the renderer (D53).
+  createEffect(() => {
+    const now = links();
+    frame?.links(now);
+  });
+  onCleanup(() => {
+    disposed = true;
+    frame?.close();
+  });
   return (
     <div class="pg-item pg-item-custom" ref={container}>
       <Show when={module.state === "ready" && !module()}>
@@ -590,6 +612,7 @@ export function ItemView(props: {
             item={i()}
             registry={props.registry}
             language={props.language}
+            linker={linker()}
             {...(props.onAction ? { onAction: props.onAction } : {})}
           />
         }
