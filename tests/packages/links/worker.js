@@ -6,7 +6,8 @@
 //   rank-skipping edge and a self-loop;
 // - an SVG filled with the page's foreground colour;
 // - a diagnostic on the second line;
-// - the run's args, if the page gave any (D52).
+// - the run's args, if the page gave any (D52);
+// - steps for a renderer of its own that links (renderers/steps.js, D53).
 // Written without this repo's libraries.
 var documents = {};
 function send(m) {
@@ -56,6 +57,14 @@ function items(text) {
         '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="var(--pg-fg, #ff00ff)"/></svg>',
     },
     {
+      kind: "application/vnd.links.steps+json",
+      data: {
+        rows: lines.map(function (line, i) {
+          return { label: "step " + (i + 1), range: lineRange(i, line) };
+        }),
+      },
+    },
+    {
       kind: "application/vnd.playground.diagnostics+json",
       data: lines.length > 1 ? [{ range: lineRange(1, lines[1]), severity: 2, message: "the second line" }] : [],
     },
@@ -73,6 +82,7 @@ var OUTPUTS = [
       "image/svg+xml",
       "application/vnd.playground.diagnostics+json",
       "text/plain",
+      "application/vnd.links.steps+json",
     ],
   },
 ];

@@ -209,3 +209,34 @@ test("outputs link to each other, the page's marks stay, and a run takes the pag
   );
   await expect(el.locator(".pg-output")).toContainText('args {"seed":7}');
 });
+
+test("a package's own renderer links ranges and hears what is linked and marked (D53)", async ({
+  page,
+}) => {
+  const el = await run(page);
+  const frame = page.frameLocator("#links iframe.pg-render-frame");
+  const row = (n: number) => frame.locator(".row", { hasText: `step ${n}` });
+  await expect(row(2)).toBeAttached();
+
+  // A row hovered in the renderer frame: the editor and the code item link its line. The
+  // malformed link the renderer sent first changed nothing.
+  await row(2).dispatchEvent("mouseenter", { bubbles: false });
+  await expect(linked(el)).toHaveText("beta");
+  await expect(el.locator(".pg-map.pg-linked")).toHaveText("BETA");
+  await row(2).dispatchEvent("mouseleave", { bubbles: false });
+  await expect(linked(el)).toHaveCount(0);
+
+  // A part hovered outside the frame: the renderer hears it and marks its row.
+  const leaf = el.locator(".pg-tree-leaf", { hasText: "gamma" });
+  await pointer(leaf, "mouseenter");
+  await expect(row(3)).toHaveClass(/\blinked\b/);
+  await pointer(leaf, "mouseleave");
+  await expect(row(3)).not.toHaveClass(/\blinked\b/);
+
+  // The page's marks reach it too.
+  const line1 = { start: { line: 1, character: 0 }, end: { line: 1, character: 4 } };
+  await el.evaluate((e, r) => (e as HTMLElement & { mark(r: unknown): void }).mark([r]), line1);
+  await expect(row(2)).toHaveClass(/\bmarked\b/);
+  await el.evaluate((e) => (e as HTMLElement & { mark(r: unknown): void }).mark(null));
+  await expect(row(2)).not.toHaveClass(/\bmarked\b/);
+});

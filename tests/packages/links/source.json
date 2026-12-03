@@ -3,30 +3,56 @@
   "name": "Links",
   "version": "1.0.0",
   "aliases": [],
-  "extensions": [".links"],
-  "grammar": { "scopeName": "source.links", "path": "links.tmLanguage.json" },
+  "extensions": [
+    ".links"
+  ],
+  "grammar": {
+    "scopeName": "source.links",
+    "path": "links.tmLanguage.json"
+  },
   "workers": [
     {
       "id": "server",
-      "serves": ["lsp", "outputs"],
-      "variants": [{ "runtime": "js", "entry": "worker.js", "files": ["worker.js"], "policy": "wasm" }]
+      "serves": [
+        "lsp",
+        "outputs"
+      ],
+      "variants": [
+        {
+          "runtime": "js",
+          "entry": "worker.js",
+          "files": [
+            "worker.js"
+          ],
+          "policy": "wasm"
+        }
+      ]
     }
   ],
   "outputs": [
     {
       "id": "run",
       "title": "Output",
-      "triggers": ["run"],
+      "triggers": [
+        "run"
+      ],
       "kinds": [
         "application/vnd.playground.code+json",
         "application/vnd.playground.tree+json",
         "application/vnd.playground.graph+json",
         "image/svg+xml",
         "application/vnd.playground.diagnostics+json",
-        "text/plain"
+        "text/plain",
+        "application/vnd.links.steps+json"
       ]
     }
   ],
   "examples": [],
-  "license": "GPL-3.0-or-later"
+  "license": "GPL-3.0-or-later",
+  "renderers": [
+    {
+      "kind": "application/vnd.links.steps+json",
+      "module": "renderers/steps.js"
+    }
+  ]
 }
