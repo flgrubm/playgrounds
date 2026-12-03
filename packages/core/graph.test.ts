@@ -82,4 +82,19 @@ describe("graph layout", () => {
     expect(graphDataSvg(data)).toBe(graphDataSvg(data));
     expect(await graphDataSvg(data)).toBe(svg);
   });
+
+  it("lays out node ids that are names on Object.prototype, and drops characters XML forbids", async () => {
+    const ids = ["__proto__", "constructor", "toString", "hasOwnProperty"];
+    const layout = await layoutGraph({
+      nodes: ids.map((id) => ({ id, label: `n\u0000${id}\u000b` })),
+      edges: ids.slice(1).map((to) => ({ from: "__proto__", to })),
+    });
+    expect(layout.nodes.map((n) => n.id)).toEqual(ids);
+    expect(layout.edges).toHaveLength(3);
+    for (const n of layout.nodes) expect(Number.isFinite(n.x + n.y)).toBe(true);
+    const svg = graphSvg(layout);
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: the point of the check
+    expect(svg).not.toMatch(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/);
+    expect(svg).toContain(">nconstructor</text>");
+  });
 });

@@ -58,20 +58,27 @@ export async function layoutGraph(data: GraphData): Promise<Layout> {
     marginy: MARGIN,
   });
   g.setDefaultEdgeLabel(() => ({}));
-  for (const n of data.nodes)
-    g.setNode(n.id, { label: n.label, width: n.label.length * CHAR + 2 * PAD, height: HEIGHT });
+  // dagre keeps nodes in plain objects, where an id like `__proto__` breaks it: it gets
+  // keys of our own. Of two nodes with one id, the first is the one edges meet.
+  const keys = new Map<string, string>();
+  data.nodes.forEach((n, i) => {
+    if (!keys.has(n.id)) keys.set(n.id, `n${i}`);
+    g.setNode(`n${i}`, { label: n.label, width: n.label.length * CHAR + 2 * PAD, height: HEIGHT });
+  });
   data.edges.forEach((e, i) => {
-    if (!g.hasNode(e.from) || !g.hasNode(e.to)) return;
+    const from = keys.get(e.from);
+    const to = keys.get(e.to);
+    if (from === undefined || to === undefined) return;
     g.setEdge(
-      e.from,
-      e.to,
+      from,
+      to,
       e.label ? { label: e.label, width: e.label.length * CHAR, height: 14 } : {},
       String(i),
     );
   });
   dagre.layout(g);
-  const nodes: LaidOutNode[] = data.nodes.map((n) => {
-    const laid = g.node(n.id);
+  const nodes: LaidOutNode[] = data.nodes.map((n, i) => {
+    const laid = g.node(`n${i}`);
     return {
       id: n.id,
       label: n.label,
@@ -83,12 +90,16 @@ export async function layoutGraph(data: GraphData): Promise<Layout> {
       height: laid.height,
     };
   });
-  const byId = new Map(nodes.map((n) => [n.id, n]));
   const edges: LaidOutEdge[] = [];
   data.edges.forEach((e, i) => {
-    const laid = g.edge({ v: e.from, w: e.to, name: String(i) });
+    const from = keys.get(e.from);
+    const to = keys.get(e.to);
+    const laid =
+      from === undefined || to === undefined
+        ? undefined
+        : g.edge({ v: from, w: to, name: String(i) });
     if (!laid) return;
-    const self = e.from === e.to ? byId.get(e.from) : undefined;
+    const self = e.from === e.to ? nodes[Number(from?.slice(1))] : undefined;
     edges.push({
       from: e.from,
       to: e.to,
@@ -150,8 +161,13 @@ function intoBox(nodes: LaidOutNode[], edges: LaidOutEdge[]): Layout {
   };
 }
 
+/** Characters XML 1.0 cannot hold: one in a label would make the whole SVG unreadable. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the point of the check
+const NOT_XML = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g;
+
 const escapeXml = (text: string) =>
   text
+    .replace(NOT_XML, "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
