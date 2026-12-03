@@ -25,6 +25,7 @@ import {
   PROTOCOL_VERSION,
   parseMessage,
   type ProduceParams,
+  type Position,
   type Range,
   success,
   type Trigger,
@@ -37,10 +38,7 @@ export interface Document {
   text: string;
 }
 
-export interface Position {
-  line: number;
-  character: number;
-}
+export type { Position };
 
 export interface Diagnostic {
   range: Range;
@@ -126,6 +124,11 @@ function scopeEndpoint(): Endpoint {
 
 class Cancelled extends Error {}
 
+/** `table[key]` if the table has it itself: not `constructor` or `toString` from Object.prototype. */
+function own<T>(table: Record<string, T> | undefined, key: string): T | undefined {
+  return table && Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
 /** Runs `server` on `endpoint` until the worker ends. */
 export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): void {
   const documents = new Map<string, Document>();
@@ -177,6 +180,10 @@ export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): voi
       };
     }
     if (!initialized) throw new RpcError(ErrorCodes.ServerNotInitialized, "not initialized");
+    const emit = (items: Item[]) => {
+      if (signal.aborted) throw new Cancelled();
+      send(notification(METHODS.items, { request: id, items }));
+    };
     switch (method) {
       case "shutdown":
         return null;
@@ -193,17 +200,14 @@ export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): voi
       }
       case METHODS.produce: {
         const p = params as ProduceParams;
-        const run = server.produce?.[p.output];
+        const run = own(server.produce, p.output);
         if (!run) throw new RpcError(ErrorCodes.InvalidParams, `no output ${p.output}`);
         const produced = await run({
           document: doc(p),
           trigger: p.trigger,
           ...(p.range ? { range: p.range } : {}),
           context: p.context ?? [],
-          emit: (items) => {
-            if (signal.aborted) throw new Cancelled();
-            send(notification(METHODS.items, { request: id, items }));
-          },
+          emit,
           signal,
         });
         return settle(produced);
@@ -216,10 +220,7 @@ export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): voi
           item: p.item,
           action: p.action,
           args: p.args,
-          emit: (items) => {
-            if (signal.aborted) throw new Cancelled();
-            send(notification(METHODS.items, { request: id, items }));
-          },
+          emit,
           signal,
         });
         return settle(produced);
@@ -228,32 +229,34 @@ export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): voi
         await server.reset?.();
         return null;
     }
-    const custom = server.requests?.[method];
+    const custom = own(server.requests, method);
     if (custom) return custom(params, signal);
     throw new RpcError(ErrorCodes.MethodNotFound, `unknown method ${method}`);
   };
 
   const onNotification = (method: string, params: unknown) => {
-    const p = params as {
-      textDocument: { uri: string; languageId?: string; version?: number; text?: string };
+    const p = (params ?? {}) as {
+      textDocument?: { uri?: string; languageId?: string; version?: number; text?: string };
       contentChanges?: { text: string; range?: unknown }[];
       id?: Id;
       refs?: string[];
     };
+    const uri = p.textDocument?.uri;
     switch (method) {
       case "textDocument/didOpen": {
-        const { uri, languageId = "", version = 0, text = "" } = p.textDocument;
+        if (typeof uri !== "string") return;
+        const { languageId = "", version = 0, text = "" } = p.textDocument ?? {};
         const document = { uri, languageId, version, text };
         documents.set(uri, document);
         void publish(document).catch(() => {});
         return;
       }
       case "textDocument/didChange": {
-        const old = documents.get(p.textDocument.uri);
+        const old = uri === undefined ? undefined : documents.get(uri);
         if (!old || !p.contentChanges) return;
         const document = {
           ...old,
-          version: p.textDocument.version ?? old.version + 1,
+          version: p.textDocument?.version ?? old.version + 1,
           text: applyChanges(old.text, p.contentChanges as Parameters<typeof applyChanges>[1]),
         };
         documents.set(old.uri, document);
@@ -261,7 +264,7 @@ export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): voi
         return;
       }
       case "textDocument/didClose":
-        documents.delete(p.textDocument.uri);
+        if (uri !== undefined) documents.delete(uri);
         return;
       case "$/cancelRequest":
         if (p.id !== undefined) running.get(p.id)?.abort();

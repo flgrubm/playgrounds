@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { serve } from "./index.ts";
+
+/** A worker on an in-memory endpoint: what the host sends, and what comes back. */
+function start() {
+  const out: Record<string, unknown>[] = [];
+  let receive: (text: string) => void = () => {};
+  serve(
+    {
+      name: "toy",
+      outputs: [{ id: "run", title: "Run", triggers: ["run"], kinds: ["text/plain"] }],
+      produce: { run: () => "ok" },
+    },
+    {
+      post: (m) => out.push(JSON.parse(m) as Record<string, unknown>),
+      listen: (h) => {
+        receive = h;
+      },
+    },
+  );
+  const send = (message: object) => receive(JSON.stringify(message));
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  return { out, send, tick };
+}
+
+const uri = "playground:///a.toy";
+
+describe("serve", () => {
+  it("answers only the outputs and requests it declares, not Object.prototype's", async () => {
+    const { out, send, tick } = start();
+    send({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+    send({
+      jsonrpc: "2.0",
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, languageId: "toy", version: 1, text: "" } },
+    });
+    for (const [id, method, output] of [
+      [2, "playground/produce", "run"],
+      [3, "playground/produce", "constructor"],
+      [4, "toString", undefined],
+    ] as const)
+      send({
+        jsonrpc: "2.0",
+        id,
+        method,
+        params: { output, textDocument: { uri }, trigger: "run" },
+      });
+    await tick();
+    const answer = (id: number) => out.find((m) => m["id"] === id);
+    expect(answer(2)).toMatchObject({ result: { status: "ok" } });
+    expect(answer(3)).toMatchObject({ error: { code: -32602 } });
+    expect(answer(4)).toMatchObject({ error: { code: -32601 } });
+  });
+
+  it("ignores notifications without the params it reads", async () => {
+    const { out, send, tick } = start();
+    for (const method of [
+      "$/cancelRequest",
+      "textDocument/didOpen",
+      "textDocument/didChange",
+      "textDocument/didClose",
+      "playground/release",
+    ])
+      send({ jsonrpc: "2.0", method });
+    send({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+    await tick();
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ id: 1 });
+  });
+});
