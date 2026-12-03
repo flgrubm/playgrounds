@@ -43,15 +43,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1796219242,
-        "narHash": "sha256-rOf5WT8aWlEWIIHNTsCXcXVaSCqclvYKwLGR2KN71o4=",
+        "lastModified": 1796300869,
+        "narHash": "sha256-0kcLDkxwmQFl/n8iy33oJbQJgDBS1oNpBmvRSsEMNNA=",
         "owner": "deduxit",
         "repo": "deduxit",
-        "rev": "b726f4fcb200927bd7c9fa2f598dd98caf8226dd",
+        "rev": "d42b41bc3e896b477d616f2aecf5f33838cf34e2",
         "type": "github"
       },
       "original": {
         "owner": "deduxit",
+        "ref": "v0.9.0",
         "repo": "deduxit",
         "type": "github"
       }
@@ -379,11 +380,11 @@
         "yalla": "yalla"
       },
       "locked": {
-        "lastModified": 1795872152,
-        "narHash": "sha256-73S7rnK6xzULIaaa1xtZqBNTEEzoBNecCsJZwd/sMoA=",
+        "lastModified": 1796294588,
+        "narHash": "sha256-PpLQ8olSzvKzm7+UWRlLHJgktU7ZHLrTdsdlAMx1tPg=",
         "owner": "deduxit",
         "repo": "rocq-deduxit",
-        "rev": "27d5191acf89aafb79ff71a6acf2b759e6600ee8",
+        "rev": "dd1300fbd6fc0bbdca426bec2c6f3dfbf4a6eb11",
         "type": "github"
       },
       "original": {

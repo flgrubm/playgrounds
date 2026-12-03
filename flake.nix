@@ -94,12 +94,13 @@
     crane.url = "github:ipetkov/crane";
 
     # deduxit's logic suites, built for WebAssembly (`packages.deduxit-web'),
-    # behind the logic packages (modules/languages/logic.nix, D37). It follows
+    # behind the logic packages (modules/languages/logic.nix, D37), at a
+    # release tag: the packages move with deduxit's releases. It follows
     # this flake's nixpkgs and Rust inputs, so that one Rust toolchain and one
     # wasm-bindgen serve both; its other inputs (the Rocq library, the model
     # checker) are only evaluated for its own checks.
     deduxit = {
-      url = "github:deduxit/deduxit";
+      url = "github:deduxit/deduxit/v0.9.0";
       inputs = {
         nixpkgs.follows = "nixpkgs";
         flake-parts.follows = "flake-parts";

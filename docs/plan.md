@@ -1425,11 +1425,12 @@ whether a sequent is provable and shows the proof, or why there is none), as D27
 JavaScript and TypeScript. §8 is the test that this interface fits a prover; this is the
 prover on it.
 
-- **The input.** `deduxit` = `github:deduxit/deduxit`, pinned in `flake.lock`, following this
+- **The input.** `deduxit` = `github:deduxit/deduxit/v0.9.0`, a release tag (from 2026-12-03:
+  the packages move with deduxit's releases, not with its main branch), following this
   flake's `nixpkgs`, `flake-parts`, `import-tree`, `devshell`, `treefmt-nix`, `rust-overlay` and
   `crane`: one Rust toolchain and one wasm-bindgen for both. Its other inputs (the Rocq
   library, the model checker) are only locked. `packages.deduxit-web` is its package of that
-  name, the prover built for WebAssembly (0.8.0, wire level 32).
+  name, the prover built for WebAssembly (0.9.0, wire level 32).
 - **Licence.** deduxit is EUPL-1.2 (`AGENTS.md` rule 7 allows it, from 2026-12-02). Each package carries
   `deduxit.LICENSE` and `deduxit.THIRD-PARTY-NOTICES.txt` (the crates in the module: Apache-2.0,
   MIT, BSD-2-Clause, BSD-3-Clause, Unicode-3.0, Zlib, EUPL-1.2), and its manifest says
