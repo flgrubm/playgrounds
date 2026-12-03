@@ -157,6 +157,30 @@ await writeFile(
 );
 await precomputeSite(out, { playgrounds: out, timeoutMs: 20_000 });
 
+// Code before the reader's (D49): a setup and a prelude as child templates.
+await writeFile(
+  join(out, "prelude.html"),
+  [
+    "<!doctype html>",
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><title>Playgrounds prelude test</title>',
+    '<script type="module" src="/element/code-playground.js"></script></head>',
+    "<body><main>",
+    '<code-playground id="pre" language="echo" base="/">',
+    '  <template data-setup>echo "from the setup"</template>',
+    "  <template data-prelude>",
+    '    echo "from the prelude"',
+    "    !prelude",
+    "  </template>",
+    '  echo "code"',
+    "  !wrong",
+    "</code-playground>",
+    "</main></body>",
+    "</html>",
+    "",
+  ].join("\n"),
+);
+
 // A host page: the script, and elements the tests make.
 await writeFile(
   join(out, "host.html"),
