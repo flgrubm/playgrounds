@@ -50,7 +50,8 @@
         "change"
       ],
       "kinds": [
-        "application/vnd.playground.table+json"
+        "application/vnd.playground.table+json",
+        "application/vnd.playground.diagnostics+json"
       ]
     },
     {

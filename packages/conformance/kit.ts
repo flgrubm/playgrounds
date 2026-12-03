@@ -11,6 +11,8 @@
  *      the text (text, ANSI and code items) of the outputs Run produces, in
  *      order, equal to its `expected` file, each with the status the example
  *      declares (default ok);
+ *      Given `invalid`, each `change` output also answers a document it cannot be
+ *      produced from with status `error` and its reason (docs/protocol.md §5.2);
  *   6. cancellation: an answer (or RequestCancelled) soon after a cancel,
  *      or else a worker the host would restart, which is said, not failed;
  *   7. no request outside the package's files, ever.
@@ -53,6 +55,13 @@ export interface KitOptions {
   hover?: { text: string; line: number; character: number; contains: string };
   /** A position whose completion must include `label`. */
   completion?: { text: string; line: number; character: number; label: string };
+  /**
+   * A document that no output can be produced from (it does not parse): every
+   * output with the `change` trigger must answer it with status `error` and
+   * items saying why (docs/protocol.md §5.2). What cannot be produced differs by
+   * package, so the package names it.
+   */
+  invalid?: { text: string };
   /** Per-request patience, ms; a package's own timeouts apply on top. */
   patienceMs?: number;
 }
@@ -450,6 +459,27 @@ async function checkVariant(
               : `statuses ${statuses.join(", ")}, expected ${status}`
             : `printed ${JSON.stringify(printed)}, expected ${JSON.stringify(expected)}`,
         );
+      }
+    }
+
+    // 5b. A `change` output on a document it cannot be produced from.
+    if (options.invalid) {
+      const uri = open("invalid", options.invalid.text);
+      for (const output of manifest.outputs.filter((o) => o.triggers.includes("change"))) {
+        const check = at(`${output.id} on an invalid document`);
+        try {
+          const { result, items } = await produce(output, uri, "change", options.invalid.text);
+          const failed = result.status === "error" && items.length > 0;
+          note(
+            check,
+            failed,
+            failed
+              ? undefined
+              : `answered ${result.status} with ${items.length} items, expected error with its reason`,
+          );
+        } catch (error) {
+          note(check, false, String(error));
+        }
       }
     }
 

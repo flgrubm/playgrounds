@@ -218,6 +218,10 @@ restores.
 | `timeoutMs?` | the host's limit (§4.4) |
 | `kinds` | the item kinds it may produce |
 
+An output may declare `run` and `change` both. Do it only when producing is bounded (nothing
+that can loop or run long), has no side effect a reader would mind, and answers well within the
+`change` limit (§4.4). Running the reader's own program on each pause in typing does not qualify.
+
 ### 5.2 Methods
 
 **`playground/produce`** (request, host → worker)
@@ -253,6 +257,14 @@ result: { status: "ok" | "error"; items?: Item[] }
 - **Status.** `status: "error"` means the program failed, through a compile error or an
   exception, and the items say how. A JSON-RPC error means the worker failed to produce at
   all.
+- **An output that cannot be produced from this text.** The host reruns `change` outputs while
+  the reader types, and keeps the last `ok` result on screen until a new one arrives. So a
+  `change` output whose document does not parse, or does not check, for what that output shows,
+  answers `status: "error"` with the reason (diagnostics or text), never `ok` with an error
+  message as its items and never `ok` with no items. `ok` with no items means the document
+  has nothing to show (no headings, no term). Declare `application/vnd.playground.diagnostics+json`
+  or `text/plain` among the output's kinds for the reason. The conformance kit checks it for
+  a document the package names (`invalid`, D64).
 - **Fresh state.** Each `run` starts from a fresh environment: nothing of an earlier run or
   of another document is visible.
 

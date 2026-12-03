@@ -23,7 +23,7 @@ function diagnostics(uri) {
 }
 var OUTPUTS = [
   { id: "run", title: "Output", triggers: ["run"], kinds: ["text/plain", "text/x-ansi"] },
-  { id: "lines", title: "Lines", triggers: ["change"], kinds: ["application/vnd.playground.table+json"] },
+  { id: "lines", title: "Lines", triggers: ["change"], kinds: ["application/vnd.playground.table+json", "application/vnd.playground.diagnostics+json"] },
   { id: "graph", title: "Graph", triggers: ["demand"], kinds: ["application/vnd.playground.graph+json"] },
   { id: "rich", title: "Rich", triggers: ["demand"], kinds: ["text/html", "application/vnd.echo.shout+json"] },
 ];
@@ -104,6 +104,10 @@ addEventListener("message", function (event) {
       for (var i = 1; i < lines.length; i++) edges.push({ from: "n" + (i - 1), to: "n" + i });
       return send({ jsonrpc: "2.0", id: m.id, result: { status: "ok", items: [{ kind: "application/vnd.playground.graph+json", data: { nodes: nodes, edges: edges, layout: "layered" } }] } });
     }
+    // A line starting with "!" cannot be shown: an error with its reason, not a table (docs/protocol.md §5.2).
+    var bang = text.split("\n").findIndex(function (l) { return l.charAt(0) === "!"; });
+    if (bang >= 0)
+      return send({ jsonrpc: "2.0", id: m.id, result: { status: "error", items: [{ kind: "application/vnd.playground.diagnostics+json", data: [{ range: { start: { line: bang, character: 0 }, end: { line: bang, character: 1 } }, severity: 1, message: "a bang" }] }] } });
     return send({
       jsonrpc: "2.0",
       id: m.id,

@@ -110,6 +110,7 @@ packages.my-language = inputs.playgrounds.lib.mkLanguage pkgs {
 checks.my-language-playground = inputs.playgrounds.lib.checkLanguage pkgs
   config.packages.my-language {
     diagnostic.text = "an erroneous program";
+    invalid.text = "a program that does not parse";
     hover = { text = "a program"; line = 0; character = 4; contains = "its type"; };
     completion = { text = "pre"; line = 0; character = 3; label = "prelude"; };
   };
@@ -121,6 +122,8 @@ checks.my-language-playground = inputs.playgrounds.lib.checkLanguage pkgs
 - diagnostics, hover and completion;
 - every output on every example, with the text of the outputs Run produces against its expected
   text;
+- with `invalid`, that each `change` output answers a document it cannot be produced from with
+  status `error` and its reason (protocol §5.2);
 - cancellation;
 - that the worker requested nothing outside its files.
 

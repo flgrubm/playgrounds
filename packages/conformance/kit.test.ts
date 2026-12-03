@@ -20,6 +20,7 @@ async function echo(edit: (server: string, source: ManifestSource) => string = (
 
 const options = {
   diagnostic: { text: "fine\n!wrong" },
+  invalid: { text: "fine\n!wrong" },
   hover: { text: "abc", line: 0, character: 1, contains: "3 characters" },
   completion: { text: "", line: 0, character: 0, label: "shout" },
   patienceMs: 5000,
@@ -30,6 +31,23 @@ describe("the conformance kit", () => {
     const findings = await checkPackage(await echo(), options);
     expect(report(findings)).not.toContain("FAIL");
     expect(findings.map((f) => f.check)).toContain("server:js: run on world");
+  });
+
+  it("checks a change output on a document it cannot be produced from", async () => {
+    const findings = await checkPackage(await echo(), options);
+    expect(findings.map((f) => f.check)).toContain("server:js: lines on an invalid document");
+    // A table of the broken text, with status ok, is what a host must not get.
+    const dir = await echo((s) =>
+      s.replace("if (bang >= 0)", 'if (bang >= 0 && m.params.trigger === "never")'),
+    );
+    expect(report(await checkPackage(dir, options))).toMatch(
+      /FAIL server:js: lines on an invalid document: answered ok/,
+    );
+    // An error with no reason is as little use.
+    const silent = await echo((s) => s.replace('status: "error", items:', 'status: "error", why:'));
+    expect(report(await checkPackage(silent, options))).toMatch(
+      /FAIL server:js: lines on an invalid document: answered error with 0 items/,
+    );
   });
 
   it("fails a grammar that differs from its manifest's sha256 (D51)", async () => {

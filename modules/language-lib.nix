@@ -8,7 +8,7 @@
 #       packages/build/assemble.ts adds them and validates the result). It
 #       stores a file over 25 MiB (Cloudflare Workers static assets accept
 #       no more) as parts of at most 24 MiB, which the host joins.
-#   lib.checkLanguage pkgs package { diagnostic?, hover?, completion? }
+#   lib.checkLanguage pkgs package { diagnostic?, hover?, completion?, invalid? }
 #       A derivation that runs the conformance kit (packages/conformance) on
 #       `package' under Node.js and fails if anything does.
 #
@@ -118,6 +118,7 @@ in
     {
       checks.echo-conformance = checkLanguage pkgs echo {
         diagnostic.text = "fine\n!wrong";
+        invalid.text = "fine\n!wrong";
         hover = {
           text = "abc";
           line = 0;

@@ -17,7 +17,8 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
 2. Find what can answer the editor: the language's own server built the same way, or its
    checker behind a small LSP layer.
 3. List what the readers should see besides Run (an intermediate form, a desugaring, a
-   tree, a graph, goals). Each becomes an output with a trigger: `run`, `change` or `demand`.
+   tree, a graph, goals). Each becomes an output with a trigger: `run`, `change` or `demand`. A `change` output
+   answers `error` with its reason when the text cannot be produced from (protocol §5.2).
 4. Check every file's licence. Say plainly if a part is missing or blocked, and ask before
    choosing a route that drops a promised feature.
 
