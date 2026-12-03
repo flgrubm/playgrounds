@@ -417,6 +417,22 @@ impl Server {
         match params["output"].as_str().unwrap_or_default() {
             "outline" => {
                 let Some(document) = self.documents.get(uri) else { return Ok(done("ok", vec![])) };
+                // Half-typed markup parses into a tree with error nodes, whose headings are
+                // not the document's: an error with Typst's own reasons, so that a host keeps
+                // the last outline (docs/protocol.md §5.2).
+                if document.source.root().diagnosis().errors {
+                    let Some(compiled) = self.compiled(uri) else { return Ok(done("ok", vec![])) };
+                    let errors: Vec<Value> = compiled
+                        .diagnostics
+                        .iter()
+                        .filter(|d| d.severity == Severity::Error)
+                        .map(|d| lsp_diagnostic(&compiled.world, d))
+                        .collect();
+                    return Ok(done("error", vec![json!({
+                        "kind": "application/vnd.playground.diagnostics+json", "data": errors,
+                    })]));
+                }
+                let Some(document) = self.documents.get(uri) else { return Ok(done("ok", vec![])) };
                 let mut roots = outline(&document.source);
                 let tree = match roots.len() {
                     0 => return Ok(done("ok", vec![plain("No headings.\n")])),
@@ -541,6 +557,15 @@ mod tests {
         assert_eq!(tree["label"], "Document");
         assert_eq!(tree["children"][0]["children"].as_array().unwrap().len(), 2);
         assert_eq!(tree["children"][0]["children"][0]["children"][0]["label"], "Three");
+    }
+
+    #[test]
+    fn a_document_that_does_not_parse_has_no_outline_but_an_error() {
+        let mut server = started("= One\n#let x = (1, 2\n");
+        let result = &produce(&mut server, "outline")[0]["result"];
+        assert_eq!(result["status"], "error");
+        assert_eq!(result["items"][0]["kind"], "application/vnd.playground.diagnostics+json");
+        assert_eq!(result["items"][0]["data"][0]["severity"], 1);
     }
 
     #[test]

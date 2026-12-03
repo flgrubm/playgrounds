@@ -44,7 +44,11 @@
       "id": "outline",
       "title": "Outline",
       "triggers": ["change"],
-      "kinds": ["application/vnd.playground.tree+json", "text/plain"]
+      "kinds": [
+        "application/vnd.playground.tree+json",
+        "text/plain",
+        "application/vnd.playground.diagnostics+json"
+      ]
     }
   ],
   "examples": [

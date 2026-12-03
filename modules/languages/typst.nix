@@ -307,6 +307,7 @@ in
       checks = {
         typst-conformance = self.lib.checkLanguage pkgs typst {
           diagnostic.text = "= A heading\n#let x = 1 + \"two\"\n";
+          invalid.text = "= A heading\n#let x = (1, 2\n";
           hover = {
             text = "#lorem(5)\n";
             line = 0;
