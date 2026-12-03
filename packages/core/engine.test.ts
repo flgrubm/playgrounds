@@ -411,6 +411,52 @@ describe("engine", () => {
     expect(seen).toEqual(["hello world", "loop", "again"]);
   });
 
+  it("times each step a worker announces, and names the step that ran too long (D57)", async () => {
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const server = (): Server => ({
+      name: "toy",
+      outputs: manifest().outputs,
+      produce: {
+        // Steps of 60 ms under a limit of 100 ms: 300 ms in all, and fine.
+        run: async ({ document, step }) => {
+          const lengths = document.text.split(" ").map(Number);
+          for (const [i, ms] of lengths.entries()) {
+            step(`the phrase at line ${i + 1}`);
+            await sleep(ms);
+          }
+          return { status: "ok", items: [{ kind: "text/plain", data: "done" }] };
+        },
+      },
+    });
+    const { launch } = launcher(server);
+    const engine = new Engine({
+      manifest: manifest(),
+      base,
+      launch,
+      fetch: fetchFiles,
+      missing: () => [],
+    });
+    await engine.activate();
+    const editor = new Client(engine.channel);
+    await editor.request("initialize", { capabilities: {} }).result;
+    const open = (text: string, version: number) =>
+      editor.notify("textDocument/didOpen", {
+        textDocument: { uri, languageId: "toy", version, text },
+      });
+    open("60 60 60 60 60", 1);
+    expect(await engine.produce({ output: "run", textDocument: { uri }, trigger: "run" })).toEqual({
+      status: "ok",
+      items: [{ kind: "text/plain", data: "done" }],
+    });
+    editor.notify("textDocument/didChange", {
+      textDocument: { uri, version: 2 },
+      contentChanges: [{ text: "10 400" }],
+    });
+    await expect(
+      engine.produce({ output: "run", textDocument: { uri }, trigger: "run" }),
+    ).rejects.toThrow("the phrase at line 2 took longer than 100 ms");
+  });
+
   it("restarts workers that leave an editor request unanswered (D50)", async () => {
     const server = (): Server => ({
       name: "toy",

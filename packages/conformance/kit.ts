@@ -383,6 +383,11 @@ async function checkVariant(
 
     // 5. Outputs on every example.
     const streamed = new Map<string | number, Item[]>();
+    client.onNotification(METHODS.progress, (p) => {
+      const { request, step } = (p ?? {}) as { request?: unknown; step?: unknown };
+      if ((typeof request !== "number" && typeof request !== "string") || typeof step !== "string")
+        malformed.push(`${METHODS.progress}: expected { request, step }`);
+    });
     client.onNotification(METHODS.items, (p) => {
       const params = streamedItems(p);
       if (!params) {

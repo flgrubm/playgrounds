@@ -34,6 +34,7 @@ import {
 export const METHODS = {
   produce: "playground/produce",
   items: "playground/items",
+  progress: "playground/progress",
   action: "playground/action",
   release: "playground/release",
   reset: "playground/reset",
@@ -226,6 +227,18 @@ export const itemsParams = object({
   items: array(item),
 });
 export type ItemsParams = Infer<typeof itemsParams>;
+
+/**
+ * A step of a request begins (D57): the host's time limit then applies to
+ * each step, and a timeout names the one that ran too long.
+ */
+export const progressParams = object({
+  /** The id of the `produce` or `action` request. */
+  request: union([number({ integer: true }), string({ maxLength: 256 })]),
+  /** The step, as the reader would name it: "the phrase at line 3". */
+  step: string({ minLength: 1, maxLength: 200 }),
+});
+export type ProgressParams = Infer<typeof progressParams>;
 
 export const actionParams = object({
   output: outputId,

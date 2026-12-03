@@ -11,6 +11,7 @@ import {
   DEFS,
   item,
   itemsParams,
+  progressParams,
   KINDS,
   produceParams,
   produceResult,
@@ -31,6 +32,7 @@ export function jsonSchemas(): Record<string, JsonSchema> {
       DEFS,
     ),
     "items.v1.json": document(`${BASE}items.v1.json`, itemsParams, DEFS),
+    "progress.v1.json": document(`${BASE}progress.v1.json`, progressParams, DEFS),
     "action.v1.json": document(`${BASE}action.v1.json`, actionParams, DEFS),
     "capabilities.v1.json": document(
       `${BASE}capabilities.v1.json`,

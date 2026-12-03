@@ -71,6 +71,12 @@ export interface ProduceContext {
   args?: unknown;
   /** Stream items now, as `playground/items`. */
   emit(items: Item[]): void;
+  /**
+   * A step of the request begins, named as the reader would name it ("the
+   * phrase at line 3"): the host's time limit applies to each step, and a
+   * timeout names the step (`playground/progress`, D57).
+   */
+  step(name: string): void;
   /** Aborted when the host cancels the request. */
   signal: AbortSignal;
 }
@@ -186,6 +192,10 @@ export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): voi
       if (signal.aborted) throw new Cancelled();
       send(notification(METHODS.items, { request: id, items }));
     };
+    const step = (name: string) => {
+      if (signal.aborted) throw new Cancelled();
+      send(notification(METHODS.progress, { request: id, step: name.slice(0, 200) }));
+    };
     switch (method) {
       case "shutdown":
         return null;
@@ -211,6 +221,7 @@ export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): voi
           context: p.context ?? [],
           ...(p.args === undefined ? {} : { args: p.args }),
           emit,
+          step,
           signal,
         });
         return settle(produced);
@@ -224,6 +235,7 @@ export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): voi
           action: p.action,
           args: p.args,
           emit,
+          step,
           signal,
         });
         return settle(produced);

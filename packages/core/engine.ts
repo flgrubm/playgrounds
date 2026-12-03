@@ -17,7 +17,8 @@
  *   never ends (a macro, a splice, a slow document) would otherwise hold the
  *   editor until the page reloads.
  * - **Outputs.** `produce` and `action` stream items, time out (cancel, wait
- *   250 ms, restart), and fail with `Timeout` when they do. The editor's
+ *   250 ms, restart), and fail with `Timeout` when they do. A worker that
+ *   announces its steps (`playground/progress`, D57) is timed per step. The editor's
  *   `LSPClient` batches document changes: `await flush(client)` (./lsp.ts)
  *   before `produce`, so the worker has the text the reader sees.
  */
@@ -111,6 +112,8 @@ export class Engine {
   /** The watchdog's timer for each of those requests (D50). */
   readonly #watch = new Map<Id, ReturnType<typeof setTimeout>>();
   readonly #items = new Map<Id, (items: Item[]) => void>();
+  /** A step of each request in flight begins: its timer starts again (D57). */
+  readonly #steps = new Map<Id, (step: string) => void>();
   /** Reasons the engine could not use something a worker said. */
   onMalformed: (reason: string) => void = () => {};
 
@@ -302,6 +305,12 @@ export class Engine {
       const streamed = streamedItems(params);
       if (!streamed) return this.onMalformed(`${METHODS.items}: expected { request, items }`);
       this.#items.get(streamed.request)?.(this.#validItems(streamed.items));
+    });
+    client.onNotification(METHODS.progress, (params) => {
+      const { request, step } = (params ?? {}) as { request?: unknown; step?: unknown };
+      if ((typeof request !== "number" && typeof request !== "string") || typeof step !== "string")
+        return this.onMalformed(`${METHODS.progress}: expected { request, step }`);
+      this.#steps.get(request)?.(step.slice(0, 200));
     });
     this.#client = client;
   }
@@ -505,16 +514,28 @@ export class Engine {
     this.#items.set(pending.id, onItems);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let grace: ReturnType<typeof setTimeout> | undefined;
+    /** The step under way, if the worker names its steps (D57). */
+    let step: string | undefined;
     const onAbort = () => pending.cancel();
     signal?.addEventListener("abort", onAbort, { once: true });
     const timedOut = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        pending.cancel();
-        grace = setTimeout(() => {
-          reject(new Timeout(`${method} took longer than ${timeoutMs} ms`));
-          void this.restart("an output timed out");
-        }, 250);
-      }, timeoutMs);
+      // The limit applies to the request, or to each step the worker announces.
+      const arm = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          this.#steps.delete(pending.id);
+          pending.cancel();
+          grace = setTimeout(() => {
+            reject(new Timeout(`${step ?? method} took longer than ${timeoutMs} ms`));
+            void this.restart("an output timed out");
+          }, 250);
+        }, timeoutMs);
+      };
+      this.#steps.set(pending.id, (next) => {
+        step = next;
+        arm();
+      });
+      arm();
     });
     try {
       const result = await Promise.race([pending.result, timedOut]);
@@ -538,6 +559,7 @@ export class Engine {
       clearTimeout(grace);
       signal?.removeEventListener("abort", onAbort);
       this.#items.delete(pending.id);
+      this.#steps.delete(pending.id);
     }
   }
 
