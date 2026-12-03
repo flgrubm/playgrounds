@@ -57,7 +57,7 @@ test("the first edit starts the server: hints, Ctrl/⌘+I, the status line, kept
   // The toolbar's status line says how the run ended.
   await keys.locator(".pg-run").click();
   await expect(keys.locator(".pg-output")).toContainText("more");
-  await expect(keys.locator(".pg-toolbar [role=status]")).toHaveText("Finished.");
+  await expect(keys.locator(".pg-sr[role=status]")).toHaveText("Finished.");
 
   // The edits were kept in localStorage, under the page's path and the element's id.
   await expect

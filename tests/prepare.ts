@@ -137,6 +137,30 @@ await writeFile(
   ].join("\n"),
 );
 
+// A chat's block (D65): the editor alone, items drawn outside, highlight(), stop().
+await writeFile(
+  join(out, "chat.html"),
+  [
+    "<!doctype html>",
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><title>Playgrounds chat test</title>',
+    '<link rel="stylesheet" href="/element/playground.css">',
+    '<script type="module" src="/element/code-playground.js"></script></head>',
+    "<body><main>",
+    '<code-playground id="echo" language="echo" base="/" chrome="none" scope="chat">',
+    '  echo "chat"',
+    "</code-playground>",
+    '<code-playground id="proof" language="logic" base="/" chrome="none" scope="chat">',
+    "  a /\\ b |- b /\\ a",
+    "</code-playground>",
+    '<code-playground-items id="steps" for="proof" output="steps"></code-playground-items>',
+    '<pre id="static" class="pg-code"></pre>',
+    "</main></body>",
+    "</html>",
+    "",
+  ].join("\n"),
+);
+
 // Outputs that link to the document (D39).
 await writeFile(
   join(out, "links.html"),
