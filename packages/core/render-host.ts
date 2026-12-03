@@ -2,11 +2,25 @@
  * The page's side of the renderer frame (docs/plan.md D13): one visible
  * `<iframe sandbox="allow-scripts">` per item the page cannot draw itself.
  * The frame gets the renderer module and the item's data, and may tell the
- * page only its height and an item's action; both are checked.
+ * page only its height, an item's action, and the document ranges it links
+ * to (D53); all are checked, and links are rate-limited. The page tells it
+ * what is linked and marked now.
  */
 import { listening } from "../frame/messages.ts";
-import { HTML_RENDERER } from "../frame/render.ts";
-import { is, literal, number, object, optional, string, unknown } from "../protocol/schema.ts";
+import { HTML_RENDERER, type Links } from "../frame/render.ts";
+import { range, type Range } from "../protocol/outputs.ts";
+import {
+  array,
+  boolean,
+  is,
+  literal,
+  number,
+  object,
+  optional,
+  string,
+  union,
+  unknown,
+} from "../protocol/schema.ts";
 
 const height = object(
   { type: literal("height"), value: number({ minimum: 0, maximum: 4000 }) },
@@ -16,6 +30,17 @@ const action = object(
   { type: literal("action"), id: string({ maxLength: 64 }), args: optional(unknown()) },
   { strict: true },
 );
+const link = object(
+  {
+    type: literal("link"),
+    ranges: union([array(range, { maxItems: 64 }), literal(null)]),
+    scroll: optional(boolean()),
+  },
+  { strict: true },
+);
+
+/** The most `link` messages a frame may send in a second; more are dropped. */
+const LINKS_PER_SECOND = 30;
 
 /** The design tokens a renderer gets: the page's `--pg-*` custom properties, resolved. */
 export const TOKENS = [
@@ -59,14 +84,19 @@ export function renderInFrame(options: {
   module: Blob;
   data: unknown;
   onAction?: (id: string, args?: unknown) => void;
+  /** The frame links document ranges (null: none), as a hovered part of an output does (D53). */
+  onLink?: (ranges: Range[] | null, scroll: boolean) => void;
   title?: string;
-}): () => void {
+}): { close(): void; links(links: Links): void } {
   const iframe = document.createElement("iframe");
   iframe.setAttribute("sandbox", "allow-scripts");
   iframe.setAttribute("title", options.title ?? "Output");
   iframe.className = "pg-render-frame";
   iframe.src = options.frameUrl;
   let port: MessagePort | undefined;
+  let latest: Links = { linked: [], marked: [] };
+  let window0 = 0;
+  let count = 0;
   const onWindow = (event: MessageEvent) => {
     if (port || event.source !== iframe.contentWindow || !is(listening, event.data)) return;
     const channel = new MessageChannel();
@@ -74,6 +104,14 @@ export function renderInFrame(options: {
     port.onmessage = (e: MessageEvent) => {
       if (is(height, e.data)) iframe.style.height = `${e.data.value}px`;
       else if (is(action, e.data)) options.onAction?.(e.data.id, e.data.args);
+      else if (is(link, e.data)) {
+        const now = Date.now();
+        if (now - window0 >= 1000) {
+          window0 = now;
+          count = 0;
+        }
+        if (++count <= LINKS_PER_SECOND) options.onLink?.(e.data.ranges, e.data.scroll ?? false);
+      }
     };
     iframe.contentWindow?.postMessage({ type: "connect", protocol: 1 }, "*", [channel.port2]);
     port.postMessage({
@@ -82,12 +120,19 @@ export function renderInFrame(options: {
       data: options.data,
       tokens: tokensOf(options.container),
     });
+    port.postMessage({ type: "links", ...latest });
   };
   window.addEventListener("message", onWindow);
   options.container.append(iframe);
-  return () => {
-    window.removeEventListener("message", onWindow);
-    port?.close();
-    iframe.remove();
+  return {
+    close: () => {
+      window.removeEventListener("message", onWindow);
+      port?.close();
+      iframe.remove();
+    },
+    links: (links) => {
+      latest = { linked: [...links.linked], marked: [...links.marked] };
+      port?.postMessage({ type: "links", ...latest });
+    },
   };
 }

@@ -8,9 +8,20 @@
  * It takes one `connect` with a MessagePort, then one `render` message:
  * `{ module: Blob, data, tokens }`. It imports the module from a blob: URL
  * and calls its `render(data, element, host)`. It tells the page only its
- * height and an item's actions.
+ * height, an item's actions, and the document ranges it links to (D53);
+ * the page tells it the ranges linked and marked now (`links`).
  */
-import { is, literal, object, record, string, unknown, instance } from "../protocol/schema.ts";
+import { range, type Range } from "../protocol/outputs.ts";
+import {
+  array,
+  instance,
+  is,
+  literal,
+  object,
+  record,
+  string,
+  unknown,
+} from "../protocol/schema.ts";
 import { FRAME_PROTOCOL } from "./messages.ts";
 
 const connect = object(
@@ -27,10 +38,33 @@ const renderMessage = object(
   { strict: true },
 );
 
+/** What the page links now: the ranges a hovered part of any output links to, and the page's marks. */
+export interface Links {
+  linked: Range[];
+  marked: Range[];
+}
+
+const linksMessage = object(
+  {
+    type: literal("links"),
+    linked: array(range, { maxItems: 64 }),
+    marked: array(range, { maxItems: 64 }),
+  },
+  { strict: true },
+);
+
 export interface Host {
   tokens: Record<string, string>;
   action(id: string, args?: unknown): void;
   resize(): void;
+  /**
+   * Links document ranges, as hovering a part of an output does: the editor
+   * and every output mark them; null when the pointer leaves. With `scroll`,
+   * the editor scrolls to the first (D53).
+   */
+  link(ranges: Range[] | null, options?: { scroll?: boolean }): void;
+  /** Calls `handler` with what is linked and marked now, and again whenever it changes. */
+  onLinks(handler: (links: Links) => void): void;
 }
 
 export function serveRenderer(frame: Window): void {
@@ -44,7 +78,15 @@ export function serveRenderer(frame: Window): void {
     port?.postMessage({ type: "height", value: Math.min(Math.max(h, 16), 4000) });
   };
 
+  let links: Links = { linked: [], marked: [] };
+  const linkHandlers: ((links: Links) => void)[] = [];
+
   const onPage = async (event: MessageEvent) => {
+    if (is(linksMessage, event.data)) {
+      links = { linked: event.data.linked, marked: event.data.marked };
+      for (const handler of linkHandlers) handler(links);
+      return;
+    }
     if (rendered || !is(renderMessage, event.data)) return;
     rendered = true;
     const { module, data, tokens } = event.data;
@@ -57,6 +99,16 @@ export function serveRenderer(frame: Window): void {
       tokens,
       action: (id, args) => port?.postMessage({ type: "action", id: String(id), args }),
       resize: height,
+      link: (ranges, options) =>
+        port?.postMessage({
+          type: "link",
+          ranges: ranges === null ? null : [...ranges],
+          ...(options?.scroll ? { scroll: true } : {}),
+        }),
+      onLinks: (handler) => {
+        linkHandlers.push(handler);
+        handler(links);
+      },
     };
     const url = URL.createObjectURL(module);
     try {
