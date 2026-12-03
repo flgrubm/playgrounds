@@ -164,6 +164,8 @@ export interface Playground {
   shareLink(): Promise<string | undefined>;
   /** Mounts the editor into `host` (its shadow root); returns the editor. */
   attach(host: HTMLElement): Promise<Editor>;
+  /** The editor, once `attach` has made it (D66). */
+  editor(): Promise<Editor>;
   text(): string;
   /**
    * Applies another writer's changes, against the current text: no undo
@@ -260,6 +262,10 @@ export function createPlayground(options: PlaygroundOptions): Playground {
     equals: (a, b) => a?.line === b?.line && a?.character === b?.character,
   });
   let editor: Editor | undefined;
+  let editorMade: (e: Editor) => void = () => {};
+  const made = new Promise<Editor>((resolve) => {
+    editorMade = resolve;
+  });
   /** The editor being made (`attach`): its plugin opens the document on the server. */
   let attaching: Promise<Editor> | undefined;
   let client: LSPClient | undefined;
@@ -478,6 +484,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
     // Marks the page set before the editor existed (D52).
     if (marked().length > 0) editor.mark(marked());
     if (l.engine.state.kind === "ready") await connect(l);
+    if (!disposed) editorMade(editor);
     return editor;
   };
 
@@ -579,6 +586,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
       attaching = mount(host);
       return attaching;
     },
+    editor: () => made,
     text: () => editor?.text() ?? text,
     applyChanges: (changes) => {
       if (editor) editor.applyRemote(changes);

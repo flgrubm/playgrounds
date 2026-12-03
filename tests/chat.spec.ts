@@ -3,7 +3,9 @@
  * run and stopped by the page, its outputs drawn by `<code-playground-items>`
  * with working buttons, static code coloured by `highlight()` with the
  * editor's classes, the editor's geometry set by tokens, and items as
- * Markdown.
+ * Markdown. And D66: the language server's answers without a visible
+ * editor, highlighting as ranges, typing and focus from the host, and the
+ * tooltips' tokens.
  */
 import { expect, test } from "@playwright/test";
 import { FULL } from "./sites.ts";
@@ -113,6 +115,17 @@ test("the editor's geometry follows the page's tokens", async ({ page }) => {
   expect(Number.parseFloat(line)).toBeCloseTo(2 * Number.parseFloat(size), 0);
 });
 
+test("the editor alone has no frame: as tall as its lines", async ({ page }) => {
+  const echo = page.locator("#echo");
+  await echo.evaluate((e) => {
+    for (const token of ["--pg-editor-padding-block", "--pg-editor-gutters"])
+      (e as HTMLElement).style.setProperty(token, token.endsWith("gutters") ? "none" : "0px");
+  });
+  const outer = await echo.evaluate((e) => e.getBoundingClientRect().height);
+  const lines = await echo.locator(".cm-content").evaluate((e) => e.getBoundingClientRect().height);
+  expect(outer).toBeCloseTo(lines, 0);
+});
+
 test("stop() ends the engine now, and the next run starts it again", async ({ page }) => {
   type El = HTMLElement & { run(): Promise<void>; stop(): void };
   await page.evaluate(() => (document.getElementById("echo") as El).run());
@@ -138,4 +151,152 @@ test("items as Markdown, from the element's module", async ({ page }) => {
     ]);
   });
   expect(md).toBe("```text\nhi\n```\n\n- ✓ adds");
+});
+
+type Analysed = HTMLElement & {
+  diagnostics(): Promise<{ message: string; range: { start: { line: number } } }[]>;
+  hover(p: { line: number; character: number }): Promise<{ text: string; html: string } | null>;
+  inlayHints(): Promise<{ position: { line: number }; label: string }[]>;
+};
+
+test("the language server answers through an element never shown", async ({ page }) => {
+  const hidden = page.locator("#hidden");
+  await expect(hidden).toBeHidden();
+  const diagnostics = () =>
+    page.evaluate(async () => {
+      const el = document.getElementById("hidden") as Analysed;
+      return (await el.diagnostics()).map((d) => [d.range.start.line, d.message]);
+    });
+  await expect.poll(diagnostics, { timeout: 30_000 }).toEqual([[1, "a bang"]]);
+  const hover = await page.evaluate(() =>
+    (document.getElementById("hidden") as Analysed).hover({ line: 0, character: 1 }),
+  );
+  expect(hover?.text).toBe("echo: 15 characters");
+  expect(hover?.html).toContain("echo: 15 characters");
+  const hints = await page.evaluate(() =>
+    (document.getElementById("hidden") as Analysed).inlayHints(),
+  );
+  expect(hints).toEqual([{ position: { line: 0, character: 9 }, label: ": 9", paddingLeft: true }]);
+  // A change brings new diagnostics as an event.
+  const event = page.evaluate(
+    () =>
+      new Promise<unknown>((resolve) =>
+        document
+          .getElementById("hidden")
+          ?.addEventListener("playground-diagnostics", (e) => resolve((e as CustomEvent).detail), {
+            once: true,
+          }),
+      ),
+  );
+  await page.evaluate(() => {
+    (document.getElementById("hidden") as HTMLElement & { code: string }).code = "fine";
+  });
+  expect(await event).toEqual({ diagnostics: [] });
+});
+
+test("highlightRanges() gives the editor's classes as ranges", async ({ page }) => {
+  const ranges = await page.evaluate(async () => {
+    const element = (await import("/element/code-playground.js" as string)) as {
+      highlightRanges(
+        language: string,
+        code: string,
+        options: { base: string },
+      ): Promise<{ from: number; to: number; classes: string }[]>;
+    };
+    return element.highlightRanges("echo", 'echo "x"\necho', { base: "/" });
+  });
+  expect(ranges.filter((r) => r.classes === "pg-t-keyword")).toEqual([
+    { from: 0, to: 4, classes: "pg-t-keyword" },
+    { from: 9, to: 13, classes: "pg-t-keyword" },
+  ]);
+  expect(ranges.every((r) => r.classes !== "" && r.to > r.from)).toBe(true);
+});
+
+test("the host types into an editor just begun, and focuses it", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    type El = HTMLElement & {
+      ready: boolean;
+      code: string;
+      insertText(text: string, options?: { at?: "end" | "cursor" }): Promise<boolean>;
+      focus(options?: { at?: "start" | "end" }): Promise<void>;
+    };
+    const el = document.createElement("code-playground") as El;
+    el.setAttribute("language", "echo");
+    el.setAttribute("base", "/");
+    el.setAttribute("chrome", "none");
+    el.setAttribute("scope", "typing");
+    el.textContent = "echo";
+    const events: string[] = [];
+    const ready = new Promise<void>((resolve) =>
+      el.addEventListener("playground-ready", () => resolve(), { once: true }),
+    );
+    el.addEventListener("playground-change", (e) =>
+      events.push((e as CustomEvent<{ text: string }>).detail.text),
+    );
+    document.querySelector("main")?.append(el);
+    // Typed before the editor is there: held until it is.
+    const typed = el.insertText(" one");
+    const before = el.ready;
+    await ready;
+    await typed;
+    await el.focus({ at: "end" });
+    await el.insertText(" two", { at: "cursor" });
+    // The editor sits in a shadow root of its own, inside the element's.
+    let active: Element | null | undefined = document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    const focused = active?.classList.contains("cm-content") ?? false;
+    return { before, after: el.ready, code: el.code, events, focused };
+  });
+  expect(result).toEqual({
+    before: false,
+    after: true,
+    code: "echo one two",
+    events: ["echo one", "echo one two"],
+    focused: true,
+  });
+});
+
+test("tooltips follow the page's tokens", async ({ page }) => {
+  const echo = page.locator("#echo");
+  await echo.evaluate((e) => {
+    (e as HTMLElement).style.setProperty("--pg-tooltip-bg", "rgb(1, 2, 3)");
+    (e as HTMLElement).style.setProperty("--pg-tooltip-fg", "rgb(250, 251, 252)");
+    (e as HTMLElement).style.setProperty("--pg-tooltip-font", "serif");
+    (e as HTMLElement).style.setProperty("--pg-tooltip-radius", "9px");
+    (e as HTMLElement).style.setProperty("--pg-tooltip-border", "3px solid rgb(4, 5, 6)");
+  });
+  // A tooltip as CodeMirror draws one, inside the editor: what the rules apply to,
+  // without waiting on the pointer to rest (unreliable in WebKit under the gate).
+  await echo.locator(".cm-editor").evaluate((editor) => {
+    const tip = document.createElement("div");
+    tip.className = "cm-tooltip cm-tooltip-hover";
+    const code = document.createElement("code");
+    code.textContent = "x";
+    tip.append("echo: ", code);
+    editor.append(tip);
+  });
+  const tooltip = echo.locator(".cm-tooltip-hover");
+  const style = await tooltip.evaluate((e) => {
+    const s = getComputedStyle(e);
+    return [
+      s.backgroundColor,
+      s.color,
+      s.fontFamily,
+      s.borderTopLeftRadius,
+      s.borderTopWidth,
+      s.borderTopColor,
+    ];
+  });
+  expect(style).toEqual([
+    "rgb(1, 2, 3)",
+    "rgb(250, 251, 252)",
+    "serif",
+    "9px",
+    "3px",
+    "rgb(4, 5, 6)",
+  ]);
+  // Code in a tooltip stays monospace.
+  const code = await tooltip.locator("code").evaluate((e) => getComputedStyle(e).fontFamily);
+  expect(code).not.toBe("serif");
+  expect(code).toContain("monospace");
 });

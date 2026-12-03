@@ -55,6 +55,14 @@
  *   el.mark(ranges | null, { scroll? })
  *                             marks document ranges in the editor and every output
  *                             until the next call, as hover does but kept (D52)
+ *   el.insertText(text, { at? })
+ *                             types into the editor as the reader would, at the end
+ *                             (default) or the cursor; waits for the editor (D66)
+ *   el.focus({ at? })         focuses the editor, the cursor at the start or end
+ *   el.ready                  the editor is there (`playground-ready` has fired)
+ *   el.diagnostics(), el.hover(position), el.inlayHints(range?)
+ *                             the language server's answers, the editor shown or
+ *                             not; start the server, as `activate()` does (D66)
  *
  * and, for any page (D41):
  *
@@ -68,6 +76,8 @@
  *   playground-change   { changes, text }: a local edit
  *   playground-items    { output, items, final, trigger, code, status? }
  *   playground-state    { state, error? }
+ *   playground-ready    {}: the editor is there and takes focus and text (D66)
+ *   playground-diagnostics { diagnostics }: the language server's new diagnostics
  *   playground-link     { ranges, origin }: the ranges linked now, from a hovered
  *                       part of an output ("hover") or the page's marks ("mark"),
  *                       null when none (D52)
@@ -85,12 +95,21 @@ import { render } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled } from "solid-js";
 import { applyTextChanges, type TextChange } from "../core/changes.ts";
 import { dedent } from "../core/dedent.ts";
-import type { Keymap } from "../core/editor.ts";
+import type { Editor, HintInfo, HoverInfo, Keymap } from "../core/editor.ts";
+import type { Token } from "../core/highlight.ts";
 import { graphDataSvg } from "../core/graph.ts";
 import { type Language, type Registry, registry as registryAt } from "../core/registry.ts";
 import { browserStorage, webStorage } from "../core/storage.ts";
 import { applyItems } from "../core/items.ts";
-import { checkItem, type Item, type KindData, type OutputDecl, type Range } from "../protocol/index.ts";
+import {
+  checkItem,
+  type Diagnostic,
+  type Item,
+  type KindData,
+  type OutputDecl,
+  type Position,
+  type Range,
+} from "../protocol/index.ts";
 import type {
   ItemsEvent,
   OutputStatus,
@@ -108,7 +127,7 @@ export { itemsToMarkdown } from "../core/markdown.ts";
  * HTML whose spans carry the `pg-t-*` classes, which `playground.css` (beside
  * this module) colours with the same tokens inside an element of class
  * `pg-code` (or `pg`). Loads the package's manifest and
- * grammar only, never an engine (D5).
+ * grammar only, never an engine (D5). `highlightRanges` gives the same as ranges.
  */
 export async function highlight(
   language: string,
@@ -118,6 +137,22 @@ export async function highlight(
   const l = await registryAt(options.base ?? "/playgrounds/").language(language);
   return l.highlighter.toHtml(l.grammar, code);
 }
+
+/**
+ * The same highlighting as ranges (D66): `{ from, to, classes }` with
+ * offsets into `code` and the `pg-t-*` classes, for a page whose own editor
+ * marks the text (a CodeMirror of its own). Plain text has no range.
+ */
+export async function highlightRanges(
+  language: string,
+  code: string,
+  options: { base?: string } = {},
+): Promise<Token[]> {
+  const l = await registryAt(options.base ?? "/playgrounds/").language(language);
+  return l.highlighter.tokenize(l.grammar, code).filter((t) => t.classes !== "" && t.to > t.from);
+}
+
+export type { Diagnostic, HintInfo, HoverInfo, Position, Token };
 
 /** Each connected playground's state and registry, for its output panes. */
 const live = new WeakMap<CodePlayground, { playground: PlaygroundState; registry: Registry }>();
@@ -152,6 +187,11 @@ export interface ItemsDetail extends Omit<ItemsEvent, "items"> {
 export interface LinkDetail {
   ranges: Range[] | null;
   origin: "hover" | "mark";
+}
+
+/** `playground-diagnostics`' detail: the server's diagnostics now, in document positions (D66). */
+export interface DiagnosticsDetail {
+  diagnostics: Diagnostic[];
 }
 
 /** `playground-state`'s detail: the language's engine, as this playground sees it. */
@@ -195,6 +235,25 @@ export class CodePlayground extends HTMLElement {
   #waiting: ((p: PlaygroundState) => void)[] = [];
   /** `playground-items` events go out in order, each after its graphs are drawn. */
   #events: Promise<void> = Promise.resolve();
+  #ready = false;
+
+  /** The editor is there and can take focus and text (after `playground-ready`). */
+  get ready(): boolean {
+    return this.#ready;
+  }
+
+  async #editor(): Promise<Editor> {
+    const playground =
+      this.#playground ?? (await new Promise<PlaygroundState>((r) => this.#waiting.push(r)));
+    return playground.editor();
+  }
+
+  /** The editor, connected to the language server: starts it, as `activate()` does. */
+  async #analysed(): Promise<Editor> {
+    const editor = await this.#editor();
+    await this.activate();
+    return editor;
+  }
 
   /** The code: the editor's text once connected. */
   get code(): string {
@@ -258,6 +317,44 @@ export class CodePlayground extends HTMLElement {
     // Settled: `live` holds it. Before, the last call waits.
     if (this.#playground && live.has(this)) this.#playground.mark(ranges, options);
     else this.#marks = { ranges, options };
+  }
+
+  /**
+   * Types `text` into the editor as the reader would (D66): at the end of the
+   * code (default) or at the cursor, one undo entry, a `playground-change`
+   * event, and with `start="edit"` the language server starts. Waits for the
+   * editor; false if it is read-only.
+   */
+  async insertText(text: string, options: { at?: "end" | "cursor" } = {}): Promise<boolean> {
+    return (await this.#editor()).insert(String(text), options.at ?? "end");
+  }
+
+  /**
+   * Focuses the editor, its cursor moved to the start or end of the code if
+   * `at` says; waits for the editor (D66).
+   */
+  override focus(options: FocusOptions & { at?: "start" | "end" } = {}): Promise<void> {
+    return this.#editor().then((editor) => editor.focus(options.at));
+  }
+
+  /**
+   * The language server's diagnostics for the code, as it gave them last, in
+   * document positions; `playground-diagnostics` brings each new set. Starts
+   * the language server, as `activate()` does: for a reader's action only
+   * (D66). Works with the editor hidden (`chrome="none"`, not displayed).
+   */
+  async diagnostics(): Promise<Diagnostic[]> {
+    return (await this.#analysed()).diagnostics();
+  }
+
+  /** The language server's hover at a document position, null if it says nothing (D66). */
+  async hover(position: Position): Promise<HoverInfo | null> {
+    return (await this.#analysed()).hover(position);
+  }
+
+  /** The language server's inlay hints over a document range, all of the code by default (D66). */
+  async inlayHints(range?: Range): Promise<HintInfo[]> {
+    return (await this.#analysed()).inlayHints(range);
   }
 
   /**
@@ -329,6 +426,15 @@ export class CodePlayground extends HTMLElement {
       } satisfies LinkDetail);
     createEffect(playground.linked, (ranges) => linkEvent("hover", ranges), { defer: true });
     createEffect(playground.marked, (ranges) => linkEvent("mark", ranges), { defer: true });
+    void playground.editor().then((editor) => {
+      if (this.#playground !== playground) return;
+      this.#ready = true;
+      this.#fire("playground-ready", {});
+      editor.onDiagnostics((diagnostics) => {
+        if (this.#playground === playground)
+          this.#fire("playground-diagnostics", { diagnostics } satisfies DiagnosticsDetail);
+      });
+    });
     onSettled(() => {
       live.set(this, { playground, registry });
       for (const pane of panes) pane.bind();
@@ -437,6 +543,7 @@ export class CodePlayground extends HTMLElement {
     // Code set by the host stays the host's: a reconnect starts from the text as it is.
     if (this.#code !== undefined && this.#playground) this.#code = this.#playground.text();
     this.#playground = undefined;
+    this.#ready = false;
     live.delete(this);
     for (const pane of panes) pane.bind();
     this.#dispose?.();

@@ -137,7 +137,8 @@ await writeFile(
   ].join("\n"),
 );
 
-// A chat's block (D65): the editor alone, items drawn outside, highlight(), stop().
+// A chat's block (D65, D66): the editor alone, items drawn outside, highlight(), stop(),
+// and an element never shown whose language server the page asks.
 await writeFile(
   join(out, "chat.html"),
   [
@@ -154,6 +155,11 @@ await writeFile(
     "  a /\\ b |- b /\\ a",
     "</code-playground>",
     '<code-playground-items id="steps" for="proof" output="steps"></code-playground-items>',
+    // Never shown: the page asks its language server through the element (D66).
+    '<code-playground id="hidden" language="echo" base="/" chrome="none" scope="analysis" hidden>',
+    "keys here",
+    "!bang",
+    "</code-playground>",
     '<pre id="static" class="pg-code"></pre>',
     "</main></body>",
     "</html>",

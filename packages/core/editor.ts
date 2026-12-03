@@ -31,6 +31,7 @@ import {
   temporarilySetTabFocusMode,
 } from "@codemirror/commands";
 import { LSPPlugin } from "@codemirror/lsp-client";
+import { forEachDiagnostic, setDiagnosticsEffect } from "@codemirror/lint";
 import {
   bracketMatching,
   indentUnit,
@@ -62,13 +63,32 @@ import {
   WidgetType,
 } from "@codemirror/view";
 import { Tag, tagHighlighter } from "@lezer/highlight";
-import type { Position, Range } from "../protocol/index.ts";
+import type { Diagnostic, Position, Range } from "../protocol/index.ts";
 import { checkChanges, diffText, type TextChange } from "./changes.ts";
 import type { Highlighter, Token } from "./highlight.ts";
 import { ROLES } from "./highlight.ts";
+import { hintText, requestHints } from "./inlay-hints.ts";
 import { type Prefix, type PrefixLayout, prefixLayout } from "./prefix.ts";
 
-export type { Position, Range };
+export type { Diagnostic, Position, Range };
+
+/** The language server's hover (D66): its text, as HTML made safe, and as plain text. */
+export interface HoverInfo {
+  text: string;
+  html: string;
+  /** The range it is about, when the server says. */
+  range?: Range;
+}
+
+/** An inlay hint (D66): its label as one string. */
+export interface HintInfo {
+  position: Position;
+  label: string;
+  /** 1: a type, 2: a parameter. */
+  kind?: number;
+  paddingLeft?: boolean;
+  paddingRight?: boolean;
+}
 
 /** The offset of a position, clamped to the document. */
 export function offsetOf(doc: Text, p: Position): number {
@@ -281,6 +301,9 @@ export function textmate(highlighter: Highlighter, language: string): Extension 
 /** The light defaults, for an editor outside a `.pg` (which sets `--pgd-*`). */
 const LIGHT: Record<string, string> = {
   fg: "#1f2328",
+  bg: "#ffffff",
+  border: "#d0d7de",
+  font: "system-ui, sans-serif",
   "code-bg": "#f6f8fa",
   muted: "#6e7781",
   accent: "#0969da",
@@ -347,6 +370,20 @@ export const EDITOR_CSS = `
 :host .cm-editor .cm-lintRange-warning { text-decoration-color: ${v("warning")}; }
 :host .cm-editor .cm-lintRange-info, :host .cm-editor .cm-lintRange-hint {
   text-decoration-color: ${v("info")}; }
+/* Tooltips (hover, diagnostics, completion) on the page's tokens, so a host can match its own (D66). */
+:host .cm-editor .cm-tooltip { color: var(--pg-tooltip-fg, ${v("fg")});
+  background: var(--pg-tooltip-bg, ${v("bg")});
+  border: var(--pg-tooltip-border, 1px solid ${v("border")});
+  border-radius: var(--pg-tooltip-radius, ${v("radius")}); }
+:host .cm-editor .cm-tooltip-section:not(:first-child) { border-top: 1px solid ${v("border")}; }
+:host .cm-editor .cm-tooltip-hover, :host .cm-editor .cm-tooltip-lint,
+:host .cm-editor .cm-completionInfo, :host .cm-editor .cm-lsp-signature-tooltip {
+  font-family: var(--pg-tooltip-font, ${v("font")}); }
+:host .cm-editor .cm-tooltip :is(code, pre) { font-family: ${v("font-mono")}; }
+:host .cm-editor .cm-diagnostic-error { border-left-color: ${v("error")}; }
+:host .cm-editor .cm-diagnostic-warning { border-left-color: ${v("warning")}; }
+:host .cm-editor .cm-diagnostic-info, :host .cm-editor .cm-diagnostic-hint {
+  border-left-color: ${v("info")}; }
 ${ROLES.map((r) => `.pg-t-${r} { color: ${v(`token-${r}`)}; }`).join("\n")}
 .pg-t-type { color: var(--pg-token-type, ${v("token-function")}); }
 .pg-t-variable { color: var(--pg-token-variable, inherit); }
@@ -423,6 +460,24 @@ export interface Editor {
   mark(ranges: readonly Range[], scroll?: boolean): void;
   /** The reader's code, without the prefix. */
   text(): string;
+  /**
+   * The language server's hover at a document position (D66); null when it
+   * says nothing, or before the editor is connected to it.
+   */
+  hover(position: Position): Promise<HoverInfo | null>;
+  /** The server's inlay hints over a document range (all by default); none before it is connected. */
+  inlayHints(range?: Range): Promise<HintInfo[]>;
+  /** The diagnostics the server gave last, mapped over edits since, in document positions. */
+  diagnostics(): Diagnostic[];
+  /** Calls `listener` each time the server gives new diagnostics; returns the unsubscribe. */
+  onDiagnostics(listener: (diagnostics: Diagnostic[]) => void): () => void;
+  /**
+   * Inserts text as the reader's own typing (one undo entry, `onLocalChange`),
+   * at the end of the code or at the cursor; false in a read-only editor.
+   */
+  insert(text: string, at: "end" | "cursor"): boolean;
+  /** Takes focus, the cursor moved to the start or end of the code if asked. */
+  focus(at?: "start" | "end"): void;
   destroy(): void;
 }
 
@@ -436,25 +491,60 @@ function keysDescription(run: boolean): string {
   ].join(" ");
 }
 
+type Marked = string | { language: string; value: string } | { kind: string; value: string };
+
+/** The language server's hover at a position; null when it says nothing or is not connected. */
+async function hoverAt(view: EditorView, position: Position): Promise<HoverInfo | null> {
+  const plugin = LSPPlugin.get(view);
+  if (!plugin) return null;
+  plugin.client.sync();
+  const hover = await plugin.client.request<
+    { textDocument: { uri: string }; position: Position },
+    { contents: Marked | Marked[]; range?: Range } | null
+  >("textDocument/hover", { textDocument: { uri: plugin.uri }, position });
+  if (!hover) return null;
+  const parts = Array.isArray(hover.contents) ? hover.contents : [hover.contents];
+  const html = parts
+    .map((p) =>
+      typeof p === "string"
+        ? plugin.docToHTML(p, "markdown")
+        : "kind" in p
+          ? plugin.docToHTML({
+              kind: p.kind === "markdown" ? "markdown" : "plaintext",
+              value: p.value,
+            })
+          : plugin.docToHTML(`\`\`\`${p.language}\n${p.value}\n\`\`\``, "markdown"),
+    )
+    .join("\n");
+  const text = (new DOMParser().parseFromString(html, "text/html").body.textContent ?? "").trim();
+  if (text === "") return null;
+  return { text, html, ...(hover.range ? { range: hover.range } : {}) };
+}
+
 /** The language server's hover at the cursor, as plain text for a screen reader. */
 async function hoverText(view: EditorView): Promise<string> {
-  const plugin = LSPPlugin.get(view);
-  if (!plugin) return "Nothing yet: the language server starts with Run.";
-  plugin.client.sync();
-  const hover = await plugin.client
-    .request<
-      { textDocument: { uri: string }; position: Position },
-      { contents: string | { value: string } | (string | { value: string })[] } | null
-    >("textDocument/hover", {
-      textDocument: { uri: plugin.uri },
-      position: plugin.toPosition(view.state.selection.main.head),
-    })
-    .catch(() => null);
-  if (!hover) return "Nothing to say here.";
-  const parts = Array.isArray(hover.contents) ? hover.contents : [hover.contents];
-  const html = parts.map((p) => plugin.docToHTML(typeof p === "string" ? p : p.value)).join("\n");
-  const text = new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
-  return text.trim() || "Nothing to say here.";
+  if (!LSPPlugin.get(view)) return "Nothing yet: the language server starts with Run.";
+  const hover = await hoverAt(
+    view,
+    positionAt(view.state.doc, view.state.selection.main.head),
+  ).catch(() => null);
+  return hover?.text ?? "Nothing to say here.";
+}
+
+const SEVERITY = { error: 1, warning: 2, info: 3, hint: 4 } as const;
+
+/** The diagnostics the editor shows, as LSP gives them, in document positions. */
+function diagnosticsIn(state: EditorState): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  forEachDiagnostic(state, (d, from, to) => {
+    out.push({
+      range: { start: positionAt(state.doc, from), end: positionAt(state.doc, to) },
+      severity: SEVERITY[d.severity],
+      message: d.message,
+      ...(d.source ? { source: d.source } : {}),
+    });
+  });
+  return out;
 }
 
 export function createEditor(options: EditorOptions): Editor {
@@ -475,6 +565,7 @@ export function createEditor(options: EditorOptions): Editor {
 
   const lsp = new Compartment();
   const keys = new Compartment();
+  const diagnosticListeners = new Set<(diagnostics: Diagnostic[]) => void>();
   const layout = prefixLayout(options.prefix);
   const start = layout.end;
   const code = (doc: Text) => doc.sliceString(start);
@@ -541,6 +632,13 @@ export function createEditor(options: EditorOptions): Editor {
           indentWithTab,
         ]),
         EditorView.updateListener.of((u) => {
+          if (
+            diagnosticListeners.size > 0 &&
+            u.transactions.some((tr) => tr.effects.some((e) => e.is(setDiagnosticsEffect)))
+          ) {
+            const now = diagnosticsIn(u.state);
+            for (const listener of diagnosticListeners) listener(now);
+          }
           if (!u.docChanged) return;
           let remote = true;
           for (const tr of u.transactions) {
@@ -637,6 +735,45 @@ export function createEditor(options: EditorOptions): Editor {
     link: (ranges, scroll = false) => setMarks(linked.set, ranges, scroll),
     mark: (ranges, scroll = false) => setMarks(marked.set, ranges, scroll),
     text: () => code(view.state.doc),
+    hover: (position) => hoverAt(view, position),
+    inlayHints: async (range) => {
+      const plugin = LSPPlugin.get(view);
+      if (!plugin) return [];
+      const { hints } = await requestHints(plugin, range);
+      return hints.map((h) => ({
+        position: h.position,
+        label: hintText({ ...h, paddingLeft: false, paddingRight: false }),
+        ...(h.kind === undefined ? {} : { kind: h.kind }),
+        ...(h.paddingLeft ? { paddingLeft: true } : {}),
+        ...(h.paddingRight ? { paddingRight: true } : {}),
+      }));
+    },
+    diagnostics: () => diagnosticsIn(view.state),
+    onDiagnostics: (listener) => {
+      diagnosticListeners.add(listener);
+      return () => diagnosticListeners.delete(listener);
+    },
+    insert: (text, at) => {
+      if (view.state.readOnly) return false;
+      const state = view.state;
+      const spec =
+        at === "end"
+          ? {
+              changes: { from: state.doc.length, insert: text },
+              selection: EditorSelection.cursor(state.doc.length + text.length),
+            }
+          : state.replaceSelection(text);
+      view.dispatch(spec, { userEvent: "input.type", scrollIntoView: true });
+      return true;
+    },
+    focus: (at) => {
+      if (at)
+        view.dispatch({
+          selection: EditorSelection.cursor(at === "end" ? view.state.doc.length : start),
+          scrollIntoView: true,
+        });
+      view.focus();
+    },
     destroy: () => {
       view.destroy();
       parent.remove();

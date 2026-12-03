@@ -7,7 +7,7 @@
  * them (`inlayHintProvider`).
  */
 import { type LSPClientExtension, LSPPlugin } from "@codemirror/lsp-client";
-import { RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
+import { RangeSetBuilder, StateEffect, StateField, type Text } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -21,8 +21,32 @@ import {
 export interface InlayHint {
   position: { line: number; character: number };
   label: string | { value: string }[];
+  /** 1: a type, 2: a parameter. */
+  kind?: number;
   paddingLeft?: boolean;
   paddingRight?: boolean;
+}
+
+/**
+ * The server's hints over `range` of the document (all of it by default),
+ * after it has the editor's text, and that text, which their positions are
+ * in; none from a server without them.
+ */
+export async function requestHints(
+  lsp: LSPPlugin,
+  range?: { start: { line: number; character: number }; end: { line: number; character: number } },
+): Promise<{ hints: InlayHint[]; doc: Text }> {
+  if (!lsp.client.serverCapabilities?.inlayHintProvider) return { hints: [], doc: lsp.syncedDoc };
+  lsp.client.sync();
+  const synced = lsp.syncedDoc;
+  const hints = await lsp.client.request<object, InlayHint[] | null>("textDocument/inlayHint", {
+    textDocument: { uri: lsp.uri },
+    range: range ?? {
+      start: { line: 0, character: 0 },
+      end: lsp.toPosition(synced.length, synced),
+    },
+  });
+  return { hints: hints ?? [], doc: synced };
 }
 
 /** A hint's text: its label, or its label's parts joined, with its padding. */
@@ -82,21 +106,17 @@ const plugin = ViewPlugin.fromClass(
       const lsp = LSPPlugin.get(this.view);
       if (!lsp?.client.serverCapabilities?.inlayHintProvider) return;
       const version = ++this.version;
-      lsp.client.sync();
-      const synced = lsp.syncedDoc;
-      let hints: InlayHint[] | null;
+      let answer: { hints: InlayHint[]; doc: Text };
       try {
-        hints = await lsp.client.request<object, InlayHint[] | null>("textDocument/inlayHint", {
-          textDocument: { uri: lsp.uri },
-          range: { start: { line: 0, character: 0 }, end: lsp.toPosition(synced.length, synced) },
-        });
+        answer = await requestHints(lsp);
       } catch {
         return;
       }
       if (version !== this.version) return;
       // Positions are the synced document's; map them over what changed since.
+      const { hints, doc: synced } = answer;
       const builder = new RangeSetBuilder<Decoration>();
-      const placed = (hints ?? [])
+      const placed = hints
         .map((h) => ({
           at: lsp.unsyncedChanges.mapPos(lsp.fromPosition(h.position, synced), 1),
           text: hintText(h),

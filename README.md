@@ -101,7 +101,12 @@ draws the items it keeps, buttons included; `itemsToMarkdown(items)` gives a rea
 (link `element/playground.css` and put it in a `.pg-code` element), and `--pg-line-height`,
 `--pg-editor-padding-block`, `--pg-editor-padding-inline`, `--pg-editor-bg`,
 `--pg-editor-border` and `--pg-editor-gutters` make the editor sit where a static block was
-(docs/plan.md D65).
+(docs/plan.md D65). `highlightRanges(language, code)` gives the same as ranges, for a page's
+own editor. An element that is never shown still answers from its language server
+(`el.diagnostics()`, `el.hover(position)`, `el.inlayHints()`, the `playground-diagnostics`
+event); `el.insertText(text)` and `el.focus({ at: "end" })` type and focus as the reader
+would, waiting for the editor (`playground-ready`); `--pg-tooltip-bg`, `-fg`, `-border`,
+`-font` and `-radius` style its tooltips (D66).
 
 Playgrounds of one language share an engine, which runs all their code and keeps what it
 leaves: give playgrounds whose authors do not trust each other different `scope` attributes

@@ -122,7 +122,9 @@ with or without a framework; Solid and Astro get integrations of their own.
   (SQL's schema and Typst's outline fixed); no Run output is cheap enough to rerun while
   typing beyond Typst's (D64).
 - Done, for a chat: the editor alone (`chrome="none"`), its geometry as tokens,
-  `highlight()`, `<code-playground-items>`, `itemsToMarkdown()`, `el.stop()` (D65).
+  `highlight()`, `<code-playground-items>`, `itemsToMarkdown()`, `el.stop()` (D65); the
+  language server's answers without a visible editor, `highlightRanges()`, typing and focus
+  from the host, tooltip tokens (D66).
 - Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules
