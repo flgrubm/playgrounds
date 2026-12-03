@@ -159,6 +159,21 @@ const live = new WeakMap<CodePlayground, { playground: PlaygroundState; registry
 /** Every connected pane: told when a playground comes or goes. */
 const panes = new Set<{ bind(): void }>();
 
+/**
+ * The connected playground `id` names, in the pane's document or shadow root.
+ * None while the pane is detached: removed with its playground in one subtree,
+ * it is told before its own disconnect, and its root is then that subtree's top.
+ */
+function playgroundFor(
+  pane: HTMLElement,
+  id: string | null,
+): { playground: PlaygroundState; registry: Registry } | undefined {
+  const root = pane.getRootNode();
+  if (!id || !(root instanceof Document || root instanceof ShadowRoot)) return undefined;
+  const target = root.getElementById(id);
+  return target instanceof CodePlayground ? live.get(target) : undefined;
+}
+
 /** `outputs`' value as `<Playground>` takes it. */
 function outputsOf(value: string | null): "tabs" | "none" | string[] {
   const words = (value ?? "").trim().split(/\s+/).filter(Boolean);
@@ -584,9 +599,7 @@ export class CodePlaygroundOutput extends HTMLElement {
   bind(): void {
     const id = this.getAttribute("for");
     const output = this.getAttribute("output");
-    const root = this.getRootNode() as Document | ShadowRoot;
-    const target = id ? root.getElementById(id) : null;
-    const entry = target instanceof CodePlayground ? live.get(target) : undefined;
+    const entry = playgroundFor(this, id);
     if (!entry || !output) {
       this.#unmount();
       return;
@@ -738,9 +751,7 @@ export class CodePlaygroundItems extends HTMLElement {
   /** Takes the playground `for` names, if it is connected; else none. */
   bind(): void {
     const id = this.getAttribute("for");
-    const root = this.getRootNode() as Document | ShadowRoot;
-    const target = id ? root.getElementById(id) : null;
-    const entry = target instanceof CodePlayground ? live.get(target) : undefined;
+    const entry = playgroundFor(this, id);
     this.#bound[1](() => entry);
   }
 }

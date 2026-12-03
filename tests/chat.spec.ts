@@ -300,3 +300,24 @@ test("tooltips follow the page's tokens", async ({ page }) => {
   expect(code).not.toBe("serif");
   expect(code).toContain("monospace");
 });
+
+test("a playground removed with its panes in one subtree takes them along quietly", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.evaluate(async () => {
+    const box = document.createElement("div");
+    box.innerHTML = [
+      '<code-playground id="gone" language="echo" base="/" chrome="none" scope="gone">echo</code-playground>',
+      '<code-playground-items for="gone" output="run"></code-playground-items>',
+      '<code-playground-output for="gone" output="run"></code-playground-output>',
+    ].join("");
+    document.querySelector("main")?.append(box);
+    await new Promise((resolve) =>
+      box.firstElementChild?.addEventListener("playground-ready", resolve, { once: true }),
+    );
+    box.remove();
+  });
+  expect(errors).toEqual([]);
+});

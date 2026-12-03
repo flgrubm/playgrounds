@@ -2882,7 +2882,9 @@ editor: the code is the chat's own text, and the language runs in a hidden eleme
   `--pg-warning` and `--pg-info`.
 - **Fixed on the way:** with `chrome="none"` the outer frame kept its 1 px border, so the
   element was 2 px taller than its lines and could not match a static box exactly. The
-  editor alone now has no frame (`.pg-bare`).
+  editor alone now has no frame (`.pg-bare`). And a playground removed together with its output or items
+  elements (one subtree) made them look up its id in that detached subtree, which threw;
+  a detached pane now binds to nothing.
 
 ## 4. Repository layout
 
