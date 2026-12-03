@@ -92,6 +92,11 @@ On a page:
 </code-playground>
 ```
 
+Playgrounds of one language share an engine, which runs all their code and keeps what it
+leaves: give playgrounds whose authors do not trust each other different `scope` attributes
+(any string), and each scope gets an engine of its own (docs/plan.md D64). An engine ends 30 s
+after its last playground leaves the page.
+
 It fits any width down to 320 px and is sized for touch. Add `keymap="vim"` for Vim's key
 bindings, `readonly`, `label` (the editor's accessible name), `start="edit"` or
 `start="focus"` to start the language server on the reader's first edit or focus, not only on

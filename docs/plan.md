@@ -2612,6 +2612,28 @@ words in its texts. Extends D26.
   names another.
 - **Numbering:** D59; the integrator may renumber.
 
+### D64. Scopes, and engines that end (2026-12-03)
+Reported by a host whose readers open playgrounds written by other people: the registry kept
+one engine per language and base for the whole tab, and its workers keep what a block's
+code leaves in them (a listener on the worker's prototype, a changed `Object.prototype`,
+Pyodide's `from js import self`). A block could then see the code of every later playground
+of its language, and write it where its author can read it.
+
+- **The threat, stated:** one engine runs the code of every playground of its language in its
+  scope, and the language server sees all their documents. Playgrounds whose authors do not
+  trust each other must not share a scope. The sandbox (D5, D6) keeps code from the page, its
+  origin and the network; it does not keep two playgrounds of one engine apart.
+- **`scope`:** an attribute of `<code-playground>`, a prop of `<Playground>`, an option of
+  `createPlayground()`; any string. Playgrounds share an engine only when language, base and
+  scope are all equal (`registry(base, scope)`). Without it, nothing changes.
+- **Engines end:** a playground holds its language while it lives (`Registry.hold`); when the
+  last one goes, the engine is stopped (its frame and workers end) and the language dropped,
+  after 30 s, so that a redraw that attaches the element again keeps it.
+- **Why not a fresh worker per run:** every Run would pay the runtime's start (the OCaml
+  toplevel about a second, GHC three, Pyodide more), and the language server would still see
+  every document. A scope is the boundary that holds for both; a host that wants a fresh
+  engine per text gives each text its own scope.
+
 ## 4. Repository layout
 
 ```
