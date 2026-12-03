@@ -5,7 +5,7 @@
  */
 import { join } from "node:path";
 import { build } from "vite";
-import solid from "vite-plugin-solid";
+import solid from "@solidjs/vite-plugin";
 
 export async function buildElement(out: string): Promise<void> {
   await build({

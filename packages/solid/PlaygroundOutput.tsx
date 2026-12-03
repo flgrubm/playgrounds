@@ -8,7 +8,8 @@
  * engine runs and it is empty; Run produces the others. The engine runs only
  * after the reader's action (D5).
  */
-import { createEffect, For, type JSX, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, For, Show } from "solid-js";
 import type { Registry } from "../core/registry.ts";
 import type { Playground } from "./create-playground.ts";
 import { ItemView, type Linker } from "./items.tsx";
@@ -48,12 +49,19 @@ export function PlaygroundOutput(props: PlaygroundOutputProps) {
     marked: () => pg().marked(),
   };
 
-  createEffect(() => {
+  /** The trigger to produce this output by now, if it is shown empty and the engine runs. */
+  const due = createMemo(() => {
     const o = decl();
-    if (!o || o.triggers.includes("run") || pg().state().kind !== "ready") return;
-    if (pg().items(props.output).length === 0 && status() === "idle")
-      void pg().run(props.output, o.triggers.includes("change") ? "change" : "demand");
+    if (!o || o.triggers.includes("run") || pg().state().kind !== "ready") return undefined;
+    if (pg().items(props.output).length > 0 || status() !== "idle") return undefined;
+    return o.triggers.includes("change") ? "change" : "demand";
   });
+  createEffect(
+    () => ({ trigger: due(), playground: pg(), output: props.output }),
+    ({ trigger, playground, output }) => {
+      if (trigger) void playground.run(output, trigger);
+    },
+  );
 
   const runnable = () => {
     const triggers = decl()?.triggers ?? [];
@@ -62,7 +70,7 @@ export function PlaygroundOutput(props: PlaygroundOutputProps) {
 
   return (
     <div
-      class={`pg-output ${props.class ?? ""}`}
+      class={["pg-output", props.class]}
       part="output"
       id={props.id}
       role={props.role}
@@ -90,7 +98,7 @@ export function PlaygroundOutput(props: PlaygroundOutputProps) {
         </div>
       </Show>
       <Show when={STATUS_WORDS[status()]}>
-        <p class={`pg-status pg-status-${status()}`} part="status">
+        <p class={["pg-status", `pg-status-${status()}`]} part="status">
           {STATUS_WORDS[status()]}
           <Show when={pg().message(props.output)}>
             {" "}

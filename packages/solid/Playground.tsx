@@ -6,8 +6,21 @@
  * once; nothing large downloads until the reader presses Run, whose label
  * says how much (D12). Classes are `pg-*`, themed by the page's custom
  * properties (`playground.css`); `class` adds the site's own.
+ *
+ * The props that make the playground (its language, code, files, registry,
+ * storage, callbacks) are read once, when it is made: an editor keeps the
+ * reader's text, and a new language is a new playground. `keymap`, `outputs`
+ * and `class` follow their props.
  */
-import { createEffect, createSignal, createUniqueId, For, on, onMount, Show } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  createUniqueId,
+  For,
+  onSettled,
+  Show,
+  untrack,
+} from "solid-js";
 import type { Editor, Keymap } from "../core/editor.ts";
 import { registry as defaultRegistry, type Registry } from "../core/registry.ts";
 import type { Storage } from "../core/storage.ts";
@@ -60,28 +73,28 @@ export function formatBytes(bytes: number): string {
 }
 
 export function Playground(props: PlaygroundProps) {
-  const playground = createPlayground({
-    get language() {
-      return props.language;
-    },
-    get code() {
-      return props.code;
-    },
-    ...(props.context ? { context: props.context } : {}),
-    ...(props.registry ? { registry: props.registry } : {}),
-    ...(props.base ? { base: props.base } : {}),
-    ...(props.label ? { label: props.label } : {}),
-    ...(props.readOnly ? { readOnly: props.readOnly } : {}),
-    ...(props.storage ? { storage: props.storage } : {}),
-    ...(props.storageKey ? { storageKey: props.storageKey } : {}),
-    ...(props.shareId ? { shareId: props.shareId } : {}),
-    ...(props.authoritative ? { authoritative: true } : {}),
-    ...(props.prelude ? { prelude: props.prelude } : {}),
-    ...(props.setup ? { setup: props.setup } : {}),
-    ...(props.onChange ? { onChange: props.onChange } : {}),
-    ...(props.onItems ? { onItems: props.onItems } : {}),
+  // Read once, as the comment above says: the playground follows none of these.
+  const playground = untrack(() => {
+    const made = createPlayground({
+      language: props.language,
+      code: props.code,
+      ...(props.context ? { context: props.context } : {}),
+      ...(props.registry ? { registry: props.registry } : {}),
+      ...(props.base ? { base: props.base } : {}),
+      ...(props.label ? { label: props.label } : {}),
+      ...(props.readOnly ? { readOnly: props.readOnly } : {}),
+      ...(props.storage ? { storage: props.storage } : {}),
+      ...(props.storageKey ? { storageKey: props.storageKey } : {}),
+      ...(props.shareId ? { shareId: props.shareId } : {}),
+      ...(props.authoritative ? { authoritative: true } : {}),
+      ...(props.prelude ? { prelude: props.prelude } : {}),
+      ...(props.setup ? { setup: props.setup } : {}),
+      ...(props.onChange ? { onChange: props.onChange } : {}),
+      ...(props.onItems ? { onItems: props.onItems } : {}),
+    });
+    props.onCreate?.(made);
+    return made;
   });
-  props.onCreate?.(playground);
   const [selected, setSelected] = createSignal<string | undefined>();
   const uid = createUniqueId();
   const tabId = (output: string) => `${uid}-tab-${output}`;
@@ -117,19 +130,18 @@ export function Playground(props: PlaygroundProps) {
   let host!: HTMLDivElement;
 
   const [editor, setEditor] = createSignal<Editor>();
-  onMount(() => {
-    void playground.attach(host).then(setEditor);
+  onSettled(() => {
+    void playground.attach(host).then((e) => setEditor(() => e));
   });
   createEffect(
-    on([editor, () => props.keymap], ([e, keymap]) => void e?.setKeymap(keymap ?? "default"), {
-      defer: true,
-    }),
+    () => [editor(), props.keymap ?? "default"] as const,
+    ([e, keymap]) => void e?.setKeymap(keymap),
   );
 
   const registryOf = () => props.registry ?? defaultRegistry(props.base);
 
   return (
-    <div class={`pg ${props.class ?? ""}`} data-language={props.language}>
+    <div class={["pg", props.class]} data-language={props.language}>
       <div class="pg-toolbar" part="toolbar">
         <span class="pg-language">{playground.language()?.manifest.name ?? props.language}</span>
         <Show when={showButton()}>
@@ -177,7 +189,7 @@ export function Playground(props: PlaygroundProps) {
                 id={tabId(o.id)}
                 class="pg-tab"
                 part="tab"
-                aria-selected={current() === o.id}
+                aria-selected={current() === o.id ? "true" : "false"}
                 aria-controls={panelId}
                 tabindex={current() === o.id ? 0 : -1}
                 onClick={() => setSelected(o.id)}

@@ -7,13 +7,13 @@
 import {
   createEffect,
   createMemo,
-  createResource,
   createSignal,
   createUniqueId,
   For,
+  Loading,
   Match,
   onCleanup,
-  onMount,
+  onSettled,
   Show,
   Switch,
 } from "solid-js";
@@ -30,11 +30,6 @@ import type { Diagnostic, Item, KindData, KnownKind, Range, Tree } from "../prot
  * What an item links to: the playground's document (D39). Hovering or
  * focusing a part of an output with a range marks that range in the editor;
  * a click scrolls it into view.
- *
- * Events with a `relatedTarget` (mouseover, focusin, focusout) are listened
- * to on the element (`on:`), not delegated as Solid's `on…` are: inside the
- * element's shadow root, a move between two of its nodes never reaches the
- * document, where Solid listens.
  */
 export interface Linker {
   /** Marks document ranges (none clears them); `scroll` brings the first into view. */
@@ -60,17 +55,19 @@ function linkState(linker: Linker | undefined, range: Range) {
   };
 }
 
-/**
- * Handlers that link an element to a range of the document, for spreading
- * onto it; `pg-linked` while the pointer in the editor is in that range.
- */
-function linkTo(linker: Linker | undefined, range: Range | undefined) {
+/** The classes of an element linked to a range: `pg-linked` while that range is linked, `pg-marked` while it is marked. */
+function linkClass(linker: Linker | undefined, range: Range | undefined) {
+  if (!linker || !range) return undefined;
+  const state = linkState(linker, range);
+  return { "pg-linkable": true, "pg-linked": state.linked, "pg-marked": state.marked };
+}
+
+/** Handlers that link an element to a range of the document, for spreading onto it. */
+function linkHandlers(linker: Linker | undefined, range: Range | undefined) {
   if (!linker || !range) return {};
   const on = () => linker.show([range]);
   const off = () => linker.show([]);
-  const state = linkState(linker, range);
   return {
-    classList: { "pg-linkable": true, "pg-linked": state.linked, "pg-marked": state.marked },
     tabindex: 0,
     onMouseEnter: on,
     onMouseLeave: off,
@@ -135,7 +132,7 @@ export function TextItem(props: { text: string }) {
 
 export function AnsiItem(props: { data: Data<"text/x-ansi"> }) {
   return (
-    <pre class={`pg-item pg-item-ansi pg-${props.data.stream}`}>
+    <pre class={["pg-item", "pg-item-ansi", `pg-${props.data.stream}`]}>
       <For each={parseAnsi(props.data.text)}>
         {(run) => (run.classes ? <span class={run.classes}>{run.text}</span> : run.text)}
       </For>
@@ -144,84 +141,117 @@ export function AnsiItem(props: { data: Data<"text/x-ansi"> }) {
 }
 
 /**
- * Code, highlighted by its language's grammar. Its `mappings` link ranges of
- * this text with ranges of the document, both ways: hovering a mapped piece
- * marks its document range (a click scrolls to it), and the pointer over the
- * document marks the pieces mapped from there.
+ * Code, highlighted by its language's grammar, shown as plain text while the
+ * grammar loads. Its `mappings` link ranges of this text with ranges of the
+ * document, both ways: hovering a mapped piece marks its document range (a
+ * click scrolls to it), and the pointer over the document marks the pieces
+ * mapped from there.
  */
 export function CodeItem(props: {
   data: Data<"application/vnd.playground.code+json">;
   registry: Registry;
   linker?: Linker | undefined;
 }) {
-  const [language] = createResource(
-    () => props.data.language,
-    (name) => props.registry.language(name).catch(() => undefined),
-  );
-  const html = createMemo(() => {
-    const l = language();
-    return l ? l.highlighter.toHtml(l.grammar, props.data.text) : escapeHtml(props.data.text);
+  const html = createMemo(async () => {
+    const { language, text } = props.data;
+    const l = await props.registry.language(language).catch(() => undefined);
+    return l ? l.highlighter.toHtml(l.grammar, text) : escapeHtml(text);
   });
+  return (
+    <pre class="pg-item pg-item-code">
+      <Loading fallback={<code>{props.data.text}</code>}>
+        <Highlighted html={html()} data={props.data} linker={props.linker} />
+      </Loading>
+    </pre>
+  );
+}
+
+/** Highlighted code, its mapped pieces wrapped and marked. */
+function Highlighted(props: {
+  html: string;
+  data: Data<"application/vnd.playground.code+json">;
+  linker?: Linker | undefined;
+}) {
   let code!: HTMLElement;
   /** The mappings hovered here, as indices; none when the pointer is elsewhere. */
   const [here, setHere] = createSignal<number[]>([]);
-  createEffect(() => {
-    code.innerHTML = html();
-    const mappings = props.data.mappings ?? [];
-    if (!props.linker || mappings.length === 0 || code.textContent !== props.data.text) return;
-    const text = props.data.text;
-    wrapMappings(
-      code,
-      mappings.map((m) => ({ from: offsetIn(text, m.from.start), to: offsetIn(text, m.from.end) })),
-    );
+  const mappings = () => props.data.mappings ?? [];
+  /** The pieces to mark: hovered here, or linked now (the editor's pointer, a part hovered in any output), and those marked. */
+  const marks = createMemo(() => {
+    const states = mappings().map((m) => linkState(props.linker, m.to));
+    return {
+      linked: new Set([...here(), ...states.flatMap((s, i) => (s.linked ? [i] : []))]),
+      marked: new Set(states.flatMap((s, i) => (s.marked ? [i] : []))),
+    };
   });
-  // The pieces to mark: those hovered here, and those whose document range is
-  // linked now (the editor's pointer, a part hovered in any output) or marked.
-  createEffect(() => {
-    const mappings = props.data.mappings ?? [];
-    const states = mappings.map((m) => linkState(props.linker, m.to));
-    const linked = new Set([...here(), ...states.flatMap((s, i) => (s.linked ? [i] : []))]);
-    const marked = new Set(states.flatMap((s, i) => (s.marked ? [i] : [])));
-    html();
-    for (const span of code.querySelectorAll<HTMLElement>(".pg-map")) {
-      const maps = (span.dataset["maps"] ?? "").split(" ").map(Number);
-      span.classList.toggle("pg-linked", maps.some((i) => linked.has(i)));
-      span.classList.toggle("pg-marked", maps.some((i) => marked.has(i)));
-    }
-  });
+  // The text with its mapped pieces wrapped, again whenever it changes.
+  const wrapped = createMemo(() => ({
+    html: props.html,
+    text: props.data.text,
+    ranges: props.linker
+      ? mappings().map((m) => ({
+          from: offsetIn(props.data.text, m.from.start),
+          to: offsetIn(props.data.text, m.from.end),
+        }))
+      : [],
+  }));
+  let shown: ReturnType<typeof wrapped> | undefined;
+  createEffect(
+    () => ({ wrapped: wrapped(), marks: marks() }),
+    ({ wrapped: now, marks: { linked, marked } }) => {
+      if (now !== shown) {
+        shown = now;
+        code.innerHTML = now.html;
+        if (now.ranges.length > 0 && code.textContent === now.text)
+          wrapMappings(code, now.ranges);
+      }
+      for (const span of code.querySelectorAll<HTMLElement>(".pg-map")) {
+        const maps = (span.dataset["maps"] ?? "").split(" ").map(Number);
+        span.classList.toggle(
+          "pg-linked",
+          maps.some((i) => linked.has(i)),
+        );
+        span.classList.toggle(
+          "pg-marked",
+          maps.some((i) => marked.has(i)),
+        );
+      }
+    },
+  );
   const mapsAt = (target: EventTarget | null): number[] => {
     const span = target instanceof Element ? target.closest<HTMLElement>(".pg-map") : null;
     return span ? (span.dataset["maps"] ?? "").split(" ").map(Number) : [];
   };
   const show = (maps: number[], scroll = false) => {
-    const mappings = props.data.mappings ?? [];
     setHere(maps);
     props.linker?.show(
-      maps.flatMap((i) => (mappings[i] ? [mappings[i].to] : [])),
+      maps.flatMap((i) => {
+        const m = mappings()[i];
+        return m ? [m.to] : [];
+      }),
       scroll,
     );
   };
   return (
-    <pre class="pg-item pg-item-code">
-      <code
-        ref={code}
-        on:mouseover={(e) => {
-          const maps = mapsAt(e.target);
-          if (maps.join() !== here().join()) show(maps);
-        }}
-        onMouseLeave={() => show([])}
-        on:focusin={(e) => show(mapsAt(e.target))}
-        on:focusout={() => show([])}
-        onClick={(e) => {
-          const maps = mapsAt(e.target);
-          if (maps.length > 0) show(maps, true);
-        }}
-        onKeyDown={(e) => {
-          const maps = mapsAt(e.target);
-          if (e.key === "Enter" && maps.length > 0) show(maps, true);
-        }}
-      />
-    </pre>
+    // biome-ignore lint/a11y/useKeyWithMouseEvents: focusin, which bubbles from the focused piece, does for the keyboard what mouseover does.
+    <code
+      ref={code}
+      onMouseOver={(e) => {
+        const maps = mapsAt(e.target);
+        if (maps.join() !== here().join()) show(maps);
+      }}
+      onMouseLeave={() => show([])}
+      onFocusIn={(e) => show(mapsAt(e.target))}
+      onFocusOut={() => show([])}
+      onClick={(e) => {
+        const maps = mapsAt(e.target);
+        if (maps.length > 0) show(maps, true);
+      }}
+      onKeyDown={(e) => {
+        const maps = mapsAt(e.target);
+        if (e.key === "Enter" && maps.length > 0) show(maps, true);
+      }}
+    />
   );
 }
 
@@ -235,19 +265,20 @@ export function TreeItem(props: { data: Tree; linker?: Linker | undefined }) {
 }
 
 function TreeNode(props: { node: Tree; linker?: Linker | undefined }) {
-  const link = () => linkTo(props.linker, props.node.range);
+  const linked = () => linkClass(props.linker, props.node.range);
+  const handlers = () => linkHandlers(props.linker, props.node.range);
   return (
     <li class={props.node.kind ? `pg-kind-${props.node.kind}` : undefined}>
       <Show
         when={props.node.children?.length}
         fallback={
-          <span class="pg-tree-leaf" {...link()}>
+          <span class={["pg-tree-leaf", linked()]} {...handlers()}>
             {props.node.label}
           </span>
         }
       >
         <details open>
-          <summary {...link()} tabindex={undefined}>
+          <summary class={linked()} {...handlers()} tabindex={undefined}>
             {props.node.label}
           </summary>
           <ul>
@@ -296,7 +327,10 @@ export function DiagnosticsItem(props: { data: Diagnostic[]; linker?: Linker | u
     <ul class="pg-item pg-item-diagnostics">
       <For each={props.data}>
         {(d) => (
-          <li class={`pg-severity-${SEVERITY[d.severity ?? 1]}`} {...linkTo(props.linker, d.range)}>
+          <li
+            class={[`pg-severity-${SEVERITY[d.severity ?? 1]}`, linkClass(props.linker, d.range)]}
+            {...linkHandlers(props.linker, d.range)}
+          >
             <span class="pg-place">{place(d.range.start, props.linker)}</span>{" "}
             <span class="pg-message">{d.message}</span>
           </li>
@@ -333,19 +367,18 @@ export function VerdictsItem(props: { data: Data<"application/vnd.playground.ver
  */
 export function SvgItem(props: { svg: string }) {
   let img!: HTMLImageElement;
+  /** Counts the changes of theme the item has seen. */
   const [theme, setTheme] = createSignal(0);
-  const [url, setUrl] = createSignal<string>();
-  let shown = "";
-  createEffect(() => {
+  const themed = createMemo(() => {
     theme();
-    const themed = img.isConnected ? themeSvgFor(props.svg, img) : props.svg;
-    if (themed === shown && url()) return;
-    shown = themed;
-    const previous = url();
-    setUrl(URL.createObjectURL(new Blob([themed], { type: "image/svg+xml" })));
-    if (previous) URL.revokeObjectURL(previous);
+    return img?.isConnected ? themeSvgFor(props.svg, img) : props.svg;
   });
-  onMount(() => {
+  createEffect(themed, (svg) => {
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    img.src = url;
+    return () => URL.revokeObjectURL(url);
+  });
+  onSettled(() => {
     const again = () => setTheme((n) => n + 1);
     const scheme = matchMedia("(prefers-color-scheme: dark)");
     scheme.addEventListener("change", again);
@@ -358,16 +391,12 @@ export function SvgItem(props: { svg: string }) {
       node = node.parentNode ?? (node instanceof ShadowRoot ? node.host : null);
     }
     again();
-    onCleanup(() => {
+    return () => {
       scheme.removeEventListener("change", again);
       observer.disconnect();
-    });
+    };
   });
-  onCleanup(() => {
-    const u = url();
-    if (u) URL.revokeObjectURL(u);
-  });
-  return <img class="pg-item pg-item-svg" ref={img} src={url()} alt="" />;
+  return <img class="pg-item pg-item-svg" ref={img} alt="" />;
 }
 
 /**
@@ -379,20 +408,14 @@ export function GraphItem(props: {
   data: Data<"application/vnd.playground.graph+json">;
   linker?: Linker | undefined;
 }) {
-  const [layout] = createResource(() => props.data, layoutGraph);
+  const layout = createMemo(() => layoutGraph(props.data));
   /** Each graph has its own arrowhead: one id per page would end with the first graph shown. */
   const arrow = `pg-arrow-${createUniqueId()}`;
   const [space, setSpace] = createSignal(Number.POSITIVE_INFINITY);
-  const observer = new ResizeObserver(([entry]) => {
-    if (entry) setSpace(entry.contentRect.width);
-  });
-  onCleanup(() => observer.disconnect());
-  const wide = () => (layout()?.width ?? 0) * 0.75 > space();
+  const wide = () => layout().width * 0.75 > space();
   /** Saves the graph as one standalone SVG file (core/graph.ts `graphSvg`). */
   const save = (button: HTMLElement) => {
-    const l = layout();
-    if (!l) return;
-    const url = URL.createObjectURL(new Blob([graphSvg(l)], { type: "image/svg+xml" }));
+    const url = URL.createObjectURL(new Blob([graphSvg(layout())], { type: "image/svg+xml" }));
     const a = document.createElement("a");
     a.href = url;
     a.download = "graph.svg";
@@ -402,29 +425,26 @@ export function GraphItem(props: {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return (
-    <Show when={layout()} fallback={<p class="pg-item pg-item-graph">Laying out the graph…</p>}>
-      {(l) => (
-        <>
-        <button
-          type="button"
-          class="pg-graph-save"
-          part="graph-save"
-          onClick={(e) => save(e.currentTarget)}
-        >
-          Download SVG
-        </button>
-        <div
-          class="pg-item pg-graph"
-          classList={{ "pg-graph-wide": wide() }}
-          ref={(box) => observer.observe(box)}
-        >
+    <Loading fallback={<p class="pg-item pg-item-graph">Laying out the graph…</p>}>
+      <button
+        type="button"
+        class="pg-graph-save"
+        part="graph-save"
+        onClick={(e) => save(e.currentTarget)}
+      >
+        Download SVG
+      </button>
+      <div
+        class={["pg-item", "pg-graph", { "pg-graph-wide": wide() }]}
+        ref={widthOf(setSpace)}
+      >
         <svg
           class="pg-item-graph"
-          viewBox={`0 0 ${l().width} ${l().height}`}
-          width={l().width}
-          height={l().height}
+          viewBox={`0 0 ${layout().width} ${layout().height}`}
+          width={layout().width}
+          height={layout().height}
           role="img"
-          aria-label={`A graph of ${l().nodes.length} nodes`}
+          aria-label={`A graph of ${layout().nodes.length} nodes`}
         >
           <defs>
             <marker
@@ -439,26 +459,23 @@ export function GraphItem(props: {
               <path class="pg-graph-arrow" d="M0,0 L10,5 L0,10 z" />
             </marker>
           </defs>
-          <For each={l().edges}>
+          <For each={layout().edges}>
             {(e) => (
               <g class="pg-graph-edge">
                 <path d={edgePath(e.points)} marker-end={`url(#${arrow})`} />
                 <Show when={e.label}>
-                  <text
-                    x={labelPoint(e.points)?.x}
-                    y={labelPoint(e.points)?.y}
-                  >
+                  <text x={labelPoint(e.points)?.x} y={labelPoint(e.points)?.y}>
                     {e.label}
                   </text>
                 </Show>
               </g>
             )}
           </For>
-          <For each={l().nodes}>
+          <For each={layout().nodes}>
             {(n) => (
               <g
-                class={`pg-graph-node${n.kind ? ` pg-kind-${n.kind}` : ""}`}
-                {...linkTo(props.linker, n.range)}
+                class={["pg-graph-node", n.kind && `pg-kind-${n.kind}`, linkClass(props.linker, n.range)]}
+                {...linkHandlers(props.linker, n.range)}
               >
                 <rect
                   x={n.x - n.width / 2}
@@ -474,11 +491,18 @@ export function GraphItem(props: {
             )}
           </For>
         </svg>
-        </div>
-        </>
-      )}
-    </Show>
+      </div>
+    </Loading>
   );
+}
+
+/** A ref that reports the element's width as it changes; the observer ends with the component. */
+function widthOf(report: (width: number) => void) {
+  const observer = new ResizeObserver(([entry]) => {
+    if (entry) report(entry.contentRect.width);
+  });
+  onCleanup(() => observer.disconnect());
+  return (element: HTMLElement) => observer.observe(element);
 }
 
 /**
@@ -493,61 +517,101 @@ export function CustomItem(props: {
   /** The renderer links document ranges, and hears what is linked and marked (D53). */
   linker?: Linker | undefined;
 }) {
-  const [module] = createResource(
-    () => ({ kind: props.item.kind, language: props.language }),
-    async ({ kind, language }) =>
-      kind === "text/html"
-        ? htmlRenderer()
-        : language
-          ? props.registry.renderer(language, kind)
-          : undefined,
-  );
+  /** The renderer's module, if the page has one for this kind. */
+  const module = createMemo(async (): Promise<Blob | undefined> => {
+    const { kind } = props.item;
+    const language = props.language;
+    if (kind === "text/html") return htmlRenderer();
+    return language ? props.registry.renderer(language, kind) : undefined;
+  });
   let container!: HTMLDivElement;
-  let frame: ReturnType<typeof renderInFrame> | undefined;
-  /** Counts draws: one that a later draw overtook while it waited drops its frame. */
-  let drawn = 0;
-  let disposed = false;
-  const links = () => ({
-    linked: [...(props.linker?.linked?.() ?? [])],
-    marked: [...(props.linker?.marked?.() ?? [])],
-  });
-  const draw = async (blob: Blob) => {
-    const mine = ++drawn;
-    const frameUrl = await props.registry.rendererFrame();
-    if (mine !== drawn || disposed) return;
-    frame?.close();
-    frame = renderInFrame({
-      container,
-      frameUrl,
-      module: blob,
-      data: props.item.data,
-      ...(props.onAction ? { onAction: props.onAction } : {}),
-      onLink: (ranges, scroll) => props.linker?.show(ranges ?? [], scroll),
-    });
-    frame.links(links());
-  };
-  createEffect(() => {
-    const blob = module();
-    if (blob) void draw(blob);
-  });
-  // What is linked and marked now, for the renderer (D53).
-  createEffect(() => {
-    const now = links();
-    frame?.links(now);
-  });
-  onCleanup(() => {
-    disposed = true;
-    frame?.close();
-  });
   return (
     <div class="pg-item pg-item-custom" ref={container}>
-      <Show when={module.state === "ready" && !module()}>
-        <p class="pg-item-unknown">
-          This output needs a renderer the page does not have ({props.item.kind}).
-        </p>
-      </Show>
+      <Loading>
+        <Show
+          when={module()}
+          fallback={
+            <p class="pg-item-unknown">
+              This output needs a renderer the page does not have ({props.item.kind}).
+            </p>
+          }
+        >
+          {(blob) => (
+            <RendererFrame
+              container={container}
+              module={blob()}
+              item={props.item}
+              registry={props.registry}
+              linker={props.linker}
+              {...(props.onAction ? { onAction: props.onAction } : {})}
+            />
+          )}
+        </Show>
+      </Loading>
     </div>
   );
+}
+
+/**
+ * A renderer's frame in `container`, for one module: a new module draws a
+ * new frame, and the component going closes it. A frame still being made
+ * when its module changes is never drawn.
+ */
+function RendererFrame(props: {
+  container: HTMLElement;
+  module: Blob;
+  item: Item;
+  registry: Registry;
+  onAction?: (action: string, args?: unknown) => void;
+  linker?: Linker | undefined;
+}) {
+  /** The frame drawn now. */
+  let frame: ReturnType<typeof renderInFrame> | undefined;
+  /** What is linked and marked now, for the renderer (D53). */
+  let links: { linked: Range[]; marked: Range[] } = { linked: [], marked: [] };
+  createEffect(
+    () => ({
+      linked: [...(props.linker?.linked?.() ?? [])],
+      marked: [...(props.linker?.marked?.() ?? [])],
+    }),
+    (now) => {
+      links = { linked: [...now.linked], marked: [...now.marked] };
+      frame?.links(links);
+    },
+  );
+  createEffect(
+    () => ({
+      module: props.module,
+      container: props.container,
+      registry: props.registry,
+      data: props.item.data,
+      onAction: props.onAction,
+      linker: props.linker,
+    }),
+    ({ module, container, registry, data, onAction, linker }) => {
+      let current = true;
+      let mine: typeof frame;
+      void registry.rendererFrame().then((frameUrl) => {
+        if (!current) return;
+        mine = renderInFrame({
+          container,
+          frameUrl,
+          module,
+          data,
+          ...(onAction ? { onAction } : {}),
+          onLink: (ranges, scroll) => linker?.show(ranges ?? [], scroll),
+        });
+        frame = mine;
+        mine.links(links);
+      });
+      return () => {
+        current = false;
+        mine?.close();
+        if (frame === mine) frame = undefined;
+      };
+    },
+  );
+  return null;
 }
 
 /**
@@ -583,28 +647,33 @@ export function ItemView(props: {
       ...(outer.marked ? { marked: () => outer.marked?.() ?? [] } : {}),
     };
   };
-  let last = "[]";
-  createEffect(() => {
-    const source = i().source;
-    const ranges = part().length > 0 ? part() : inside() && source ? [source] : [];
-    const key = JSON.stringify(ranges);
-    if (key === last) return;
-    last = key;
-    props.linker?.show(ranges);
-  });
+  const shown = createMemo(
+    (): readonly Range[] => {
+      const source = i().source;
+      return part().length > 0 ? part() : inside() && source ? [source] : [];
+    },
+    { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  createEffect(
+    () => ({ ranges: shown(), linker: props.linker }),
+    ({ ranges, linker }) => linker?.show(ranges),
+    { defer: true },
+  );
   const source = (on: boolean) => setInside(on);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the handlers only mark the document; focus within does the same for the keyboard.
     <div
-      class="pg-item-frame"
-      classList={{
-        "pg-linked": !!i().source && !!props.linker && linkState(props.linker, i().source as Range).linked,
-        "pg-marked": !!i().source && !!props.linker && linkState(props.linker, i().source as Range).marked,
-      }}
+      class={[
+        "pg-item-frame",
+        {
+          "pg-linked": !!i().source && !!props.linker && linkState(props.linker, i().source as Range).linked,
+          "pg-marked": !!i().source && !!props.linker && linkState(props.linker, i().source as Range).marked,
+        },
+      ]}
       onMouseEnter={() => source(true)}
       onMouseLeave={() => source(false)}
-      on:focusin={() => source(true)}
-      on:focusout={() => source(false)}
+      onFocusIn={() => source(true)}
+      onFocusOut={() => source(false)}
     >
       <Switch
         fallback={

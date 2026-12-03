@@ -7,8 +7,9 @@
  *
  * The package is JavaScript with types, the Solid components as JSX for the
  * site's Solid plugin to compile (the `solid` export condition). Packages a
- * page must hold once (Solid, CodeMirror, Lezer) are peer dependencies; the
- * rest are dependencies. Versions are this repository's, as ranges.
+ * page must hold once (Solid and its web renderer, CodeMirror, Lezer) are
+ * peer dependencies; the rest are dependencies. Versions are this
+ * repository's, as ranges.
  */
 import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -29,7 +30,10 @@ const repo = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as {
 };
 
 const shared = (name: string) =>
-  name === "solid-js" || name.startsWith("@codemirror/") || name.startsWith("@lezer/");
+  name === "solid-js" ||
+  name === "@solidjs/web" ||
+  name.startsWith("@codemirror/") ||
+  name.startsWith("@lezer/");
 const range = (version: string) => `^${version}`;
 const pick = (keep: (name: string) => boolean) =>
   Object.fromEntries(

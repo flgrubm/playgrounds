@@ -70,8 +70,8 @@
  *   <template data-outputs>{…}</template> outputs computed at build time (`precompute`,
  *                                         D41): shown at once, inert, until a run here
  */
-import { createEffect, createSignal, on, onCleanup } from "solid-js";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { applyTextChanges, type TextChange } from "../core/changes.ts";
 import { dedent } from "../core/dedent.ts";
 import type { Keymap } from "../core/editor.ts";
@@ -159,7 +159,7 @@ export class CodePlayground extends HTMLElement {
   #code: string | undefined;
   #playground: PlaygroundState | undefined;
   #seeds: [string, readonly unknown[]][] = [];
-  /** Marks the page set before the playground existed (D52). */
+  /** The marks the page set before the playground settled: the last call (D52). */
   #marks: { ranges: readonly Range[] | null; options: { scroll?: boolean } } | undefined;
   #waiting: ((p: PlaygroundState) => void)[] = [];
   /** `playground-items` events go out in order, each after its graphs are drawn. */
@@ -193,10 +193,6 @@ export class CodePlayground extends HTMLElement {
   }
 
   /**
-   * Runs an output (default `run`) as the reader's Run would; resolves when
-   * it ends, after its final `playground-items` event.
-   */
-  /**
    * Starts the language's engine and connects this editor to its language
    * server, running no output: resolves once both are done. Called before
    * the element connects, it waits for that. For a reader's action only (D5,
@@ -208,6 +204,10 @@ export class CodePlayground extends HTMLElement {
     await playground.activate();
   }
 
+  /**
+   * Runs an output (default `run`) as the reader's Run would; resolves when
+   * it ends, after its final `playground-items` event.
+   */
   async run(output?: string, args?: unknown): Promise<void> {
     const playground =
       this.#playground ?? (await new Promise<PlaygroundState>((r) => this.#waiting.push(r)));
@@ -222,7 +222,8 @@ export class CodePlayground extends HTMLElement {
    * into view without taking focus (D52).
    */
   mark(ranges: readonly Range[] | null, options: { scroll?: boolean } = {}): void {
-    if (this.#playground) this.#playground.mark(ranges, options);
+    // Settled: `live` holds it. Before, the last call waits.
+    if (this.#playground && live.has(this)) this.#playground.mark(ranges, options);
     else this.#marks = { ranges, options };
   }
 
@@ -255,40 +256,46 @@ export class CodePlayground extends HTMLElement {
     this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
   }
 
+  /**
+   * Called as `<Playground>` makes its state, in its body. Seeds and runs
+   * write later, after their awaits; marks write at once, so they and the
+   * panes' renders wait until the playground settles.
+   */
   #created(playground: PlaygroundState, registry: Registry): void {
     this.#playground = playground;
-    live.set(this, { playground, registry });
-    for (const pane of panes) pane.bind();
     for (const [output, items] of this.#seeds) playground.seed(output, items);
     this.#seeds = [];
     for (const resolve of this.#waiting) resolve(playground);
     this.#waiting = [];
-    let last = "";
-    createEffect(() => {
-      const engine = playground.state();
-      const detail: StateDetail =
-        playground.language.state === "errored"
-          ? { state: "failed", error: String(playground.language.error) }
+    const state = createMemo(
+      (): StateDetail => {
+        const failure = playground.failure();
+        const engine = playground.state();
+        return failure !== undefined
+          ? { state: "failed", error: failure }
           : engine.kind === "failed"
             ? { state: "failed", error: engine.reason }
             : { state: engine.kind === "restarting" ? "loading" : engine.kind };
-      const key = JSON.stringify(detail);
-      if (key === last) return;
-      last = key;
-      this.#fire("playground-state", detail);
-    });
+      },
+      { equals: (a, b) => a.state === b.state && a.error === b.error },
+    );
+    createEffect(state, (detail) => this.#fire("playground-state", detail));
     // The ranges linked now, for page chrome outside the outputs (D52).
     const linkEvent = (origin: "hover" | "mark", ranges: readonly Range[]) =>
       this.#fire("playground-link", {
         ranges: ranges.length > 0 ? [...ranges] : null,
         origin,
       } satisfies LinkDetail);
-    createEffect(on(playground.linked, (ranges) => linkEvent("hover", ranges), { defer: true }));
-    createEffect(on(playground.marked, (ranges) => linkEvent("mark", ranges), { defer: true }));
-    if (this.#marks) {
-      playground.mark(this.#marks.ranges, this.#marks.options);
-      this.#marks = undefined;
-    }
+    createEffect(playground.linked, (ranges) => linkEvent("hover", ranges), { defer: true });
+    createEffect(playground.marked, (ranges) => linkEvent("mark", ranges), { defer: true });
+    onSettled(() => {
+      live.set(this, { playground, registry });
+      for (const pane of panes) pane.bind();
+      if (this.#marks) {
+        playground.mark(this.#marks.ranges, this.#marks.options);
+        this.#marks = undefined;
+      }
+    });
   }
 
   readonly #outputs = createSignal<"tabs" | "none" | string[]>("tabs");
@@ -435,12 +442,13 @@ export class CodePlaygroundOutput extends HTMLElement {
     const { playground, registry } = entry;
     this.dataset["output"] = output;
     this.#dispose = render(() => {
-      createEffect(() => {
-        this.dataset["status"] = playground.status(output);
-      });
-      onCleanup(() => {
-        delete this.dataset["status"];
-      });
+      createEffect(
+        () => playground.status(output),
+        (status) => {
+          this.dataset["status"] = status;
+          return () => delete this.dataset["status"];
+        },
+      );
       return (
         <div class="pg pg-pane">
           <PlaygroundOutput

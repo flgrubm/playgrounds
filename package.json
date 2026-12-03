@@ -60,12 +60,12 @@
   "devDependencies": {
     "@playwright/test": "1.64.1",
     "@shikijs/langs": "4.6.0",
+    "@solidjs/vite-plugin": "3.0.1",
     "@types/node": "24.19.2",
     "fast-check": "4.10.2",
     "sql.js": "1.16.0",
     "typescript": "6.0.3",
     "vite": "8.3.8",
-    "vite-plugin-solid": "2.11.16",
     "vitest": "5.1.0"
   },
   "dependencies": {
@@ -81,6 +81,7 @@
     "@replit/codemirror-vim": "6.4.0",
     "@shikijs/core": "4.6.0",
     "@shikijs/engine-javascript": "4.6.0",
-    "solid-js": "1.9.19"
+    "@solidjs/web": "2.0.4",
+    "solid-js": "2.0.4"
   }
 }

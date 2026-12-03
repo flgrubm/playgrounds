@@ -23,9 +23,9 @@ export default defineConfig({
       scriptDirective: {
         resources: ["'self'"],
         // Solid's hydration bootstrap (`window._$HY`), which @astrojs/solid-js
-        // 7.1.5 injects and Astro 7.4's CSP does not hash. It changes with
-        // solid-js: the island then stays unhydrated and the e2e test says so.
-        hashes: ["sha256-VmEf2BGdqVUwcvyhTyarJo/bY7DNqS2+T2sz4IO/kbw="],
+        // 8.0.0 injects and Astro 7.4's CSP does not hash. It changes with
+        // @solidjs/web: the island then stays unhydrated and the e2e test says so.
+        hashes: ["sha256-7Q4kBYfKmy9czl9wLmwebZQyetds8mTm3jrOuCYWmfg="],
       },
       styleDirective: { resources: ["'self'"] },
     },

@@ -20,7 +20,7 @@
     "noEmit": true,
     "types": ["node"],
     "jsx": "preserve",
-    "jsxImportSource": "solid-js"
+    "jsxImportSource": "@solidjs/web"
   },
   "include": ["packages", "languages", "tests", "*.ts"],
   "exclude": [

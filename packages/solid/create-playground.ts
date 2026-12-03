@@ -7,14 +7,19 @@
  * playgrounds of a language on a page share its engine (`Registry`); when
  * one activates it, the others' editors connect to its language server too.
  *
- * For a host that keeps the code and outputs in a shared document (D37):
+ * For a host that keeps the code and outputs in a shared document (D38):
  * `onChange` reports the reader's edits, `applyChanges` and `setCode` take
  * other writers' as remote changes, `onItems` reports each output's items,
  * and `seed` shows stored ones.
+ *
+ * The state is signals that the registry's and the engine's callbacks write,
+ * so a page's own calls (`items`, `outputs`, `status`) read it at any time;
+ * an async memo would throw while pending outside a tracking scope (Solid 2,
+ * D55). The options are read once, when the playground is made.
  */
 import type { LSPClient } from "@codemirror/lsp-client";
-import { createResource, createSignal, getOwner, onCleanup, type Resource } from "solid-js";
-import { isServer } from "solid-js/web";
+import { createSignal, getOwner, onCleanup } from "solid-js";
+import { isServer } from "@solidjs/web";
 import { applyTextChanges, diffText, type TextChange } from "../core/changes.ts";
 import {
   createEditor,
@@ -104,7 +109,10 @@ export interface PlaygroundOptions {
 }
 
 export interface Playground {
-  language: Resource<Language>;
+  /** The package, once its manifest and grammar are loaded. */
+  language: () => Language | undefined;
+  /** Why the package could not be loaded, if it could not. */
+  failure: () => string | undefined;
   /** The engine's state (idle until some playground of the language activates it). */
   state: () => EngineState;
   /** The download the Run button would start, in bytes, before activation. */
@@ -170,6 +178,30 @@ export interface Playground {
 
 let next = 0;
 
+/**
+ * Values by key (an output's items, its status) as a signal, and as they are
+ * now: a write reaches the signal's readers at the next flush (Solid 2), and
+ * the playground's own code reads what it just wrote.
+ */
+function keyed<T>() {
+  let now: Record<string, T> = {};
+  const [read, write] = createSignal<Record<string, T>>(now);
+  return {
+    /** Tracked: what the readers see. */
+    read: (key: string): T | undefined => read()[key],
+    /** Untracked: the last value written. */
+    now: (key: string): T | undefined => now[key],
+    set: (key: string, value: T) => {
+      now = { ...now, [key]: value };
+      write(now);
+    },
+    clear: () => {
+      now = {};
+      write(now);
+    },
+  };
+}
+
 /** The program a share link in this page's fragment holds for `shareId`, if any. */
 async function shared(shareId: string | undefined, language: string): Promise<string | undefined> {
   if (!shareId || typeof location === "undefined") return undefined;
@@ -185,15 +217,18 @@ async function shared(shareId: string | undefined, language: string): Promise<st
 export function createPlayground(options: PlaygroundOptions): Playground {
   const reg = options.registry ?? pageRegistry(options.base);
   const id = ++next;
+  const [language, setLanguage] = createSignal<Language>();
+  const [failure, setFailure] = createSignal<string>();
   // Nothing is fetched while a server renders the static shell.
-  const [language] = createResource(
-    () => !isServer && options.language,
-    (name) => reg.language(name),
-  );
+  if (!isServer)
+    reg.language(options.language).then(
+      (l) => setLanguage(() => l),
+      (error: unknown) => setFailure(error instanceof Error ? error.message : String(error)),
+    );
   const [state, setState] = createSignal<EngineState>({ kind: "idle" });
-  const [items, setItems] = createSignal<Record<string, Item[]>>({});
-  const [status, setStatus] = createSignal<Record<string, OutputStatus>>({});
-  const [messages, setMessages] = createSignal<Record<string, string>>({});
+  const items = keyed<Item[]>();
+  const status = keyed<OutputStatus>();
+  const messages = keyed<string>();
   const [linked, setLinked] = createSignal<readonly Range[]>([]);
   const [marked, setMarked] = createSignal<readonly Range[]>([]);
   const [hovered, setHovered] = createSignal<Position | undefined>(undefined, {
@@ -231,22 +266,13 @@ export function createPlayground(options: PlaygroundOptions): Playground {
   const runs = new Map<string, { origin: Origin; code: string }>();
   const seeded = new WeakSet<Item>();
 
-  const uri = () => {
-    const l = language();
-    return `playground:///${id}/main${l?.manifest.extensions[0] ?? ""}`;
-  };
-
-  const setOne = <T>(
-    set: (f: (r: Record<string, T>) => Record<string, T>) => void,
-    key: string,
-    value: T,
-  ) => set((r) => ({ ...r, [key]: value }));
+  const uri = (l: Language) => `playground:///${id}/main${l.manifest.extensions[0] ?? ""}`;
 
   /** Connects the editor to the language server, once the engine runs. */
   const connect = async (l: Language) => {
     if (client || !editor) return;
     client = await l.client();
-    editor.setLanguageServer(client.plugin(uri(), l.manifest.id));
+    editor.setLanguageServer(client.plugin(uri(l), l.manifest.id));
   };
 
   const track = (l: Language) => {
@@ -272,7 +298,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
     if (!run || !options.onItems) return;
     options.onItems({
       output,
-      items: items()[output] ?? [],
+      items: items.now(output) ?? [],
       final,
       trigger: run.origin,
       code: run.code,
@@ -281,20 +307,17 @@ export function createPlayground(options: PlaygroundOptions): Playground {
   };
 
   /** Shows items for an output; `emit` reports them to `onItems` as a run's. */
-  const show = (output: string, next: Item[], replace: boolean, report = true) => {
-    const l = language();
-    setItems((all) => {
-      const before = all[output] ?? [];
-      const after = replace ? next : applyItems(before, next);
-      // A seeded item's ref is another engine's: nothing here to release.
-      l?.engine.release(
-        releasedRefs(
-          before.filter((i) => !seeded.has(i)),
-          after,
-        ),
-      );
-      return { ...all, [output]: after };
-    });
+  const show = (l: Language, output: string, next: Item[], replace: boolean, report = true) => {
+    const before = items.now(output) ?? [];
+    const after = replace ? next : applyItems(before, next);
+    // A seeded item's ref is another engine's: nothing here to release.
+    l.engine.release(
+      releasedRefs(
+        before.filter((i) => !seeded.has(i)),
+        after,
+      ),
+    );
+    items.set(output, after);
     if (report) emit(output, false);
   };
 
@@ -318,8 +341,8 @@ export function createPlayground(options: PlaygroundOptions): Playground {
     const controller = new AbortController();
     controllers.set(output, controller);
     runs.delete(output);
-    setOne(setStatus, output, "running");
-    setOne(setMessages, output, "");
+    status.set(output, "running");
+    messages.set(output, "");
     const end = (status: NonNullable<ItemsEvent["status"]>) => {
       if (!runs.has(output))
         runs.set(output, {
@@ -338,19 +361,19 @@ export function createPlayground(options: PlaygroundOptions): Playground {
         origin: origin ?? (wanted === "change" ? "auto" : "user"),
         code: playground.text(),
       });
-      if (trigger !== "change") show(output, [], true);
+      if (trigger !== "change") show(l, output, [], true);
       const result = await run(l, trigger, controller.signal);
       if (controller.signal.aborted) return;
-      if (trigger === "change") show(output, result.items ?? [], true, false);
-      else show(output, result.items ?? [], false, false);
-      setOne(setStatus, output, result.status);
+      if (trigger === "change") show(l, output, result.items ?? [], true, false);
+      else show(l, output, result.items ?? [], false, false);
+      status.set(output, result.status);
       end(result.status);
     } catch (error) {
       if (controller.signal.aborted) return;
-      const status = error instanceof Timeout ? "timeout" : "failed";
-      setOne(setStatus, output, status);
-      setOne(setMessages, output, error instanceof Error ? error.message : String(error));
-      end(status);
+      const ended = error instanceof Timeout ? "timeout" : "failed";
+      status.set(output, ended);
+      messages.set(output, error instanceof Error ? error.message : String(error));
+      end(ended);
     }
   };
 
@@ -416,15 +439,16 @@ export function createPlayground(options: PlaygroundOptions): Playground {
 
   const playground: Playground = {
     language,
+    failure,
     state,
     download: () => {
       const l = language();
       return l && state().kind === "idle" ? l.engine.download.bytes : undefined;
     },
     outputs: () => language()?.manifest.outputs ?? [],
-    items: (output) => items()[output] ?? [],
-    status: (output) => status()[output] ?? "idle",
-    message: (output) => messages()[output] || undefined,
+    items: (output) => items.read(output) ?? [],
+    status: (output) => status.read(output) ?? "idle",
+    message: (output) => messages.read(output) || undefined,
     activate: async () => {
       await ready();
     },
@@ -442,13 +466,13 @@ export function createPlayground(options: PlaygroundOptions): Playground {
         return l.engine.produce(
           {
             output,
-            textDocument: { uri: uri() },
+            textDocument: { uri: uri(l) },
             trigger,
             ...(range ? { range } : {}),
             ...(options.context ? { context: options.context } : {}),
             ...(args === undefined ? {} : { args }),
           },
-          (streamed) => show(output, streamed, false),
+          (streamed) => show(l, output, streamed, false),
           signal,
         );
       }),
@@ -457,12 +481,12 @@ export function createPlayground(options: PlaygroundOptions): Playground {
         l.engine.action(
           {
             output,
-            textDocument: { uri: uri() },
+            textDocument: { uri: uri(l) },
             item: item.id ?? "",
             action,
             ...(args === undefined ? {} : { args }),
           },
-          (streamed) => show(output, streamed, false),
+          (streamed) => show(l, output, streamed, false),
           signal,
         ),
       ),
@@ -471,8 +495,8 @@ export function createPlayground(options: PlaygroundOptions): Playground {
       // The page resets whatever the server says: one that keeps no sessions
       // may not answer playground/reset.
       if (l && l.engine.state.kind === "ready") await l.engine.reset().catch(() => {});
-      setItems({});
-      setStatus({});
+      items.clear();
+      status.clear();
       editor?.setText(options.code);
       if (options.storage && options.storageKey) await options.storage.delete(options.storageKey);
     },
@@ -518,11 +542,11 @@ export function createPlayground(options: PlaygroundOptions): Playground {
         .then((l) => {
           if (!l.manifest.outputs.some((o) => o.id === output)) return;
           for (const item of checked) seeded.add(item);
-          if (status()[output] !== "running") {
-            setOne(setStatus, output, "idle");
-            setOne(setMessages, output, "");
+          if (status.now(output) !== "running") {
+            status.set(output, "idle");
+            messages.set(output, "");
           }
-          show(output, checked, true, false);
+          show(l, output, checked, true, false);
         })
         .catch(() => {});
     },
