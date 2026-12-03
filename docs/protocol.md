@@ -184,6 +184,9 @@ The host times every `playground/produce` and `playground/action` request:
 - `timeoutMs` from the output's declaration;
 - otherwise 5 s for `run` and `demand`, and 2 s for `change`.
 
+A worker that announces its steps (`playground/progress`, §5.2) gets the limit for each step:
+every notice starts the time again.
+
 When the time is up, the host:
 1. sends `$/cancelRequest`;
 2. waits 250 ms;
@@ -255,6 +258,16 @@ params: { request: number | string; items: Item[] }   // request: the produce's 
 
 Stream items while the request runs, then answer it. Any items in the answer come after the
 streamed ones.
+
+**`playground/progress`** (notification, worker → host)
+
+```ts
+params: { request: number | string; step: string }   // step: "the phrase at line 3"
+```
+
+A step of the request begins. Once a worker sends one, the host's limit (§4.4) applies to
+each step instead of the whole request, and a timeout names the step that ran too long. A
+toplevel that runs phrases one by one sends one per phrase.
 
 **`playground/action`** (request, host → worker)
 
