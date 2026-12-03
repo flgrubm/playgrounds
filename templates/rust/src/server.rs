@@ -412,6 +412,14 @@ mod tests {
     }
 
     #[test]
+    fn a_change_output_of_a_document_that_does_not_parse_is_an_error() {
+        let mut server = started("\\x x");
+        let result = &produce(&mut server, "debruijn")[0]["result"];
+        assert_eq!(result["status"], "error");
+        assert_eq!(result["items"][0]["kind"], "application/vnd.playground.diagnostics+json");
+    }
+
+    #[test]
     fn steps_stream_before_the_answer() {
         let mut server = started("(\\x. x) y");
         let out = produce(&mut server, "steps");

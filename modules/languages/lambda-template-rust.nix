@@ -126,6 +126,7 @@ in
           }
         );
         lambda-template-rust-conformance = checkLanguage pkgs lambda-template-rust {
+          invalid.text = "\\x x";
           diagnostic.text = "\\x x";
           hover = {
             text = "(\\x. x) y";

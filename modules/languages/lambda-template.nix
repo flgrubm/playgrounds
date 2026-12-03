@@ -37,6 +37,7 @@ in
     {
       packages.lambda-template = lambda-template;
       checks.lambda-template-conformance = checkLanguage pkgs lambda-template {
+        invalid.text = "\\x x";
         diagnostic.text = "\\x x";
         hover = {
           text = "(\\x. x) y";

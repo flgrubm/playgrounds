@@ -214,6 +214,7 @@ in
 
       checks = {
         sml-conformance = self.lib.checkLanguage pkgs package {
+          invalid.text = "val x = ;\n";
           diagnostic.text = ''val x : int = "one";'' + "\n";
           hover = {
             text = "fun double n = n * 2\nval y = double 4\n";

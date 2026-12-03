@@ -406,6 +406,7 @@ in
 
       checks = {
         gleam-conformance = self.lib.checkLanguage pkgs gleam {
+          invalid.text = "pub fn main( {\n";
           diagnostic.text = "pub fn main() {\n  let x: Int = \"one\"\n  x\n}\n";
           hover = {
             text = "import gleam/io\n\npub fn main() {\n  io.println(\"hi\")\n}\n";

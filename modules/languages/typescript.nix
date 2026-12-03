@@ -289,6 +289,7 @@ in
       conformance =
         id:
         self.lib.checkLanguage pkgs packages.${id} {
+          invalid.text = "const x = ;\n";
           diagnostic.text = diagnostics.${id};
           hover = {
             text = ''const greeting = "hi";'' + "\nconsole.log(greeting);\n";

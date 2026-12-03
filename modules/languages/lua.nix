@@ -267,6 +267,7 @@ in
 
       checks = {
         lua-conformance = self.lib.checkLanguage pkgs lua {
+          invalid.text = "x = = 1\n";
           diagnostic.text = "x = = 1\n";
           hover = {
             text = ''print(string.rep("a", 3))'' + "\n";
