@@ -411,6 +411,47 @@ describe("engine", () => {
     expect(seen).toEqual(["hello world", "loop", "again"]);
   });
 
+  it("restarts workers that leave an editor request unanswered (D50)", async () => {
+    const server = (): Server => ({
+      name: "toy",
+      outputs: manifest().outputs,
+      requests: {
+        "test/wait": () => new Promise(() => {}),
+        "test/quick": () => "done",
+      },
+      produce: { run: async () => "ok" as const },
+    });
+    const { launch, log } = launcher(server);
+    const engine = new Engine({
+      manifest: manifest(),
+      base,
+      launch,
+      fetch: fetchFiles,
+      missing: () => [],
+      languageTimeoutMs: 50,
+    });
+    await engine.activate();
+    const editor = new Client(engine.channel);
+    await editor.request("initialize", { capabilities: {} }).result;
+
+    // An answered request leaves the workers alone, however long the wait after it.
+    expect(await editor.request("test/quick", {}).result).toBe("done");
+    await new Promise((r) => setTimeout(r, 120));
+    expect(log.filter((l) => l.startsWith("start"))).toHaveLength(1);
+
+    // One left unanswered: the engine restarts the workers and answers it with an error.
+    const stuck = editor.request("test/wait", {});
+    await expect(stuck.result).rejects.toMatchObject({
+      code: ErrorCodes.ContentModified,
+      message: expect.stringContaining("did not answer test/wait"),
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(engine.state.kind).toBe("ready");
+    expect(log.filter((l) => l.startsWith("start"))).toHaveLength(2);
+    expect(await editor.request("test/quick", {}).result).toBe("done");
+    engine.close();
+  });
+
   it("holds a run while the workers restart, and retries a restart that failed", async () => {
     const server = (): Server => ({
       name: "toy",

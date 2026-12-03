@@ -12,6 +12,10 @@
  *   (`Router`), for the editor's LSP client. The engine keeps the
  *   `initialize` request and every open document's text from what passes
  *   through it, so that it can restart the workers and replay both.
+ * - **Language-server watchdog** (D50). An editor request the workers leave
+ *   unanswered for `languageTimeoutMs` (60 s) restarts them: a check that
+ *   never ends (a macro, a splice, a slow document) would otherwise hold the
+ *   editor until the page reloads.
  * - **Outputs.** `produce` and `action` stream items, time out (cancel, wait
  *   250 ms, restart), and fail with `Timeout` when they do. The editor's
  *   `LSPClient` batches document changes: `await flush(client)` (./lsp.ts)
@@ -38,6 +42,7 @@ import {
 } from "../protocol/index.ts";
 import { applyChanges, type Position as Pos } from "../protocol/text.ts";
 import { type Channel, Listeners } from "./channel.ts";
+import { sha256 } from "./hash.ts";
 import { decodeBlob } from "./encoding.ts";
 import { streamedItems } from "./items.ts";
 import { missingProbes } from "./probes.ts";
@@ -61,7 +66,12 @@ export interface EngineOptions {
   fetch?: (url: URL) => Promise<Response>;
   /** Which of these probes fail here (default: `missingProbes`). */
   missing?: (probes: readonly string[]) => readonly string[];
+  /** How long the workers may leave an editor request unanswered before a restart (60 s). */
+  languageTimeoutMs?: number;
 }
+
+/** The editor requests the watchdog leaves alone: the engine times them itself. */
+const UNWATCHED = new Set(["initialize", "shutdown"]);
 
 /** How long a restarted worker may take to answer the replayed `initialize`. */
 const RESTART_TIMEOUT_MS = 120_000;
@@ -72,13 +82,6 @@ const TYPES: Record<string, string> = {
   wasm: "application/wasm",
   json: "application/json",
 };
-
-async function sha256(data: ArrayBuffer): Promise<string | undefined> {
-  const subtle = globalThis.crypto?.subtle;
-  if (!subtle) return undefined; // not a secure context: nothing to check with
-  const digest = await subtle.digest("SHA-256", data);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 export class Engine {
   readonly manifest: Manifest;
@@ -105,6 +108,8 @@ export class Engine {
   readonly #documents = new Map<string, { languageId: string; version: number; text: string }>();
   /** The editor's requests in flight, answered with an error if the workers restart. */
   readonly #pending = new Set<Id>();
+  /** The watchdog's timer for each of those requests (D50). */
+  readonly #watch = new Map<Id, ReturnType<typeof setTimeout>>();
   readonly #items = new Map<Id, (items: Item[]) => void>();
   /** Reasons the engine could not use something a worker said. */
   onMalformed: (reason: string) => void = () => {};
@@ -318,6 +323,8 @@ export class Engine {
     if (isResponse(message) && message.id !== null) {
       if (typeof message.id === "string" && message.id.startsWith("pg-")) return;
       this.#pending.delete(message.id);
+      clearTimeout(this.#watch.get(message.id));
+      this.#watch.delete(message.id);
     }
     this.#listeners.emit(text);
   };
@@ -330,6 +337,7 @@ export class Engine {
       if (isRequest(message)) {
         if (message.method === "initialize") this.#initialize = message.params;
         this.#pending.add(message.id);
+        if (!UNWATCHED.has(message.method)) this.#guard(message.id, message.method);
       } else if (isNotification(message)) this.#track(message.method, message.params);
       if (!this.#router) {
         if (isRequest(message))
@@ -386,6 +394,19 @@ export class Engine {
     if (this.#restarting === done) this.#restarting = undefined;
   }
 
+  /** Restarts the workers if they leave request `id` unanswered too long. */
+  #guard(id: Id, method: string): void {
+    const ms = this.#options.languageTimeoutMs ?? 60_000;
+    this.#watch.set(
+      id,
+      setTimeout(() => {
+        this.#watch.delete(id);
+        if (this.#pending.has(id) && this.#state.kind === "ready")
+          void this.restart(`the language server did not answer ${method} within ${ms / 1000} s`);
+      }, ms),
+    );
+  }
+
   /** Never rejects: a failure is the state `failed`. */
   async #restart(reason: string): Promise<void> {
     for (const l of this.#launched) l.stop();
@@ -395,6 +416,8 @@ export class Engine {
     for (const id of this.#pending)
       this.#listeners.emit(JSON.stringify(failure(id, ErrorCodes.ContentModified, reason)));
     this.#pending.clear();
+    for (const timer of this.#watch.values()) clearTimeout(timer);
+    this.#watch.clear();
     const epoch = this.#epoch;
     try {
       await this.#start((await this.#fetch(this.#variant)) as Record<string, Blob>[]);
@@ -520,6 +543,8 @@ export class Engine {
 
   /** Stops everything; the engine can be activated again. */
   close(): void {
+    for (const timer of this.#watch.values()) clearTimeout(timer);
+    this.#watch.clear();
     for (const l of this.#launched) l.stop();
     this.#router?.close();
     this.#client?.close();
