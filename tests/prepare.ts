@@ -113,6 +113,30 @@ await writeFile(
   ].join("\n"),
 );
 
+// Scopes: playgrounds share an engine only within one (D64).
+await writeFile(
+  join(out, "scope.html"),
+  [
+    "<!doctype html>",
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><title>Playgrounds scope test</title>',
+    '<script type="module" src="/element/code-playground.js"></script></head>',
+    "<body><main>",
+    '<code-playground id="a" language="javascript" base="/" scope="a">',
+    '  Object.prototype.leak = "seen"; console.log("set");',
+    "</code-playground>",
+    '<code-playground id="b" language="javascript" base="/" scope="b">',
+    "  console.log(String(({}).leak));",
+    "</code-playground>",
+    '<code-playground id="c" language="javascript" base="/" scope="a">',
+    "  console.log(String(({}).leak));",
+    "</code-playground>",
+    "</main></body>",
+    "</html>",
+    "",
+  ].join("\n"),
+);
+
 // Outputs that link to the document (D39).
 await writeFile(
   join(out, "links.html"),

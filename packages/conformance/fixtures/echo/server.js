@@ -53,10 +53,10 @@ addEventListener("message", function (event) {
   if (m.method === "textDocument/hover")
     return send({ jsonrpc: "2.0", id: m.id, result: { contents: "echo: " + documents[m.params.textDocument.uri].length + " characters" } });
   if (m.method === "textDocument/inlayHint") {
-    // Each line's length, after it: a hint only the server gives.
+    // Each line's length, after it, on lines that mention keys (tests/access.spec.ts): a hint only the server gives.
     var hints = [];
     documents[m.params.textDocument.uri].split("\n").forEach(function (line, n) {
-      if (line.trim()) hints.push({ position: { line: n, character: line.length }, label: ": " + line.length, paddingLeft: true });
+      if (line.indexOf("keys") >= 0) hints.push({ position: { line: n, character: line.length }, label: ": " + line.length, paddingLeft: true });
     });
     return send({ jsonrpc: "2.0", id: m.id, result: hints });
   }
