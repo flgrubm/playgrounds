@@ -31,7 +31,9 @@ import {
   syntaxHighlighting,
 } from "@codemirror/language";
 import {
+  ChangeSet,
   Compartment,
+  EditorSelection,
   EditorState,
   type Extension,
   Prec,
@@ -49,12 +51,14 @@ import {
   highlightActiveLineGutter,
   keymap,
   lineNumbers,
+  WidgetType,
 } from "@codemirror/view";
 import { Tag, tagHighlighter } from "@lezer/highlight";
 import type { Position, Range } from "../protocol/index.ts";
-import { checkChanges, type TextChange } from "./changes.ts";
+import { checkChanges, diffText, type TextChange } from "./changes.ts";
 import type { Highlighter, Token } from "./highlight.ts";
 import { ROLES } from "./highlight.ts";
+import { type Prefix, type PrefixLayout, prefixLayout } from "./prefix.ts";
 
 export type { Position, Range };
 
@@ -88,6 +92,128 @@ const linked = StateField.define<DecorationSet>({
   },
   provide: (field) => EditorView.decorations.from(field),
 });
+
+/** Unfolds or folds the prelude. */
+const togglePrelude = StateEffect.define<boolean>();
+
+/** The prelude's first line: a button that unfolds it, or folds it again. */
+class PreludeToggle extends WidgetType {
+  readonly lines: number;
+  readonly open: boolean;
+  constructor(lines: number, open: boolean) {
+    super();
+    this.lines = lines;
+    this.open = open;
+  }
+  override eq(other: PreludeToggle): boolean {
+    return other.lines === this.lines && other.open === this.open;
+  }
+  toDOM(view: EditorView): HTMLElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "pg-prelude-toggle";
+    button.setAttribute("aria-expanded", String(this.open));
+    button.textContent = `${this.open ? "▾" : "▸"} Prelude (${this.lines} ${this.lines === 1 ? "line" : "lines"})`;
+    button.addEventListener("click", () =>
+      view.dispatch({ effects: togglePrelude.of(!this.open) }),
+    );
+    return button;
+  }
+  override ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+/**
+ * The prefix in the editor (core/prefix.ts, D49): read-only, the setup
+ * hidden, the prelude folded behind a toggle, the cursor stepping over what
+ * is hidden, and line numbers counted from the code.
+ */
+function prefixExtension(layout: PrefixLayout): Extension {
+  const hidden = (state: EditorState, open: boolean) => {
+    const ranges = [];
+    // A block replacement covers whole lines: up to the line break before the next part.
+    if (layout.setupEnd > 0)
+      ranges.push(Decoration.replace({ block: true }).range(0, layout.setupEnd - 1));
+    if (layout.end > layout.setupEnd) {
+      const toggle = new PreludeToggle(layout.preludeLines, open);
+      if (open) {
+        ranges.push(
+          Decoration.widget({ widget: toggle, block: true, side: -1 }).range(layout.setupEnd),
+        );
+        for (let at = layout.setupEnd; at < layout.end; ) {
+          const line = state.doc.lineAt(at);
+          ranges.push(Decoration.line({ class: "pg-prelude-line" }).range(line.from));
+          at = line.to + 1;
+        }
+      } else
+        ranges.push(
+          Decoration.replace({ widget: toggle, block: true }).range(
+            layout.setupEnd,
+            layout.end - 1,
+          ),
+        );
+    }
+    return Decoration.set(ranges, true);
+  };
+  const folds = StateField.define<{ open: boolean; decorations: DecorationSet }>({
+    create: (state) => ({ open: false, decorations: hidden(state, false) }),
+    update(value, tr) {
+      for (const effect of tr.effects)
+        if (effect.is(togglePrelude) && effect.value !== value.open)
+          return { open: effect.value, decorations: hidden(tr.state, effect.value) };
+      // The prefix never changes, so its decorations keep their places.
+      return value;
+    },
+    provide: (field) => [
+      EditorView.decorations.from(field, (v) => v.decorations),
+      EditorView.atomicRanges.of((view) => view.state.field(field).decorations),
+    ],
+  });
+  const prefixLines = layout.setupLines + layout.preludeLines;
+  return [
+    folds,
+    // The prefix is not the reader's. A change within it is dropped; one that
+    // reaches from it into the code (select all, then type) is cut to start
+    // where the code starts, keeping what it inserts, the cursor after it.
+    EditorState.transactionFilter.of((tr) => {
+      let touches = false;
+      tr.changes.iterChangedRanges((fromA) => {
+        if (fromA < layout.end) touches = true;
+      });
+      if (!touches) return tr;
+      const changes: { from: number; to: number; insert: Text }[] = [];
+      tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+        if (toA <= layout.end && fromA < layout.end) return;
+        const from = Math.max(fromA, layout.end);
+        changes.push({ from, to: toA, insert: inserted });
+      });
+      const set = ChangeSet.of(changes, tr.startState.doc.length);
+      const head = Math.max(tr.startState.selection.main.head, layout.end);
+      return {
+        changes: set,
+        selection: EditorSelection.single(set.mapPos(head, 1)),
+        effects: tr.effects,
+        scrollIntoView: tr.scrollIntoView,
+      };
+    }),
+    lineNumbers({ formatNumber: (n) => (n > prefixLines ? String(n - prefixLines) : "") }),
+    // Select all selects the reader's code: a selection over the hidden lines
+    // would let the browser's own editing reach them.
+    keymap.of([
+      {
+        key: "Mod-a",
+        run: (view) => {
+          view.dispatch({
+            selection: EditorSelection.single(layout.end, view.state.doc.length),
+            userEvent: "select",
+          });
+          return true;
+        },
+      },
+    ]),
+  ];
+}
 
 type GrammarState = ReturnType<Highlighter["tokenizeLine"]>["state"];
 
@@ -183,6 +309,10 @@ export const EDITOR_CSS = `
 :host .cm-editor .cm-activeLine, :host .cm-editor .cm-activeLineGutter {
   background: ${v("active-line")}; }
 :host .cm-editor .cm-cursor { border-left-color: ${v("fg")}; }
+:host .cm-editor .pg-prelude-toggle { font: inherit; font-size: 0.85em; color: ${v("muted")};
+  background: none; border: none; padding: 0.1rem 0.25rem; cursor: pointer; }
+:host .cm-editor .pg-prelude-toggle:focus-visible { outline: 2px solid ${v("accent")}; }
+:host .cm-editor .pg-prelude-line { opacity: 0.7; }
 :host .cm-editor .pg-linked { background: ${v("linked")}; border-radius: 2px; }
 :host .cm-editor .cm-lintRange-error, :host .cm-editor .cm-lintRange-warning,
 :host .cm-editor .cm-lintRange-info, :host .cm-editor .cm-lintRange-hint {
@@ -208,7 +338,10 @@ function editorSheet(): CSSStyleSheet {
 export interface EditorOptions {
   /** The element whose shadow root holds the editor (created when it has none). */
   host: HTMLElement;
+  /** The reader's code. */
   doc: string;
+  /** Text before the code that the package sees, not the reader's (D49). */
+  prefix?: Prefix;
   /** The package's highlighting: its highlighter and grammar name. */
   highlighter: Highlighter;
   language: string;
@@ -216,11 +349,11 @@ export interface EditorOptions {
   readOnly?: boolean;
   /** Ctrl/⌘+Enter. */
   onRun?: () => void;
-  /** After each update that changed the text; `remote` when only remote changes did. */
+  /** After each update that changed the code; `remote` when only remote changes did. */
   onChange?: (text: string, remote: boolean) => void;
   /**
-   * Each local transaction that changed the text: its changes, against the
-   * text before it, and the text after it.
+   * Each local transaction that changed the code: its changes, against the
+   * code before it (offsets in the code, not the document), and the code after it.
    */
   onLocalChange?: (changes: TextChange[], text: string) => void;
   /** The document position under the pointer, as it moves; `null` when it leaves. */
@@ -245,15 +378,20 @@ export interface Editor {
   /** Switches the key bindings; Vim's load on first use. */
   setKeymap(keymap: Keymap): Promise<void>;
   /**
-   * Applies another writer's changes, against the current text: no undo
+   * Applies another writer's changes, against the current code: no undo
    * entry and no `onLocalChange`. Throws a RangeError for an invalid set.
    */
   applyRemote(changes: readonly TextChange[]): void;
+  /** Replaces the code as a local change (Reset): one undo entry, `onLocalChange`. */
+  setText(text: string): void;
+  /** Lines of the document before the code (D49); 0 without a prefix. */
+  readonly prefixLines: number;
   /**
    * Marks ranges an output links to (none clears them); with `scroll`,
    * scrolls the first into view.
    */
   link(ranges: readonly Range[], scroll?: boolean): void;
+  /** The reader's code, without the prefix. */
   text(): string;
   destroy(): void;
 }
@@ -267,13 +405,16 @@ export function createEditor(options: EditorOptions): Editor {
 
   const lsp = new Compartment();
   const keys = new Compartment();
+  const layout = prefixLayout(options.prefix);
+  const start = layout.end;
+  const code = (doc: Text) => doc.sliceString(start);
   const view = new EditorView({
     parent,
     root,
     state: EditorState.create({
-      doc: options.doc,
+      doc: layout.text + options.doc,
       extensions: [
-        lineNumbers(),
+        start > 0 ? prefixExtension(layout) : lineNumbers(),
         highlightActiveLineGutter(),
         highlightActiveLine(),
         drawSelection(),
@@ -316,11 +457,11 @@ export function createEditor(options: EditorOptions): Editor {
             if (!options.onLocalChange) continue;
             const changes: TextChange[] = [];
             tr.changes.iterChanges((from, to, _fromB, _toB, inserted) => {
-              changes.push({ from, to, insert: inserted.toString() });
+              changes.push({ from: from - start, to: to - start, insert: inserted.toString() });
             });
-            options.onLocalChange(changes, tr.newDoc.toString());
+            options.onLocalChange(changes, code(tr.newDoc));
           }
-          options.onChange?.(u.state.doc.toString(), remote);
+          options.onChange?.(code(u.state.doc), remote);
         }),
         lsp.of([]),
         keys.of([]),
@@ -355,13 +496,29 @@ export function createEditor(options: EditorOptions): Editor {
     setLanguageServer: (extension) => view.dispatch({ effects: lsp.reconfigure(extension ?? []) }),
     setKeymap,
     applyRemote: (changes) => {
-      checkChanges(changes, view.state.doc.length);
+      checkChanges(changes, view.state.doc.length - start);
       if (changes.length === 0) return;
       view.dispatch({
-        changes: changes.map(({ from, to, insert }) => ({ from, to, insert })),
+        changes: changes.map(({ from, to, insert }) => ({
+          from: from + start,
+          to: to + start,
+          insert,
+        })),
         annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],
       });
     },
+    setText: (text) => {
+      const changes = diffText(code(view.state.doc), text);
+      if (changes.length > 0)
+        view.dispatch({
+          changes: changes.map(({ from, to, insert }) => ({
+            from: from + start,
+            to: to + start,
+            insert,
+          })),
+        });
+    },
+    prefixLines: layout.setupLines + layout.preludeLines,
     link: (ranges, scroll = false) => {
       const doc = view.state.doc;
       const marks = ranges
@@ -375,7 +532,7 @@ export function createEditor(options: EditorOptions): Editor {
         ],
       });
     },
-    text: () => view.state.doc.toString(),
+    text: () => code(view.state.doc),
     destroy: () => {
       view.destroy();
       parent.remove();
