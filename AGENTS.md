@@ -98,6 +98,8 @@ with or without a framework; Solid and Astro get integrations of their own.
   `<PlaygroundOutput>`, D40).
 - Done: outputs computed at build time (`precompute`), diagnostics and node links both ways,
   element methods (`reset`, `shareLink`, `items`, `status`), graphs downloadable as SVG (D41).
+- Done: a setup and a prelude before the reader's code, seen by the language server, folded
+  and read-only in the editor, out of the code a page reads (D49).
 - Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules

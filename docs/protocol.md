@@ -230,6 +230,10 @@ result: { status: "ok" | "error"; items?: Item[] }
   - a `prelude` runs before the document, and the reader sees it;
   - a `setup` runs before the document, and the reader does not see it;
   - `tests` run after the document, for a `check` output.
+
+  The host this repository builds puts a page's setup and prelude at the start of the
+  document instead (D49), so the language server sees them too: a package needs nothing for
+  them, and its line numbers include them.
 - **Status.** `status: "error"` means the program failed, through a compile error or an
   exception, and the items say how. A JSON-RPC error means the worker failed to produce at
   all.

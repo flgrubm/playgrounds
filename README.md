@@ -96,6 +96,11 @@ bindings, `readonly`, `label` (the editor's accessible name), or `storage="brows
 `id` to keep the reader's edits in this browser; the `id` also names the element in share
 links. Restyle it with `--pg-*` custom properties and `::part()`.
 
+Hidden code before the reader's, such as imports or a running example's definitions, goes
+in a child `<template data-prelude>` (folded, shown on request) or `<template data-setup>`
+(never shown); the editor knows what it defines (docs/plan.md D49). In Markdown, a fence
+marked `prelude` or `setup` before a playground fence does the same.
+
 Outputs can live anywhere on the page, each styled on its own: `outputs="none"` (or a list of
 ids) on `<code-playground>` limits its tabs, and `<code-playground-output for="p1"
 output="run" controls>` shows one output where it is placed (docs/plan.md D40).
