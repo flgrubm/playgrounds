@@ -45,8 +45,16 @@ const OUTPUTS: OutputDecl[] = [
     kinds: ["text/x-ansi", "application/vnd.playground.diagnostics+json"],
     timeoutMs: 120_000,
   },
+  {
+    id: "compile",
+    title: "Compile",
+    triggers: ["demand"],
+    kinds: ["text/plain", "application/vnd.playground.diagnostics+json"],
+    timeoutMs: 120_000,
+  },
 ];
 
+const MAIN_FILE = "/tmp/Main.hs";
 const LIBDIR = "/tmp/hslib/lib";
 const FLAGS = ["-fdiagnostics-as-json", "-fdiagnostics-color=never"];
 /** The package's language and extensions (`mkHaskellEngine`'s), for every compile. */
@@ -88,6 +96,8 @@ interface Ghc extends Shim {
  */
 interface Driver {
   run(ghcArgs: string, source: string): Promise<void>;
+  /** Compile, run nothing. */
+  compile(ghcArgs: string, source: string): Promise<void>;
   /** Markdown: the type at a position, or "". */
   hover(ghcArgs: string, source: string, line: number, column: number): Promise<string>;
   /** A JSON array of `{ label, kind, detail? }`. */
@@ -332,6 +342,25 @@ serve({
     }
   },
   produce: {
+    // `ghc -c -v0 -Wall`: GHC's own words, unchanged, for texts that quote them.
+    compile: async ({ document }) => {
+      const outcome = await ghc(
+        ["-v0", "-Wall"],
+        document.text,
+        () => {},
+        () => {},
+        (api, flags, text) => api.compile(flags, text),
+      );
+      // GHC prints a blank line after each message; `rendered` ends at its last line.
+      const text = outcome.diagnostics.map((d) => `${d.rendered ?? `${d.message}\n`}\n`).join("");
+      const diagnostics = diagnosticsOf(outcome.diagnostics, document.text);
+      const items: Item[] = [
+        { kind: "text/plain", data: text.replaceAll(`${MAIN_FILE}:`, "Main.hs:") },
+      ];
+      if (diagnostics.length > 0)
+        items.push({ kind: "application/vnd.playground.diagnostics+json", data: diagnostics });
+      return { status: outcome.ok ? "ok" : "error", items };
+    },
     run: async ({ document, emit }) => {
       let pending = "";
       let flushed = performance.now();
@@ -344,7 +373,8 @@ serve({
       };
       const stderr: string[] = [];
       const outcome = await ghc(
-        [],
+        // As the editor's -Wall: a run that compiles shows its warnings too.
+        ["-Wall"],
         document.text,
         (text) => {
           pending += text;

@@ -1,4 +1,4 @@
-# The Haskell language package (languages/haskell, docs/plan.md D15, D26):
+# The Haskell language package (languages/haskell, docs/plan.md D15, D26, D59):
 #
 #   packages.haskell          the package directory: manifest.json, the worker,
 #                             GHC 9.14 as WebAssembly (the GHC API, its
@@ -7,14 +7,24 @@
 #                             licence, the licence notes and the examples.
 #                             `lib.mkHaskellEngine pkgs { packages }'.
 #   lib.mkHaskellEngine pkgs { packages ? (hs: [ ]), language ? "GHC2024", extensions ? [ ] }
-#                             the package with Hackage packages of your own to
-#                             import, as names or as a function of
+#                             the package with packages of your own to import,
+#                             as names or as a function of
 #                             `pkgs.haskellPackages': `[ "lens" ]' or
-#                             `hs: [ hs.lens hs.optics ]'. Each is built, with
-#                             its dependencies, at the version and from the
+#                             `hs: [ hs.lens hs.optics ]'. An entry is also a
+#                             package from any source (`hs.callCabal2nix "x"
+#                             ./x { }', a flake input's) or a local cabal
+#                             package, `{ name, src, dependencies ? [ ] }'
+#                             (_haskell/closure.nix). Each is built, with its
+#                             dependencies, at the version and from the
 #                             source nixpkgs has, by the compiler below
 #                             (_haskell/packages.nix).
+#   packages.haskell-ghc      the native GHC of the version the page runs (the
+#                             manifest's `version'), for a site's own checks
 #   packages.haskell-workers  worker.js and ghc.mjs, bundled
+#   checks.haskell-compile    the Compile output against that native GHC:
+#                             `ghc -c -v0 -Wall', byte for byte
+#   checks.haskell-local      linear-base and a local package, in a run, hover
+#                             and the editor (languages/haskell/local.check.ts)
 #   checks.haskell-conformance  the conformance kit on the package: diagnostics
 #                             while typing, hover, completion and every example
 #   checks.haskell-examples   the examples again, with the type error and other
@@ -71,7 +81,6 @@ let
       requested = if lib.isFunction packages then packages pkgs.haskellPackages else packages;
       toolchain = import ./_haskell/toolchain.nix { inherit inputs pkgs; };
       closure = import ./_haskell/closure.nix { inherit lib pkgs; } requested;
-      names = map (p: if lib.isString p then p else p.pname) requested;
       hackage = lib.optionalAttrs (requested != [ ]) {
         hackage = import ./_haskell/packages.nix {
           inherit
@@ -79,9 +88,9 @@ let
             lib
             pkgs
             toolchain
-            closure
             ;
-          requested = names;
+          closure = closure.packages;
+          requested = closure.names;
         };
       };
       rootfs = import ./_haskell/rootfs.nix (
@@ -134,11 +143,12 @@ in
       toolchain = import ./_haskell/toolchain.nix { inherit inputs pkgs; };
 
       # A script of languages/haskell, run by Node.js on a built package.
-      nodeCheck =
-        name: script:
+      nodeCheck = name: script: nodeCheckWith [ ] name script;
+      nodeCheckWith =
+        extraInputs: name: script:
         pkgs.runCommand name
           {
-            nativeBuildInputs = [ pkgs.nodejs_24 ];
+            nativeBuildInputs = [ pkgs.nodejs_24 ] ++ extraInputs;
             tools = lib.fileset.toSource {
               root = ../..;
               fileset = lib.fileset.unions [
@@ -150,6 +160,7 @@ in
                   f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name
                 ) ../../languages/haskell)
                 ../../languages/haskell/examples
+                ../../languages/haskell/compile
               ];
             };
           }
@@ -194,6 +205,10 @@ in
 
         haskell = self.lib.mkHaskellEngine pkgs { };
 
+        # The native GHC of the version the page runs (the manifest's `version'):
+        # a site's own checks compile with the compiler its playgrounds use.
+        haskell-ghc = pkgs.haskell.compiler.ghc914;
+
         # The package with lens and optics: what `haskell-packages' checks.
         haskell-lens-optics = self.lib.mkHaskellEngine pkgs {
           packages = hs: [
@@ -201,9 +216,51 @@ in
             hs.optics
           ];
         };
+
+        # linear-base from nixpkgs and a local package: what `haskell-local' checks.
+        haskell-linear = self.lib.mkHaskellEngine pkgs {
+          packages = hs: [
+            hs.linear-base
+            {
+              name = "linear-demo";
+              src = ../../languages/haskell/linear-demo;
+              dependencies = [ hs.linear-base ];
+            }
+          ];
+        };
       };
 
       checks = {
+        # The Compile output against the native compiler of the same version
+        # (`haskell-ghc'): `ghc -c -v0 -Wall' on each file of languages/haskell/compile
+        # as `Main.hs', with the package's default language.
+        haskell-compile =
+          nodeCheckWith [ config.packages.haskell-ghc toolchain.ghcWasm ] "check-haskell-compile"
+            ''
+              # ghc-wasm-meta's compiler is a dated snapshot of the release
+              # (9.14.1.20260731): the same release is the common prefix.
+              case "$(wasm32-wasi-ghc --numeric-version)" in
+                "$(ghc --numeric-version)"*) ;;
+                *) echo "native $(ghc --numeric-version) and WebAssembly $(wasm32-wasi-ghc --numeric-version) GHC differ" >&2; exit 1 ;;
+              esac
+              [ "$(ghc --numeric-version)" = "$(node -p 'require("${config.packages.haskell}/manifest.json").version')" ] || {
+                echo "the manifest names another GHC" >&2; exit 1; }
+              # A UTF-8 locale, as the in-browser GHC has: the quotes and bullets are Unicode.
+              export LC_ALL=C.UTF-8
+              mkdir expected
+              for f in src/languages/haskell/compile/*.hs; do
+                n=$(basename $f .hs)
+                mkdir work-$n
+                cp $f work-$n/Main.hs
+                (cd work-$n && ghc -c -v0 -Wall -XGHC2024 Main.hs 2> ../expected/$n.expected || true)
+              done
+              node src/languages/haskell/compile.check.ts ${config.packages.haskell} expected
+            '';
+
+        haskell-local = nodeCheck "check-haskell-local" ''
+          node src/languages/haskell/local.check.ts ${config.packages.haskell-linear}
+        '';
+
         haskell-conformance = self.lib.checkLanguage pkgs config.packages.haskell {
           diagnostic.text = "main :: IO ()\nmain = putStrLn (1 + \"one\")\n";
           hover = {

@@ -46,6 +46,13 @@
       "triggers": ["run"],
       "kinds": ["text/x-ansi", "application/vnd.playground.diagnostics+json"],
       "timeoutMs": 120000
+    },
+    {
+      "id": "compile",
+      "title": "Compile",
+      "triggers": ["demand"],
+      "kinds": ["text/plain", "application/vnd.playground.diagnostics+json"],
+      "timeoutMs": 120000
     }
   ],
   "examples": [

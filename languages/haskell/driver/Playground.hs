@@ -7,6 +7,7 @@
 -- of async functions that share it, one call at a time:
 --
 --   run(ghcArgs, source)                   compile the module and run `Main.main'
+--   compile(ghcArgs, source)               compile the module, run nothing
 --   hover(ghcArgs, source, line, column)   the type at a position, as markdown
 --   complete(ghcArgs, source, line, column)
 --                                          the names in scope at a position, as
@@ -60,7 +61,7 @@ type RunFunction = JSString -> JSString -> IO ()
 
 type QueryFunction = JSString -> JSString -> Int -> Int -> IO JSString
 
--- | The entry point: returns { run, hover, complete }.
+-- | The entry point: returns { run, hover, complete, compile }.
 myMain :: JSString -> IO Api
 myMain js_libdir =
   defaultErrorHandler defaultFatalMessager defaultFlushOut $ do
@@ -88,7 +89,8 @@ myMain js_libdir =
     run <- toRun $ runMain session dflags0
     hover <- toQuery $ query session dflags0 "" hoverAt
     complete <- toQuery $ query session dflags0 "[]" completeAt
-    mkApi run hover complete
+    compile <- toRun $ compileMain session dflags0
+    mkApi run hover complete compile
 
 mainFile :: FilePath
 mainFile = "/tmp/Main.hs"
@@ -133,6 +135,21 @@ runMain session dflags0 js_args js_src =
       fhv <- compileExprRemote "Main.main"
       hsc_env <- getSession
       liftIO $ evalIO (hscInterp hsc_env) fhv
+
+-- | Compile `Main.hs' as `ghc -c' does, running nothing: GHC's messages,
+-- warnings included, leave through stderr.
+compileMain :: Session -> DynFlags -> RunFunction
+compileMain session dflags0 js_args js_src =
+  defaultErrorHandler defaultFatalMessager defaultFlushOut $ do
+    args <- evaluate $ fromJSString js_args
+    freeJSVal $ coerce js_args
+    writeFile mainFile $ fromJSString js_src
+    freeJSVal $ coerce js_src
+    flip reflectGhc session $ withCleanupSession $ do
+      _ <- withArgs dflags0 args
+      setTargets =<< (: []) <$> guessTarget mainFile Nothing Nothing
+      r <- load LoadAllTargets
+      when (failed r) $ fail "load returned Failed"
 
 -- | Typecheck `Main.hs' (type errors deferred, so that a module with one
 -- still answers) and ask `k' about it; the answer for a module that does not
@@ -291,11 +308,12 @@ foreign import javascript "wrapper"
     QueryFunction ->
     IO (JSFunction QueryFunction)
 
-foreign import javascript unsafe "({ run: $1, hover: $2, complete: $3 })"
+foreign import javascript unsafe "({ run: $1, hover: $2, complete: $3, compile: $4 })"
   mkApi ::
     JSFunction RunFunction ->
     JSFunction QueryFunction ->
     JSFunction QueryFunction ->
+    JSFunction RunFunction ->
     IO Api
 
 foreign export javascript "myMain"

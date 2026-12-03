@@ -28,6 +28,8 @@ export interface Run {
 export interface Harness {
   /** Compile and run a program. */
   run(code: string): Promise<Run>;
+  /** The Compile output's text (GHC's rendered messages), and its status. */
+  compile(code: string): Promise<{ status: string; text: string }>;
   /** The diagnostics GHC gives while typing, as `line:column severity: first line`. */
   typecheck(code: string): Promise<string[]>;
   /** Hover's markdown at a position (0-based), or "". */
@@ -116,6 +118,21 @@ export async function openPackage(dir: string): Promise<Harness> {
         .flatMap((i) => i.data as PublishedDiagnostic[])
         .map(describe);
       return { status: result.status, text: printedText(items), diagnostics };
+    },
+    async compile(code) {
+      const doc = open(code);
+      doc.open();
+      const result = await client.request<ProduceResult>(
+        METHODS.produce,
+        { output: "compile", textDocument: { uri: doc.uri }, trigger: "demand" },
+        { timeoutMs: 120_000 },
+      ).result;
+      const text = (result.items ?? [])
+        .map((raw) => checkItem(raw))
+        .filter((i): i is Item => typeof i !== "string" && i.kind === "text/plain")
+        .map((i) => String(i.data))
+        .join("");
+      return { status: result.status, text };
     },
     async typecheck(code) {
       const doc = open(code);

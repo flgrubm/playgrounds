@@ -18,6 +18,8 @@ export interface GhcDiagnostic {
   span?: { startLine: number; startColumn: number; endLine: number; endColumn: number };
   code?: number;
   message: string;
+  /** GHC's own rendering, as it prints it (`ghc -c`), untrimmed. */
+  rendered?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -79,6 +81,7 @@ export function lineMessage(line: string): GhcDiagnostic | undefined {
         ? parts.map(String).join("\n")
         : String(parts ?? "");
   const result: GhcDiagnostic = { severity, message: message.trim() };
+  if (typeof rendered === "string") result.rendered = rendered;
   if (typeof json["code"] === "number") result.code = json["code"];
   const span = json["span"];
   if (isRecord(span)) {

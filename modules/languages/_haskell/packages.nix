@@ -26,23 +26,39 @@
   requested,
 }:
 let
+  # One package into the file repository. A package from Hackage has a
+  # tarball as its source; a local one, or one built from a repository, a
+  # directory. A local package's version is its .cabal file's.
   tarball =
     p:
     let
-      pv = "${p.pname}-${p.version}";
+      version =
+        if p.version == null then
+          "$(awk 'tolower($1) == \"version:\" { print $2; exit }' ${p.pname}.cabal)"
+        else
+          p.version;
     in
     ''
-      mkdir deps/${pv}
-      tar xzf ${p.src} -C deps/${pv} --strip-components=1
+      mkdir deps/${p.pname}
+      if [ -d ${p.src} ]; then
+        cp -r ${p.src}/. deps/${p.pname}
+      else
+        tar xzf ${p.src} -C deps/${p.pname} --strip-components=1
+      fi
       (
-        cd deps/${pv}
+        cd deps/${p.pname}
         chmod -R u+w .
         ${p.prepare}
-        mkdir -p ../../licenses/${pv}
-        cp LICEN[CS]E* ../../licenses/${pv}/ || true
+        [ -f ${p.pname}.cabal ] || { echo "${p.pname}: no ${p.pname}.cabal at the root of its sources" >&2; exit 1; }
+        version=${version}
+        mkdir -p ../../licenses/${p.pname}-$version
+        cp LICEN[CS]E* ../../licenses/${p.pname}-$version/ || true
         bash ${./cut-stanzas.sh} ${p.pname}.cabal
+        echo $version > ../${p.pname}.version
       )
-      tar czf repo/${pv}.tar.gz -C deps ${pv}
+      pv=${p.pname}-$(cat deps/${p.pname}.version)
+      mv deps/${p.pname} deps/$pv
+      tar czf repo/$pv.tar.gz -C deps $pv
     '';
   flagLines = lib.concatMapStrings (
     p:
