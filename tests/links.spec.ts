@@ -160,3 +160,52 @@ test("an SVG item takes the page's colours, and follows a theme change", async (
   // The dark theme's (#e6edf3).
   await expect.poll(pixel).toBe("rgb(230, 237, 243)");
 });
+
+test("outputs link to each other, the page's marks stay, and a run takes the page's args (D52)", async ({
+  page,
+}) => {
+  const el = await run(page);
+  await el.evaluate((e) => {
+    (window as unknown as { links: unknown[] }).links = [];
+    e.addEventListener("playground-link", (event) =>
+      (window as unknown as { links: unknown[] }).links.push((event as CustomEvent).detail),
+    );
+  });
+  const events = () => page.evaluate(() => (window as unknown as { links: unknown[] }).links);
+
+  // A tree leaf hovered: the code piece and the graph node of the same line light up too.
+  const leaf = el.locator(".pg-tree-leaf", { hasText: "beta" });
+  await pointer(leaf, "mouseenter");
+  await expect(el.locator(".pg-map.pg-linked")).toHaveText("BETA");
+  await expect(el.locator(".pg-graph-node.pg-linked")).toHaveText("beta");
+  await pointer(leaf, "mouseleave");
+  await expect(el.locator(".pg-map.pg-linked")).toHaveCount(0);
+  const line1 = { start: { line: 1, character: 0 }, end: { line: 1, character: 4 } };
+  await expect.poll(events).toEqual([
+    { ranges: [line1], origin: "hover" },
+    { ranges: null, origin: "hover" },
+  ]);
+
+  // The page's marks stay: in the editor and every output, until it clears them.
+  const line2 = { start: { line: 2, character: 0 }, end: { line: 2, character: 5 } };
+  await el.evaluate((e, r) => (e as HTMLElement & { mark(r: unknown): void }).mark([r]), line2);
+  await expect(el.locator(".cm-content .pg-marked")).toHaveText("gamma");
+  await expect(el.locator(".pg-map.pg-marked")).toHaveText("GAMMA");
+  await expect(el.locator(".pg-tree-leaf.pg-marked")).toHaveText("gamma");
+  await pointer(leaf, "mouseenter");
+  await pointer(leaf, "mouseleave");
+  await expect(el.locator(".cm-content .pg-marked")).toHaveText("gamma");
+  await el.evaluate((e) => (e as HTMLElement & { mark(r: unknown): void }).mark(null));
+  await expect(el.locator(".pg-marked")).toHaveCount(0);
+  const marks = (await events()).filter((d) => (d as { origin: string }).origin === "mark");
+  expect(marks).toEqual([
+    { ranges: [line2], origin: "mark" },
+    { ranges: null, origin: "mark" },
+  ]);
+
+  // A run with the page's parameters: the package sees them.
+  await el.evaluate((e) =>
+    (e as HTMLElement & { run(o: string, a: unknown): Promise<void> }).run("run", { seed: 7 }),
+  );
+  await expect(el.locator(".pg-output")).toContainText('args {"seed":7}');
+});

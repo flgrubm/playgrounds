@@ -5,7 +5,8 @@
 // - a tree and a graph with a node per line (`range`), the graph with a
 //   rank-skipping edge and a self-loop;
 // - an SVG filled with the page's foreground colour;
-// - a diagnostic on the second line.
+// - a diagnostic on the second line;
+// - the run's args, if the page gave any (D52).
 // Written without this repo's libraries.
 var documents = {};
 function send(m) {
@@ -71,6 +72,7 @@ var OUTPUTS = [
       "application/vnd.playground.graph+json",
       "image/svg+xml",
       "application/vnd.playground.diagnostics+json",
+      "text/plain",
     ],
   },
 ];
@@ -99,7 +101,12 @@ addEventListener("message", function (event) {
     return send({
       jsonrpc: "2.0",
       id: m.id,
-      result: { status: "ok", items: items(documents[m.params.textDocument.uri] || "") },
+      result: {
+        status: "ok",
+        items: items(documents[m.params.textDocument.uri] || "").concat(
+          m.params.args === undefined ? [] : [{ kind: "text/plain", data: "args " + JSON.stringify(m.params.args) }],
+        ),
+      },
     });
   send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: m.method } });
 });
