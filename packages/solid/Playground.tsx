@@ -111,8 +111,10 @@ export function Playground(props: PlaygroundProps) {
     const s = selected();
     return s !== undefined && tabs().some((o) => o.id === s) ? s : tabs()[0]?.id;
   };
+  /** The outputs Run produces (D56). */
+  const runOutputs = () => playground.outputs().filter((o) => o.triggers.includes("run"));
   /** Whether the package can run code; a check-only one just activates its server. */
-  const runs = () => playground.outputs().some((o) => o.triggers.includes("run"));
+  const runs = () => runOutputs().length > 0;
   const runLabel = () => {
     const bytes = playground.download();
     const name = playground.language()?.manifest.name ?? props.language;
@@ -150,7 +152,7 @@ export function Playground(props: PlaygroundProps) {
             class="pg-run"
             part="run"
             disabled={
-              playground.status(current() ?? "run") === "running" ||
+              runOutputs().some((o) => playground.status(o.id) === "running") ||
               playground.state().kind === "loading"
             }
             onClick={() => {
@@ -158,10 +160,10 @@ export function Playground(props: PlaygroundProps) {
                 void playground.activate();
                 return;
               }
+              // Show a tab Run fills: the selected one if Run produces it, else the first.
               const c = current();
-              const output = c === undefined ? "run" : runOutput(c);
-              setSelected(output);
-              void playground.run(output);
+              if (!runOutputs().some((o) => o.id === c)) setSelected(runOutputs()[0]?.id);
+              void playground.runAll();
             }}
           >
             {runLabel()}
@@ -234,9 +236,4 @@ export function Playground(props: PlaygroundProps) {
       ?.focus();
   }
 
-  /** The output Run produces: the selected one if it runs on Run, else `run`. */
-  function runOutput(id: string): string {
-    const o = playground.outputs().find((x) => x.id === id);
-    return o?.triggers.includes("run") ? id : "run";
-  }
 }

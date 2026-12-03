@@ -131,6 +131,12 @@ export interface Playground {
    * to the package as given (D52).
    */
   run(output?: string, trigger?: Trigger, origin?: Origin, args?: unknown): Promise<void>;
+  /**
+   * What the Run button does (D56): every output that runs on Run, in the
+   * manifest's order, one after another; activates first. A later call
+   * supersedes it. `args` go to each.
+   */
+  runAll(origin?: Origin, args?: unknown): Promise<void>;
   /** A button an item offered. */
   act(output: string, item: Item, action: string, args?: unknown): Promise<void>;
   /** Restores the original code, forgets the stored edits, and clears the outputs. */
@@ -262,6 +268,8 @@ export function createPlayground(options: PlaygroundOptions): Playground {
     return program?.language === options.language ? program.files[0]?.text : undefined;
   };
   const controllers = new Map<string, AbortController>();
+  /** Counts `runAll` calls: an older one stops before its next output. */
+  let runs_ = 0;
   /** The run each output is showing: its origin and code, for `onItems`. */
   const runs = new Map<string, { origin: Origin; code: string }>();
   const seeded = new WeakSet<Item>();
@@ -402,7 +410,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
       label: options.label ?? `${l.manifest.name} code`,
       ...(l.manifest.editor?.indentUnit ? { indent: l.manifest.editor.indentUnit } : {}),
       ...(l.manifest.editor?.wordChars ? { wordChars: l.manifest.editor.wordChars } : {}),
-      onRun: () => void playground.run(),
+      onRun: () => void playground.runAll(),
       onHover: (position) => setHovered(position ?? undefined),
       ...(options.onChange ? { onLocalChange: options.onChange } : {}),
       onChange: (t, remote) => {
@@ -476,6 +484,15 @@ export function createPlayground(options: PlaygroundOptions): Playground {
           signal,
         );
       }),
+    runAll: async (origin = "user", args) => {
+      const mine = ++runs_;
+      const l = await reg.language(options.language);
+      const outputs = l.manifest.outputs.filter((o) => o.triggers.includes("run"));
+      for (const o of outputs) {
+        if (mine !== runs_) return;
+        await playground.run(o.id, "run", origin, args);
+      }
+    },
     act: (output, item, action, args) =>
       produce(output, "demand", "user", (l, _trigger, signal) =>
         l.engine.action(

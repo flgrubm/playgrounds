@@ -39,7 +39,8 @@
  *   el.activate()            starts the engine and connects the editor's language
  *                             server, running nothing: as a check-only package's
  *                             Activate button; for a reader's action only (D5, D54)
- *   el.run(output?, args?)    runs as if the reader pressed Run; `args`, the page's
+ *   el.run(output?, args?)    runs as if the reader pressed Run: every output that
+ *                             runs on Run, or only `output` (D56); `args`, the page's
  *                             parameters (a seed, a count), go to the package (D52)
  *   el.mark(ranges | null, { scroll? })
  *                             marks document ranges in the editor and every output
@@ -205,13 +206,15 @@ export class CodePlayground extends HTMLElement {
   }
 
   /**
-   * Runs an output (default `run`) as the reader's Run would; resolves when
-   * it ends, after its final `playground-items` event.
+   * Runs as the reader's Run would: every output that runs on Run, or only
+   * `output` if given (D56). Resolves when they end, after their final
+   * `playground-items` events.
    */
   async run(output?: string, args?: unknown): Promise<void> {
     const playground =
       this.#playground ?? (await new Promise<PlaygroundState>((r) => this.#waiting.push(r)));
-    await playground.run(output, undefined, "user", args);
+    if (output === undefined) await playground.runAll("user", args);
+    else await playground.run(output, undefined, "user", args);
     await this.#events;
   }
 
