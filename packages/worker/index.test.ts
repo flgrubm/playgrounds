@@ -88,6 +88,43 @@ describe("serve", () => {
     expect(seen).toEqual([{ seed: 7, runs: 1000 }, undefined]);
   });
 
+  it("hands a produce request's firstLine to the output, 0 when it has none (D63)", async () => {
+    const seen: number[] = [];
+    let receive: (text: string) => void = () => {};
+    serve(
+      {
+        name: "toy",
+        outputs: [{ id: "run", title: "Run", triggers: ["run"], kinds: ["text/plain"] }],
+        produce: {
+          run: ({ firstLine }) => {
+            seen.push(firstLine);
+            return "ok";
+          },
+        },
+      },
+      { post: () => {}, listen: (h) => (receive = h) },
+    );
+    const send = (message: object) => receive(JSON.stringify(message));
+    send({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+    send({
+      jsonrpc: "2.0",
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, languageId: "toy", version: 1, text: "" } },
+    });
+    for (const [id, extra] of [
+      [2, { firstLine: 4 }],
+      [3, {}],
+    ] as const)
+      send({
+        jsonrpc: "2.0",
+        id,
+        method: "playground/produce",
+        params: { output: "run", textDocument: { uri }, trigger: "run", ...extra },
+      });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen).toEqual([4, 0]);
+  });
+
   it("ignores notifications without the params it reads", async () => {
     const { out, send, tick } = start();
     for (const method of [

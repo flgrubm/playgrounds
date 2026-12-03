@@ -69,6 +69,11 @@ export interface ProduceContext {
   context: NonNullable<ProduceParams["context"]>;
   /** The page's parameters for this run, if it gave any (D52). */
   args?: unknown;
+  /**
+   * The line (from 0) where the reader's code starts in the document, after
+   * a hidden setup and prelude (D63); 0 if the document is the code.
+   */
+  firstLine: number;
   /** Stream items now, as `playground/items`. */
   emit(items: Item[]): void;
   /**
@@ -81,7 +86,8 @@ export interface ProduceContext {
   signal: AbortSignal;
 }
 
-export interface ActionContext extends Omit<ProduceContext, "trigger" | "range" | "context"> {
+export interface ActionContext
+  extends Omit<ProduceContext, "trigger" | "range" | "context" | "firstLine"> {
   item: string;
   action: string;
   args: unknown;
@@ -220,6 +226,7 @@ export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): voi
           ...(p.range ? { range: p.range } : {}),
           context: p.context ?? [],
           ...(p.args === undefined ? {} : { args: p.args }),
+          firstLine: p.firstLine ?? 0,
           emit,
           step,
           signal,

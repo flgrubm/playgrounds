@@ -211,6 +211,11 @@ export const produceParams = object({
   context: optional(array(contextFile)),
   /** The page's parameters for this run (a seed, a count), passed through as given (D52). */
   args: optional(unknown()),
+  /**
+   * Where the reader's code starts in the document: the line (from 0) after the hidden setup
+   * and prelude the host put before it (D49). Absent: the document is the code (D63).
+   */
+  firstLine: optional(number({ integer: true, minimum: 0 })),
 });
 export type ProduceParams = Infer<typeof produceParams>;
 

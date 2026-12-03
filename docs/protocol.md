@@ -230,12 +230,18 @@ params: {
   range?: Range;                        // when the output needs one
   context?: { name: string; text: string; role: "prelude" | "setup" | "tests" }[];
   args?: unknown;                       // the page's parameters for this run (a seed, a count)
+  firstLine?: number;                   // the line (from 0) where the reader's code starts
 }
 result: { status: "ok" | "error"; items?: Item[] }
 ```
 
 - **`args`**, when present, are the page's parameters for this run, passed through as the page
   gave them (`el.run(output, args)`): read what your outputs understand, ignore the rest.
+- **`firstLine`**, when present, is the line of the document (counted from 0) where the
+  reader's code starts, after a hidden setup and prelude the host put before it (see below).
+  Absent means 0. A package whose own messages carry line numbers (a compiler's, an
+  exception's) may count from this line, so that they match the editor's numbers; positions
+  in items stay the document's.
 - **`context`** carries hidden files the page's author adds, in order:
   - a `prelude` runs before the document, and the reader sees it;
   - a `setup` runs before the document, and the reader does not see it;
@@ -243,7 +249,7 @@ result: { status: "ok" | "error"; items?: Item[] }
 
   The host this repository builds puts a page's setup and prelude at the start of the
   document instead (D49), so the language server sees them too: a package needs nothing for
-  them, and its line numbers include them.
+  them, and its line numbers include them, unless it reads `firstLine`.
 - **Status.** `status: "error"` means the program failed, through a compile error or an
   exception, and the items say how. A JSON-RPC error means the worker failed to produce at
   all.

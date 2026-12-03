@@ -497,6 +497,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
                 end: positionAt(editor.view.state.doc, selection.to),
               }
             : undefined;
+        const firstLine = editor?.prefixLines ?? 0;
         return l.engine.produce(
           {
             output,
@@ -505,6 +506,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
             ...(range ? { range } : {}),
             ...(options.context ? { context: options.context } : {}),
             ...(args === undefined ? {} : { args }),
+            ...(firstLine > 0 ? { firstLine } : {}),
           },
           (streamed) => show(l, output, streamed, false),
           signal,

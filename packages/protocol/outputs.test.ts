@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkItem, defaultTimeout } from "./outputs.ts";
+import { checkItem, defaultTimeout, produceParams } from "./outputs.ts";
+import { is } from "./schema.ts";
 
 const ok = (v: unknown) => typeof checkItem(v) !== "string";
 
@@ -90,5 +91,18 @@ describe("items", () => {
     for (let i = 0; i < 200_000; i++) data = { label: "n", children: [data] };
     const result = checkItem({ kind: "application/vnd.playground.tree+json", data });
     expect(result).toBe("data: nested too deeply");
+  });
+});
+
+describe("produce params", () => {
+  const base = { output: "run", textDocument: { uri: "playground:///a.ml" }, trigger: "run" };
+
+  it("takes a firstLine that is a line number, and refuses others (D63)", () => {
+    expect(is(produceParams, base)).toBe(true);
+    expect(is(produceParams, { ...base, firstLine: 0 })).toBe(true);
+    expect(is(produceParams, { ...base, firstLine: 12 })).toBe(true);
+    expect(is(produceParams, { ...base, firstLine: -1 })).toBe(false);
+    expect(is(produceParams, { ...base, firstLine: 1.5 })).toBe(false);
+    expect(is(produceParams, { ...base, firstLine: "3" })).toBe(false);
   });
 });
