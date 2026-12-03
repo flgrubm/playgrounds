@@ -2,4 +2,9 @@
 
 (using directory-targets 0.1)
 
-(name playground_ocaml)
+(name playground-check)
+
+(package
+ (name playground-check)
+ (synopsis "Checks for exercises, as the playgrounds' OCaml package runs them")
+ (depends qcheck-core))

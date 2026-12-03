@@ -3,4 +3,5 @@
 
 (library
  (name check)
+ (public_name playground-check)
  (libraries qcheck-core))

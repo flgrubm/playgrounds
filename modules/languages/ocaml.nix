@@ -9,11 +9,23 @@
 #       (without nixpkgs' `ocaml<version>-' prefix).
 #   packages.ocaml
 #       That, with no extra library.
+#   lib.ocamlCheck pkgs, packages.ocaml-check
+#       The Check library (languages/ocaml/check) as the findlib package
+#       `playground-check' (module `Check'), built with `pkgs.ocamlPackages',
+#       for a site's native OCaml: the same Check API its exercises' tests
+#       use in the reader's toplevel (docs/plan.md D61).
 #   checks.ocaml-conformance
 #       The conformance kit on it, with a diagnostic, a hover and a completion.
 #   checks.ocaml-examples
 #       Every example in both toplevel variants, under Node, against its
 #       `.expected' file (the kit's output step).
+#   checks.ocaml-exercises
+#       The exercise harness (packages/conformance/exercises.ts) on a fixture:
+#       a cell, and an exercise whose template fails and solution passes.
+#   checks.ocaml-exercises-catch
+#       The harness fails on a fixture whose template passes its checks.
+#   checks.ocaml-check-native
+#       A program linked against `ocaml-check' builds and gives its verdicts.
 #   checks.ocaml-behaviour
 #       What the kit does not ask (languages/ocaml/behaviour.check.ts): fresh
 #       environments, context files, errors with their places, exceptions,
@@ -54,6 +66,7 @@ let
           ../../packages/conformance
           (root + "/behaviour.check.ts")
           (root + "/harness.ts")
+          (root + "/fixtures/exercises")
         ])
         (
           lib.fileset.fileFilter (f: lib.hasSuffix ".test.ts" f.name || f.name == "fixtures") ../../packages
@@ -269,9 +282,25 @@ let
       id = "ocaml";
       inherit src source;
     };
+
+  ocamlCheck =
+    pkgs:
+    pkgs.ocamlPackages.buildDunePackage {
+      pname = "playground-check";
+      version = "0.1.0";
+      src = lib.fileset.toSource {
+        root = root;
+        fileset = lib.fileset.unions [
+          (root + "/dune-project")
+          (root + "/check")
+        ];
+      };
+      propagatedBuildInputs = [ pkgs.ocamlPackages.qcheck-core ];
+      meta.license = lib.licenses.gpl3Plus;
+    };
 in
 {
-  flake.lib = { inherit mkOcamlEngine; };
+  flake.lib = { inherit mkOcamlEngine ocamlCheck; };
   # What flakeModules.default calls for `playgrounds.languages.ocaml` (modules/playgrounds.nix).
   flake.playgroundEngines.ocaml = mkOcamlEngine;
 
@@ -287,6 +316,8 @@ in
     {
       packages = {
         inherit ocaml;
+
+        ocaml-check = ocamlCheck pkgs;
 
         ocaml-glue = config.npmTask {
           name = "ocaml-glue";
@@ -326,6 +357,47 @@ in
         };
 
         ocaml-examples = self.lib.checkLanguage pkgs ocaml { };
+
+        ocaml-exercises = self.lib.checkExercises pkgs {
+          package = ocaml;
+          src = root + "/fixtures/exercises/ok";
+        };
+
+        ocaml-exercises-catch =
+          pkgs.runCommand "check-ocaml-exercises-catch" { nativeBuildInputs = [ pkgs.nodejs_24 ]; }
+            ''
+              if node ${behaviourSources}/packages/conformance/exercises.ts ${ocaml} \
+                ${root + "/fixtures/exercises/template-passes"} > out.txt; then
+                cat out.txt
+                echo "the harness passed an exercise whose template passes its checks" >&2
+                exit 1
+              fi
+              cat out.txt
+              grep -q 'exercise add: template: passes 2 checks' out.txt
+              touch $out
+            '';
+
+        ocaml-check-native =
+          pkgs.runCommand "check-ocaml-check-native"
+            {
+              nativeBuildInputs = [
+                pkgs.ocamlPackages.ocaml
+                pkgs.ocamlPackages.findlib
+                pkgs.ocamlPackages.dune_3
+                pkgs.stdenv.cc
+                config.packages.ocaml-check
+              ];
+            }
+            ''
+              cp -r ${root + "/fixtures/native"} native
+              chmod -R u+w native
+              cd native
+              export HOME=$TMPDIR DUNE_CACHE=disabled
+              dune build --root . ./main.exe
+              ./_build/default/main.exe > out.txt
+              diff expected.txt out.txt
+              touch $out
+            '';
 
         ocaml-behaviour =
           pkgs.runCommand "check-ocaml-behaviour" { nativeBuildInputs = [ pkgs.nodejs_24 ]; }

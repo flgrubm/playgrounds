@@ -12,6 +12,11 @@
 #       A derivation that runs the conformance kit (packages/conformance) on
 #       `package' under Node.js and fails if anything does.
 #
+#   lib.checkExercises pkgs { package, src }
+#       A derivation that runs a site's cells and exercises under `src' on
+#       `package' in every worker variant and fails if one does not behave
+#       (packages/conformance/exercises.ts, docs/plan.md D61, docs/guide.md).
+#
 # `flake.lib' is declared here as an attribute set that every module may add
 # to (languages/*.nix add lib.mkOcamlEngine and the like).
 #
@@ -76,6 +81,20 @@ let
           touch $out
         ''
     );
+
+  checkExercises =
+    pkgs:
+    { package, src }:
+    withSystem pkgs.stdenv.hostPlatform.system (
+      { config, ... }:
+      pkgs.runCommand "check-exercises-${package.name}" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
+        cp -r ${tools} kit
+        chmod -R u+w kit
+        ln -s ${config.packages.node-modules}/node_modules kit/node_modules
+        node kit/packages/conformance/exercises.ts ${package} ${src}
+        touch $out
+      ''
+    );
 in
 {
   options.flake.lib = lib.mkOption {
@@ -84,7 +103,7 @@ in
     description = "Functions this flake offers to others, as its `lib' output.";
   };
 
-  config.flake.lib = { inherit mkLanguage checkLanguage; };
+  config.flake.lib = { inherit mkLanguage checkLanguage checkExercises; };
 
   config.perSystem =
     { pkgs, ... }:
