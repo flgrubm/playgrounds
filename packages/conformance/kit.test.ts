@@ -32,6 +32,18 @@ describe("the conformance kit", () => {
     expect(findings.map((f) => f.check)).toContain("server:js: run on world");
   });
 
+  it("fails a grammar that differs from its manifest's sha256 (D51)", async () => {
+    const dir = await echo();
+    const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as {
+      grammar: { path: string };
+    };
+    const path = join(dir, manifest.grammar.path);
+    await writeFile(path, (await readFile(path, "utf8")).replace("echo", "ecHo"));
+    expect(report(await checkPackage(dir, options))).toMatch(
+      /FAIL file echo\.tmLanguage\.json: its sha256 differs from the manifest's/,
+    );
+  });
+
   it("fails a worker that reaches for the network", async () => {
     const dir = await echo((s) => `fetch("https://example.org/").catch(function () {});\n${s}`);
     expect(report(await checkPackage(dir, options))).toMatch(

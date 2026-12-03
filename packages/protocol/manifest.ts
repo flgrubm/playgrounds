@@ -189,6 +189,8 @@ export const manifestSchema = refine(
     grammar: object({
       scopeName: string({ pattern: /^[A-Za-z0-9._-]+$/ }),
       path: packagePath,
+      /** sha256 of the file, hex: the host checks it before use (D51). */
+      hash: optional(string({ pattern: /^[0-9a-f]{64}$/ })),
       /** Scope names of grammars it embeds, which the host loads too. */
       embedded: optional(array(string({ pattern: /^[A-Za-z0-9._-]+$/ }))),
     }),
@@ -222,7 +224,16 @@ export const manifestSchema = refine(
       }),
     ),
     /** Custom renderers (D13): an item kind, and the module that draws it. */
-    renderers: optional(array(object({ kind: customKind, module: packagePath }))),
+    renderers: optional(
+      array(
+        object({
+          kind: customKind,
+          module: packagePath,
+          /** sha256 of the module, hex: the host checks it before use (D51). */
+          hash: optional(string({ pattern: /^[0-9a-f]{64}$/ })),
+        }),
+      ),
+    ),
     /** SPDX expression for the package's contents; the frame credits it. */
     license: string({ minLength: 1, maxLength: 200 }),
   }),

@@ -31,6 +31,18 @@ async function assembleWithBigFile(size: number) {
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
+describe("assemble's hashes of the files the page fetches itself", () => {
+  it("gives the grammar's and each renderer module's sha256 (D51)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "assemble-"));
+    await cp(echo, dir, { recursive: true });
+    const source = JSON.parse(await readFile(join(dir, "source.json"), "utf8")) as ManifestSource;
+    const manifest = await assemble(dir, source);
+    expect(manifest.grammar.hash).toBe(sha256(await readFile(join(dir, manifest.grammar.path))));
+    const renderer = manifest.renderers?.[0];
+    expect(renderer?.hash).toBe(sha256(await readFile(join(dir, renderer?.module ?? ""))));
+  });
+});
+
 describe("assemble's file size limit", () => {
   it("is 25 MiB, and parts are 24 MiB", () => {
     expect(MAX_FILE_BYTES).toBe(26_214_400);

@@ -13,6 +13,7 @@
 import type { LSPClient } from "@codemirror/lsp-client";
 import { formatIssues, type Manifest, manifestSchema, validate } from "../protocol/index.ts";
 import { Engine } from "./engine.ts";
+import { checkHash } from "./hash.ts";
 import { type Grammar, Highlighter } from "./highlight.ts";
 import { openFrame } from "./sandbox.ts";
 
@@ -55,6 +56,16 @@ export class Registry {
     return this.#base;
   }
 
+  /** The package's grammar, checked against the manifest's hash (D51). */
+  async #grammar(manifest: Manifest, base: URL): Promise<Grammar> {
+    const url = new URL(manifest.grammar.path, base);
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url.pathname}: HTTP ${response.status}`);
+    const bytes = await response.arrayBuffer();
+    await checkHash(bytes, manifest.grammar.hash, manifest.grammar.path);
+    return JSON.parse(new TextDecoder().decode(bytes)) as Grammar;
+  }
+
   async #json(url: URL): Promise<unknown> {
     const response = await fetch(url);
     if (!response.ok) throw new Error(`${url.pathname}: HTTP ${response.status}`);
@@ -89,7 +100,9 @@ export class Registry {
     if (!module) {
       module = fetch(url).then(async (r) => {
         if (!r.ok) throw new Error(`${entry.module}: HTTP ${r.status}`);
-        return new Blob([await r.arrayBuffer()], { type: "text/javascript" });
+        const bytes = await r.arrayBuffer();
+        await checkHash(bytes, entry.hash, entry.module);
+        return new Blob([bytes], { type: "text/javascript" });
       });
       this.#renderers.set(url, module);
       module.catch(() => this.#renderers.delete(url));
@@ -132,7 +145,7 @@ export class Registry {
     const result = validate(manifestSchema, await this.#json(new URL("manifest.json", base)));
     if (!result.ok) throw new Error(`${entry.id}: ${formatIssues(result.issues)}`);
     const manifest = result.value;
-    const grammar = (await this.#json(new URL(manifest.grammar.path, base))) as Grammar;
+    const grammar = await this.#grammar(manifest, base);
     const frames = await this.#framesOf();
     const engine = new Engine({
       manifest,

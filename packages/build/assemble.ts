@@ -144,9 +144,19 @@ export async function assemble(dir: string, source: ManifestSource): Promise<Man
       parts,
     };
   };
+  // The grammar and renderer modules are fetched by the page itself: their hashes let it check them (D51).
+  const hashOf = async (path: string) => sha256(await readFile(join(dir, path)));
   const manifest = {
     manifest: 1,
     ...source,
+    grammar: { ...source.grammar, hash: await hashOf(source.grammar.path) },
+    ...(source.renderers
+      ? {
+          renderers: await Promise.all(
+            source.renderers.map(async (r) => ({ ...r, hash: await hashOf(r.module) })),
+          ),
+        }
+      : {}),
     workers: await Promise.all(
       source.workers.map(async (w) => ({
         ...w,

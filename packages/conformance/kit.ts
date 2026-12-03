@@ -168,6 +168,19 @@ export async function checkPackage(dir: string, options: KitOptions = {}): Promi
       note(`file ${path}`, false, "missing");
     }
   }
+  // The grammar and renderer modules the page fetches itself, by their hashes (D51).
+  const hashed = [
+    { path: manifest.grammar.path, hash: manifest.grammar.hash },
+    ...(manifest.renderers ?? []).map((r) => ({ path: r.module, hash: r.hash })),
+  ];
+  for (const { path, hash } of hashed) {
+    if (hash === undefined) continue;
+    const bytes = await readFile(join(dir, path)).catch(() => undefined);
+    if (bytes && createHash("sha256").update(bytes).digest("hex") !== hash) {
+      filesOk = false;
+      note(`file ${path}`, false, "its sha256 differs from the manifest's");
+    }
+  }
   if (filesOk) note("files", true);
   try {
     const grammar = JSON.parse(await readFile(join(dir, manifest.grammar.path), "utf8")) as {
