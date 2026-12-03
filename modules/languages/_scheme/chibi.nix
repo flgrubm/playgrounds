@@ -5,7 +5,8 @@
 #   wasm      chibi.js (Emscripten's loader, a classic script that defines
 #             `createChibi`) and chibi.wasm: the interpreter with its C
 #             libraries linked in (no `dlopen` in WebAssembly), and two entry
-#             points (languages/scheme/playground.c)
+#             points (languages/scheme/playground.c); with the licence notices
+#             of Chibi-Scheme, Emscripten and the C library
 #   library   lib.json: the Scheme libraries (the .sld and .scm files of `lib`)
 #             as one JSON object, path to text, for the worker to write into
 #             the module's in-memory file system
@@ -36,7 +37,10 @@ let
     hash = "sha256-TQT3/fZqgQP5UfCKN1ShvGgxdjfNdUWnpqdHKQMJHzY=";
   };
 
+  # Strict top-level bindings, and the C libraries compiled in, not loaded
+  # (WebAssembly has no `dlopen`).
   cppFlags = "-DSEXP_USE_STRICT_TOPLEVEL_BINDINGS=1 -DSEXP_USE_ALIGNED_BYTECODE=1 -DSEXP_USE_STATIC_LIBS=1 -DSEXP_USE_STATIC_LIBS_NO_INCLUDE=0";
+  # `threads`: green threads, which (srfi 18) and the driver need.
   features = "--features chibi,threads,emscripten,wasm32,little-endian";
 in
 {
@@ -58,12 +62,18 @@ in
       make distclean
       cp $TMPDIR/chibi-native chibi-scheme-emscripten
 
+      # The release's `js` target, minus its link step: CHIBI_DEPENDENCIES
+      # empty (no libraries to build with the native interpreter), `EXE=.o`
+      # and `SO=.o` (objects, not programs: they are linked below), and
+      # STATICFLAGS=-shared so that the C libraries are compiled as objects
+      # to link in. `clibs.c` lists them.
       emmake make PLATFORM=emscripten CHIBI_DEPENDENCIES= \
         CHIBI="CHIBI_IGNORE_SYSTEM_PATH=1 CHIBI_MODULE_PATH=lib ./chibi-scheme-emscripten" \
         FEATURES="${features}" PREFIX= CFLAGS=-O2 SEXP_USE_DL=0 EXE=.o SO=.o \
         STATICFLAGS=-shared CPPFLAGS="${cppFlags}" \
         clibs.c gc.o sexp.o bignum.o gc_heap.o opcodes.o vm.o eval.o simplify.o
 
+      # playground.c needs main.c's static functions, so it is compiled as one file.
       cat main.c ${../../../languages/scheme/playground.c} > playground_main.c
       emcc -c -O2 ${cppFlags} -Iinclude -DSEXP_USE_INTTYPES -DSEXP_USE_DL=0 \
         -o playground_main.o playground_main.c
@@ -80,6 +90,9 @@ in
       mkdir $out
       cp chibi.js chibi.wasm $out/
       cp COPYING $out/chibi-scheme.LICENSE
+      # The runtime and the C library (musl) in the module.
+      cp ${pkgs.emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE
+      cp ${pkgs.emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/musl.LICENSE
     '';
   };
 

@@ -90,14 +90,11 @@ let
               "|#"
             ];
           };
+          # Chibi reads `[` and `]` as symbols, not as parentheses.
           brackets = [
             [
               "("
               ")"
-            ]
-            [
-              "["
-              "]"
             ]
           ];
           indentUnit = "  ";
@@ -178,7 +175,7 @@ let
       src = pkgs.runCommand "playground-scheme-files" { } ''
         mkdir -p $out/examples
         cp ${scheme-workers}/{lsp,run}.js $out/
-        cp ${scheme-chibi-wasm}/{chibi.js,chibi.wasm,chibi-scheme.LICENSE} $out/
+        cp ${scheme-chibi-wasm}/{chibi.js,chibi.wasm,*.LICENSE} $out/
         cp ${scheme-library}/lib.json $out/
         cp ${root}/scheme.tmLanguage.json $out/
         cp ${
