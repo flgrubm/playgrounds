@@ -71,7 +71,7 @@ added without a new version.
 | `editor?` | `{ comments?, brackets?, indentUnit?, wordChars?, module? }`. `wordChars` lists the characters a word has besides letters, digits and `_` (Koka's `-'?`, OCaml's `'`): completion filters by the word at the cursor. `module` is a CodeMirror `LanguageSupport` module that replaces the grammar inside the editor. |
 | `workers` | one or more workers (§3) |
 | `outputs` | what the package can produce (§5): tabs the UI shows before activation |
-| `examples` | `{ name, path, expected?, status? }`. The conformance kit runs each and compares the `run` output's text (text, ANSI and code items) with `expected`, and its status with `status` (default `ok`; `error` for an example that shows an error). |
+| `examples` | `{ name, path, expected?, status? }`. The conformance kit runs each and compares the text (text, ANSI and code items) of every output that runs on Run, in order, with `expected`, and each one's status with `status` (default `ok`; `error` for an example that shows an error). |
 | `renderers?` | `{ kind, module, hash? }` for each kind of your own (§5.4); `hash` as for the grammar |
 
 ## 3. Workers
@@ -210,7 +210,7 @@ restores.
 |---|---|
 | `id` | `[a-z][a-z0-9-]*`. By convention, `run` is the program's output and `check` is exercises' verdicts. |
 | `title` | the tab's label |
-| `triggers` | when the host asks for it: `run` (the Run button), `change` (after a pause in typing), `demand` (when the reader asks, such as a selection's tree) |
+| `triggers` | when the host asks for it: `run` (the Run button, which produces every output with this trigger, in order), `change` (after a pause in typing), `demand` (when the reader asks, such as a selection's tree) |
 | `needs?` | for `demand`: `selection` or `position`, which is then sent as `range` |
 | `timeoutMs?` | the host's limit (§4.4) |
 | `kinds` | the item kinds it may produce |

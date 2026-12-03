@@ -119,7 +119,8 @@ checks.my-language-playground = inputs.playgrounds.lib.checkLanguage pkgs
 - the manifest, the files and the grammar;
 - `initialize`;
 - diagnostics, hover and completion;
-- every output on every example, with each `run` against its expected text;
+- every output on every example, with the text of the outputs Run produces against its expected
+  text;
 - cancellation;
 - that the worker requested nothing outside its files.
 

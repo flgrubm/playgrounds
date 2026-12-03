@@ -108,6 +108,8 @@ with or without a framework; Solid and Astro get integrations of their own.
   (D53).
 - Done: `activate()` on the element, the language server without a run (D54).
 - Done: Solid 2 for the Solid front end, the element and the consuming site, written to its idioms (D55).
+- Done: Run fills every output that runs on Run; the logics' verdict, proof and countermodel
+  in panes of their own (D56).
 - Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules

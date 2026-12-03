@@ -1487,8 +1487,10 @@ Defaults (the most general or most common, and where a choice remains, the most 
 #### The mapping
 
 How each result of deduxit's wire protocol (`core/src/protocol`; the module's calls) becomes an
-output (docs/protocol.md §5). A suite's verdict is always a `text/plain` line; evidence follows.
-`run` is the Run button; the other outputs are on demand.
+output (docs/protocol.md §5). A suite's verdict is always a `text/plain` line in `run`
+(Verdict); the evidence is in panes of its own that Run fills too (D56): `proof` (logic,
+linear logic, modal logic, calculi) and `countermodel` (logic, modal logic, and a λ-type
+without terms). The other outputs are on demand.
 
 | deduxit | Playground | Built |
 |---|---|---|
@@ -2450,9 +2452,37 @@ consuming site. JSX types come from `@solidjs/web` (`jsxImportSource`).
   still does not hash it; the hash changed with `@solidjs/web`), and the guard that destroys an
   editor made after its owner went.
 - **Checked:** the unit tests, the browser tests in three browsers, the consuming site with two
-  islands on one page (`@astrojs/solid-js` 8.0.0 is reported to hydrate only the first; both
-  run, each with one playground), and a development build of the element on every test page,
-  which reports none of Solid's diagnostics.
+  islands on one page, and a development build of the element on every test page, which
+  reports none of Solid's diagnostics.
+- **Known, upstream:** with `@astrojs/solid-js` 8.0.0, only the first island on a page
+  hydrates. Once it has, `hydrate` sees `_$HY.done` and renders a later island over its
+  server HTML instead. The island works; the swap costs a reflow. `tests/consumer` checks
+  that both run and that the first keeps its HTML, and a test marked to fail records the
+  second; it passes, and so fails the suite, once the integration is fixed.
+
+### D56. Run fills every output that runs on Run; the logics' evidence in panes (2026-12-03)
+The author's wish: the logic packages' outputs, separated into panes. Run's one output held
+the verdict, then a proof tree, a Kripke model (its description, graph and table) or a
+finite structure, one after another.
+
+- **Run, in the host:** the Run button, the editor's Mod-Enter and `el.run()` without an
+  output produce every output whose triggers include `run`, one after another in the
+  manifest's order (`createPlayground().runAll()`); a later Run supersedes them. A pane's own
+  Run, and `el.run(output)`, produce that output alone. The tab view shows the selected tab if
+  Run fills it, else the first that it does. Until now every package declared one such
+  output, so nothing else changes.
+- **The logic packages:** `run` is the Verdict, one line (linear logic adds why a sequent is
+  unprovable, a reason rather than evidence); `proof` holds the tree (logic, linear logic,
+  modal logic, calculi); `countermodel` the Kripke model or finite structure (logic, modal
+  logic), and for λ-terms the model that shows a type has no term. A pane with nothing to
+  show says so in a line (`no proof: not valid in intuitionistic logic`). The panes share
+  one search: the server keeps its last answer for a cell and fragment (`remembered.ts`).
+  For a cell deduxit refuses, the error's text is the Verdict's; the other panes show its
+  diagnostic only.
+- **The conformance kit** compares an example's `.expected` with the text of every output
+  that runs on Run, in order, and wants each to end with the example's status.
+- **Other packages stay as they are:** their Run output is a transcript (a program's output,
+  the toplevel's values, a query's answers, a document's pages) whose order is the point.
 
 ## 4. Repository layout
 
