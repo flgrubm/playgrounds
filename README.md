@@ -92,14 +92,32 @@ On a page:
 ```
 
 It fits any width down to 320 px and is sized for touch. Add `keymap="vim"` for Vim's key
-bindings, `readonly`, `label` (the editor's accessible name), or `storage="browser"` with an
-`id` to keep the reader's edits in this browser; the `id` also names the element in share
-links. Restyle it with `--pg-*` custom properties and `::part()`.
+bindings, `readonly`, `label` (the editor's accessible name), `start="edit"` or
+`start="focus"` to start the language server on the reader's first edit or focus, not only on
+Run, or `storage="browser"` (IndexedDB) or `storage="local"` (localStorage) with an `id` to
+keep the reader's edits in this browser; the `id` also names the element in share links.
+Restyle it with `--pg-*` custom properties and `::part()`. In the editor, Escape then Tab
+leaves it, and Ctrl/⌘+I reads the type at the cursor.
 
 Hidden code before the reader's, such as imports or a running example's definitions, goes
 in a child `<template data-prelude>` (folded, shown on request) or `<template data-setup>`
 (never shown); the editor knows what it defines (docs/plan.md D49). In Markdown, a fence
 marked `prelude` or `setup` before a playground fence does the same.
+
+An exercise adds hidden tests in `<template data-tests>`: the package's `check` output runs
+them after the reader's code and shows a verdict for each. In OCaml:
+
+```html
+<code-playground language="ocaml" id="double" storage="local" start="edit">
+  <template data-setup>let square x = x * x</template>
+  <template data-tests>let () = Check.equal "double 2" ~expected:4 (fun () -> double 2)</template>
+  let double x = (* your code *) 0
+</code-playground>
+```
+
+In Solid, the same are `<Playground setup="…" prelude="…" context={[{ name: "tests", text,
+role: "tests" }]}>`. `lib.checkExercises` checks a site's own exercises in its build
+(docs/guide.md).
 
 Outputs can live anywhere on the page, each styled on its own: `outputs="none"` (or a list of
 ids) on `<code-playground>` limits its tabs, and `<code-playground-output for="p1"
