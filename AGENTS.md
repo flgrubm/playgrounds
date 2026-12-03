@@ -118,6 +118,9 @@ with or without a framework; Solid and Astro get integrations of their own.
   readers, inlay hints, a start on the first edit, localStorage (D61); several OCaml engines,
   lines from the reader's code, Merlin's inlay hints (D62); scopes, and engines that end
   (D63).
+- Done: change outputs answer `error` when the text cannot give them, checked by the kit
+  (SQL's schema and Typst's outline fixed); no Run output is cheap enough to rerun while
+  typing beyond Typst's (D64).
 - Done, for a chat: the editor alone (`chrome="none"`), its geometry as tokens,
   `highlight()`, `<code-playground-items>`, `itemsToMarkdown()`, `el.stop()` (D65).
 - Next: nothing planned; fix-ups as consuming sites report them.
