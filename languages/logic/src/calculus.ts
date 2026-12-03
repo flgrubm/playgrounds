@@ -22,6 +22,8 @@ import {
   act,
   type Adapter,
   type Button,
+  type Candidate,
+  type Choices,
   releaseSessions,
   resetSessions,
   startSession,
@@ -109,21 +111,42 @@ const adapter: Adapter = {
   suite: "rules",
   drawing: (session) => deduxit.rules_draw(session, SETTINGS),
   goalText: (view, goal) => (view as RulesView).goals.find((g) => g.goal === goal)?.sequent ?? "",
-  buttons: (session, view, goal): Button[] => {
+  choices: (session, view, goal): Choices => {
     const g = (view as RulesView).goals.find((x) => x.goal === goal);
     const members = g?.zones.flat() ?? [];
     const candidates = attempt(() =>
-      call<{ rule: string; at: number[]; status: string }[]>(() =>
-        deduxit.candidates("rules", session, goal, "{}", SETTINGS),
-      ),
+      call<Candidate[]>(() => deduxit.candidates("rules", session, goal, "{}", SETTINGS)),
     );
-    if (candidates instanceof Failure) return [];
-    return candidates
-      .filter((c) => c.status === "applies")
-      .map((c) => ({
-        title: c.at.length ? `${c.rule} on ${c.at.map((i) => members[i] ?? i).join(", ")}` : c.rule,
-        step: { rule: c.rule, at: c.at },
-      }));
+    if (candidates instanceof Failure) return { buttons: [], refused: [] };
+    const titled = (c: Candidate) =>
+      c.at?.length ? `${c.rule} on ${c.at.map((i) => members[i] ?? i).join(", ")}` : c.rule;
+    const buttons: Button[] = [];
+    const refused: string[] = [];
+    for (const c of candidates) {
+      if (c.status === "applies")
+        buttons.push({ title: titled(c), step: { rule: c.rule, at: c.at ?? [] } });
+      else if (c.status === "refused")
+        refused.push(`${titled(c)}: ${c.refusal?.message ?? "refused"}`);
+      else
+        refused.push(
+          `${titled(c)}: needs ${Array.isArray(c.needs) ? c.needs.join(", ") : "a formula"} given, which a button cannot ask for; the hint and the search give it`,
+        );
+    }
+    return { buttons, refused };
+  },
+  title: (view, goal, step) => {
+    const g = (view as RulesView).goals.find((x) => x.goal === goal);
+    const members = g?.zones.flat() ?? [];
+    const { rule, at, given } = step as {
+      rule: string;
+      at?: number[];
+      given?: Record<string, string>;
+    };
+    const on = at?.length ? ` on ${at.map((i) => members[i] ?? i).join(", ")}` : "";
+    const with_ = Object.entries(given ?? {})
+      .map(([k, v]) => `${k} = ${v}`)
+      .join(", ");
+    return `${rule}${on}${with_ ? `, with ${with_}` : ""}`;
   },
 };
 

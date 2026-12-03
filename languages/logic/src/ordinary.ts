@@ -29,6 +29,8 @@ import {
   type Adapter,
   act,
   type Button,
+  type Candidate,
+  type Choices,
   startSession,
   type View,
   releaseSessions,
@@ -149,28 +151,30 @@ export function verdictLine(outcome: Outcome, what: string): string {
 
 const logicName = (logic: string) => `${logic} logic`;
 
+const goalOf = (view: View, goal: number) =>
+  (view["goals"] as { goal: number; left: string[]; right: string[] }[]).find(
+    (x) => x.goal === goal,
+  );
+
 const adapter: Adapter = {
   suite: "ordinary",
   drawing: (session) => deduxit.ordinary_draw(session, SETTINGS),
   goalText: (view, goal) => {
-    const g = (view["goals"] as { goal: number; left: string[]; right: string[] }[]).find(
-      (x) => x.goal === goal,
-    );
+    const g = goalOf(view, goal);
     return g ? `${g.left.join(", ")} ⊢ ${g.right.join(", ")}` : "";
   },
-  buttons: (session, view, goal): Button[] => {
-    const g = (view["goals"] as { goal: number; left: string[]; right: string[] }[]).find(
-      (x) => x.goal === goal,
-    );
-    if (!g) return [];
+  choices: (session, view, goal): Choices => {
+    const g = goalOf(view, goal);
+    if (!g) return { buttons: [], refused: [] };
     const structural = new Set(["WL", "WR", "CL", "CR"]);
     const found: Button[] = [];
     const rest: Button[] = [];
+    const refused: string[] = [];
     for (const side of ["left", "right"] as const) {
       const formulas = side === "left" ? g.left : g.right;
       formulas.forEach((formula, position) => {
         const candidates = attempt(() =>
-          call<{ rule: string; status: string }[]>(() =>
+          call<Candidate[]>(() =>
             deduxit.candidates(
               "ordinary",
               session,
@@ -182,16 +186,29 @@ const adapter: Adapter = {
         );
         if (candidates instanceof Failure) return;
         for (const c of candidates) {
-          if (c.status === "refused") continue;
-          const button = {
-            title: `${c.rule} on ${formula}${c.rule === "ax" ? ` (${side})` : ""}`,
+          const title = `${c.rule} on ${formula}${c.rule === "ax" ? ` (${side})` : ""}`;
+          if (c.status === "refused") {
+            refused.push(`${title}: ${c.refusal?.message ?? "refused"}`);
+            continue;
+          }
+          (structural.has(c.rule) ? rest : found).push({
+            title,
             step: { side, position, rule: c.rule },
-          };
-          (structural.has(c.rule) ? rest : found).push(button);
+          });
         }
       });
     }
-    return [...found, ...rest];
+    return { buttons: [...found, ...rest], refused };
+  },
+  title: (view, goal, step) => {
+    const { side, position, rule, witness } = step as {
+      side: "left" | "right";
+      position: number;
+      rule: string;
+      witness?: string;
+    };
+    const formula = goalOf(view, goal)?.[side][position] ?? `formula ${position}`;
+    return `${rule} on ${formula}${witness === undefined ? "" : `, with ${witness}`}`;
   },
 };
 

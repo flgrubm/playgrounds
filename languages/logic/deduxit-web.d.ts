@@ -38,6 +38,7 @@ declare module "deduxit-web" {
   ): string;
   export function undo(suite: string, session: string, settings: string): string;
   export function close(suite: string, session: string, goal: number, settings: string): string;
+  export function hint(suite: string, session: string, goal: number, settings: string): string;
   export function split_passes(
     session: string,
     goal: number,

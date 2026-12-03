@@ -19,6 +19,8 @@ import {
   act,
   type Adapter,
   type Button,
+  type Candidate,
+  type Choices,
   releaseSessions,
   resetSessions,
   startSession,
@@ -125,25 +127,34 @@ function subsets(items: number[], limit: number): number[][] {
   return found;
 }
 
+/** A split step's title: the formula, and the formulas that go to the left premise. */
+const splitTitle = (rule: string, g: Goal, position: number, left: number[]) =>
+  `${rule} on ${g.formulas[position]?.text}, left: ${left.length ? left.map((i) => g.formulas[i]?.text).join(", ") : "nothing"}`;
+
 const adapter: Adapter = {
   suite: "linear",
   drawing: (session) => deduxit.draw(session, SETTINGS),
   goalText: (view, goal) =>
     `⊢ ${(goalsOf(view).find((g) => g.goal === goal)?.formulas ?? []).map((f) => f.text).join(", ")}`,
-  buttons: (session, view, goal): Button[] => {
+  choices: (session, view, goal): Choices => {
     const g = goalsOf(view).find((x) => x.goal === goal);
-    if (!g) return [];
+    if (!g) return { buttons: [], refused: [] };
     const buttons: Button[] = [];
+    const refused: string[] = [];
     g.formulas.forEach((formula, position) => {
       const candidates = attempt(() =>
-        call<{ rule: string; status: string; needs?: string }[]>(() =>
+        call<Candidate[]>(() =>
           deduxit.candidates("linear", session, goal, JSON.stringify({ position }), SETTINGS),
         ),
       );
       if (candidates instanceof Failure) return;
       for (const c of candidates) {
-        if (c.status === "refused") continue;
+        if (c.status === "refused") {
+          refused.push(`${c.rule} on ${formula.text}: ${c.refusal?.message ?? "refused"}`);
+          continue;
+        }
         if (c.needs === "split") {
+          const before = buttons.length;
           // ⊗ and Mix: which of the other formulas go to the left premise.
           const others = g.formulas.map((_, i) => i).filter((i) => i !== position);
           for (const left of subsets(others, 32)) {
@@ -152,16 +163,24 @@ const adapter: Adapter = {
               deduxit.split_passes(session, goal, JSON.stringify(step), SETTINGS),
             );
             if (passes === true)
-              buttons.push({
-                title: `${c.rule} on ${formula.text}, left: ${left.length ? left.map((i) => g.formulas[i]?.text).join(", ") : "nothing"}`,
-                step,
-              });
+              buttons.push({ title: splitTitle(c.rule, g, position, left), step });
           }
+          if (buttons.length === before)
+            refused.push(
+              `${c.rule} on ${formula.text}: ${2 ** others.length > 32 ? "none of the first 32 splits of the other formulas passes deduxit's split test; the search can close the goal" : "no split of the other formulas passes deduxit's split test"}`,
+            );
         } else
           buttons.push({ title: `${c.rule} on ${formula.text}`, step: { position, rule: c.rule } });
       }
     });
-    return buttons;
+    return { buttons, refused };
+  },
+  title: (view, goal, step) => {
+    const g = goalsOf(view).find((x) => x.goal === goal);
+    const { position, rule, left } = step as { position: number; rule: string; left?: number[] };
+    if (!g) return rule;
+    if (left) return splitTitle(rule, g, position, left);
+    return `${rule} on ${g.formulas[position]?.text ?? `formula ${position}`}`;
   },
 };
 
