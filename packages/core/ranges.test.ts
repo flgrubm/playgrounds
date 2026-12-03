@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { offsetIn, rangeHas } from "./ranges.ts";
+import { offsetIn, rangeHas, rangesOverlap } from "./ranges.ts";
 
 const at = (line: number, character: number) => ({ line, character });
 
@@ -24,5 +24,18 @@ describe("ranges", () => {
     expect(offsetIn(text, at(2, 0))).toBe(7);
     expect(offsetIn(text, at(3, 1))).toBe(9);
     expect(offsetIn(text, at(9, 0))).toBe(9);
+  });
+
+  it("overlap where they share a place, an empty range where it lies (D52)", () => {
+    const r = (a: [number, number], b: [number, number]) => ({
+      start: at(a[0], a[1]),
+      end: at(b[0], b[1]),
+    });
+    expect(rangesOverlap(r([0, 0], [0, 5]), r([0, 4], [1, 0]))).toBe(true);
+    expect(rangesOverlap(r([0, 0], [0, 5]), r([0, 5], [1, 0]))).toBe(false);
+    expect(rangesOverlap(r([1, 0], [2, 0]), r([0, 0], [3, 0]))).toBe(true);
+    expect(rangesOverlap(r([0, 2], [0, 2]), r([0, 0], [0, 5]))).toBe(true);
+    expect(rangesOverlap(r([0, 0], [0, 5]), r([0, 7], [0, 7]))).toBe(false);
+    expect(rangesOverlap(r([0, 3], [0, 3]), r([0, 3], [0, 3]))).toBe(true);
   });
 });

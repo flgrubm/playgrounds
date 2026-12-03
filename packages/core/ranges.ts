@@ -17,3 +17,18 @@ export function rangeHas(r: Range, p: Position): boolean {
 
 /** The offset in `text` of a position, clamped to its line and to the text. */
 export { offsetAt as offsetIn } from "../protocol/text.ts";
+
+/**
+ * Whether two ranges share a place: they overlap, or an empty one lies in
+ * the other (D52). Linked outputs mark what overlaps the hovered range.
+ */
+export function rangesOverlap(a: Range, b: Range): boolean {
+  const empty = (r: Range) => r.start.line === r.end.line && r.start.character === r.end.character;
+  if (empty(a))
+    return (
+      rangeHas(b, a.start) ||
+      (empty(b) && atOrBefore(a.start, b.start) && atOrBefore(b.start, a.start))
+    );
+  if (empty(b)) return rangeHas(a, b.start);
+  return !atOrBefore(b.end, a.start) && !atOrBefore(a.end, b.start);
+}

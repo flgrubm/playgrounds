@@ -75,23 +75,31 @@ export function positionAt(doc: Text, offset: number): Position {
   return { line: line.number - 1, character: offset - line.from };
 }
 
-/** Ranges an output links to (`Editor.link`), drawn as marks. */
-const setLinked = StateEffect.define<{ from: number; to: number }[]>();
-const linkedMark = Decoration.mark({ class: "pg-linked" });
-const linked = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update(marks, tr) {
-    let next = marks.map(tr.changes);
-    for (const effect of tr.effects)
-      if (effect.is(setLinked))
-        next = Decoration.set(
-          effect.value.filter((r) => r.to > r.from).map((r) => linkedMark.range(r.from, r.to)),
-          true,
-        );
-    return next;
-  },
-  provide: (field) => EditorView.decorations.from(field),
-});
+/** A layer of marks over document ranges, replaced as a whole by its effect. */
+function markLayer(className: string) {
+  const set = StateEffect.define<{ from: number; to: number }[]>();
+  const mark = Decoration.mark({ class: className });
+  const field = StateField.define<DecorationSet>({
+    create: () => Decoration.none,
+    update(marks, tr) {
+      let next = marks.map(tr.changes);
+      for (const effect of tr.effects)
+        if (effect.is(set))
+          next = Decoration.set(
+            effect.value.filter((r) => r.to > r.from).map((r) => mark.range(r.from, r.to)),
+            true,
+          );
+      return next;
+    },
+    provide: (f) => EditorView.decorations.from(f),
+  });
+  return { set, field };
+}
+
+/** Ranges an output links to while it is hovered (`Editor.link`, D39). */
+const linked = markLayer("pg-linked");
+/** Ranges the page marks until it changes them (`Editor.mark`, D52). */
+const marked = markLayer("pg-marked");
 
 /** Unfolds or folds the prelude. */
 const togglePrelude = StateEffect.define<boolean>();
@@ -273,6 +281,7 @@ const LIGHT: Record<string, string> = {
   info: "#0969da",
   "active-line": "rgba(127, 127, 127, 0.08)",
   linked: "rgba(212, 167, 44, 0.35)",
+  marked: "rgba(9, 105, 218, 0.18)",
   radius: "6px",
   "font-mono": "ui-monospace, monospace",
   "token-keyword": "#cf222e",
@@ -313,6 +322,7 @@ export const EDITOR_CSS = `
   background: none; border: none; padding: 0.1rem 0.25rem; cursor: pointer; }
 :host .cm-editor .pg-prelude-toggle:focus-visible { outline: 2px solid ${v("accent")}; }
 :host .cm-editor .pg-prelude-line { opacity: 0.7; }
+:host .cm-editor .pg-marked { background: ${v("marked")}; border-radius: 2px; }
 :host .cm-editor .pg-linked { background: ${v("linked")}; border-radius: 2px; }
 :host .cm-editor .cm-lintRange-error, :host .cm-editor .cm-lintRange-warning,
 :host .cm-editor .cm-lintRange-info, :host .cm-editor .cm-lintRange-hint {
@@ -391,6 +401,8 @@ export interface Editor {
    * scrolls the first into view.
    */
   link(ranges: readonly Range[], scroll?: boolean): void;
+  /** Marks ranges until the next call (none clears them), as `link` does but kept (D52). */
+  mark(ranges: readonly Range[], scroll?: boolean): void;
   /** The reader's code, without the prefix. */
   text(): string;
   destroy(): void;
@@ -465,7 +477,8 @@ export function createEditor(options: EditorOptions): Editor {
         }),
         lsp.of([]),
         keys.of([]),
-        linked,
+        linked.field,
+        marked.field,
         options.onHover
           ? EditorView.domEventHandlers({
               mousemove: (event, view) => {
@@ -480,6 +493,21 @@ export function createEditor(options: EditorOptions): Editor {
       ],
     }),
   });
+
+  /** Replaces a mark layer's ranges; scrolls the first into view without taking focus. */
+  const setMarks = (set: typeof linked.set, ranges: readonly Range[], scroll: boolean): void => {
+    const doc = view.state.doc;
+    const marks = ranges
+      .map((r) => ({ from: offsetOf(doc, r.start), to: offsetOf(doc, r.end) }))
+      .map((r) => (r.from <= r.to ? r : { from: r.to, to: r.from }));
+    const first = marks[0];
+    view.dispatch({
+      effects: [
+        set.of(marks),
+        ...(scroll && first ? [EditorView.scrollIntoView(first.from, { y: "nearest" })] : []),
+      ],
+    });
+  };
 
   let wanted: Keymap = "default";
   const setKeymap = async (keymap: Keymap) => {
@@ -519,19 +547,8 @@ export function createEditor(options: EditorOptions): Editor {
         });
     },
     prefixLines: layout.setupLines + layout.preludeLines,
-    link: (ranges, scroll = false) => {
-      const doc = view.state.doc;
-      const marks = ranges
-        .map((r) => ({ from: offsetOf(doc, r.start), to: offsetOf(doc, r.end) }))
-        .map((r) => (r.from <= r.to ? r : { from: r.to, to: r.from }));
-      const first = marks[0];
-      view.dispatch({
-        effects: [
-          setLinked.of(marks),
-          ...(scroll && first ? [EditorView.scrollIntoView(first.from, { y: "nearest" })] : []),
-        ],
-      });
-    },
+    link: (ranges, scroll = false) => setMarks(linked.set, ranges, scroll),
+    mark: (ranges, scroll = false) => setMarks(marked.set, ranges, scroll),
     text: () => code(view.state.doc),
     destroy: () => {
       view.destroy();
