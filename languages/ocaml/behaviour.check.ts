@@ -143,6 +143,36 @@ for (let i = 0; i < count; i++) {
       },
     );
 
+    await check(`${label}: a failed check's detail is its verdict's message`, async () => {
+      const tests: Context = [
+        {
+          name: "tests.ml",
+          role: "tests",
+          text:
+            'let () = Check.holds "h" (fun () -> false)\n' +
+            'let () = Check.equal "plain" ~expected:1 (fun () -> 2)\n' +
+            'let () = Check.equal "shown" ~print:string_of_int ~expected:1 (fun () -> 2)\n' +
+            'let () = Check.equal "raises" ~expected:1 (fun () -> failwith "boom")\n' +
+            'let () = Check.property "p" ~count:50 QCheck.small_nat (fun n -> n < 0)\n' +
+            'let () = Check.equal "fine" ~expected:1 (fun () -> 1)\n',
+        },
+      ];
+      const run = await s.produce("check", "let () = ()\n", tests);
+      const verdicts = s.verdicts(run.items) ?? [];
+      assert.deepEqual(
+        verdicts.map((v) => [v.name, v.ok, v.message]),
+        [
+          ["h", false, "does not hold"],
+          ["plain", false, "got another value than expected"],
+          ["shown", false, "expected 1, got 2"],
+          ["raises", false, 'raised Failure("boom")'],
+          ["p", false, verdicts[4]?.message],
+          ["fine", true, undefined],
+        ],
+      );
+      assert.match(verdicts[4]?.message ?? "", /^fails for \d+/);
+    });
+
     await check(`${label}: Merlin hovers, completes, and warns`, async () => {
       const uri = s.open(
         "let xs = List.map (fun x -> x + 1) [ 1; 2 ]\nlet y = List.fo\nlet z = 1 +\n",
@@ -162,6 +192,48 @@ for (let i = 0; i < count; i++) {
       ).result;
       const labels = completion.items.map((c) => c.label);
       assert.ok(labels.includes("fold_left") && labels.includes("fold_right"), labels.join());
+    });
+
+    await check(`${label}: a hidden setup counts for Merlin, and lines count from the reader's`, async () => {
+      // What the host sends (D49): a setup and a prelude, then the reader's code.
+      const setup = "open QCheck\nlet x = 41\n";
+      const code =
+        "let y : int = Gen.generate1 (Gen.return (x + 1))\nlet () = assert false\n" +
+        'let n : int = "no"\n';
+      const firstLine = 2;
+      const text = setup + code;
+      const uri = s.open(text);
+      const published = await s.published(uri);
+      // One error, the reader's line 3, which is the document's line 4 (from 0).
+      const errors = published.filter((d) => d.severity === 1);
+      assert.equal(errors.length, 1, JSON.stringify(published));
+      assert.equal(errors[0]?.range.start.line, firstLine + 2);
+      assert.doesNotMatch(JSON.stringify(published), /Unbound/);
+      const column = text.split("\n")[2]?.indexOf("x + 1") ?? -1;
+      const hover = await s.client.request<{ contents: { value: string } } | null>(
+        "textDocument/hover",
+        { textDocument: { uri }, position: { line: 2, character: column } },
+        { timeoutMs: 30_000 },
+      ).result;
+      assert.match(hover?.contents.value ?? "", /int/);
+
+      const run = await s.produce("run", text, undefined, firstLine);
+      assert.equal(run.status, "error");
+      // The toplevel's own text counts from the reader's code: its line 2.
+      assert.match(s.text(run.items), /Assert_failure \("", 2, /);
+      const d = s.diagnosticsItem(run.items) ?? [];
+      // The ranges are the document's, as the editor shows them in place.
+      assert.deepEqual(
+        d.map((e) => e.range.start.line),
+        [firstLine + 1, firstLine + 2],
+      );
+    });
+
+    await check(`${label}: a hidden setup that fails is told apart from the reader's code`, async () => {
+      const run = await s.produce("run", "let x : int = 'a'\nlet () = ()\n", undefined, 1);
+      assert.equal(run.status, "error");
+      const d = s.diagnosticsItem(run.items) ?? [];
+      assert.equal(d[0]?.range.start.line, 0);
     });
 
     await check(`${label}: Merlin knows QCheck and Check`, async () => {

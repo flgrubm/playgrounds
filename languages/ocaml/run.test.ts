@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { execute, lspPosition, type PhraseReport, type Toplevel, type Verdict } from "./run.ts";
+import {
+  execute,
+  lspPosition,
+  type PhraseReport,
+  stepName,
+  type Toplevel,
+  type Verdict,
+} from "./run.ts";
 
 const phrase = (over: Partial<PhraseReport>): PhraseReport => ({
   part: "code",
@@ -168,5 +175,74 @@ describe("running", () => {
     );
     expect(run.status).toBe("error");
     expect(run.diagnostics[0]?.message).toContain("prelude or setup");
+  });
+
+  it("puts the toplevel's lines, counted from the reader's code, back on the document's", () => {
+    // Two hidden lines, then the reader's code: its line 1 is the document's line 3.
+    const run = execute(
+      fake(
+        [
+          phrase({
+            ok: false,
+            line: 2,
+            endLine: 2,
+            endColumn: 5,
+            printed: "Exception: Not_found.\n",
+          }),
+          phrase({
+            ok: false,
+            line: 1,
+            endLine: 1,
+            endColumn: 4,
+            diagnostics: [
+              {
+                kind: "error",
+                message: "Error: nope",
+                line: 1,
+                column: 1,
+                endLine: 1,
+                endColumn: 3,
+              },
+            ],
+          }),
+        ],
+        null,
+      ),
+      "let x = 1\nopen List\nlet a = 1\nlet b = raise Not_found",
+      [],
+      "run",
+      () => {},
+      "ocaml",
+      false,
+      { firstLine: 2 },
+    );
+    expect(run.diagnostics.map((d) => d.range.start.line)).toEqual([3, 2]);
+  });
+
+  it("names each step as a reader would, from the reader's code", () => {
+    const names: string[] = [];
+    const toplevel: Toplevel = {
+      run: (_setup, _code, _tests, _on, options) => {
+        const at = { column: 0, endLine: 1, endColumn: 0 };
+        for (const start of [
+          { part: "code" as const, line: -1, ...at },
+          { part: "code" as const, line: 3, ...at },
+          { part: "tests" as const, line: 2, ...at },
+          { part: "check" as const, name: "adds" },
+        ])
+          options.onStart(start);
+        return { verdicts: null };
+      },
+    };
+    execute(toplevel, "D", [], "run", () => {}, "ocaml", false, { onStep: (n) => names.push(n) });
+    expect(names).toEqual([
+      "a phrase of the prelude or setup",
+      "the phrase at line 3",
+      "the phrase at line 2 of the tests",
+      'the check "adds"',
+    ]);
+    expect(stepName({ part: "setup", line: 4, column: 0, endLine: 4, endColumn: 1 })).toBe(
+      "the phrase at line 4 of the setup",
+    );
   });
 });

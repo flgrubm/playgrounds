@@ -7,7 +7,8 @@
       "application/vnd.playground.code+json",
       "text/x-ansi",
       "application/vnd.playground.diagnostics+json"
-    ]
+    ],
+    "timeoutMs": 5000
   },
   {
     "id": "check",
@@ -16,6 +17,7 @@
     "kinds": [
       "application/vnd.playground.verdicts+json",
       "application/vnd.playground.diagnostics+json"
-    ]
+    ],
+    "timeoutMs": 10000
   }
 ]

@@ -43,7 +43,7 @@ export function start(language: string, structure = false): void {
     name: `${language}-toplevel`,
     outputs: outputs as OutputDecl[],
     produce: {
-      run: ({ document, context, emit }) => {
+      run: ({ document, context, emit, step, firstLine }) => {
         const { status, diagnostics } = execute(
           toplevel(),
           document.text,
@@ -52,6 +52,7 @@ export function start(language: string, structure = false): void {
           emit,
           language,
           structure,
+          { firstLine, onStep: step },
         );
         return {
           status,
@@ -61,7 +62,7 @@ export function start(language: string, structure = false): void {
               : [],
         };
       },
-      check: ({ document, context }) => {
+      check: ({ document, context, step, firstLine }) => {
         const { status, diagnostics, verdicts } = execute(
           toplevel(),
           document.text,
@@ -70,6 +71,7 @@ export function start(language: string, structure = false): void {
           () => {},
           language,
           structure,
+          { firstLine, onStep: step },
         );
         return {
           status,

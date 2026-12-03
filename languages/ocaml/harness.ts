@@ -57,7 +57,7 @@ export async function session(packageDir: string, manifest: Manifest, variantInd
     started.map((s) => ({ id: s.worker.id, serves: s.worker.serves, channel: s.node.channel })),
   );
   const client = new Client(router);
-  await client.request(
+  const initialized = await client.request<{ capabilities: Record<string, unknown> }>(
     "initialize",
     {
       processId: null,
@@ -101,7 +101,7 @@ export async function session(packageDir: string, manifest: Manifest, variantInd
     });
     return uri;
   };
-  const produce = async (output: string, text: string, context?: Context) => {
+  const produce = async (output: string, text: string, context?: Context, firstLine?: number) => {
     const uri = open(text);
     const pending = client.request<ProduceResult>(
       METHODS.produce,
@@ -110,6 +110,7 @@ export async function session(packageDir: string, manifest: Manifest, variantInd
         textDocument: { uri },
         trigger: output === "run" ? "run" : "demand",
         ...(context ? { context } : {}),
+        ...(firstLine ? { firstLine } : {}),
       },
       { timeoutMs: 60_000 },
     );
@@ -144,11 +145,19 @@ export async function session(packageDir: string, manifest: Manifest, variantInd
     produce,
     open,
     client,
+    /** What the servers' `initialize` answered. */
+    capabilities: initialized.capabilities,
     text,
     diagnosticsItem,
     verdicts,
     published: (uri: string) =>
-      diagnostics.get(uri) as Promise<{ severity: number; message: string }[]>,
+      diagnostics.get(uri) as Promise<
+        {
+          severity: number;
+          message: string;
+          range: { start: { line: number; character: number } };
+        }[]
+      >,
     close: async () => {
       client.close();
       router.close();

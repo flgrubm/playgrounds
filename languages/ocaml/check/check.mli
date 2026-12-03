@@ -27,6 +27,10 @@ val property :
     checks see the same verdict. A failure names the smallest counterexample
     QCheck found, if [arb] can print. *)
 
+val on_start : (string -> unit) ref
+(** Called with a check's name as it begins, so that the host can time each
+    check on its own. Does nothing until set. *)
+
 val reset : unit -> unit
 (** Forget the verdicts so far. *)
 

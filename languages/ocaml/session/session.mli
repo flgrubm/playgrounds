@@ -6,7 +6,8 @@ type kind = Error | Warning | Alert
 
 type place = { line : int; column : int; end_line : int; end_column : int }
 (** Lines from 1, columns from 0, in bytes of UTF-8, as the compiler counts
-    them; the end is exclusive. *)
+    them; the end is exclusive. With a [first_line] (see {!run}), the lines
+    before the code are 0 and below. *)
 
 type diagnostic = { kind : kind; place : place option; message : string }
 (** [place] is [None] where the compiler gives none. [message] is the
@@ -35,12 +36,18 @@ val reset : unit -> unit
 val run :
   print:bool ->
   structure:bool ->
+  first_line:int ->
   output:(unit -> string * string) ->
+  on_start:(place -> unit) ->
   on_phrase:(phrase -> unit) ->
   string ->
   unit
-(** [run ~print ~structure ~output ~on_phrase code] parses [code] and runs it,
-    calling [on_phrase] after each phrase. [print] says whether the toplevel
+(** [run ~print ~structure ~first_line ~output ~on_start ~on_phrase code]
+    parses [code] and runs it, calling [on_start] with a phrase's place before
+    it runs and [on_phrase] after it. The compiler's own line numbers (in an
+    [Assert_failure], and in places) count from the line after [first_line]
+    lines of [code]: the reader's code follows hidden code of that many lines,
+    and its first line is line 1. [print] says whether the toplevel
     prints values and types. [output ()] returns the stdout and the stderr
     written since its last call. A syntax error ends the run, after the
     phrases before it.

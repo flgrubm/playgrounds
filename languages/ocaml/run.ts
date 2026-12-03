@@ -36,6 +36,17 @@ export interface Verdict {
   detail: string;
 }
 
+/** A phrase or a check about to run, as toplevel.ml reports it (lines as in `PhraseReport`). */
+export type StartReport =
+  | {
+      part: "setup" | "code" | "tests";
+      line: number;
+      column: number;
+      endLine: number;
+      endColumn: number;
+    }
+  | { part: "check"; name: string };
+
 /** The toplevel the worker loaded (toplevel.ml's `playgroundOcaml`). */
 export interface Toplevel {
   run(
@@ -43,8 +54,19 @@ export interface Toplevel {
     code: string,
     tests: string | null,
     onPhrase: (phrase: PhraseReport) => void,
-    options: { structure: boolean },
+    options: { structure: boolean; firstLine: number; onStart: (start: StartReport) => void },
   ): { verdicts: Verdict[] | null };
+}
+
+/**
+ * What a reader calls the step that begins (`playground/progress`, D57), the
+ * lines counted from the reader's code: `firstLine` hidden lines come before it.
+ */
+export function stepName(start: StartReport): string {
+  if (start.part === "check") return `the check "${start.name}"`;
+  if (start.part === "setup") return `the phrase at line ${start.line} of the setup`;
+  if (start.part === "tests") return `the phrase at line ${start.line} of the tests`;
+  return start.line >= 1 ? `the phrase at line ${start.line}` : "a phrase of the prelude or setup";
 }
 
 export interface LspDiagnostic {
@@ -106,6 +128,9 @@ export interface Executed {
  * each phrase's items as it ends. `language` names the grammar of the
  * printed answers and the source of the diagnostics. With `structure`, each
  * part runs as the structures of a compiled file, not phrase by phrase.
+ * `firstLine` is how many lines of `text` come before the reader's code: the
+ * toplevel counts its own line numbers from it, and the ranges are put back
+ * to the document's lines. `onStep` hears each phrase, and each check, as it begins.
  */
 export function execute(
   toplevel: Toplevel,
@@ -115,7 +140,9 @@ export function execute(
   onItems: (items: Item[]) => void,
   language = "ocaml",
   structure = false,
+  hooks: { firstLine?: number; onStep?: (name: string) => void } = {},
 ): Executed {
+  const firstLine = hooks.firstLine ?? 0;
   const lines = text.split("\n");
   const setup = context
     .filter((c) => c.role !== "tests")
@@ -148,10 +175,17 @@ export function execute(
         }
         return;
       }
-      const range = lspRange(lines, phrase);
+      // The toplevel's lines count from the reader's code; the range is the document's.
+      const inDocument = <T extends { line: number; endLine: number }>(at: T): T => ({
+        ...at,
+        line: at.line + firstLine,
+        endLine: at.endLine + firstLine,
+      });
+      const range = lspRange(lines, inDocument(phrase));
       for (const d of phrase.diagnostics) {
         diagnostics.push({
-          range: d.line === undefined ? range : lspRange(lines, d as Required<typeof d>),
+          range:
+            d.line === undefined ? range : lspRange(lines, inDocument(d as Required<typeof d>)),
           severity: d.kind === "error" ? 1 : 2,
           source: language,
           message: d.message,
@@ -190,7 +224,7 @@ export function execute(
         onItems(items);
       }
     },
-    { structure },
+    { structure, firstLine, onStart: (start) => hooks.onStep?.(stepName(start)) },
   );
   return { status: failed ? "error" : "ok", items: all, diagnostics, verdicts };
 }

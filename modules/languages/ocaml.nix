@@ -30,6 +30,10 @@
 #       What the kit does not ask (languages/ocaml/behaviour.check.ts): fresh
 #       environments, context files, errors with their places, exceptions,
 #       Check and QCheck, what Merlin answers.
+#   checks.ocaml-limits
+#       The time limits (languages/ocaml/limits.check.ts): twenty phrases of
+#       a second each run, one of six seconds is a timeout that names it and
+#       restarts the workers.
 #
 # What is built, from languages/ocaml (a dune project; its dune files say how):
 #   - the toplevel twice: wasm_of_ocaml (`--effects=cps': effects without JSPI)
@@ -53,7 +57,7 @@
 let
   root = ../../languages/ocaml;
 
-  # What behaviour.check.ts imports (harness.ts too, shared with OxCaml's checks), and itself: the kit's own sources
+  # What the behaviour checks import (harness.ts too, shared with OxCaml's checks), and themselves: the kit's own sources
   # (language-lib.nix), which need no npm.
   behaviourSources = lib.fileset.toSource {
     root = ../..;
@@ -63,8 +67,10 @@ let
           ../../packages/protocol
           ../../packages/core
           ../../packages/frame/world.ts
+          ../../packages/frame/messages.ts
           ../../packages/conformance
           (root + "/behaviour.check.ts")
+          (root + "/limits.check.ts")
           (root + "/harness.ts")
           (root + "/fixtures/exercises")
         ])
@@ -405,6 +411,14 @@ in
               node ${behaviourSources}/languages/ocaml/behaviour.check.ts ${ocaml}
               touch $out
             '';
+
+        ocaml-limits =
+          pkgs.runCommand "check-ocaml-limits" { nativeBuildInputs = [ pkgs.nodejs_24 ]; }
+            ''
+              node ${behaviourSources}/languages/ocaml/limits.check.ts ${ocaml}
+              touch $out
+            '';
+
       };
     };
 }

@@ -14,7 +14,9 @@ type phrase = {
 let place_of (loc : Location.t) =
   let line (p : Lexing.position) = p.pos_lnum
   and column (p : Lexing.position) = p.pos_cnum - p.pos_bol in
-  if loc.loc_start.pos_lnum < 1 || loc.loc_start.pos_cnum < 0 then None
+  (* A line before the first is the hidden code's (see [run]'s [first_line]);
+     [Location.none] has no offset. *)
+  if loc.loc_start.pos_cnum < 0 then None
   else
     Some
       {
@@ -113,10 +115,15 @@ let reset () =
   | None -> invalid_arg "Session.reset: Session.start has not run"
 
 (* The phrases up to the first syntax error, which comes last. The code ends
-   with ";;" so that its last phrase needs none. *)
-let parse code =
+   with ";;" so that its last phrase needs none. The first line of [code] is
+   line [1 - first_line]: the compiler's messages count from the line after
+   the hidden code before the reader's. *)
+let parse ~first_line code =
   let lexbuf = Lexing.from_string (code ^ "\n;;") in
   Location.init lexbuf "";
+  let from_code (p : Lexing.position) = { p with pos_lnum = 1 - first_line } in
+  lexbuf.lex_start_p <- from_code lexbuf.lex_start_p;
+  lexbuf.lex_curr_p <- from_code lexbuf.lex_curr_p;
   Location.input_lexbuf := Some lexbuf;
   let rec go acc =
     match !Toploop.parse_toplevel_phrase lexbuf with
@@ -173,10 +180,13 @@ let structures phrases =
   in
   go [] [] phrases
 
-let run ~print ~structure ~output ~on_phrase code =
+let run ~print ~structure ~first_line ~output ~on_start ~on_phrase code =
   let answer loc f =
     reports := [];
     Location.reset ();
+    on_start
+      (Option.value (place_of loc)
+         ~default:{ line = 1; column = 0; end_line = 1; end_column = 0 });
     let buffer = Buffer.create 80 in
     let ppf = Format.formatter_of_buffer buffer in
     let ok =
@@ -223,5 +233,6 @@ let run ~print ~structure ~output ~on_phrase code =
         | Stdlib.Error (exn, (at : Lexing.position)) ->
             let loc = { Location.none with loc_start = at; loc_end = at } in
             ignore (answer loc (fun _ -> raise exn) : bool))
-    (if structure then structures (parse code)
-     else List.map (fun phrase -> (phrase, false)) (parse code))
+    (let phrases = parse ~first_line code in
+     if structure then structures phrases
+     else List.map (fun phrase -> (phrase, false)) phrases)

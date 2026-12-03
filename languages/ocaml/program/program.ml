@@ -22,18 +22,22 @@ let problem (p : Session.phrase) =
   | None, true, Some d -> Some (one_line d.message)
   | None, true, None -> None
 
-let run ~structure ~output ~on_phrase ~setup ~code ~tests =
+let run ~structure ~first_line ~output ~on_start ~on_phrase ~setup ~code ~tests
+    =
   Session.reset ();
   Check.reset ();
   ignore (output () : string * string);
-  Session.run ~print:false ~structure ~output ~on_phrase:(on_phrase Setup) setup;
-  Session.run ~print:true ~structure ~output ~on_phrase:(on_phrase Code) code;
+  Session.run ~print:false ~structure ~first_line:0 ~output
+    ~on_start:(on_start Setup) ~on_phrase:(on_phrase Setup) setup;
+  Session.run ~print:true ~structure ~first_line ~output ~on_start:(on_start Code)
+    ~on_phrase:(on_phrase Code) code;
   Option.map
     (fun tests ->
       (* Only the checks' verdicts count, not Check calls in the reader's code. *)
       Check.reset ();
       let verdicts = ref [] and seen = ref 0 in
-      Session.run ~print:false ~structure ~output
+      Session.run ~print:false ~structure ~first_line:0 ~output
+        ~on_start:(on_start Tests)
         ~on_phrase:(fun phrase ->
           on_phrase Tests phrase;
           let all = Check.verdicts () in
