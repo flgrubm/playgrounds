@@ -2395,6 +2395,14 @@ approved by the author.
 - Fixed in passing: a renderer item drawn twice in quick succession could leave its first
   frame behind; a draw a later one overtook now drops its frame.
 
+### D54. `activate()` on the element (2026-12-03)
+Asked for by a host that opens a playground only on the reader's action and wants the language
+server at once, approved by the author. `el.activate()` starts the engine and connects this
+editor to the language server, running no output and firing no `playground-items`; it resolves
+once both are done, and waits for the element to connect if called before. It is what a
+check-only package's Activate button does, and `createPlayground().activate()` already did it.
+D5 holds: a host calls it on a reader's action.
+
 ## 4. Repository layout
 
 ```

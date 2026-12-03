@@ -107,7 +107,8 @@ output="run" controls>` shows one output where it is placed (docs/plan.md D40).
 
 A host that keeps code and outputs in a shared document listens for `playground-change`,
 `playground-items` and `playground-state`, and calls `applyChanges()`, `seed()` and `run()`
-or sets `code` (docs/plan.md D38). A page can pass a run its own parameters
+or sets `code` (docs/plan.md D38). A page can start the language server on a reader's action
+without running anything (`activate()`, D54), pass a run its own parameters
 (`run(output, args)`), keep ranges marked in the editor and every output (`mark(ranges)`), and
 follow what is linked through `playground-link` (D52).
 

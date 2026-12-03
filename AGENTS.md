@@ -106,6 +106,7 @@ with or without a framework; Solid and Astro get integrations of their own.
   event, and parameters for a run (`args`, D52).
 - Done: renderers of a package's own that link ranges and hear what is linked and marked
   (D53).
+- Done: `activate()` on the element, the language server without a run (D54).
 - Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules
