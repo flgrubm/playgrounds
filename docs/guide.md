@@ -178,6 +178,32 @@ concatenate (lists) or join by name (attribute sets); `packages` and `extensions
 Two modules that both set one name, or both set an argument that is not a collection (such as
 Haskell's `language`), are an error.
 
+## Checking a site's cells and exercises
+
+A site that keeps its code cells and exercises in files can have its flake prove that they
+behave, in each worker variant of the built package, under Node:
+
+```nix
+checks.cells = inputs.playgrounds.lib.checkExercises pkgs {
+  package = config.packages.ocaml; # a built language package
+  src = ./cells;
+};
+```
+
+Under `src`, a file with one of the package's extensions is a **cell**: every output that runs
+on Run must answer `ok` with no error or warning item. A directory holding `template.<ext>`,
+`solution.<ext>` and `tests.<ext>`, and optionally `setup.<ext>` and `prelude.<ext>`, is an
+**exercise**: the template must compile and fail every verdict of the `check` output, the
+solution must pass every one. Setup and prelude go at the start of the document, as the host
+does (D49); the tests are a `context` file of role `tests`.
+
+Without Nix: `node packages/conformance/exercises.ts <package-dir> <dir>`, or
+`playgrounds/exercises` from the npm package. It names each failing cell or exercise and why,
+and exits 1.
+
+For the OCaml package, `lib.ocamlCheck pkgs` is the Check library as the findlib package
+`playground-check` (module `Check`), so native runs of the same tests use the same API.
+
 ## Checklist
 
 - [ ] Every worker is one classic script and loads its files through the world.

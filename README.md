@@ -184,6 +184,9 @@ Read `docs/guide.md`, then copy a template: `templates/typescript/` or `template
 node packages/conformance/cli.ts path/to/package
 ```
 
+A site's own cells and exercises are checked against a built package with
+`lib.checkExercises` (`docs/guide.md`, "Checking a site's cells and exercises").
+
 ## Development
 
 Needs Nix with flakes. `direnv allow` (or `nix develop`) enters the dev shell; `menu` lists
