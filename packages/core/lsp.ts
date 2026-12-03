@@ -7,6 +7,7 @@
 import { LSPClient, languageServerExtensions } from "@codemirror/lsp-client";
 import { KINDS, PROTOCOL_VERSION } from "../protocol/index.ts";
 import { semanticTokens } from "./semantic-tokens.ts";
+import { inlayHints } from "./inlay-hints.ts";
 import type { Engine } from "./engine.ts";
 
 const HTML = "http://www.w3.org/1999/xhtml";
@@ -74,6 +75,7 @@ export function languageClient(engine: Engine, options: { timeoutMs?: number } =
     extensions: [
       ...languageServerExtensions(),
       semanticTokens(),
+      inlayHints(),
       {
         clientCapabilities: {
           experimental: { playground: { version: PROTOCOL_VERSION, kinds: Object.keys(KINDS) } },

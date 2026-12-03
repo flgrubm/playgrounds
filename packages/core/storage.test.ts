@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { Conflict, decodeProgram, encodeProgram, httpStorage, type Program } from "./storage.ts";
+import {
+  Conflict,
+  decodeProgram,
+  encodeProgram,
+  httpStorage,
+  type Program,
+  type WebStore,
+  webStorage,
+} from "./storage.ts";
 
 const program: Program = {
   language: "ocaml",
@@ -72,6 +80,56 @@ describe("the HTTP adapter", () => {
     expect(b.seen[0]).toBe("PUT /api/programs/a%2Fb Bearer t");
     expect(b.seen).toContain('PUT /api/programs/a%2Fb Bearer t "1"');
     expect(b.seen.at(-1)).toBe("GET /api/programs?prefix=a%2F Bearer t");
+  });
+});
+
+/** A Web Storage in memory. */
+function memory(initial: Record<string, string> = {}): WebStore & { all: Map<string, string> } {
+  const all = new Map(Object.entries(initial));
+  return {
+    all,
+    get length() {
+      return all.size;
+    },
+    key: (i) => [...all.keys()][i] ?? null,
+    getItem: (k) => all.get(k) ?? null,
+    setItem: (k, v) => void all.set(k, v),
+    removeItem: (k) => void all.delete(k),
+  };
+}
+
+describe("the Web Storage adapter (D62)", () => {
+  const program: Program = { language: "ocaml", files: [{ name: "main", text: "let x = 1" }] };
+
+  it("saves, lists and loads under the site's prefix, and refuses a stale save", async () => {
+    const store = memory();
+    const storage = webStorage({ store, prefix: "site:" });
+    const saved = await storage.save("cell/a", program);
+    expect([...store.all.keys()]).toEqual(["site:cell/a"]);
+    const loaded = await storage.load("cell/a");
+    expect(loaded).toMatchObject(program);
+    expect(loaded?.version).toBe(saved.version);
+    expect((await storage.list({ prefix: "cell/" })).entries.map((e) => e.key)).toEqual(["cell/a"]);
+    await new Promise((r) => setTimeout(r, 5));
+    await storage.save("cell/a", program, saved.version);
+    await expect(storage.save("cell/a", program, saved.version)).rejects.toBeInstanceOf(Conflict);
+    await storage.delete("cell/a");
+    expect(store.all.size).toBe(0);
+  });
+
+  it("reads a site's own plain values, and moves a renamed key on first read", async () => {
+    const store = memory({ "playground:area/optics:cell/old": "let y = 2" });
+    const storage = webStorage({
+      store,
+      prefix: "playground:",
+      read: (value) => ({ language: "ocaml", files: [{ name: "main", text: value }] }),
+      write: (p) => p.files[0]?.text ?? "",
+      renamed: { "area/optics:cell/old": "area/optics:cell/new" },
+    });
+    expect((await storage.load("area/optics:cell/new"))?.files[0]?.text).toBe("let y = 2");
+    expect([...store.all.keys()]).toEqual(["playground:area/optics:cell/new"]);
+    await storage.save("area/optics:cell/new", program);
+    expect(store.all.get("playground:area/optics:cell/new")).toBe("let x = 1");
   });
 });
 

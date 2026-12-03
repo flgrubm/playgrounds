@@ -2,10 +2,11 @@
  * Storing and sharing programs (docs/plan.md D16). The interface is open: a
  * site may pass any object that implements it, so programs can live on the
  * site's own backend, with its own accounts and permissions; keys and `meta`
- * are the backend's. Three adapters come with the core:
+ * are the backend's. Four adapters come with the core:
  *
  *   noStorage()            nothing is kept
  *   browserStorage()       IndexedDB on the page's origin (never the frame's)
+ *   webStorage(options)    localStorage (or any Web Storage), in a site's own keys and format
  *   httpStorage(url)       a small JSON API any backend can implement
  *
  * A program loaded from a link or from another user is untrusted input: it
@@ -143,6 +144,125 @@ export function browserStorage(name = "playgrounds"): Storage {
     },
     delete: async (key) => {
       await run("readwrite", (s) => s.delete(key));
+    },
+  };
+}
+
+/** What `webStorage` needs of a Web Storage object (`localStorage`, `sessionStorage`). */
+export type WebStore = Pick<
+  globalThis.Storage,
+  "getItem" | "setItem" | "removeItem" | "key" | "length"
+>;
+
+export interface WebStorageOptions {
+  /** Where entries live (default `localStorage`). */
+  store?: WebStore;
+  /** Put before every key in the store (default `playgrounds:`). */
+  prefix?: string;
+  /**
+   * Reads a stored value; the default reads what `write` writes (JSON). A site
+   * that kept plain code under its own keys reads it here, as a program of
+   * its language.
+   */
+  read?(value: string, key: string): Program | undefined;
+  /** Writes a program as a stored value (default JSON). */
+  write?(program: Program, key: string): string;
+  /**
+   * Keys that were renamed, old to new (without the prefix): an entry still
+   * under its old key is moved to the new one when the new one is first read.
+   */
+  renamed?: Record<string, string>;
+}
+
+/**
+ * localStorage, or any Web Storage, in a site's own keys and format (D62):
+ * for a site whose readers' edits are already there. Each entry is one
+ * value under `prefix + key`; its version is the time it was saved, which a
+ * plain value from before has not.
+ */
+export function webStorage(options: WebStorageOptions = {}): Storage {
+  const store = options.store ?? globalThis.localStorage;
+  const prefix = options.prefix ?? "playgrounds:";
+  type Saved = Program & { updated?: string };
+  const read =
+    options.read ??
+    ((value: string): Saved | undefined => {
+      try {
+        const v = JSON.parse(value) as Saved;
+        return typeof v?.language === "string" && Array.isArray(v.files) ? v : undefined;
+      } catch {
+        return undefined;
+      }
+    });
+  const write =
+    options.write ??
+    ((program: Program) => JSON.stringify({ ...program, updated: new Date().toISOString() }));
+  const old = new Map(Object.entries(options.renamed ?? {}).map(([from, to]) => [to, from]));
+  /** The stored value of `key`, moved there from its old key first if it is still there. */
+  const value = (key: string): string | null => {
+    const here = store.getItem(prefix + key);
+    if (here !== null) return here;
+    const from = old.get(key);
+    const there = from === undefined ? null : store.getItem(prefix + from);
+    if (there === null || from === undefined) return null;
+    store.setItem(prefix + key, there);
+    store.removeItem(prefix + from);
+    return there;
+  };
+  const versionOf = (program: Saved | undefined) => program?.updated;
+  return {
+    list: async (query) => {
+      const entries: Entry[] = [];
+      for (let i = 0; i < store.length; i++) {
+        const full = store.key(i);
+        if (full === null || !full.startsWith(prefix)) continue;
+        const key = full.slice(prefix.length);
+        if (query?.prefix && !key.startsWith(query.prefix)) continue;
+        const program = read(store.getItem(full) ?? "", key) as Saved | undefined;
+        if (!program) continue;
+        const updated = versionOf(program);
+        entries.push({
+          key,
+          updated: updated ?? "",
+          ...(updated ? { version: updated } : {}),
+          ...(program.meta ? { meta: program.meta } : {}),
+        });
+      }
+      return { entries };
+    },
+    load: async (key) => {
+      const raw = value(key);
+      const program = raw === null ? undefined : (read(raw, key) as Saved | undefined);
+      if (!program) return undefined;
+      const version = versionOf(program);
+      return {
+        language: program.language,
+        files: program.files,
+        ...(program.meta ? { meta: program.meta } : {}),
+        ...(version ? { version } : {}),
+      };
+    },
+    save: async (key, program, expected) => {
+      const k = key ?? crypto.randomUUID();
+      if (expected !== undefined) {
+        const raw = value(k);
+        const current = raw === null ? undefined : versionOf(read(raw, k) as Saved | undefined);
+        if (current !== undefined && current !== expected)
+          throw new Conflict(`${k} changed since it was loaded`);
+      }
+      const written = write(program, k);
+      store.setItem(prefix + k, written);
+      const version = versionOf(read(written, k) as Saved | undefined);
+      return {
+        key: k,
+        updated: version ?? new Date().toISOString(),
+        ...(version ? { version } : {}),
+      };
+    },
+    delete: async (key) => {
+      store.removeItem(prefix + key);
+      const from = old.get(key);
+      if (from !== undefined) store.removeItem(prefix + from);
     },
   };
 }

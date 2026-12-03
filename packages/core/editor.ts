@@ -22,7 +22,15 @@ import {
   closeBracketsKeymap,
   completionKeymap,
 } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  simplifySelection,
+  temporarilySetTabFocusMode,
+} from "@codemirror/commands";
+import { LSPPlugin } from "@codemirror/lsp-client";
 import {
   bracketMatching,
   indentUnit,
@@ -307,6 +315,9 @@ const v = (name: string) => `var(--pg-${name}, var(--pgd-${name}, ${LIGHT[name] 
  */
 export const EDITOR_CSS = `
 :host { display: block; }
+.pg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  white-space: nowrap; }
+.pg-inlay-hint { color: ${v("muted")}; font-style: italic; }
 :host .cm-editor { color: ${v("fg")}; background: ${v("code-bg")};
   border-radius: ${v("radius")}; font-family: ${v("font-mono")};
   font-size: var(--pg-font-size-code, 0.9em); }
@@ -368,6 +379,8 @@ export interface EditorOptions {
   onLocalChange?: (changes: TextChange[], text: string) => void;
   /** The document position under the pointer, as it moves; `null` when it leaves. */
   onHover?: (position: Position | null) => void;
+  /** The editor takes focus. */
+  onFocus?: () => void;
   /** Accessible name. */
   label?: string;
   /** Key bindings: CodeMirror's (default), or Vim's, loaded on first use. */
@@ -408,12 +421,52 @@ export interface Editor {
   destroy(): void;
 }
 
+/** What a screen reader hears about the editor's keys: Tab indents, and does not trap (D62). */
+function keysDescription(run: boolean): string {
+  const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "Command" : "Control";
+  return [
+    "Tab indents; Escape, then Tab, leaves the editor.",
+    `${mod}+I reads the type at the cursor.`,
+    ...(run ? [`${mod}+Enter runs the code.`] : []),
+  ].join(" ");
+}
+
+/** The language server's hover at the cursor, as plain text for a screen reader. */
+async function hoverText(view: EditorView): Promise<string> {
+  const plugin = LSPPlugin.get(view);
+  if (!plugin) return "Nothing yet: the language server starts with Run.";
+  plugin.client.sync();
+  const hover = await plugin.client
+    .request<
+      { textDocument: { uri: string }; position: Position },
+      { contents: string | { value: string } | (string | { value: string })[] } | null
+    >("textDocument/hover", {
+      textDocument: { uri: plugin.uri },
+      position: plugin.toPosition(view.state.selection.main.head),
+    })
+    .catch(() => null);
+  if (!hover) return "Nothing to say here.";
+  const parts = Array.isArray(hover.contents) ? hover.contents : [hover.contents];
+  const html = parts.map((p) => plugin.docToHTML(typeof p === "string" ? p : p.value)).join("\n");
+  const text = new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
+  return text.trim() || "Nothing to say here.";
+}
+
 export function createEditor(options: EditorOptions): Editor {
   const root = options.host.shadowRoot ?? options.host.attachShadow({ mode: "open" });
   root.adoptedStyleSheets = [...root.adoptedStyleSheets.filter((s) => s !== sheet), editorSheet()];
   const parent = document.createElement("div");
   parent.setAttribute("part", "editor");
-  root.append(parent);
+  // The keys, for a screen reader; and where Control+I says the hover.
+  const described = `pg-keys-${Math.random().toString(36).slice(2)}`;
+  const description = document.createElement("span");
+  description.id = described;
+  description.hidden = true;
+  description.textContent = keysDescription(!!options.onRun);
+  const said = document.createElement("div");
+  said.className = "pg-sr";
+  said.setAttribute("aria-live", "polite");
+  root.append(description, said, parent);
 
   const lsp = new Compartment();
   const keys = new Compartment();
@@ -440,7 +493,10 @@ export function createEditor(options: EditorOptions): Editor {
           : [],
         textmate(options.highlighter, options.language),
         EditorState.readOnly.of(options.readOnly ?? false),
-        EditorView.contentAttributes.of({ "aria-label": options.label ?? "Code" }),
+        EditorView.contentAttributes.of({
+          "aria-label": options.label ?? "Code",
+          "aria-describedby": described,
+        }),
         keymap.of([
           ...(options.onRun
             ? [
@@ -456,6 +512,25 @@ export function createEditor(options: EditorOptions): Editor {
             : []),
           ...closeBracketsKeymap,
           ...completionKeymap,
+          {
+            // After completion's own Escape: the next Tab leaves the editor.
+            key: "Escape",
+            run: (view) => {
+              simplifySelection(view);
+              return temporarilySetTabFocusMode(view);
+            },
+          },
+          {
+            key: "Mod-i",
+            run: (view) => {
+              void hoverText(view).then((text) => {
+                said.textContent = "";
+                said.textContent = text;
+              });
+              return true;
+            },
+            preventDefault: true,
+          },
           ...defaultKeymap,
           ...historyKeymap,
           indentWithTab,
@@ -487,6 +562,13 @@ export function createEditor(options: EditorOptions): Editor {
               },
               mouseleave: () => {
                 options.onHover?.(null);
+              },
+            })
+          : [],
+        options.onFocus
+          ? EditorView.domEventHandlers({
+              focus: () => {
+                options.onFocus?.();
               },
             })
           : [],
