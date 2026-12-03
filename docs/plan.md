@@ -1504,7 +1504,7 @@ output (docs/protocol.md §5). A suite's verdict is always a `text/plain` line; 
 | a term checked (`lambda_read`, `lambda_check`) | its judgement and its normal form as text (`run`) | yes |
 | a type's terms (`lambda_inhabit`, `lambda_enumerate`) | the term found, or the empty verdict with the Kripke model; the terms up to βη-equality | yes |
 | reduction (`lambda_reduce`, `steps: 1`) | the term, then one `code` item per β step, streamed (`steps`) | yes |
-| the session (`start`, `candidates`, `apply`, `undo`, `close`) | see below | yes: ordinary, linear, calculi; modal and λ have no session in deduxit |
+| the session (`start`, `candidates`, `apply`, `undo`, `close`, `hint`) | see below | yes: ordinary, linear, calculi; modal and λ have no session in deduxit |
 | exports (`export_as`, `ordinary_export`, `modal_export`, `lambda_export`, `rules_export`) | one `code` item per format (`text`, `latex`, `typst`, `rocq` where the suite has it) in output `export` | yes |
 | normal forms, Herbrand, resolution, interpolants, negative translations (`ordinary_normalize`, `ordinary_resolve`, …) | not built | no: each is an output of its own (a table or code of steps); none changes the others |
 | cut elimination, certificates, grading, the workspace | not built | no |
@@ -1515,7 +1515,13 @@ The server keeps it in memory under a `ref`. Output `steps` (trigger `demand`) a
   taken): the derivation so far, open goals as leaves;
 - one item per open goal, `goal-<n>` (`text/plain`), with a button for the goal's search
   (`close`) and one per step that deduxit's `candidates` calls legal on a formula of the goal
-  (`apply`), titled `∧R on a ∧ b`; at most 60;
+  (`apply`), titled `∧R on a ∧ b`; at most 60. Two more buttons, on demand (from 2026-12-03,
+  deduxit 0.9.0): **Hint** asks deduxit's `hint` (a search, so never run unasked) and adds
+  its first step to the goal's text with a button that takes it (`∀L on ∀x. P(x), with c`:
+  the witness filled in), or says the goal cannot be proved; **Why not the other rules?**
+  lists each rule that `candidates` refuses, with deduxit's message, and in a rule file each
+  rule that needs a formula given, which a button cannot ask for. A step taken clears both,
+  since it may number the goals anew;
 - an item `status`.
 
 `playground/action` answers by replacing `derivation`, replacing the goals that are open and
@@ -1525,8 +1531,9 @@ and `reset` drop them.
 - **Splits.** A `⊗` or Mix step needs the formulas that go to the left premise. For a goal of
   up to six other formulas the server lists the splits that `split_passes` accepts; for more,
   deduxit's search (`close`) is the way.
-- **Witnesses.** A quantifier step is offered with its witness left open, as deduxit allows.
-  A rule that needs a formula to be given (`∧E₁` in natural deduction) is not offered.
+- **Witnesses.** A quantifier step is offered with its witness left open, as deduxit allows;
+  the hint's step carries one. A rule that needs a formula to be given (`∧E₁` in natural
+  deduction) is not offered as a button of its own; the hint gives it with its formula.
 
 **Diagnostics.** deduxit's errors are structured: `{ code, kind, message, details }`, and for
 a text `details.span_utf16` (offsets), `line`, `column`, `found`, `expected`. A parse error, an
