@@ -36,6 +36,9 @@
  *                             after: replaces the text as a remote change
  *   el.applyChanges(changes)  another writer's `{ from, to, insert }[]`, as remote changes
  *   el.seed(output, items)    shows stored items (queued until the package loads)
+ *   el.activate()            starts the engine and connects the editor's language
+ *                             server, running nothing: as a check-only package's
+ *                             Activate button; for a reader's action only (D5, D54)
  *   el.run(output?, args?)    runs as if the reader pressed Run; `args`, the page's
  *                             parameters (a seed, a count), go to the package (D52)
  *   el.mark(ranges | null, { scroll? })
@@ -193,6 +196,18 @@ export class CodePlayground extends HTMLElement {
    * Runs an output (default `run`) as the reader's Run would; resolves when
    * it ends, after its final `playground-items` event.
    */
+  /**
+   * Starts the language's engine and connects this editor to its language
+   * server, running no output: resolves once both are done. Called before
+   * the element connects, it waits for that. For a reader's action only (D5,
+   * D54).
+   */
+  async activate(): Promise<void> {
+    const playground =
+      this.#playground ?? (await new Promise<PlaygroundState>((r) => this.#waiting.push(r)));
+    await playground.activate();
+  }
+
   async run(output?: string, args?: unknown): Promise<void> {
     const playground =
       this.#playground ?? (await new Promise<PlaygroundState>((r) => this.#waiting.push(r)));

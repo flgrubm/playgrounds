@@ -303,6 +303,38 @@ test("reset, shareLink, declaredOutputs, items and status read and reset an elem
   expect(await read()).toMatchObject({ kinds: [], status: "idle" });
 });
 
+test("activate() starts the engine and the editor's language server, and runs nothing (D54)", async ({
+  page,
+}) => {
+  await page.goto(`${FULL}/host.html`);
+  // Called before the element connects: it waits for it.
+  const done = page.evaluate(async () => {
+    const el = document.createElement("code-playground") as HTMLElement & {
+      activate(): Promise<void>;
+      code: string;
+    };
+    el.id = "act";
+    el.setAttribute("language", "echo");
+    el.setAttribute("base", "/");
+    el.code = 'echo "a"\n!wrong';
+    const states: string[] = [];
+    const items: unknown[] = [];
+    el.addEventListener("playground-state", (e) => states.push((e as CustomEvent).detail.state));
+    el.addEventListener("playground-items", (e) => items.push((e as CustomEvent).detail));
+    const activated = el.activate();
+    document.querySelector("main")?.append(el);
+    await activated;
+    return { states, items };
+  });
+  const { states, items } = await done;
+  expect(states).toContain("loading");
+  expect(states.at(-1)).toBe("ready");
+  expect(items).toEqual([]);
+  // The language server answers at once: the error line is underlined, and nothing ran.
+  await expect(page.locator("#act .cm-lintRange-error")).toHaveCount(1);
+  await expect(page.locator("#act .pg-output .pg-item")).toHaveCount(0);
+});
+
 test("a graph item carries its SVG, which draws on its own", async ({ page }) => {
   await page.goto(`${FULL}/host.html`);
   await make(page, [{ id: "a", code: 'echo "one"\necho "two"' }]);
