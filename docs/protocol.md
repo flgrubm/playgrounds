@@ -226,10 +226,13 @@ params: {
   trigger: "run" | "change" | "demand";
   range?: Range;                        // when the output needs one
   context?: { name: string; text: string; role: "prelude" | "setup" | "tests" }[];
+  args?: unknown;                       // the page's parameters for this run (a seed, a count)
 }
 result: { status: "ok" | "error"; items?: Item[] }
 ```
 
+- **`args`**, when present, are the page's parameters for this run, passed through as the page
+  gave them (`el.run(output, args)`): read what your outputs understand, ignore the rest.
 - **`context`** carries hidden files the page's author adds, in order:
   - a `prelude` runs before the document, and the reader sees it;
   - a `setup` runs before the document, and the reader does not see it;
