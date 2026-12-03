@@ -48,7 +48,10 @@ let
       id = "schema";
       title = "Schema";
       triggers = [ "change" ];
-      kinds = [ "application/vnd.playground.tree+json" ];
+      kinds = [
+        "application/vnd.playground.tree+json"
+        "application/vnd.playground.diagnostics+json"
+      ];
     }
   ];
 
@@ -186,6 +189,7 @@ in
 
       checks.sql-conformance = self.lib.checkLanguage pkgs package {
         diagnostic.text = "SELECT name FORM users;\n";
+        invalid.text = "SELECT name FORM users;\n";
         hover = {
           text = "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nSELECT name FROM users;\n";
           line = 1;

@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { analyze, schemaAt } from "./analysis.ts";
 import { complete, hover, references } from "./context.ts";
 import type { Sql } from "./engine.ts";
+import { schemaOutput } from "./schema.ts";
 import { changesSchema, eachStatement, isDml, refusal, schemaOnly, significant } from "./script.ts";
 
 let sql: Sql;
@@ -138,6 +139,21 @@ describe("schema", () => {
     );
     expect(SCHEMA.slice(users?.start, users?.end)).toMatch(/^CREATE TABLE users/);
     expect([...analysis.schema.keys()]).toEqual(["table:users", "table:orders", "view:v"]);
+  });
+
+  test("the schema output is a tree, or an error with the problems (protocol 5.2)", () => {
+    const ok = schemaOutput(analyze(sql, SCHEMA));
+    expect(ok.status).toBe("ok");
+    expect(ok.items[0]?.kind).toBe("application/vnd.playground.tree+json");
+    const bad = schemaOutput(analyze(sql, `${SCHEMA}create table t (a`));
+    expect(bad.status).toBe("error");
+    expect(bad.items).toHaveLength(1);
+    expect(bad.items[0]?.kind).toBe("application/vnd.playground.diagnostics+json");
+    const [problem] = (bad.items[0]?.data ?? []) as { severity: number; message: string }[];
+    expect(problem?.severity).toBe(1);
+    expect(problem?.message).not.toBe("");
+    expect(schemaOutput(analyze(sql, "select * from nowhere;")).status).toBe("error");
+    expect(schemaOutput(analyze(sql, "")).status).toBe("ok");
   });
 
   test("the schema so far", () => {

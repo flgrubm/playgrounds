@@ -5,7 +5,9 @@
  * returns rows, a line for the rows an INSERT, UPDATE or DELETE changed. It
  * stops at the first error (status `error`, SQLite's message, linked to the
  * statement). `schema` shows the tables and their columns the script creates,
- * each linked to its CREATE statement; it runs only the schema statements.
+ * each linked to its CREATE statement; it runs only the schema statements, and
+ * answers status `error` with the problems when a statement is rejected, so that a
+ * host keeps the last good schema while the script is half typed (schema.ts).
  *
  * A statement that never ends is the host's timeout, which restarts the
  * worker (docs/protocol.md §4.4). Every run opens a new database, so runs
@@ -14,9 +16,10 @@
 import type { Value } from "sql.js";
 import type { Item, OutputDecl } from "../../packages/protocol/index.ts";
 import { serve } from "../../packages/worker/index.ts";
-import { analyze, type Entry, locate } from "./analysis.ts";
+import { analyze, locate } from "./analysis.ts";
 import { load, type Sql } from "./engine.ts";
 import { eachStatement, isDml, messageOf, refusal, significant } from "./script.ts";
+import { schemaOutput } from "./schema.ts";
 import { lineStarts, type Range, rangeAt } from "./text.ts";
 
 interface Config {
@@ -30,7 +33,6 @@ const MAX_ROWS = 1000;
 const MAX_CELL = 2000;
 
 const TABLE = "application/vnd.playground.table+json";
-const TREE = "application/vnd.playground.tree+json";
 
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
@@ -56,38 +58,6 @@ const text = (stream: "stdout" | "stderr", line: string, source: Range): Item =>
   data: { stream, text: `${line}\n` },
   source,
 });
-
-function treeOf(entries: Entry[], starts: number[]) {
-  const label = (e: Entry) => {
-    if (e.kind === "index") return `index ${e.name} on ${e.table}`;
-    if (e.kind === "trigger") return `trigger ${e.name} on ${e.table}`;
-    return e.name;
-  };
-  const columnLabel = (c: Entry["columns"][number]) =>
-    [
-      c.name,
-      c.type,
-      c.primaryKey > 0 ? "PRIMARY KEY" : "",
-      c.notNull ? "NOT NULL" : "",
-      c.default !== null ? `DEFAULT ${c.default}` : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
-  return {
-    label: entries.length ? "main" : "main (no tables yet)",
-    kind: "database",
-    children: entries.map((e) => ({
-      label: label(e),
-      kind: e.kind,
-      range: rangeAt(starts, e.start, e.end),
-      children: e.columns.map((c) => ({
-        label: columnLabel(c),
-        kind: "column",
-        range: rangeAt(starts, e.start, e.end),
-      })),
-    })),
-  };
-}
 
 function start(sql: Sql, config: Config) {
   serve({
@@ -167,14 +137,7 @@ function start(sql: Sql, config: Config) {
         if (!printed) print([text("stdout", "ok", rangeAt(starts, 0, source.length))]);
         return status;
       },
-      schema: ({ document }) => {
-        const analysis = analyze(sql, document.text);
-        const item: Item = {
-          kind: TREE,
-          data: treeOf([...analysis.schema.values()], lineStarts(document.text)),
-        };
-        return { status: "ok", items: [item] };
-      },
+      schema: ({ document }) => schemaOutput(analyze(sql, document.text)),
     },
   });
 }
