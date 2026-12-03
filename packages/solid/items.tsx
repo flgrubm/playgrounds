@@ -41,6 +41,8 @@ export interface Linker {
   show(ranges: readonly Range[], scroll?: boolean): void;
   /** The document position under the pointer in the editor, if any. */
   hovered(): { line: number; character: number } | undefined;
+  /** Lines of the document before the reader's code: places are shown from the code (D49). */
+  lineOffset?(): number;
 }
 
 /**
@@ -271,6 +273,12 @@ export function TableItem(props: { data: Data<"application/vnd.playground.table+
 
 const SEVERITY = ["", "error", "warning", "info", "hint"] as const;
 
+/** A place as the reader counts lines: from the code, or "prelude" before it (D49). */
+function place(at: { line: number; character: number }, linker: Linker | undefined): string {
+  const line = at.line + 1 - (linker?.lineOffset?.() ?? 0);
+  return line > 0 ? `${line}:${at.character + 1}` : "prelude";
+}
+
 /** Diagnostics, each linked to its range of the document. */
 export function DiagnosticsItem(props: { data: Diagnostic[]; linker?: Linker | undefined }) {
   return (
@@ -278,9 +286,7 @@ export function DiagnosticsItem(props: { data: Diagnostic[]; linker?: Linker | u
       <For each={props.data}>
         {(d) => (
           <li class={`pg-severity-${SEVERITY[d.severity ?? 1]}`} {...linkTo(props.linker, d.range)}>
-            <span class="pg-place">
-              {d.range.start.line + 1}:{d.range.start.character + 1}
-            </span>{" "}
+            <span class="pg-place">{place(d.range.start, props.linker)}</span>{" "}
             <span class="pg-message">{d.message}</span>
           </li>
         )}

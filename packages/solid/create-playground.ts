@@ -90,6 +90,13 @@ export interface PlaygroundOptions {
    * edits never replace it.
    */
   authoritative?: boolean;
+  /**
+   * Code before the reader's that the package sees, so the editor knows what
+   * it defines (D49): the prelude folded and shown on request, the setup
+   * never shown. Neither is part of the code a page reads, stores or shares.
+   */
+  prelude?: string;
+  setup?: string;
   /** Each local change to the text (the reader's typing, Reset), not a remote one. */
   onChange?: (changes: TextChange[], text: string) => void;
   /** Each output's items while a run streams, and once more when it ends. */
@@ -147,6 +154,8 @@ export interface Playground {
   link(ranges: readonly Range[], scroll?: boolean): void;
   /** The document position under the pointer in the editor, if any. */
   hovered: () => Position | undefined;
+  /** Lines of the document before the reader's code (the setup and prelude, D49). */
+  lineOffset(): number;
 }
 
 let next = 0;
@@ -343,6 +352,14 @@ export function createPlayground(options: PlaygroundOptions): Playground {
     editor = createEditor({
       host,
       doc: initial,
+      ...(options.prelude || options.setup
+        ? {
+            prefix: {
+              ...(options.setup ? { setup: options.setup } : {}),
+              ...(options.prelude ? { prelude: options.prelude } : {}),
+            },
+          }
+        : {}),
       highlighter: l.highlighter,
       language: l.grammar,
       readOnly: options.readOnly ?? false,
@@ -441,10 +458,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
       if (l && l.engine.state.kind === "ready") await l.engine.reset().catch(() => {});
       setItems({});
       setStatus({});
-      if (editor && editor.text() !== options.code)
-        editor.view.dispatch({
-          changes: { from: 0, to: editor.view.state.doc.length, insert: options.code },
-        });
+      editor?.setText(options.code);
       if (options.storage && options.storageKey) await options.storage.delete(options.storageKey);
     },
     shareLink: async () => {
@@ -500,6 +514,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
     inert: (item) => seeded.has(item),
     link: (ranges, scroll) => editor?.link(ranges, scroll),
     hovered,
+    lineOffset: () => editor?.prefixLines ?? 0,
   };
   return playground;
 }

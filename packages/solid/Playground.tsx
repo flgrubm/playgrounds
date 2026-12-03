@@ -36,8 +36,11 @@ export interface PlaygroundProps {
   storage?: Storage;
   storageKey?: string;
   shareId?: string;
-  /** For a host with a shared document (D37): see `PlaygroundOptions`. */
+  /** For a host with a shared document (D38): see `PlaygroundOptions`. */
   authoritative?: boolean;
+  /** Code before the reader's (D49): see `PlaygroundOptions`. */
+  prelude?: string;
+  setup?: string;
   onChange?: (changes: TextChange[], text: string) => void;
   onItems?: (event: ItemsEvent) => void;
   /** Receives the playground's state and methods, once, as it is made. */
@@ -73,6 +76,8 @@ export function Playground(props: PlaygroundProps) {
     ...(props.storageKey ? { storageKey: props.storageKey } : {}),
     ...(props.shareId ? { shareId: props.shareId } : {}),
     ...(props.authoritative ? { authoritative: true } : {}),
+    ...(props.prelude ? { prelude: props.prelude } : {}),
+    ...(props.setup ? { setup: props.setup } : {}),
     ...(props.onChange ? { onChange: props.onChange } : {}),
     ...(props.onItems ? { onItems: props.onItems } : {}),
   });

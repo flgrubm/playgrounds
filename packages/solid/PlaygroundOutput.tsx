@@ -43,6 +43,7 @@ export function PlaygroundOutput(props: PlaygroundOutputProps) {
   const linker: Linker = {
     show: (ranges, scroll) => pg().link(ranges, scroll),
     hovered: () => pg().hovered(),
+    lineOffset: () => pg().lineOffset(),
   };
 
   createEffect(() => {
