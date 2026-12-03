@@ -36,7 +36,11 @@
  *                             after: replaces the text as a remote change
  *   el.applyChanges(changes)  another writer's `{ from, to, insert }[]`, as remote changes
  *   el.seed(output, items)    shows stored items (queued until the package loads)
- *   el.run(output?)           runs as if the reader pressed Run
+ *   el.run(output?, args?)    runs as if the reader pressed Run; `args`, the page's
+ *                             parameters (a seed, a count), go to the package (D52)
+ *   el.mark(ranges | null, { scroll? })
+ *                             marks document ranges in the editor and every output
+ *                             until the next call, as hover does but kept (D52)
  *
  * and, for any page (D41):
  *
@@ -50,6 +54,9 @@
  *   playground-change   { changes, text }: a local edit
  *   playground-items    { output, items, final, trigger, code, status? }
  *   playground-state    { state, error? }
+ *   playground-link     { ranges, origin }: the ranges linked now, from a hovered
+ *                       part of an output ("hover") or the page's marks ("mark"),
+ *                       null when none (D52)
  *
  * Child templates, whose text is no part of the code (`textContent` skips it):
  *
@@ -60,7 +67,7 @@
  *   <template data-outputs>{…}</template> outputs computed at build time (`precompute`,
  *                                         D41): shown at once, inert, until a run here
  */
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createSignal, on, onCleanup } from "solid-js";
 import { render } from "solid-js/web";
 import { applyTextChanges, type TextChange } from "../core/changes.ts";
 import { dedent } from "../core/dedent.ts";
@@ -68,7 +75,7 @@ import type { Keymap } from "../core/editor.ts";
 import { graphDataSvg } from "../core/graph.ts";
 import { type Registry, registry as registryAt } from "../core/registry.ts";
 import { browserStorage } from "../core/storage.ts";
-import type { Item, KindData, OutputDecl } from "../protocol/index.ts";
+import type { Item, KindData, OutputDecl, Range } from "../protocol/index.ts";
 import type {
   ItemsEvent,
   OutputStatus,
@@ -107,6 +114,12 @@ export interface ItemsDetail extends Omit<ItemsEvent, "items"> {
   items: ItemWithSvg[];
 }
 
+/** `playground-link`'s detail: the ranges linked now, null when none (D52). */
+export interface LinkDetail {
+  ranges: Range[] | null;
+  origin: "hover" | "mark";
+}
+
 /** `playground-state`'s detail: the language's engine, as this playground sees it. */
 export interface StateDetail {
   state: "idle" | "loading" | "ready" | "failed";
@@ -143,6 +156,8 @@ export class CodePlayground extends HTMLElement {
   #code: string | undefined;
   #playground: PlaygroundState | undefined;
   #seeds: [string, readonly unknown[]][] = [];
+  /** Marks the page set before the playground existed (D52). */
+  #marks: { ranges: readonly Range[] | null; options: { scroll?: boolean } } | undefined;
   #waiting: ((p: PlaygroundState) => void)[] = [];
   /** `playground-items` events go out in order, each after its graphs are drawn. */
   #events: Promise<void> = Promise.resolve();
@@ -178,11 +193,22 @@ export class CodePlayground extends HTMLElement {
    * Runs an output (default `run`) as the reader's Run would; resolves when
    * it ends, after its final `playground-items` event.
    */
-  async run(output?: string): Promise<void> {
+  async run(output?: string, args?: unknown): Promise<void> {
     const playground =
       this.#playground ?? (await new Promise<PlaygroundState>((r) => this.#waiting.push(r)));
-    await playground.run(output, undefined, "user");
+    await playground.run(output, undefined, "user", args);
     await this.#events;
+  }
+
+  /**
+   * Marks document ranges (positions in the document the package sees, as
+   * items' `source` gives them) in the editor and every output, until the
+   * next call; null clears them. With `scroll`, the editor scrolls the first
+   * into view without taking focus (D52).
+   */
+  mark(ranges: readonly Range[] | null, options: { scroll?: boolean } = {}): void {
+    if (this.#playground) this.#playground.mark(ranges, options);
+    else this.#marks = { ranges, options };
   }
 
   /** As the Reset button: the original code, the stored edits forgotten, the outputs cleared. */
@@ -236,6 +262,18 @@ export class CodePlayground extends HTMLElement {
       last = key;
       this.#fire("playground-state", detail);
     });
+    // The ranges linked now, for page chrome outside the outputs (D52).
+    const linkEvent = (origin: "hover" | "mark", ranges: readonly Range[]) =>
+      this.#fire("playground-link", {
+        ranges: ranges.length > 0 ? [...ranges] : null,
+        origin,
+      } satisfies LinkDetail);
+    createEffect(on(playground.linked, (ranges) => linkEvent("hover", ranges), { defer: true }));
+    createEffect(on(playground.marked, (ranges) => linkEvent("mark", ranges), { defer: true }));
+    if (this.#marks) {
+      playground.mark(this.#marks.ranges, this.#marks.options);
+      this.#marks = undefined;
+    }
   }
 
   readonly #outputs = createSignal<"tabs" | "none" | string[]>("tabs");
