@@ -71,7 +71,7 @@ export interface ProduceContext {
   args?: unknown;
   /**
    * The line (from 0) where the reader's code starts in the document, after
-   * a hidden setup and prelude (D63); 0 if the document is the code.
+   * a hidden setup and prelude (D62); 0 if the document is the code.
    */
   firstLine: number;
   /** Stream items now, as `playground/items`. */

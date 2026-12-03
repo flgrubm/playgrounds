@@ -51,7 +51,7 @@
 # tail call assigns a parameter and then reads it to compute another (`a = b;
 # b = a'), which prints a wrong answer or fails with "Cannot read properties of
 # null" (the lens libraries' optics). `run' finds it in the generated code and
-# refuses (languages/koka/jsbugs.ts, docs/plan.md D60). An exception of a
+# refuses (languages/koka/jsbugs.ts, docs/plan.md D59). An exception of a
 # `trees' program that escapes the handler that should catch it is not
 # reproduced. The examples avoid such programs.
 #

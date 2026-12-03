@@ -1,6 +1,6 @@
 /**
  * The keyboard and screen readers, a language server started by the reader's
- * first edit, and edits kept in localStorage (docs/plan.md D62): Escape, then
+ * first edit, and edits kept in localStorage (docs/plan.md D61): Escape, then
  * Tab, leaves the editor, which says so; Ctrl/⌘+I says the hover at the
  * cursor; the toolbar's status line says what happens; the server's inlay
  * hints show after their lines.

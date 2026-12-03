@@ -1,6 +1,6 @@
 /**
  * Two OCaml packages built with `mkOcamlEngine` under different ids and with
- * different libraries (docs/plan.md D63), in both toplevel variants: each sees
+ * different libraries (docs/plan.md D62), in both toplevel variants: each sees
  * its own library, in the toplevel and in Merlin, and not the other's, and
  * names its own id as the language of its answers. Nix's `ocaml-engines`
  * runs it:

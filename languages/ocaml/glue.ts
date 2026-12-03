@@ -38,7 +38,7 @@ export function start(language: string, structure = false): void {
     scope.playground.files.includes("ocaml-wasm.js") ? "ocaml-wasm.js" : "ocaml-js.js",
   );
   const toplevel = () => scope.playgroundOcaml as Toplevel;
-  // A package with an id of its own (`mkOcamlEngine { id }`, D63) names it in the toplevel.
+  // A package with an id of its own (`mkOcamlEngine { id }`, D62) names it in the toplevel.
   const languageOf = () => toplevel().language || language;
 
   serve({

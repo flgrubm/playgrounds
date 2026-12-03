@@ -74,7 +74,7 @@ export interface PlaygroundOptions {
   /** Where the playgrounds are served, when no `registry` is given (default `/playgrounds/`). */
   base?: string;
   /**
-   * Playgrounds share their language's engine only within a scope (D64): one
+   * Playgrounds share their language's engine only within a scope (D63): one
    * engine runs the code of all of them, so playgrounds whose authors do not
    * trust each other need different scopes. Ignored with `registry`.
    */
@@ -109,7 +109,7 @@ export interface PlaygroundOptions {
   prelude?: string;
   setup?: string;
   /**
-   * What starts the language's engine besides Run (D62): `run` (the default),
+   * What starts the language's engine besides Run (D61): `run` (the default),
    * the reader's first `edit`, or the editor taking `focus`. Each is the
    * reader's action (D5); the page chooses.
    */
@@ -148,7 +148,7 @@ export interface Playground {
    * manifest's order, one after another; activates first. A later call
    * supersedes it. `args` go to each. A package with no such output (one
    * that only checks) is activated. It waits for the manifest, so a press
-   * replayed before it loaded is answered (D62).
+   * replayed before it loaded is answered (D61).
    */
   runAll(origin?: Origin, args?: unknown): Promise<void>;
   /** A button an item offered. */
@@ -266,7 +266,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
   let offState: (() => void) | undefined;
   /** The owner is gone. `attach` finishes after awaits, where `onCleanup` has no owner. */
   let disposed = false;
-  // The language is held while the playground lives; its engine stops once none hold it (D64).
+  // The language is held while the playground lives; its engine stops once none hold it (D63).
   const release = !isServer && getOwner() ? reg.hold(options.language) : undefined;
   if (getOwner())
     onCleanup(() => {

@@ -6,7 +6,7 @@
  * One engine runs the code of every playground of its language in its
  * registry, and its workers keep what that code leaves in them: playgrounds
  * whose authors do not trust each other must not share one. A registry is
- * per base and scope (D64); a playground holds its language while it lives,
+ * per base and scope (D63); a playground holds its language while it lives,
  * and an engine nobody holds is stopped and dropped after a grace period.
  *
  * Layout under `base` (what the flake's `packages.playgrounds` builds):
@@ -69,7 +69,7 @@ export class Registry {
   /**
    * Holds a language while a playground lives; the function returned lets go.
    * When the last holder lets go, the language's engine is stopped (its frame
-   * and workers end) and the language dropped, after the grace period (D64).
+   * and workers end) and the language dropped, after the grace period (D63).
    */
   hold(name: string): () => void {
     clearTimeout(this.#dropping.get(name));
@@ -226,7 +226,7 @@ const registries = new Map<string, Registry>();
 /**
  * The page's registry for `base` (default `/playgrounds/`) and `scope`
  * (default none): one per pair, shared. Playgrounds share an engine only
- * within a scope (D64).
+ * within a scope (D63).
  */
 export function registry(base: string | URL = "/playgrounds/", scope = ""): Registry {
   const key = `${String(base)}\u0000${scope}`;

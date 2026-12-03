@@ -421,7 +421,7 @@ export interface Editor {
   destroy(): void;
 }
 
-/** What a screen reader hears about the editor's keys: Tab indents, and does not trap (D62). */
+/** What a screen reader hears about the editor's keys: Tab indents, and does not trap (D61). */
 function keysDescription(run: boolean): string {
   const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "Command" : "Control";
   return [

@@ -1,7 +1,7 @@
 /**
  * A corpus of typical beginners' errors (fixtures/messages/*.ml), each given to
  * Merlin and to the toplevel, and what each says set side by side
- * (docs/plan.md D63). The table is the result: where Merlin's message and the
+ * (docs/plan.md D62). The table is the result: where Merlin's message and the
  * toplevel's differ, a page that shows both (the editor's underline and the
  * output) shows two wordings. The check fails only if a program is accepted by
  * neither (the corpus must be erroneous, or warn) or a session fails. Nix's

@@ -94,7 +94,7 @@ await writeFile(
   ].join("\n"),
 );
 
-// The keyboard, screen readers, a start on the first edit, localStorage (D62).
+// The keyboard, screen readers, a start on the first edit, localStorage (D61).
 await writeFile(
   join(out, "access.html"),
   [
@@ -113,7 +113,7 @@ await writeFile(
   ].join("\n"),
 );
 
-// Scopes: playgrounds share an engine only within one (D64).
+// Scopes: playgrounds share an engine only within one (D63).
 await writeFile(
   join(out, "scope.html"),
   [

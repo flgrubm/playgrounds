@@ -1,5 +1,5 @@
 /**
- * The harness for a site's cells and exercises (docs/plan.md D61): runs them
+ * The harness for a site's cells and exercises (docs/plan.md D60): runs them
  * on a built language package under Node.js, in every worker variant, with
  * the package's own workers (the conformance kit's host), and reports what
  * fails.

@@ -1,4 +1,4 @@
-# The Haskell language package (languages/haskell, docs/plan.md D15, D26, D59):
+# The Haskell language package (languages/haskell, docs/plan.md D15, D26, D58):
 #
 #   packages.haskell          the package directory: manifest.json, the worker,
 #                             GHC 9.14 as WebAssembly (the GHC API, its

@@ -1,5 +1,5 @@
 /**
- * LSP inlay hints in the editor (docs/plan.md D62): after edits, ask the
+ * LSP inlay hints in the editor (docs/plan.md D61): after edits, ask the
  * server for `textDocument/inlayHint` over the whole document and show each
  * hint as quiet text at its place, such as a value's type after its
  * definition. `@codemirror/lsp-client` has no inlay hints; this is an

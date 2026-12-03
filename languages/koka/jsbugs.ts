@@ -1,6 +1,6 @@
 /**
  * Known bugs of Koka's JavaScript backend on the pinned commit (docs/plan.md
- * D60), found in the JavaScript it generates. Pure, so that the unit tests
+ * D59), found in the JavaScript it generates. Pure, so that the unit tests
  * need no compiler.
  *
  * A self tail call becomes a loop that assigns the new arguments to the

@@ -175,7 +175,7 @@ export interface WebStorageOptions {
 }
 
 /**
- * localStorage, or any Web Storage, in a site's own keys and format (D62):
+ * localStorage, or any Web Storage, in a site's own keys and format (D61):
  * for a site whose readers' edits are already there. Each entry is one
  * value under `prefix + key`; its version is the time it was saved, which a
  * plain value from before has not.

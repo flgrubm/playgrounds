@@ -1,5 +1,5 @@
 /**
- * Scopes (docs/plan.md D64): one engine runs the code of every playground of
+ * Scopes (docs/plan.md D63): one engine runs the code of every playground of
  * its language in its scope, and keeps what that code leaves; playgrounds in
  * another scope have an engine of their own.
  */

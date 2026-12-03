@@ -32,8 +32,8 @@ with or without a framework; Solid and Astro get integrations of their own.
   Chromium, Firefox and WebKit.
 - Done: the OCaml package (`languages/ocaml`, `modules/languages/ocaml.nix`, D22): a
   wasm_of_ocaml toplevel with a js_of_ocaml fallback, Merlin, Check and QCheck;
-  `lib.mkOcamlEngine` (several engines on a site, D63); its Node checks and `tests/ocaml.spec.ts`;
-  a time limit per phrase and per check, inlay hints, the reader's first line (D63).
+  `lib.mkOcamlEngine` (several engines on a site, D62); its Node checks and `tests/ocaml.spec.ts`;
+  a time limit per phrase and per check, inlay hints, the reader's first line (D62).
 - Done: the Koka package (`languages/koka`, `modules/languages/koka.nix`, D23): compiler and
   reactor language server, built by GHC's WebAssembly backend; run, diagnostics, hover and
   completion in all three browsers.
@@ -111,6 +111,13 @@ with or without a framework; Solid and Astro get integrations of their own.
 - Done: Solid 2 for the Solid front end, the element and the consuming site, written to its idioms (D55).
 - Done: Run fills every output that runs on Run; the logics' verdict, proof and countermodel
   in panes of their own (D56).
+- Done, for a learning site moving its cells and exercises here: a time limit per step
+  (`playground/progress`, D57); Haskell local packages, a Compile output, the native GHC
+  (D58); Koka's fip warnings, a Compile output, wrong JavaScript refused (D59); a harness for
+  a site's cells and exercises, Check as a findlib package (D60); no Tab trap, screen
+  readers, inlay hints, a start on the first edit, localStorage (D61); several OCaml engines,
+  lines from the reader's code, Merlin's inlay hints (D62); scopes, and engines that end
+  (D63).
 - Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules

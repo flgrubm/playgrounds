@@ -44,7 +44,7 @@ describe("the registry", () => {
     );
   });
 
-  it("stops and drops an engine nobody holds, after the grace period (D64)", async () => {
+  it("stops and drops an engine nobody holds, after the grace period (D63)", async () => {
     serve(grammar);
     const registry = new Registry("https://example.test/pg/", { releaseAfterMs: 20 });
     const first = await registry.language("toy");

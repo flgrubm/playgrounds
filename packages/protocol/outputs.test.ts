@@ -97,7 +97,7 @@ describe("items", () => {
 describe("produce params", () => {
   const base = { output: "run", textDocument: { uri: "playground:///a.ml" }, trigger: "run" };
 
-  it("takes a firstLine that is a line number, and refuses others (D63)", () => {
+  it("takes a firstLine that is a line number, and refuses others (D62)", () => {
     expect(is(produceParams, base)).toBe(true);
     expect(is(produceParams, { ...base, firstLine: 0 })).toBe(true);
     expect(is(produceParams, { ...base, firstLine: 12 })).toBe(true);

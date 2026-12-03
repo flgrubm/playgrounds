@@ -28,7 +28,7 @@ language below work, tested in Chromium, Firefox and WebKit (`docs/plan.md` §6)
 |---|---|---|---|
 | OCaml | wasm_of_ocaml toplevel (js_of_ocaml fallback), with Check and QCheck | Merlin | built (`nix build .#ocaml`: toplevel 1.9 MB (1.0 MB for the fallback) and Merlin 3.0 MB, 4.9 MB in all, 4.0 MB for the fallback) |
 | OxCaml | wasm_of_ocaml toplevel (js_of_ocaml fallback), from OxCaml's opam repository | Merlin, with modes | built (`nix build .#oxcaml`: 6.7 MB, 5.4 MB for the fallback) |
-| Koka | Koka 3.3.0 (`dev` commit `2d0d6f4`; the compiler on GHC's WebAssembly backend, run as JavaScript; a `compile` output with the compiler's own messages; `fip`/`fbip` warnings; Run refuses programs the JavaScript backend miscompiles, D60) | Koka's language server, rebuilt to need no SharedArrayBuffer | built (`nix build .#koka`: 5.6 MB) |
+| Koka | Koka 3.3.0 (`dev` commit `2d0d6f4`; the compiler on GHC's WebAssembly backend, run as JavaScript; a `compile` output with the compiler's own messages; `fip`/`fbip` warnings; Run refuses programs the JavaScript backend miscompiles, D59) | Koka's language server, rebuilt to need no SharedArrayBuffer | built (`nix build .#koka`: 5.6 MB) |
 | JavaScript, TypeScript | TypeScript 6.0.3's `transpileModule`, then the program imported from a `blob:` URL | TypeScript's language service | built (`nix build .#typescript`, `.#javascript`: 1.2 MB each) |
 | Effekt | Effekt's compiler (Scala.js) | Effekt's language server | built (`nix build .#effekt`: 0.5 MB) |
 | Python | Pyodide 314.0.8 (CPython 3.14), the standard library | ty, Astral's type checker, built to WebAssembly | built (`nix build .#python`: 12 MB) |
@@ -96,7 +96,7 @@ On a page:
 
 Playgrounds of one language share an engine, which runs all their code and keeps what it
 leaves: give playgrounds whose authors do not trust each other different `scope` attributes
-(any string), and each scope gets an engine of its own (docs/plan.md D64). An engine ends 30 s
+(any string), and each scope gets an engine of its own (docs/plan.md D63). An engine ends 30 s
 after its last playground leaves the page.
 
 It fits any width down to 320 px and is sized for touch. Add `keymap="vim"` for Vim's key

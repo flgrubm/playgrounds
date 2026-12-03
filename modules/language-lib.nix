@@ -15,7 +15,7 @@
 #   lib.checkExercises pkgs { package, src }
 #       A derivation that runs a site's cells and exercises under `src' on
 #       `package' in every worker variant and fails if one does not behave
-#       (packages/conformance/exercises.ts, docs/plan.md D61, docs/guide.md).
+#       (packages/conformance/exercises.ts, docs/plan.md D60, docs/guide.md).
 #
 # `flake.lib' is declared here as an attribute set that every module may add
 # to (languages/*.nix add lib.mkOcamlEngine and the like).

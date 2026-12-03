@@ -88,7 +88,7 @@ describe("serve", () => {
     expect(seen).toEqual([{ seed: 7, runs: 1000 }, undefined]);
   });
 
-  it("hands a produce request's firstLine to the output, 0 when it has none (D63)", async () => {
+  it("hands a produce request's firstLine to the output, 0 when it has none (D62)", async () => {
     const seen: number[] = [];
     let receive: (text: string) => void = () => {};
     serve(

@@ -784,7 +784,7 @@ Built from a pinned commit of Koka's `dev` branch and GHC 9.12.4's WebAssembly b
   (`checks.koka-examples`) runs all four, the error one against its diagnostics.
 - **Known limits.** Koka's JavaScript backend on this commit gets some programs wrong
   (the lens library's `compose`; an exception of a `trees` program escapes its handler);
-  the examples avoid them. D60 found a cause (a self tail call that reads a parameter after
+  the examples avoid them. D59 found a cause (a self tail call that reads a parameter after
   assigning it) and makes Run refuse such programs. A compile cannot be interrupted: the
   host's timeout restarts the worker. The server completes from the last module that compiled.
 - **`mkKokaEngine pkgs { modules = { "my/lib" = ./lib.kk; }; }`** adds modules to import,
@@ -2501,76 +2501,7 @@ may take longer in all. The host timed the whole request.
 - `serve()` gives a handler `step(name)`; the protocol stays version 1 (an additive
   notification that older hosts ignore).
 
-### D62. For a learning site: the keyboard, screen readers, the first edit, localStorage (2026-12-03)
-A learning site moving its cells and exercises here asked for these; the author approved the
-reasonable ones.
-
-- **No Tab trap (WCAG 2.1.2).** Tab indents; Escape, then Tab (or Shift+Tab), moves focus out
-  of the editor (CodeMirror's `temporarilySetTabFocusMode`, bound after completion's own
-  Escape). The editor's accessible description says so (`aria-describedby`).
-- **Screen readers.** Ctrl/⌘+I asks the language server for the hover at the cursor and says
-  it in a live region inside the editor. The toolbar has a `role="status"` line: loading,
-  running, and how a run ended. Verdicts already said "Passed:" or "Failed:" in text.
-- **Inlay hints.** The editor asks a server that offers `inlayHintProvider` for
-  `textDocument/inlayHint` after edits and shows each label after its place, quiet and hidden
-  from screen readers (hover and Ctrl/⌘+I carry the same). `@codemirror/lsp-client` has none;
-  `core/inlay-hints.ts` is an `LSPClientExtension`, as semantic tokens are.
-- **The engine on the first edit or focus:** `start="edit"` or `start="focus"` on the element
-  (`start` on `<Playground>`), off by default. Either is the reader's action, so D5 holds; a
-  page chooses it knowing the download it starts.
-- **localStorage:** `webStorage({ store?, prefix, read?, write?, renamed? })` keeps programs in
-  a Web Storage under a site's own keys and format, and moves an entry from a renamed key the
-  first time it is read; `storage="local"` on the element. IndexedDB (`browserStorage`) stays
-  the default.
-- **A Run pressed before an island hydrates** is answered: Solid replays the click once the
-  island hydrates, and Run now waits for the manifest instead of taking a package not yet
-  loaded for one that only checks. (A later island that `@astrojs/solid-js` 8 renders over
-  instead of hydrating loses the press: D55.)
-- **Exercises** need no new element API: `<template data-setup>`, `data-prelude` and
-  `data-tests` exist (D49, D22); README shows an exercise. The protocol's `context` files of
-  role prelude or setup reach runs only; the setup and prelude options put them in the
-  document, where the language server sees them too.
-- **Rust stays check-only.** rustc cannot run in a browser (it needs threads), and
-  rust-analyzer's words are not rustc's; a site that quotes rustc keeps its compiled examples.
-  A compile output with the compiler's own text exists for Haskell (D59) and Koka (D60).
-
-### D61. A harness for a site's cells and exercises; the Check library as a findlib package (2026-12-03)
-A learning site moving its OCaml cells and exercises here wanted the guarantees its own flake
-checks gave: every cell runs clean, every exercise template compiles and fails every check,
-every solution passes, in the reader's toplevel, both variants.
-
-- **The harness** is `packages/conformance/exercises.ts` (`checkExercises(package, dir)`,
-  and a CLI of the same path), generic over packages. It starts the package's workers under
-  Node with the kit's host, as `precompute` does, once per worker variant (variant i of every
-  worker, as the kit chooses; one whose probes Node lacks is skipped with a note), and opens
-  each document through the protocol, one fresh run per request.
-- **Layout.** A file with one of the manifest's extensions is a cell. A directory holding
-  `template.<ext>`, `solution.<ext>` or `tests.<ext>` is an exercise, with optional
-  `setup.<ext>` and `prelude.<ext>`; its files belong to it, so nothing inside is a cell. A
-  missing template, solution or tests file fails. A directory with nothing found fails.
-- **Rules.** A cell: every output that runs on Run answers `ok` and shows no diagnostic of
-  severity error or warning. A template: the `check` output (the id is an option) answers
-  `ok`, which is how the OCaml package says the document compiled (a compile error is status
-  `error`, with its verdict "A check could not run"), and every verdict fails. A solution:
-  every verdict passes, with at least one. Setup and prelude are put at the start of the
-  document by `withPrefix` (D49); the tests are a `context` file of role `tests`.
-- **Nix:** `lib.checkExercises pkgs { package; src; }` (`modules/language-lib.nix`, beside
-  `checkLanguage`). It is a `lib` function, not an option of `flakeModules.default`, which
-  carries no `lib` functions. The npm package exports `playgrounds/exercises`, as it does
-  `playgrounds/precompute` (D35), since both use the kit's Node host.
-- **Tested** by `checks.ocaml-exercises` (a cell and an exercise whose template fails and
-  solution passes, in `languages/ocaml/fixtures/exercises/ok`), `checks.ocaml-exercises-catch`
-  (the harness must fail, naming the template, on an exercise whose template passes), and
-  Vitest tests of the judging and the discovery. `findings.ts` holds what the kit and the
-  harness share, so the harness does not load the kit's highlighter.
-- **The Check library** is the findlib package `playground-check` (module `Check`):
-  `languages/ocaml/dune-project` declares it and `check/dune` gives the library its public
-  name (so the project is named `playground-check`, as dune wants for one package).
-  `lib.ocamlCheck pkgs` builds it with `pkgs.ocamlPackages.buildDunePackage`, and
-  `packages.ocaml-check` is that for this flake's nixpkgs, so a site's native runs have the
-  API its tests use in the browser. `checks.ocaml-check-native` links a program to it.
-
-### D59. Haskell: local packages, a Compile output, the compiler's version (2026-12-03)
+### D58. Haskell: local packages, a Compile output, the compiler's version (2026-12-03)
 Asked for by a learning site that builds GHC programs with nixpkgs and quotes the compiler's
 words in its texts. Extends D26.
 
@@ -2612,31 +2543,8 @@ words in its texts. Extends D26.
   `packages.haskell-ghc` for a site's native checks. `haskell-compile` fails if the
   WebAssembly compiler's version does not start with the native one's, and if the manifest
   names another.
-- **Numbering:** D59; the integrator may renumber.
 
-### D64. Scopes, and engines that end (2026-12-03)
-Reported by a host whose readers open playgrounds written by other people: the registry kept
-one engine per language and base for the whole tab, and its workers keep what a block's
-code leaves in them (a listener on the worker's prototype, a changed `Object.prototype`,
-Pyodide's `from js import self`). A block could then see the code of every later playground
-of its language, and write it where its author can read it.
-
-- **The threat, stated:** one engine runs the code of every playground of its language in its
-  scope, and the language server sees all their documents. Playgrounds whose authors do not
-  trust each other must not share a scope. The sandbox (D5, D6) keeps code from the page, its
-  origin and the network; it does not keep two playgrounds of one engine apart.
-- **`scope`:** an attribute of `<code-playground>`, a prop of `<Playground>`, an option of
-  `createPlayground()`; any string. Playgrounds share an engine only when language, base and
-  scope are all equal (`registry(base, scope)`). Without it, nothing changes.
-- **Engines end:** a playground holds its language while it lives (`Registry.hold`); when the
-  last one goes, the engine is stopped (its frame and workers end) and the language dropped,
-  after 30 s, so that a redraw that attaches the element again keeps it.
-- **Why not a fresh worker per run:** every Run would pay the runtime's start (the OCaml
-  toplevel about a second, GHC three, Pyodide more), and the language server would still see
-  every document. A scope is the boundary that holds for both; a host that wants a fresh
-  engine per text gives each text its own scope.
-
-### D60. Koka: its version, fip diagnostics, a compile output, wrong JavaScript refused (2026-12-03)
+### D59. Koka: its version, fip diagnostics, a compile output, wrong JavaScript refused (2026-12-03)
 A learning site that compiles Koka natively (3.2.9, C backend), quotes the compiler's words
 and teaches `fip`/`fbip` asked for these.
 
@@ -2704,7 +2612,76 @@ and teaches `fip`/`fbip` asked for these.
   tail-call bug (`rbtree-fbip`, `interleave`, `swap-loop`), where the check wants Run to
   refuse. `jsbugs.test.ts` tests the detector.
 
-### D63. OCaml for a learning site (2026-12-03)
+### D60. A harness for a site's cells and exercises; the Check library as a findlib package (2026-12-03)
+A learning site moving its OCaml cells and exercises here wanted the guarantees its own flake
+checks gave: every cell runs clean, every exercise template compiles and fails every check,
+every solution passes, in the reader's toplevel, both variants.
+
+- **The harness** is `packages/conformance/exercises.ts` (`checkExercises(package, dir)`,
+  and a CLI of the same path), generic over packages. It starts the package's workers under
+  Node with the kit's host, as `precompute` does, once per worker variant (variant i of every
+  worker, as the kit chooses; one whose probes Node lacks is skipped with a note), and opens
+  each document through the protocol, one fresh run per request.
+- **Layout.** A file with one of the manifest's extensions is a cell. A directory holding
+  `template.<ext>`, `solution.<ext>` or `tests.<ext>` is an exercise, with optional
+  `setup.<ext>` and `prelude.<ext>`; its files belong to it, so nothing inside is a cell. A
+  missing template, solution or tests file fails. A directory with nothing found fails.
+- **Rules.** A cell: every output that runs on Run answers `ok` and shows no diagnostic of
+  severity error or warning. A template: the `check` output (the id is an option) answers
+  `ok`, which is how the OCaml package says the document compiled (a compile error is status
+  `error`, with its verdict "A check could not run"), and every verdict fails. A solution:
+  every verdict passes, with at least one. Setup and prelude are put at the start of the
+  document by `withPrefix` (D49); the tests are a `context` file of role `tests`.
+- **Nix:** `lib.checkExercises pkgs { package; src; }` (`modules/language-lib.nix`, beside
+  `checkLanguage`). It is a `lib` function, not an option of `flakeModules.default`, which
+  carries no `lib` functions. The npm package exports `playgrounds/exercises`, as it does
+  `playgrounds/precompute` (D35), since both use the kit's Node host.
+- **Tested** by `checks.ocaml-exercises` (a cell and an exercise whose template fails and
+  solution passes, in `languages/ocaml/fixtures/exercises/ok`), `checks.ocaml-exercises-catch`
+  (the harness must fail, naming the template, on an exercise whose template passes), and
+  Vitest tests of the judging and the discovery. `findings.ts` holds what the kit and the
+  harness share, so the harness does not load the kit's highlighter.
+- **The Check library** is the findlib package `playground-check` (module `Check`):
+  `languages/ocaml/dune-project` declares it and `check/dune` gives the library its public
+  name (so the project is named `playground-check`, as dune wants for one package).
+  `lib.ocamlCheck pkgs` builds it with `pkgs.ocamlPackages.buildDunePackage`, and
+  `packages.ocaml-check` is that for this flake's nixpkgs, so a site's native runs have the
+  API its tests use in the browser. `checks.ocaml-check-native` links a program to it.
+
+### D61. For a learning site: the keyboard, screen readers, the first edit, localStorage (2026-12-03)
+A learning site moving its cells and exercises here asked for these; the author approved the
+reasonable ones.
+
+- **No Tab trap (WCAG 2.1.2).** Tab indents; Escape, then Tab (or Shift+Tab), moves focus out
+  of the editor (CodeMirror's `temporarilySetTabFocusMode`, bound after completion's own
+  Escape). The editor's accessible description says so (`aria-describedby`).
+- **Screen readers.** Ctrl/⌘+I asks the language server for the hover at the cursor and says
+  it in a live region inside the editor. The toolbar has a `role="status"` line: loading,
+  running, and how a run ended. Verdicts already said "Passed:" or "Failed:" in text.
+- **Inlay hints.** The editor asks a server that offers `inlayHintProvider` for
+  `textDocument/inlayHint` after edits and shows each label after its place, quiet and hidden
+  from screen readers (hover and Ctrl/⌘+I carry the same). `@codemirror/lsp-client` has none;
+  `core/inlay-hints.ts` is an `LSPClientExtension`, as semantic tokens are.
+- **The engine on the first edit or focus:** `start="edit"` or `start="focus"` on the element
+  (`start` on `<Playground>`), off by default. Either is the reader's action, so D5 holds; a
+  page chooses it knowing the download it starts.
+- **localStorage:** `webStorage({ store?, prefix, read?, write?, renamed? })` keeps programs in
+  a Web Storage under a site's own keys and format, and moves an entry from a renamed key the
+  first time it is read; `storage="local"` on the element. IndexedDB (`browserStorage`) stays
+  the default.
+- **A Run pressed before an island hydrates** is answered: Solid replays the click once the
+  island hydrates, and Run now waits for the manifest instead of taking a package not yet
+  loaded for one that only checks. (A later island that `@astrojs/solid-js` 8 renders over
+  instead of hydrating loses the press: D55.)
+- **Exercises** need no new element API: `<template data-setup>`, `data-prelude` and
+  `data-tests` exist (D49, D22); README shows an exercise. The protocol's `context` files of
+  role prelude or setup reach runs only; the setup and prelude options put them in the
+  document, where the language server sees them too.
+- **Rust stays check-only.** rustc cannot run in a browser (it needs threads), and
+  rust-analyzer's words are not rustc's; a site that quotes rustc keeps its compiled examples.
+  A compile output with the compiler's own text exists for Haskell (D58) and Koka (D59).
+
+### D62. OCaml for a learning site (2026-12-03)
 Asked for by a learning site that moves its OCaml cells and exercises onto the OCaml package.
 
 - **A time limit per phrase.** The toplevel announces each phrase before it runs (D57:
@@ -2735,9 +2712,8 @@ Asked for by a learning site that moves its OCaml cells and exercises onto the O
   that the reader's first line is line 1: the compiler's own numbers (`Assert_failure ("", 2,
   9)`) and the step names count from the reader's code. Ranges stay the document's, as D49
   says: the glue adds `firstLine` back. Merlin needs nothing: it sees the prefix in the
-  document. Not covered: the build-time step (`packages/build/precompute.ts`) does not send
-  `firstLine`, so a precomputed output counts the hidden lines; OxCaml's Merlin words a
-  sub-message's place as "Line n" in the document's lines.
+  document. The build-time step (`packages/build/precompute.ts`) sends `firstLine` too. Not
+  covered: OxCaml's Merlin words a sub-message's place as "Line n" in the document's lines.
 - **D22 corrected.** The setup and prelude reach Merlin through the document (D49); `context`
   files of those roles reach runs only.
 - **Verdicts carry the detail** (N8). A failed check's detail already arrives as the verdict's
@@ -2764,6 +2740,28 @@ Asked for by a learning site that moves its OCaml cells and exercises onto the O
   (JavaScript variant), Merlin 2.96 MB (script 0.47 MB, interface packs 2.49 MB); the README's
   OCaml row lists them apart. Merlin loading on demand needs the engine's support, which is not
   built.
+
+### D63. Scopes, and engines that end (2026-12-03)
+Reported by a host whose readers open playgrounds written by other people: the registry kept
+one engine per language and base for the whole tab, and its workers keep what a block's
+code leaves in them (a listener on the worker's prototype, a changed `Object.prototype`,
+Pyodide's `from js import self`). A block could then see the code of every later playground
+of its language, and write it where its author can read it.
+
+- **The threat, stated:** one engine runs the code of every playground of its language in its
+  scope, and the language server sees all their documents. Playgrounds whose authors do not
+  trust each other must not share a scope. The sandbox (D5, D6) keeps code from the page, its
+  origin and the network; it does not keep two playgrounds of one engine apart.
+- **`scope`:** an attribute of `<code-playground>`, a prop of `<Playground>`, an option of
+  `createPlayground()`; any string. Playgrounds share an engine only when language, base and
+  scope are all equal (`registry(base, scope)`). Without it, nothing changes.
+- **Engines end:** a playground holds its language while it lives (`Registry.hold`); when the
+  last one goes, the engine is stopped (its frame and workers end) and the language dropped,
+  after 30 s, so that a redraw that attaches the element again keeps it.
+- **Why not a fresh worker per run:** every Run would pay the runtime's start (the OCaml
+  toplevel about a second, GHC three, Pyodide more), and the language server would still see
+  every document. A scope is the boundary that holds for both; a host that wants a fresh
+  engine per text gives each text its own scope.
 
 ## 4. Repository layout
 

@@ -9,13 +9,13 @@
  * Attributes: `language` (a package id or alias), `base` (where the
  * packages are; default `/playgrounds/`), `scope` (playgrounds share their
  * language's engine, which runs all their code, only within a scope: give
- * playgrounds whose authors do not trust each other different scopes; D64),
+ * playgrounds whose authors do not trust each other different scopes; D63),
  * `label` (the editor's accessible
  * name), `readonly`, `keymap="vim"` (Vim's key bindings, loaded on first
  * use; changing the attribute switches them), `start="edit"` or `start="focus"`
  * (the reader's first edit, or the editor taking focus, starts the language
- * server, not only Run; D62), and `storage="browser"` (IndexedDB) or
- * `storage="local"` (localStorage, D62), which keep the reader's edits in
+ * server, not only Run; D61), and `storage="browser"` (IndexedDB) or
+ * `storage="local"` (localStorage, D61), which keep the reader's edits in
  * this browser under the page's path and the element's `id`. The `id` also names it in share links (`#pg.<id>=…`), which
  * pre-fill it. The code is the element's text, so it shows before the script
  * runs and without it. The UI lives in a shadow root with a

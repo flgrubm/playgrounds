@@ -98,7 +98,7 @@ function memory(initial: Record<string, string> = {}): WebStore & { all: Map<str
   };
 }
 
-describe("the Web Storage adapter (D62)", () => {
+describe("the Web Storage adapter (D61)", () => {
   const program: Program = { language: "ocaml", files: [{ name: "main", text: "let x = 1" }] };
 
   it("saves, lists and loads under the site's prefix, and refuses a stale save", async () => {

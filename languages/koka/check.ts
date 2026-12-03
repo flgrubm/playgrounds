@@ -227,7 +227,7 @@ for (const name of names.sort()) {
 
 // Verdicts against native Koka's.
 if (verdicts) {
-  /** Programs on which the JavaScript backend (D23, D60) differs from the C backend, and why. */
+  /** Programs on which the JavaScript backend (D23, D59) differs from the C backend, and why. */
   const KNOWN_DIFFERENCES: Record<string, string> = {
     "rbtree-fbip": "a self tail call reads a parameter after assigning it; the run refuses",
     interleave: "the same, in a call that swaps its lists; native prints [1,2,3,4,5,6]",

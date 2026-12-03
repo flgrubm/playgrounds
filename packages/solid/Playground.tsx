@@ -40,7 +40,7 @@ export interface PlaygroundProps {
   registry?: Registry;
   /** Where the playgrounds are served (default `/playgrounds/`); a string, for islands. */
   base?: string;
-  /** Playgrounds share an engine only within a scope (D64); see `PlaygroundOptions`. */
+  /** Playgrounds share an engine only within a scope (D63); see `PlaygroundOptions`. */
   scope?: string;
   class?: string;
   label?: string;
@@ -55,7 +55,7 @@ export interface PlaygroundProps {
   authoritative?: boolean;
   /** Code before the reader's (D49): see `PlaygroundOptions`. */
   prelude?: string;
-  /** What starts the engine besides Run: `edit` or `focus` (D62); see `PlaygroundOptions`. */
+  /** What starts the engine besides Run: `edit` or `focus` (D61); see `PlaygroundOptions`. */
   start?: "run" | "edit" | "focus";
   setup?: string;
   onChange?: (changes: TextChange[], text: string) => void;
@@ -133,7 +133,7 @@ export function Playground(props: PlaygroundProps) {
     const state = playground.state();
     return state.kind === "ready" ? state.fallback : undefined;
   };
-  /** What a screen reader hears of the playground's state: loading, running, how a run ended (D62). */
+  /** What a screen reader hears of the playground's state: loading, running, how a run ended (D61). */
   const said = () => {
     const name = playground.language()?.manifest.name ?? props.language;
     if (playground.state().kind === "loading") return `Loading ${name}…`;

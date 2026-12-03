@@ -1,5 +1,5 @@
 /**
- * The OCaml package's time limits (docs/plan.md D57, D63), in both toplevel
+ * The OCaml package's time limits (docs/plan.md D57, D62), in both toplevel
  * variants, through the engine under Node, which times requests as the page
  * does: a phrase runs at most `timeoutMs` (the toplevel announces each phrase
  * as a step), not the whole document; a phrase over it is a timeout that

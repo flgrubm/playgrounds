@@ -8,7 +8,7 @@
 #       `passthru.libraries', else its `pname'
 #       (without nixpkgs' `ocaml<version>-' prefix). A site that wants
 #       several OCaml engines, each with its own libraries, gives each its
-#       own `id', `name' and `aliases' (D63); the toplevel names the language
+#       own `id', `name' and `aliases' (D62); the toplevel names the language
 #       of its answers after its `id'.
 #   packages.ocaml
 #       That, with no extra library.
@@ -16,7 +16,7 @@
 #       The Check library (languages/ocaml/check) as the findlib package
 #       `playground-check' (module `Check'), built with `pkgs.ocamlPackages',
 #       for a site's native OCaml: the same Check API its exercises' tests
-#       use in the reader's toplevel (docs/plan.md D61).
+#       use in the reader's toplevel (docs/plan.md D60).
 #   checks.ocaml-conformance
 #       The conformance kit on it, with a diagnostic, a hover and a completion.
 #   checks.ocaml-examples
@@ -437,7 +437,7 @@ in
               node ${behaviourSources}/languages/ocaml/messages.check.ts ${ocaml} | tee $out
             '';
 
-        # Two engines on one site (D63): an id, a name, aliases and libraries each.
+        # Two engines on one site (D62): an id, a name, aliases and libraries each.
         ocaml-engines =
           let
             strings = mkOcamlEngine pkgs {
