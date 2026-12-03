@@ -15,8 +15,9 @@
 
 #include <emscripten.h>
 
-/* The heap the interpreter may grow to: a program that allocates without end
-   ends in an error, not in the browser's. */
+/* The heap size past which the interpreter stops asking for more. It is a soft
+   limit: a program that allocates without end is not stopped by it but by the
+   host's timeout (docs/plan.md D48). */
 #define PG_MAXIMUM_HEAP (384u * 1024 * 1024)
 
 static sexp pg_ctx = NULL;

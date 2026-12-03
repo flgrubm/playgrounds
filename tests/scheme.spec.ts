@@ -92,6 +92,32 @@ test("Scheme runs a program, expands a macro, answers hover and shows errors", a
   expect(boom.result).toContain("car: not a pair");
   expect(boom.result).toContain("application/vnd.playground.diagnostics+json");
 
+  // A malformed form fails in the interpreter's expansion: its message, and no value before it.
+  const malformed = await page.evaluate(async () => {
+    const uri = "playground:///scheme/malformed.scm";
+    window.harness.open("scheme", uri, "(let ((a)) a)\n");
+    const { streamed, result } = await window.harness.run("scheme", uri);
+    return {
+      status: result.status,
+      text: JSON.stringify(streamed),
+      result: JSON.stringify(result),
+    };
+  });
+  expect(malformed.status).toBe("error");
+  expect(malformed.result).toContain("bad let syntax");
+  expect(malformed.text).not.toContain("=>");
+
+  // `(exit #f)` ends the run with a failure status: the next form does not run.
+  const exited = await page.evaluate(async () => {
+    const uri = "playground:///scheme/exit.scm";
+    window.harness.open("scheme", uri, '(display "a")\n(exit #f)\n(display "b")\n');
+    const { streamed, result } = await window.harness.run("scheme", uri);
+    return { status: result.status, text: JSON.stringify(streamed) };
+  });
+  expect(exited.status).toBe("error");
+  expect(exited.text).toContain("a");
+  expect(exited.text).not.toContain('"b"');
+
   // Recursion without end is an error, not the end of the worker; the next
   // run is clean even after a program redefined a standard procedure.
   const deep = await page.evaluate(async () => {

@@ -88,13 +88,13 @@ async function start(config: Config): Promise<void> {
         ];
 
         // Read everything first: a program with a read error does not run.
-        const read_: { part: Part; forms: Datum[]; lines: Lines }[] = [];
+        const programs: { part: Part; forms: Datum[]; lines: Lines }[] = [];
         const failures: Item[] = [];
         const diagnostics: unknown[] = [];
         for (const part of parts) {
           const result = read(part.text);
           const lines = new Lines(part.text);
-          read_.push({ part, forms: result.forms, lines });
+          programs.push({ part, forms: result.forms, lines });
           for (const e of result.errors) {
             const where = part.editable ? "" : ` in ${part.name}`;
             failures.push(
@@ -116,7 +116,7 @@ async function start(config: Config): Promise<void> {
 
         const scheme = await take();
         scheme.call("r");
-        for (const { part, forms, lines } of read_) {
+        for (const { part, forms, lines } of programs) {
           for (const form of forms) {
             if (signal.aborted) return "error";
             const answer = scheme.call("e", part.text.slice(form.start, form.end));

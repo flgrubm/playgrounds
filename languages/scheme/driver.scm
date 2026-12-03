@@ -17,10 +17,17 @@
 ;;;   d <names> define each name as a placeholder, unless it is bound
 ;;;   x <form>  -> {"text"} the form with its macros expanded, or {"error"}
 ;;;
+;;; Errors are caught with `try` (below), not with `guard`: an exception
+;;; raised while the interpreter expands a macro, inside `eval` or `analyze`,
+;;; would otherwise escape through the interpreter's C frames and resume the
+;;; code after `eval` a second time.
+;;;
 ;;; Each program environment is made by `mutable-environment`, so a program
 ;;; that defines a name of the standard libraries shadows it for that
 ;;; environment only. `import` and `exit` are the driver's own, and the
 ;;; files a program opens are the module's in-memory ones.
+
+(import (srfi 18))
 
 (define unspecified (if #f #f))
 (define exit-tag (list 'exit))
@@ -28,6 +35,37 @@
 
 (define (program-exit . code)
   (raise (list exit-tag (if (pair? code) (car code) #t))))
+
+;; The object that was raised, from the exception `thread-join!` raises again:
+;; the interpreter wraps an object that is not an exception, in one with no
+;; message.
+(define (raised e)
+  (if (and (exception? e) (not (exception-message e)))
+      (exception-irritants e)
+      e))
+
+;; Runs `thunk` in a thread of its own and answers (#t . value), or (#f . the
+;; object it raised). An exception ends the thread, and `thread-join!` raises
+;; it again, here, where `guard` is safe. The interpreter notes the death of
+;; the thread on the current error port (`dying-words`).
+(define (try thunk)
+  (let ((thread (make-thread thunk)))
+    (thread-start! thread)
+    (guard (e (#t (cons #f (raised e))))
+      (cons #t (thread-join! thread)))))
+
+(define dying-words "ERROR in child thread: ")
+
+;; `text` without that note and what follows it.
+(define (without-dying-words text)
+  (let ((m (string-length dying-words)))
+    (let loop ((i (- (string-length text) m)))
+      (cond ((< i 0) text)
+            ((string=? (substring text i (+ i m)) dying-words) (substring text 0 i))
+            (else (loop (- i 1)))))))
+
+(define (exit-request? e)
+  (and (pair? e) (eq? (car e) exit-tag)))
 
 (define (new-program-env)
   (let ((env (mutable-environment '(scheme small))))
@@ -137,38 +175,40 @@
 
 ;; Runs `thunk`; its answer is {} or {"error"}.
 (define (quietly thunk)
-  (guard (e ((and (pair? e) (eq? (car e) exit-tag)) "{}")
-            (#t (error-answer (describe e))))
-    (parameterize ((current-output-port (open-output-string))
-                   (current-error-port (open-output-string)))
-      (thunk))
-    "{}"))
+  (let ((r (try (lambda ()
+                  (parameterize ((current-output-port (open-output-string))
+                                 (current-error-port (open-output-string)))
+                    (thunk))))))
+    (if (or (car r) (exit-request? (cdr r)))
+        "{}"
+        (error-answer (describe (cdr r))))))
 
 (define (run-form text)
-  (let ((out (open-output-string))
-        (err (open-output-string))
-        (value #f)
-        (error #f)
-        (code #f))
-    (guard (e ((and (pair? e) (eq? (car e) exit-tag))
-               (set! code (cadr e)))
-              (#t (set! error (describe e))))
-      (parameterize ((current-output-port out) (current-error-port err))
-        (let ((result (evaluate (read-form text) program-env)))
-          (if (not (eq? result unspecified))
-              (set! value (written result))))))
+  (let* ((out (open-output-string))
+         (err (open-output-string))
+         (r (try (lambda ()
+                   (parameterize ((current-output-port out) (current-error-port err))
+                     (evaluate (read-form text) program-env)))))
+         (ok (car r))
+         (e (cdr r))
+         (exit? (and (not ok) (exit-request? e)))
+         (value (and ok (not (eq? e unspecified)) (written e))))
     (json-object
      (append
       (list (cons "out" (json-string (get-output-string out)))
-            (cons "err" (json-string (get-output-string err))))
+            (cons "err" (json-string (let ((text (get-output-string err)))
+                                       (if ok text (without-dying-words text))))))
       (if value (list (cons "value" (json-string value))) '())
-      (if error (list (cons "error" (json-string error))) '())
-      (if code
+      (if (or ok exit?)
+          '()
+          (list (cons "error" (json-string (describe e)))))
+      (if exit?
           (list (cons "exit"
-                      (cond ((eq? code #t) "0")
-                            ((eq? code #f) "1")
-                            ((integer? code) (number->string code))
-                            (else "0"))))
+                      (let ((code (cadr e)))
+                        (cond ((eq? code #t) "0")
+                              ((eq? code #f) "1")
+                              ((integer? code) (number->string code))
+                              (else "0")))))
           '())))))
 
 (define (declare-names text)
@@ -212,14 +252,17 @@
     (reverse found)))
 
 (define (analyse-form text)
-  (json-object
-   (list (cons "unbound"
-               (string-append
-                "["
-                (join (map (lambda (name) (json-string (symbol->string name)))
-                           (unbound-names (analyze (read-form text) program-env)))
-                      ",")
-                "]")))))
+  (let ((r (try (lambda () (unbound-names (analyze (read-form text) program-env))))))
+    (if (car r)
+        (json-object
+         (list (cons "unbound"
+                     (string-append
+                      "["
+                      (join (map (lambda (name) (json-string (symbol->string name)))
+                                 (cdr r))
+                            ",")
+                      "]"))))
+        (error-answer (describe (cdr r))))))
 
 (define (split-lines text)
   (let loop ((chars (string->list text)) (line '()) (lines '()))
@@ -287,13 +330,16 @@
 ;; interpreter's core forms (`let` is a `lambda` applied). A top-level
 ;; `define` analyses to the `set!` that binds it, which is shown as written.
 (define (expand-form text)
-  (let* ((form (read-form text))
-         (core (ast->sexp (analyze form program-env)))
-         (shown (if (and (pair? form) (eq? (car form) 'define)
-                         (pair? core) (eq? (car core) 'set!))
-                    (cons 'define (cdr core))
-                    core)))
-    (json-object (list (cons "text" (json-string (pretty shown 72)))))))
+  (let ((r (try (lambda ()
+                  (let* ((form (read-form text))
+                         (core (ast->sexp (analyze form program-env))))
+                    (if (and (pair? form) (eq? (car form) 'define)
+                             (pair? core) (eq? (car core) 'set!))
+                        (cons 'define (cdr core))
+                        core))))))
+    (if (car r)
+        (json-object (list (cons "text" (json-string (pretty (cdr r) 72)))))
+        (error-answer (describe (cdr r))))))
 
 (define (pg-call request)
   (let ((op (string-ref request 0))
