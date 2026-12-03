@@ -153,6 +153,11 @@ export interface Playground {
   runAll(origin?: Origin, args?: unknown): Promise<void>;
   /** A button an item offered. */
   act(output: string, item: Item, action: string, args?: unknown): Promise<void>;
+  /**
+   * Stops the language's engine now (its frame and workers end) if no other
+   * playground holds it; a run or `activate` starts it again (D65).
+   */
+  stop(): void;
   /** Restores the original code, forgets the stored edits, and clears the outputs. */
   reset(): Promise<void>;
   /** A link to this page that pre-fills this playground with the current code (needs `shareId`). */
@@ -361,6 +366,11 @@ export function createPlayground(options: PlaygroundOptions): Playground {
       trigger: Trigger,
       signal: AbortSignal,
     ) => Promise<{ status: "ok" | "error"; items?: Item[] }>,
+    /**
+     * A run starts the output afresh; an item's button changes the items
+     * shown, whose refs (the sessions it acts on) must outlive the request.
+     */
+    fresh = true,
   ) => {
     controllers.get(output)?.abort();
     const controller = new AbortController();
@@ -386,7 +396,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
         origin: origin ?? (wanted === "change" ? "auto" : "user"),
         code: playground.text(),
       });
-      if (trigger !== "change") show(l, output, [], true);
+      if (fresh && trigger !== "change") show(l, output, [], true);
       const result = await run(l, trigger, controller.signal);
       if (controller.signal.aborted) return;
       if (trigger === "change") show(l, output, result.items ?? [], true, false);
@@ -523,19 +533,28 @@ export function createPlayground(options: PlaygroundOptions): Playground {
       }
     },
     act: (output, item, action, args) =>
-      produce(output, "demand", "user", (l, _trigger, signal) =>
-        l.engine.action(
-          {
-            output,
-            textDocument: { uri: uri(l) },
-            item: item.id ?? "",
-            action,
-            ...(args === undefined ? {} : { args }),
-          },
-          (streamed) => show(l, output, streamed, false),
-          signal,
-        ),
+      produce(
+        output,
+        "demand",
+        "user",
+        (l, _trigger, signal) =>
+          l.engine.action(
+            {
+              output,
+              textDocument: { uri: uri(l) },
+              item: item.id ?? "",
+              action,
+              ...(args === undefined ? {} : { args }),
+            },
+            (streamed) => show(l, output, streamed, false),
+            signal,
+          ),
+        false,
       ),
+    stop: () => {
+      const l = language();
+      if (l && reg.holders(options.language) <= 1) l.engine.close();
+    },
     reset: async () => {
       const l = language();
       // The page resets whatever the server says: one that keeps no sessions
