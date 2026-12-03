@@ -81,11 +81,13 @@ test.describe("logic", () => {
     test.setTimeout(120_000);
     const { run } = await open(page, "logic");
 
-    // A proof: the verdict, then the derivation as a tree.
-    const proof = await run("a -> b, b -> c |- a -> c");
+    // A proof: the verdict, and the derivation as a tree in its own pane (D56).
+    const chain = "a -> b, b -> c |- a -> c";
+    const proof = await run(chain);
     expect(proof.status).toBe("ok");
-    expect(plain(proof.items)).toContain("valid in classical logic");
-    expect(kinds(proof.items)).toContain("tree+json");
+    expect(plain(proof.items)).toBe("valid in classical logic\n");
+    expect(kinds((await run(chain, "proof")).items)).toEqual(["tree+json"]);
+    expect(plain((await run(chain, "countermodel")).items)).toContain("no countermodel");
 
     // Peirce's law: provable classically (the package's default) ...
     const peirce = "((a -> b) -> a) -> a";
@@ -94,8 +96,12 @@ test.describe("logic", () => {
     // model refutes it.
     const refuted = await run(`% fragment: intuitionistic\n${peirce}`);
     expect(plain(refuted.items)).toContain("not valid in intuitionistic logic");
-    expect(kinds(refuted.items)).toEqual(expect.arrayContaining(["graph+json", "table+json"]));
-    const graph = refuted.items.find((i) => i.kind === `${KIND}graph+json`)?.data as {
+    const model = await run(`% fragment: intuitionistic\n${peirce}`, "countermodel");
+    expect(kinds(model.items)).toEqual(expect.arrayContaining(["graph+json", "table+json"]));
+    expect(plain((await run(`% fragment: intuitionistic\n${peirce}`, "proof")).items)).toContain(
+      "no proof",
+    );
+    const graph = model.items.find((i) => i.kind === `${KIND}graph+json`)?.data as {
       nodes: unknown[];
       edges: unknown[];
     };
@@ -110,8 +116,8 @@ test.describe("logic", () => {
     expect(plain(unknown.items)).toContain("unknown logic");
 
     // A first-order refutation is a finite structure.
-    const structure = await run("exists x. P(x) |- forall x. P(x)");
-    expect(plain(structure.items)).toContain("not valid");
+    const structure = await run("exists x. P(x) |- forall x. P(x)", "countermodel");
+    expect(plain(structure.items)).toContain("a finite structure of 2 elements");
     expect(kinds(structure.items)).toContain("table+json");
 
     // A syntax error: status error, and a diagnostic at the error.
@@ -123,6 +129,10 @@ test.describe("logic", () => {
     }[];
     expect(diagnostics[0]?.range.start.character).toBe(5);
     expect(diagnostics[0]?.message).toContain("expected a formula");
+    // Beside the verdict, a pane shows the diagnostic only: the verdict says the error.
+    const besides = await run("a -> |- b", "proof");
+    expect(besides.status).toBe("error");
+    expect(kinds(besides.items)).toEqual(["diagnostics+json"]);
 
     // The truth table and the tableau, for classical propositional logic.
     const truth = await run("a -> b", "table");
@@ -210,7 +220,7 @@ test.describe("linear-logic", () => {
     const { run } = await open(page, "linear-logic");
     const proof = await run("A, A -o B |- B");
     expect(plain(proof.items)).toContain("provable in classical linear logic");
-    expect(kinds(proof.items)).toContain("tree+json");
+    expect(kinds((await run("A, A -o B |- B", "proof")).items)).toContain("tree+json");
     // Resources are not copied; an exponential copies.
     expect(plain((await run("A |- A * A")).items)).toContain("unprovable");
     expect(plain((await run("!A |- A * A")).items)).toContain("provable");
@@ -246,10 +256,12 @@ test.describe("modal-logic", () => {
     const four = "[]p -> [][]p";
     const inK = await run(four);
     expect(plain(inK.items)).toContain("not valid in K");
-    expect(kinds(inK.items)).toEqual(expect.arrayContaining(["graph+json", "table+json"]));
+    expect(kinds((await run(four, "countermodel")).items)).toEqual(
+      expect.arrayContaining(["graph+json", "table+json"]),
+    );
     const inS4 = await run(`% fragment: S4\n${four}`);
     expect(plain(inS4.items)).toContain("valid in S4");
-    expect(kinds(inS4.items)).toContain("tree+json");
+    expect(kinds((await run(`% fragment: S4\n${four}`, "proof")).items)).toContain("tree+json");
     // A system by its axioms.
     expect(plain((await run(`% fragment: KT4\n${four}`)).items)).toContain("valid in S4");
     expect((await run("[]p ->")).status).toBe("error");
@@ -275,7 +287,9 @@ test.describe("lambda", () => {
     expect(plain(inhabited.items)).toContain("λx. λy. x");
     const empty = await run("((a -> b) -> a) -> a");
     expect(plain(empty.items)).toContain("empty");
-    expect(kinds(empty.items)).toContain("graph+json");
+    expect(kinds((await run("((a -> b) -> a) -> a", "countermodel")).items)).toContain(
+      "graph+json",
+    );
     // The untyped calculus, by a pragma: reduction, and a principal type.
     const untyped = await run("% fragment: untyped\n(\\x. x) (\\y. y)");
     expect(plain(untyped.items)).toContain("normal form: λy. y");
@@ -296,7 +310,7 @@ test.describe("calculus", () => {
     const peirce = "((a -> b) -> a) -> a";
     const nk = await run(peirce);
     expect(plain(nk.items)).toContain("derivable in NK");
-    expect(kinds(nk.items)).toContain("tree+json");
+    expect(kinds((await run(peirce, "proof")).items)).toContain("tree+json");
     expect(plain((await run(`% fragment: NJ\n${peirce}`)).items)).toContain("not derivable in NJ");
     const fitch = await run(peirce, "fitch");
     expect(kinds(fitch.items)).toContain("image/svg+xml");

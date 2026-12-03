@@ -46,6 +46,21 @@ test("every language has a page of examples", async ({ page }) => {
   }
 });
 
+test("Run fills every output Run produces: a logic's verdict, proof and countermodel (D56)", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto(`${DOCS}/languages/logic/`);
+  const playground = page.locator("code-playground").first();
+  await playground.locator(".pg-run").click();
+  await expect(playground.locator(".pg-output")).toContainText("valid in classical logic");
+  // The other panes were filled by the same Run, not by their tabs.
+  await playground.getByRole("tab", { name: "Proof" }).click();
+  await expect(playground.locator(".pg-output .pg-item-tree")).toBeVisible();
+  await playground.getByRole("tab", { name: "Countermodel" }).click();
+  await expect(playground.locator(".pg-output")).toContainText("no countermodel");
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 320, height: 640 } });
   test("nothing pushes the page sideways", async ({ page }) => {
