@@ -100,6 +100,8 @@ with or without a framework; Solid and Astro get integrations of their own.
   element methods (`reset`, `shareLink`, `items`, `status`), graphs downloadable as SVG (D41).
 - Done: a setup and a prelude before the reader's code, seen by the language server, folded
   and read-only in the editor, out of the code a page reads (D49).
+- Done: a watchdog that restarts workers which leave an editor request unanswered (D50), and
+  hash checks for the grammar and renderer modules (D51).
 - Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules

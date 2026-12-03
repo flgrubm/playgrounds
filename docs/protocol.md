@@ -67,12 +67,12 @@ added without a new version.
 | `name`, `version`, `description?`, `license` | for people; `license` is SPDX |
 | `aliases` | more code-fence labels (`ml` for OCaml) |
 | `extensions` | file extensions, with the dot |
-| `grammar` | `{ scopeName, path, embedded? }`: a TextMate grammar (§6) |
+| `grammar` | `{ scopeName, path, embedded?, hash? }`: a TextMate grammar (§6). `hash` is its sha256 (hex), which `assemble` writes and the host checks before use. |
 | `editor?` | `{ comments?, brackets?, indentUnit?, wordChars?, module? }`. `wordChars` lists the characters a word has besides letters, digits and `_` (Koka's `-'?`, OCaml's `'`): completion filters by the word at the cursor. `module` is a CodeMirror `LanguageSupport` module that replaces the grammar inside the editor. |
 | `workers` | one or more workers (§3) |
 | `outputs` | what the package can produce (§5): tabs the UI shows before activation |
 | `examples` | `{ name, path, expected?, status? }`. The conformance kit runs each and compares the `run` output's text (text, ANSI and code items) with `expected`, and its status with `status` (default `ok`; `error` for an example that shows an error). |
-| `renderers?` | `{ kind, module }` for each kind of your own (§5.4) |
+| `renderers?` | `{ kind, module, hash? }` for each kind of your own (§5.4); `hash` as for the grammar |
 
 ## 3. Workers
 
@@ -189,6 +189,10 @@ When the time is up, the host:
 2. waits 250 ms;
 3. if there is still no answer, terminates the worker and starts it again;
 4. replays `initialize` and every open document.
+
+The editor's requests (hover, completion, semantic tokens and the rest) are timed too: one
+left unanswered for 60 s restarts the workers the same way, so a check that never ends
+cannot hold the editor.
 
 A worker that computes without yielding cannot see a cancel, and that is fine: the restart
 is the cancel. Keep nothing a reader would miss in a worker's memory beyond what replay

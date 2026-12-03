@@ -2327,6 +2327,33 @@ example's definitions) that does not crowd the editor, shown on request.
 - **Limit:** a run's free-text output (a traceback's "line 14") counts the document's lines,
   prefix included: it cannot be remapped in every language's words.
 
+### D50. A watchdog for the language server (2026-12-03)
+A check that never ends held a language's editor until the page reloaded: a Template Haskell
+splice, a slow Typst document, a Scheme macro expanding without end. Only outputs had a
+timeout (§4.4).
+
+- **What:** the engine starts a timer for each request the editor sends through its
+  connection (not `initialize` or `shutdown`, which it times itself). An answer clears it; if
+  60 s pass first (`languageTimeoutMs`), the engine restarts the workers and replays
+  `initialize` and the documents, as after an output's timeout. The unanswered request gets
+  an error, so the editor's client goes on.
+- **Why 60 s:** longer than any check a reader waits for on purpose (a first Haskell
+  completion, a large Rocq document), short enough that a stuck editor recovers by itself.
+- **Diagnostics while typing** are notifications, with no answer to wait for; the editor's
+  semantic-tokens request after each change is what notices a stuck check.
+
+### D51. The grammar and renderer modules are checked by their hashes (2026-12-03)
+The page checked every worker file against the manifest's sha256 but not the grammar, which
+it parses itself (a tampered grammar could run an expensive regular expression on the page),
+or the renderer modules.
+
+- `grammar.hash` and `renderers[].hash`: optional sha256 (hex) fields of the manifest, written
+  by `assemble`. The registry checks them before use (`core/hash.ts`), as the engine checks
+  workers' files; the conformance kit checks them at build time. Outside a secure context,
+  where the page has no `crypto.subtle`, nothing is checked, as for workers.
+- **Manifest version 1 stays:** the fields are additive and optional; a manifest without
+  them loads as before.
+
 ## 4. Repository layout
 
 ```
