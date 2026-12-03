@@ -208,6 +208,8 @@ export const produceParams = object({
   trigger: oneOf(TRIGGERS),
   range: optional(range),
   context: optional(array(contextFile)),
+  /** The page's parameters for this run (a seed, a count), passed through as given (D52). */
+  args: optional(unknown()),
 });
 export type ProduceParams = Infer<typeof produceParams>;
 

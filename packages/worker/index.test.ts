@@ -52,6 +52,42 @@ describe("serve", () => {
     expect(answer(4)).toMatchObject({ error: { code: -32601 } });
   });
 
+  it("hands a produce request's args to the output, and none when it has none (D52)", async () => {
+    const seen: unknown[] = [];
+    let receive: (text: string) => void = () => {};
+    serve(
+      {
+        name: "toy",
+        outputs: [{ id: "run", title: "Run", triggers: ["run"], kinds: ["text/plain"] }],
+        produce: {
+          run: ({ args }) => {
+            seen.push(args);
+            return "ok";
+          },
+        },
+      },
+      { post: () => {}, listen: (h) => (receive = h) },
+    );
+    const send = (message: object) => receive(JSON.stringify(message));
+    send({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+    send({
+      jsonrpc: "2.0",
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, languageId: "toy", version: 1, text: "" } },
+    });
+    const produce = (id: number, extra: object) =>
+      send({
+        jsonrpc: "2.0",
+        id,
+        method: "playground/produce",
+        params: { output: "run", textDocument: { uri }, trigger: "run", ...extra },
+      });
+    produce(2, { args: { seed: 7, runs: 1000 } });
+    produce(3, {});
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen).toEqual([{ seed: 7, runs: 1000 }, undefined]);
+  });
+
   it("ignores notifications without the params it reads", async () => {
     const { out, send, tick } = start();
     for (const method of [

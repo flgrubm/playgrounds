@@ -67,6 +67,8 @@ export interface ProduceContext {
   trigger: Trigger;
   range?: Range;
   context: NonNullable<ProduceParams["context"]>;
+  /** The page's parameters for this run, if it gave any (D52). */
+  args?: unknown;
   /** Stream items now, as `playground/items`. */
   emit(items: Item[]): void;
   /** Aborted when the host cancels the request. */
@@ -207,6 +209,7 @@ export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): voi
           trigger: p.trigger,
           ...(p.range ? { range: p.range } : {}),
           context: p.context ?? [],
+          ...(p.args === undefined ? {} : { args: p.args }),
           emit,
           signal,
         });
