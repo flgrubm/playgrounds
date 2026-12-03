@@ -45,15 +45,20 @@
  *   el.declaredOutputs()      the package's outputs: id, title, triggers (once loaded)
  *   el.items(output)          what an output shows now; el.status(output) its status
  *
- * Outputs computed at build time (`precompute`, D41) come as a child
- * `<template data-outputs>{ "<output>": [items…] }</template>`: shown at once,
- * inert, until a run here replaces them.
- *
  * and these events, each a bubbling, composed CustomEvent:
  *
  *   playground-change   { changes, text }: a local edit
  *   playground-items    { output, items, final, trigger, code, status? }
  *   playground-state    { state, error? }
+ *
+ * Child templates, whose text is no part of the code (`textContent` skips it):
+ *
+ *   <template data-prelude>…</template>   code before the reader's, folded and shown on
+ *                                         request; the editor knows what it defines (D49)
+ *   <template data-setup>…</template>     the same, never shown
+ *   <template data-tests>…</template>     tests run after the code, for a check output
+ *   <template data-outputs>{…}</template> outputs computed at build time (`precompute`,
+ *                                         D41): shown at once, inert, until a run here
  */
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import { render } from "solid-js/web";
@@ -265,6 +270,16 @@ export class CodePlayground extends HTMLElement {
     }
     const authoritative = this.#code !== undefined;
     const code = this.#code ?? dedent(this.textContent ?? "");
+    // Code before the reader's (D49): a template's text is no part of `textContent`.
+    const part = (role: string) => {
+      const template = this.querySelector(`:scope > template[data-${role}]`);
+      return template instanceof HTMLTemplateElement
+        ? dedent(template.content.textContent ?? "") || undefined
+        : undefined;
+    };
+    const prelude = part("prelude");
+    const setup = part("setup");
+    const tests = part("tests");
     const language = this.getAttribute("language") ?? "";
     const registry = registryAt(this.getAttribute("base") ?? "/playgrounds/");
     const label = this.getAttribute("label") ?? undefined;
@@ -284,6 +299,9 @@ export class CodePlayground extends HTMLElement {
           {...(storage && id ? { storage, storageKey: `${location.pathname}#${id}` } : {})}
           {...(id ? { shareId: id } : {})}
           authoritative={authoritative}
+          {...(prelude ? { prelude } : {})}
+          {...(setup ? { setup } : {})}
+          {...(tests ? { context: [{ name: "tests", text: tests, role: "tests" as const }] } : {})}
           onCreate={(p) => this.#created(p, registry)}
           onChange={(changes, text) =>
             this.#fire("playground-change", { changes, text } satisfies ChangeDetail)
