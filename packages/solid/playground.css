@@ -71,6 +71,11 @@
   max-width: 100%;
 }
 
+/* The editor alone (chrome="none"): no frame, so it is exactly as tall as its lines (D66). */
+.pg.pg-bare {
+  border: none;
+}
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .pg,
   :root:not([data-theme="light"]) .pg-code,

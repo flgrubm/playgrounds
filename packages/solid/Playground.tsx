@@ -172,7 +172,10 @@ export function Playground(props: PlaygroundProps) {
   const registryOf = () => props.registry ?? defaultRegistry(props.base, props.scope);
 
   return (
-    <div class={["pg", props.class]} data-language={props.language}>
+    <div
+      class={["pg", { "pg-bare": props.chrome === "none" }, props.class]}
+      data-language={props.language}
+    >
       <span class="pg-sr" role="status">
         {said()}
       </span>
