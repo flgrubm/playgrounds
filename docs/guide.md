@@ -173,6 +173,40 @@ imports = [
 perSystem.playgrounds.languages.ocaml = { enable = true; libraries = [ /* the site's own */ ]; };
 ```
 
+### Two engines of one built-in language
+
+A site that needs two sets of libraries (say, a lesson on optics and one on parsers) builds
+two packages from the same engine, each under its own id, name and aliases, and adds both
+through `custom`:
+
+```nix
+perSystem = { config, pkgs, ... }: {
+  playgrounds.custom = {
+    ocaml-optics = inputs.playgrounds.lib.mkOcamlEngine pkgs {
+      id = "ocaml-optics";
+      name = "OCaml with optics";
+      aliases = [ "optics" ];
+      libraries = [ config.packages.optics ]; # the site's own library
+    };
+    ocaml-parsers = inputs.playgrounds.lib.mkOcamlEngine pkgs {
+      id = "ocaml-parsers";
+      aliases = [ "parsers" ];
+      libraries = [ pkgs.ocamlPackages.angstrom ];
+    };
+  };
+};
+```
+
+```html
+<code-playground language="optics">…</code-playground>
+<code-playground language="parsers">…</code-playground>
+```
+
+Each package has its own toplevel, interfaces for Merlin and downloads: a program that uses
+the other's library is an error there ("Unbound module"). Ids and aliases are unique on a
+site: `aliases` defaults to `[ "ml" ]`, so give each package its own, or `[ ]`.
+`checks.ocaml-engines` builds two such packages and tests this.
+
 Contributions merge: `custom` joins by id; an engine's `libraries`, `modules` and `sources`
 concatenate (lists) or join by name (attribute sets); `packages` and `extensions` concatenate.
 Two modules that both set one name, or both set an argument that is not a collection (such as
@@ -210,6 +244,10 @@ For the OCaml package, `lib.ocamlCheck pkgs` is the Check library as the findlib
 - [ ] `initialize` answers the manifest's outputs exactly.
 - [ ] Each `run` starts fresh; a runaway program is the host's timeout, not a hang of the
       editor (put the language server in a worker of its own if runs can be long).
+- [ ] A worker that runs a program in steps (a toplevel's phrases, a check's properties)
+      announces each with `step(name)` (`playground/progress`): the time limit then applies to
+      each step, and a timeout names it. One that reads `firstLine` counts its own line numbers
+      from the reader's code.
 - [ ] Positions are UTF-16 code units, as LSP and the editor count.
 - [ ] The grammar passes the kit; examples cover an error (`"status": "error"`).
 - [ ] No file in the built package is over 25 MiB: `assemble` stores a larger one as parts,

@@ -32,7 +32,8 @@ with or without a framework; Solid and Astro get integrations of their own.
   Chromium, Firefox and WebKit.
 - Done: the OCaml package (`languages/ocaml`, `modules/languages/ocaml.nix`, D22): a
   wasm_of_ocaml toplevel with a js_of_ocaml fallback, Merlin, Check and QCheck;
-  `lib.mkOcamlEngine`; its Node checks and `tests/ocaml.spec.ts`.
+  `lib.mkOcamlEngine` (several engines on a site, D63); its Node checks and `tests/ocaml.spec.ts`;
+  a time limit per phrase and per check, inlay hints, the reader's first line (D63).
 - Done: the Koka package (`languages/koka`, `modules/languages/koka.nix`, D23): compiler and
   reactor language server, built by GHC's WebAssembly backend; run, diagnostics, hover and
   completion in all three browsers.

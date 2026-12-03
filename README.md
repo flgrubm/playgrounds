@@ -26,7 +26,7 @@ language below work, tested in Chromium, Firefox and WebKit (`docs/plan.md` §6)
 
 | Language | Runs on | Editor | State |
 |---|---|---|---|
-| OCaml | wasm_of_ocaml toplevel (js_of_ocaml fallback), with Check and QCheck | Merlin | built (`nix build .#ocaml`: 4.9 MB, 4.0 MB for the fallback) |
+| OCaml | wasm_of_ocaml toplevel (js_of_ocaml fallback), with Check and QCheck | Merlin | built (`nix build .#ocaml`: toplevel 1.9 MB (1.0 MB for the fallback) and Merlin 3.0 MB, 4.9 MB in all, 4.0 MB for the fallback) |
 | OxCaml | wasm_of_ocaml toplevel (js_of_ocaml fallback), from OxCaml's opam repository | Merlin, with modes | built (`nix build .#oxcaml`: 6.7 MB, 5.4 MB for the fallback) |
 | Koka | Koka 3.3.0 (`dev` commit `2d0d6f4`; the compiler on GHC's WebAssembly backend, run as JavaScript; a `compile` output with the compiler's own messages; `fip`/`fbip` warnings; Run refuses programs the JavaScript backend miscompiles, D60) | Koka's language server, rebuilt to need no SharedArrayBuffer | built (`nix build .#koka`: 5.6 MB) |
 | JavaScript, TypeScript | TypeScript 6.0.3's `transpileModule`, then the program imported from a `blob:` URL | TypeScript's language service | built (`nix build .#typescript`, `.#javascript`: 1.2 MB each) |
@@ -51,9 +51,11 @@ language below work, tested in Chromium, Firefox and WebKit (`docs/plan.md` §6)
 
 The OCaml package is built from `languages/ocaml` by `modules/languages/ocaml.nix`;
 `lib.mkOcamlEngine pkgs { libraries = [ … ]; }` adds findlib libraries to its toplevel and to
-Merlin; `lib.mkHaskellEngine pkgs { packages = hs: [ hs.lens ]; }` adds Hackage packages (at
-nixpkgs' versions) and local cabal packages (`{ name, src }`) to the Haskell package, whose
-native compiler of the same version is `packages.haskell-ghc`. The logic packages take a default fragment
+Merlin, and with an `id`, `name` and `aliases` of its own gives a site several OCaml engines
+(docs/guide.md §6); `lib.mkHaskellEngine pkgs { packages = hs: [ hs.lens ]; }` adds Hackage
+packages (at nixpkgs' versions) and local cabal packages (`{ name, src }`) to the Haskell
+package, whose native compiler of the same version is `packages.haskell-ghc`. The logic
+packages take a default fragment
 (`lib.mkLogicEngine pkgs { fragment = "intuitionistic"; }`, likewise `mkLinearLogicEngine`,
 `mkModalLogicEngine`, `mkLambdaEngine`, `mkCalculusEngine`), which a cell overrides with a line
 `% fragment: minimal` (docs/plan.md D37).

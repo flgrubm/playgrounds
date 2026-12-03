@@ -733,8 +733,9 @@ libraries; }` and `packages.ocaml` follow D19.
   `playground/reset` has nothing to do. A runaway phrase is the host's timeout and restart.
 - **The manifest's `examples` gain `status`** (additive, version 1): the type-error example
   expects `error`. The kit counts `code` items as printed text, each ending its line.
-- **Merlin does not see context files**: a name a prelude or setup defines is unbound there.
-  Revisit when a page needs it (the language server would have to take them from `initialize`).
+- **Merlin sees a page's setup and prelude through the document** (D49): the host puts them at
+  the start of the document, so what they define is bound there. `context` files of role
+  `prelude` or `setup` still reach runs only; a name they define is unbound in Merlin.
 - **`mkOcamlEngine`'s `libraries`** are derivations that install findlib packages;
   their names are `passthru.libraries`, else `pname`. They are linked into the toplevel,
   exported to it, and embedded for Merlin. The compiler's store path is blanked from the output
@@ -2702,6 +2703,67 @@ and teaches `fip`/`fbip` asked for these.
   `prog`; `rbtree-fbip.kk` is Koka's `samples/basic/rbtree-fbip.kk`, Apache-2.0, with a smaller `n`), except the three that hit the
   tail-call bug (`rbtree-fbip`, `interleave`, `swap-loop`), where the check wants Run to
   refuse. `jsbugs.test.ts` tests the detector.
+
+### D63. OCaml for a learning site (2026-12-03)
+Asked for by a learning site that moves its OCaml cells and exercises onto the OCaml package.
+
+- **A time limit per phrase.** The toplevel announces each phrase before it runs (D57:
+  `Session.run ~on_start`, `toplevel.ml`'s `onStart`, the glue's `step`), as "the phrase at
+  line 3" (lines counted from the reader's code), and each check of a `check` run
+  (`Check.equal`, `holds`, `property` call `Check.on_start`) as `the check "name"`. A phrase in
+  the tests files is "the phrase at line N of the tests"; one in the hidden prefix, "a phrase of
+  the prelude or setup". `run` declares `timeoutMs: 5000`, per phrase now; `check` declares
+  `10000`, per check: ten QCheck properties of 100 cases each are far under it, and a reader's
+  slow function still stops. The same limits apply to OxCaml, which shares the outputs.
+  Tested under Node through the engine (`checks.ocaml-limits`, `limits.check.ts`): twenty
+  phrases of a second run to `ok` over the limit in all; one of six seconds is a timeout that
+  names "the phrase at line 3" and the workers restart; three checks of four seconds are `ok`;
+  a check that spins is a timeout naming it.
+- **Several OCaml engines on a site.** `mkOcamlEngine pkgs { id; name; aliases; libraries; }`
+  (defaults `"ocaml"`, `"OCaml"`, `[ "ml" ]`, `[ ]`): each package has its own toplevel, packs
+  and Merlin files. The glue is one bundle for all; the toplevel script says its id
+  (`playgroundOcaml.language`, which the module writes into `toplevel.ml`), so the answers' `code`
+  items name the package's own language and keep their highlighting. Ids and aliases must be
+  unique on a site. Tested by `checks.ocaml-engines`: two packages (Astring, Re), each sees its
+  own library in the toplevel and in Merlin, and the other's is unbound. `docs/guide.md` §6
+  shows the use. The site's `playgrounds.languages.ocaml` entry stays one engine; more go
+  through `custom`.
+- **The reader's first line: `firstLine`.** An optional field of `playground/produce`, the line
+  (from 0) where the reader's code starts in the document (`docs/protocol.md` §5.2).
+  `createPlayground` sets it from the editor's prefix; `serve()` hands it to outputs
+  (`ProduceContext.firstLine`, 0 without). The OCaml toplevel starts its lexer's line count so
+  that the reader's first line is line 1: the compiler's own numbers (`Assert_failure ("", 2,
+  9)`) and the step names count from the reader's code. Ranges stay the document's, as D49
+  says: the glue adds `firstLine` back. Merlin needs nothing: it sees the prefix in the
+  document. Not covered: the build-time step (`packages/build/precompute.ts`) does not send
+  `firstLine`, so a precomputed output counts the hidden lines; OxCaml's Merlin words a
+  sub-message's place as "Line n" in the document's lines.
+- **D22 corrected.** The setup and prelude reach Merlin through the document (D49); `context`
+  files of those roles reach runs only.
+- **Verdicts carry the detail** (N8). A failed check's detail already arrives as the verdict's
+  `message` (D22); `behaviour.check.ts` now tests `holds`, `equal` with and without `print`,
+  an exception, and `property`.
+- **Inlay hints from Merlin** (N2): `textDocument/inlayHint`, the type after the name of each
+  top-level `let` binding (`: int list`), over the request's range. Merlin's own `Inlay_hints`
+  query reaches only bindings inside expressions, and its arguments differ between the OCaml and
+  OxCaml Merlins, so the server asks `Type_enclosing` at each name of the parse tree's
+  structure. A binding with a type annotation or a pattern that is no plain name has no hint, nor
+  has a `let` inside a module.
+- **Corpus of errors** (N1, `checks.ocaml-messages`, `fixtures/messages/`): twenty typical
+  beginner programs, Merlin's first diagnostic beside the toplevel's. Both report the same place
+  and, but for the prefix, the same words: the toplevel's "Error: " and a warning's name
+  ("Warning 8 [partial-match]:" against "Warning 8:"). Different: a syntax error's words
+  (`let x = (1 + 2`: Merlin "Syntax error after unclosed (, expecting `)'", the toplevel
+  "Syntax error: ) expected This ( might be unmatched"; `let f x = x +`: Merlin "Syntax error,
+  expecting fun_expr", the toplevel "Syntax error"), and an uncaught exception, which only the
+  toplevel can report.
+- **Doc comments in hover** (open question): hover shows them for the standard library, Check
+  and QCheck (their `.cmti` files are in the packs); tested. A library that installs no `.cmti`
+  or `.cmt` has none. odoc's link syntax `{{!x} text}` appears raw.
+- **Sizes** (N5, brotli, from the manifest): toplevel 1.94 MB (WebAssembly variant) or 1.02 MB
+  (JavaScript variant), Merlin 2.96 MB (script 0.47 MB, interface packs 2.49 MB); the README's
+  OCaml row lists them apart. Merlin loading on demand needs the engine's support, which is not
+  built.
 
 ## 4. Repository layout
 
