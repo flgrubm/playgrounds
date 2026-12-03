@@ -118,6 +118,8 @@ with or without a framework; Solid and Astro get integrations of their own.
   readers, inlay hints, a start on the first edit, localStorage (D61); several OCaml engines,
   lines from the reader's code, Merlin's inlay hints (D62); scopes, and engines that end
   (D63).
+- Done, for a chat: the editor alone (`chrome="none"`), its geometry as tokens,
+  `highlight()`, `<code-playground-items>`, `itemsToMarkdown()`, `el.stop()` (D65).
 - Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules

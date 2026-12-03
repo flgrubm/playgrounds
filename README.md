@@ -94,6 +94,15 @@ On a page:
 </code-playground>
 ```
 
+A page that draws its own controls and outputs (a chat, say) uses `chrome="none"`, the editor
+alone, with `run()`, `stop()` and the events; `<code-playground-items for="p1" output="run">`
+draws the items it keeps, buttons included; `itemsToMarkdown(items)` gives a readable copy.
+`highlight(language, code)` from the element's module colours static code as the editor does
+(link `element/playground.css` and put it in a `.pg-code` element), and `--pg-line-height`,
+`--pg-editor-padding-block`, `--pg-editor-padding-inline`, `--pg-editor-bg`,
+`--pg-editor-border` and `--pg-editor-gutters` make the editor sit where a static block was
+(docs/plan.md D65).
+
 Playgrounds of one language share an engine, which runs all their code and keeps what it
 leaves: give playgrounds whose authors do not trust each other different `scope` attributes
 (any string), and each scope gets an engine of its own (docs/plan.md D63). An engine ends 30 s
