@@ -148,13 +148,37 @@ describe("the conformance kit", () => {
       return s;
     });
     expect(report(await checkPackage(wrong, options))).toMatch(
-      /FAIL server:js: run on world: status ok, expected error/,
+      /FAIL server:js: Run on world: statuses run: ok, expected error/,
     );
     const right = await echo((s, source) => {
       source.examples[0] = { ...(source.examples[0] as object), status: "ok" } as never;
       return s;
     });
     expect(report(await checkPackage(right, options))).not.toContain("FAIL");
+  });
+
+  it("compares the text of every output Run produces, in order, with the expected text (D56)", async () => {
+    const again = (expected: string) =>
+      echo((server, source) => {
+        const output = {
+          id: "again",
+          title: "Again",
+          triggers: ["run"],
+          kinds: ["text/plain"],
+        } as never;
+        source.outputs.unshift(output);
+        return server
+          .replace("var OUTPUTS = [", `var OUTPUTS = [${JSON.stringify(output)}, `)
+          .replace(
+            'if (m.params.output === "run")',
+            'if (m.params.output === "again") return send({ jsonrpc: "2.0", id: m.id, result: { status: "ok", items: [{ kind: "text/plain", data: "again\\n" }] } });\n    if (m.params.output === "run")',
+          );
+      }).then(async (dir) => {
+        await writeFile(join(dir, "examples", "world.out"), expected);
+        return report(await checkPackage(dir, options));
+      });
+    expect(await again("again\nhello, world\n")).not.toContain("FAIL");
+    expect(await again("hello, world\n")).toMatch(/FAIL server:js: Run on world: printed/);
   });
 
   it("prints code as a block of its own", () => {

@@ -8,8 +8,9 @@
  *   3. initialize, and the playground capability equal to the manifest's outputs;
  *   4. diagnostics, hover and completion, where the server offers them;
  *   5. every output on every example, every item valid for its kind, and
- *      each example's `run` text (its text, ANSI and code items) equal to its
- *      `expected` file, with the status the example declares (default ok);
+ *      the text (text, ANSI and code items) of the outputs Run produces, in
+ *      order, equal to its `expected` file, each with the status the example
+ *      declares (default ok);
  *   6. cancellation: an answer (or RequestCancelled) soon after a cancel,
  *      or else a worker the host would restart, which is said, not failed;
  *   7. no request outside the package's files, ever.
@@ -422,28 +423,38 @@ async function checkVariant(
     for (const example of manifest.examples) {
       const text = await readFile(join(dir, example.path), "utf8");
       const uri = open(`example-${example.name.replace(/[^A-Za-z0-9-]/g, "-")}`, text);
+      // What Run shows: the text of every output that runs on Run, in order (D56).
+      let printed = "";
+      const statuses: string[] = [];
+      let ran = true;
       for (const output of manifest.outputs) {
         const trigger = output.triggers[0] ?? "run";
         const check = at(`${output.id} on ${example.name}`);
         try {
           const { result, items } = await produce(output, uri, trigger, text);
-          if (output.id === "run" && example.expected) {
-            const expected = await readFile(join(dir, example.expected), "utf8");
-            const got = printedText(items);
-            const status = example.status ?? "ok";
-            note(
-              check,
-              got === expected && result.status === status,
-              got === expected
-                ? result.status === status
-                  ? undefined
-                  : `status ${result.status}, expected ${status}`
-                : `printed ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`,
-            );
-          } else note(check, true);
+          if (output.triggers.includes("run")) {
+            printed += printedText(items);
+            statuses.push(`${output.id}: ${result.status}`);
+            if (result.status !== (example.status ?? "ok")) ran = false;
+          }
+          note(check, true);
         } catch (error) {
           note(check, false, String(error));
+          ran = false;
         }
+      }
+      if (example.expected) {
+        const expected = await readFile(join(dir, example.expected), "utf8");
+        const status = example.status ?? "ok";
+        note(
+          at(`Run on ${example.name}`),
+          printed === expected && ran,
+          printed === expected
+            ? ran
+              ? undefined
+              : `statuses ${statuses.join(", ")}, expected ${status}`
+            : `printed ${JSON.stringify(printed)}, expected ${JSON.stringify(expected)}`,
+        );
       }
     }
 
