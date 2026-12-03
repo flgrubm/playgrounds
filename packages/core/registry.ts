@@ -3,6 +3,12 @@
  * language one manifest, one highlighter, one engine and one language-server
  * client, made on first use. Nothing large loads until `activate`.
  *
+ * One engine runs the code of every playground of its language in its
+ * registry, and its workers keep what that code leaves in them: playgrounds
+ * whose authors do not trust each other must not share one. A registry is
+ * per base and scope (D64); a playground holds its language while it lives,
+ * and an engine nobody holds is stopped and dropped after a grace period.
+ *
  * Layout under `base` (what the flake's `packages.playgrounds` builds):
  *
  *   frames.json                 the frame documents (packages/frame/build.ts)
@@ -38,6 +44,11 @@ export interface Language {
 
 type Frames = Record<"wasm" | "eval" | "render", { path: string }>;
 
+export interface RegistryOptions {
+  /** How long an engine nobody holds lives on, in ms (default 30 s): a redraw that re-attaches keeps it. */
+  releaseAfterMs?: number;
+}
+
 export class Registry {
   readonly #baseInput: string | URL;
   #base: URL | undefined;
@@ -45,9 +56,45 @@ export class Registry {
   #frames: Promise<Frames> | undefined;
   readonly #languages = new Map<string, Promise<Language>>();
   readonly #renderers = new Map<string, Promise<Blob>>();
+  /** Holders per language name, and the timer that drops a language nobody holds. */
+  readonly #held = new Map<string, number>();
+  readonly #dropping = new Map<string, ReturnType<typeof setTimeout>>();
+  readonly #releaseAfterMs: number;
 
-  constructor(base: string | URL) {
+  constructor(base: string | URL, options: RegistryOptions = {}) {
     this.#baseInput = base;
+    this.#releaseAfterMs = options.releaseAfterMs ?? 30_000;
+  }
+
+  /**
+   * Holds a language while a playground lives; the function returned lets go.
+   * When the last holder lets go, the language's engine is stopped (its frame
+   * and workers end) and the language dropped, after the grace period (D64).
+   */
+  hold(name: string): () => void {
+    clearTimeout(this.#dropping.get(name));
+    this.#dropping.delete(name);
+    this.#held.set(name, (this.#held.get(name) ?? 0) + 1);
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      const left = (this.#held.get(name) ?? 1) - 1;
+      if (left > 0) {
+        this.#held.set(name, left);
+        return;
+      }
+      this.#held.delete(name);
+      this.#dropping.set(
+        name,
+        setTimeout(() => {
+          this.#dropping.delete(name);
+          const language = this.#languages.get(name);
+          this.#languages.delete(name);
+          void language?.then((l) => l.engine.close()).catch(() => {});
+        }, this.#releaseAfterMs),
+      );
+    };
   }
 
   /** Where the playgrounds are, resolved against the page on first use (none on a server). */
@@ -176,9 +223,13 @@ export class Registry {
 
 const registries = new Map<string, Registry>();
 
-/** The page's registry for `base` (default `/playgrounds/`): one per base, shared. */
-export function registry(base: string | URL = "/playgrounds/"): Registry {
-  const key = String(base);
+/**
+ * The page's registry for `base` (default `/playgrounds/`) and `scope`
+ * (default none): one per pair, shared. Playgrounds share an engine only
+ * within a scope (D64).
+ */
+export function registry(base: string | URL = "/playgrounds/", scope = ""): Registry {
+  const key = `${String(base)}\u0000${scope}`;
   let r = registries.get(key);
   if (!r) {
     r = new Registry(base);

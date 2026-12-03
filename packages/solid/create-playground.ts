@@ -69,10 +69,16 @@ export interface PlaygroundOptions {
   code: string;
   /** Hidden files for runs: a prelude, setup, or an exercise's tests. */
   context?: ContextFile[];
-  /** The page's registry (default: `registry(base)`). */
+  /** The page's registry (default: `registry(base, scope)`). */
   registry?: Registry;
   /** Where the playgrounds are served, when no `registry` is given (default `/playgrounds/`). */
   base?: string;
+  /**
+   * Playgrounds share their language's engine only within a scope (D64): one
+   * engine runs the code of all of them, so playgrounds whose authors do not
+   * trust each other need different scopes. Ignored with `registry`.
+   */
+  scope?: string;
   /** Accessible name of the editor. */
   label?: string;
   readOnly?: boolean;
@@ -229,7 +235,7 @@ async function shared(shareId: string | undefined, language: string): Promise<st
 }
 
 export function createPlayground(options: PlaygroundOptions): Playground {
-  const reg = options.registry ?? pageRegistry(options.base);
+  const reg = options.registry ?? pageRegistry(options.base, options.scope);
   const id = ++next;
   const [language, setLanguage] = createSignal<Language>();
   const [failure, setFailure] = createSignal<string>();
@@ -260,9 +266,12 @@ export function createPlayground(options: PlaygroundOptions): Playground {
   let offState: (() => void) | undefined;
   /** The owner is gone. `attach` finishes after awaits, where `onCleanup` has no owner. */
   let disposed = false;
+  // The language is held while the playground lives; its engine stops once none hold it (D64).
+  const release = !isServer && getOwner() ? reg.hold(options.language) : undefined;
   if (getOwner())
     onCleanup(() => {
       disposed = true;
+      release?.();
       clearTimeout(changeTimer);
       clearTimeout(saveTimer);
       offState?.();

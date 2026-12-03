@@ -7,7 +7,10 @@
  *   <code-playground language="ocaml">let x = 1</code-playground>
  *
  * Attributes: `language` (a package id or alias), `base` (where the
- * packages are; default `/playgrounds/`), `label` (the editor's accessible
+ * packages are; default `/playgrounds/`), `scope` (playgrounds share their
+ * language's engine, which runs all their code, only within a scope: give
+ * playgrounds whose authors do not trust each other different scopes; D64),
+ * `label` (the editor's accessible
  * name), `readonly`, `keymap="vim"` (Vim's key bindings, loaded on first
  * use; changing the attribute switches them), `start="edit"` or `start="focus"`
  * (the reader's first edit, or the editor taking focus, starts the language
@@ -346,7 +349,10 @@ export class CodePlayground extends HTMLElement {
     const setup = part("setup");
     const tests = part("tests");
     const language = this.getAttribute("language") ?? "";
-    const registry = registryAt(this.getAttribute("base") ?? "/playgrounds/");
+    const registry = registryAt(
+      this.getAttribute("base") ?? "/playgrounds/",
+      this.getAttribute("scope") ?? "",
+    );
     const label = this.getAttribute("label") ?? undefined;
     const start = this.getAttribute("start");
     const readOnly = this.hasAttribute("readonly");

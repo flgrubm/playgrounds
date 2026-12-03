@@ -40,6 +40,8 @@ export interface PlaygroundProps {
   registry?: Registry;
   /** Where the playgrounds are served (default `/playgrounds/`); a string, for islands. */
   base?: string;
+  /** Playgrounds share an engine only within a scope (D64); see `PlaygroundOptions`. */
+  scope?: string;
   class?: string;
   label?: string;
   readOnly?: boolean;
@@ -83,6 +85,7 @@ export function Playground(props: PlaygroundProps) {
       ...(props.context ? { context: props.context } : {}),
       ...(props.registry ? { registry: props.registry } : {}),
       ...(props.base ? { base: props.base } : {}),
+      ...(props.scope ? { scope: props.scope } : {}),
       ...(props.label ? { label: props.label } : {}),
       ...(props.readOnly ? { readOnly: props.readOnly } : {}),
       ...(props.storage ? { storage: props.storage } : {}),
@@ -155,7 +158,7 @@ export function Playground(props: PlaygroundProps) {
     ([e, keymap]) => void e?.setKeymap(keymap),
   );
 
-  const registryOf = () => props.registry ?? defaultRegistry(props.base);
+  const registryOf = () => props.registry ?? defaultRegistry(props.base, props.scope);
 
   return (
     <div class={["pg", props.class]} data-language={props.language}>
