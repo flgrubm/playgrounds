@@ -22,6 +22,8 @@
    - textDocument/hover: the type of the identifier or expression under the
      position, in an OCaml code block (with its modes on a line below, in
      OxCaml), and its doc comment if it has one;
+   - textDocument/inlayHint: the type of each top-level [let] binding's value
+     after its name;
    - textDocument/completion: the values, constructors, fields, modules,
      module types and types in scope that start with the identifier before
      the cursor, after [Module.] those of the module, each with its kind and
@@ -35,7 +37,9 @@
    Analysis is synchronous: a request waits for the diagnostics running
    before it, and Merlin keeps its typing state between runs, so a change
    retypes only what follows it. The context files of a run (a prelude, a
-   setup) are not part of a document: names they define are unbound here. *)
+   setup) are not part of a document, but a page's setup and prelude are: the
+   host puts them at the start of the document (docs/plan.md D49), so what
+   they define is bound here. *)
 
 open Js_of_ocaml
 open Merlin_utils
@@ -541,6 +545,72 @@ let completion offset =
     in
     obj [ ("isIncomplete", bool false); ("items", arr items) ]
 
+(* Inlay hints: the type of each top-level [let] binding's value, after its
+   name (": int list"). Merlin's own [Inlay_hints] query reaches only the
+   bindings inside expressions, so this asks [Type_enclosing] at each name of
+   the structure's [let]s, a binding with a type annotation or a pattern that
+   is no plain name excepted. *)
+
+let one_line s =
+  String.split_on_char '\n' s
+  |> List.map String.trim
+  |> List.filter (( <> ) "")
+  |> String.concat " "
+
+let inlay_hints () =
+  with_pipeline (fun pipeline ->
+      match Mpipeline.reader_parsetree pipeline with
+      | `Interface _ -> []
+      | `Implementation structure ->
+          List.concat_map
+            (fun (item : Parsetree.structure_item) ->
+              match item.pstr_desc with
+              | Pstr_value (_, bindings) ->
+                  List.filter_map
+                    (fun (vb : Parsetree.value_binding) ->
+                      match (vb.pvb_pat.ppat_desc, vb.pvb_constraint) with
+                      | Ppat_var name, None when not name.loc.loc_ghost -> (
+                          match
+                            Query_commands.dispatch pipeline
+                              (Query_protocol.Type_enclosing
+                                 (None, `Offset name.loc.loc_start.pos_cnum, Some 0))
+                          with
+                          | (_, `String typ, _) :: _ ->
+                              Some (name.loc.loc_end.pos_cnum, ": " ^ one_line typ)
+                          | _ -> None
+                          | exception _ -> None)
+                      | _ -> None)
+                    bindings
+              | _ -> [])
+            structure)
+
+(* The hints inside the request's range, if it has one. *)
+let inlay_hints_in params =
+  let from, upto =
+    match
+      ( to_int (params / "range" / "start" / "line"),
+        to_int (params / "range" / "start" / "character"),
+        to_int (params / "range" / "end" / "line"),
+        to_int (params / "range" / "end" / "character") )
+    with
+    | Some l1, Some c1, Some l2, Some c2 ->
+        (offset_of_position l1 c1, offset_of_position l2 c2)
+    | _ -> (0, String.length !text)
+  in
+  arr
+    (List.filter_map
+       (fun (offset, label) ->
+         if offset < from || offset > upto then None
+         else
+           Some
+             (obj
+                [
+                  ("position", position_json (position_of_offset offset));
+                  ("label", str label);
+                  ("kind", int 1 (* Type *));
+                ]))
+       (inlay_hints ()))
+
 (* Messages. *)
 
 let capabilities =
@@ -550,6 +620,7 @@ let capabilities =
       ( "textDocumentSync",
         obj [ ("openClose", bool true); ("change", int 1) ] );
       ("hoverProvider", bool true);
+      ("inlayHintProvider", bool true);
       ( "completionProvider",
         obj
           [
@@ -617,6 +688,9 @@ let handle (message : json) =
       respond id
         (if select_request params then completion (request_offset params)
          else obj [ ("isIncomplete", bool false); ("items", arr []) ])
+  | Some "textDocument/inlayHint", Some id ->
+      respond id
+        (if select_request params then inlay_hints_in params else arr [])
   | Some meth, Some id ->
       respond_error id (-32601) (Printf.sprintf "Unsupported method %s." meth)
   | Some "textDocument/didOpen", None ->

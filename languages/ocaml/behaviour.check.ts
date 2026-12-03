@@ -194,46 +194,112 @@ for (let i = 0; i < count; i++) {
       assert.ok(labels.includes("fold_left") && labels.includes("fold_right"), labels.join());
     });
 
-    await check(`${label}: a hidden setup counts for Merlin, and lines count from the reader's`, async () => {
-      // What the host sends (D49): a setup and a prelude, then the reader's code.
-      const setup = "open QCheck\nlet x = 41\n";
-      const code =
-        "let y : int = Gen.generate1 (Gen.return (x + 1))\nlet () = assert false\n" +
-        'let n : int = "no"\n';
-      const firstLine = 2;
-      const text = setup + code;
-      const uri = s.open(text);
-      const published = await s.published(uri);
-      // One error, the reader's line 3, which is the document's line 4 (from 0).
-      const errors = published.filter((d) => d.severity === 1);
-      assert.equal(errors.length, 1, JSON.stringify(published));
-      assert.equal(errors[0]?.range.start.line, firstLine + 2);
-      assert.doesNotMatch(JSON.stringify(published), /Unbound/);
-      const column = text.split("\n")[2]?.indexOf("x + 1") ?? -1;
-      const hover = await s.client.request<{ contents: { value: string } } | null>(
-        "textDocument/hover",
-        { textDocument: { uri }, position: { line: 2, character: column } },
-        { timeoutMs: 30_000 },
-      ).result;
-      assert.match(hover?.contents.value ?? "", /int/);
+    await check(
+      `${label}: a hidden setup counts for Merlin, and lines count from the reader's`,
+      async () => {
+        // What the host sends (D49): a setup and a prelude, then the reader's code.
+        const setup = "open QCheck\nlet x = 41\n";
+        const code =
+          "let y : int = Gen.generate1 (Gen.return (x + 1))\nlet () = assert false\n" +
+          'let n : int = "no"\n';
+        const firstLine = 2;
+        const text = setup + code;
+        const uri = s.open(text);
+        const published = await s.published(uri);
+        // One error, the reader's line 3, which is the document's line 4 (from 0).
+        const errors = published.filter((d) => d.severity === 1);
+        assert.equal(errors.length, 1, JSON.stringify(published));
+        assert.equal(errors[0]?.range.start.line, firstLine + 2);
+        assert.doesNotMatch(JSON.stringify(published), /Unbound/);
+        const column = text.split("\n")[2]?.indexOf("x + 1") ?? -1;
+        const hover = await s.client.request<{ contents: { value: string } } | null>(
+          "textDocument/hover",
+          { textDocument: { uri }, position: { line: 2, character: column } },
+          { timeoutMs: 30_000 },
+        ).result;
+        assert.match(hover?.contents.value ?? "", /int/);
 
-      const run = await s.produce("run", text, undefined, firstLine);
-      assert.equal(run.status, "error");
-      // The toplevel's own text counts from the reader's code: its line 2.
-      assert.match(s.text(run.items), /Assert_failure \("", 2, /);
-      const d = s.diagnosticsItem(run.items) ?? [];
-      // The ranges are the document's, as the editor shows them in place.
-      assert.deepEqual(
-        d.map((e) => e.range.start.line),
-        [firstLine + 1, firstLine + 2],
-      );
+        const run = await s.produce("run", text, undefined, firstLine);
+        assert.equal(run.status, "error");
+        // The toplevel's own text counts from the reader's code: its line 2.
+        assert.match(s.text(run.items), /Assert_failure \("", 2, /);
+        const d = s.diagnosticsItem(run.items) ?? [];
+        // The ranges are the document's, as the editor shows them in place.
+        assert.deepEqual(
+          d.map((e) => e.range.start.line),
+          [firstLine + 1, firstLine + 2],
+        );
+      },
+    );
+
+    await check(
+      `${label}: a hidden setup that fails is told apart from the reader's code`,
+      async () => {
+        const run = await s.produce("run", "let x : int = 'a'\nlet () = ()\n", undefined, 1);
+        assert.equal(run.status, "error");
+        const d = s.diagnosticsItem(run.items) ?? [];
+        assert.equal(d[0]?.range.start.line, 0);
+      },
+    );
+
+    await check(`${label}: Merlin hovers with a library value's doc comment`, async () => {
+      const text = "let _ = Check.holds\nlet _ = List.length\nlet _ = QCheck.Gen.int\n";
+      const uri = s.open(text);
+      await s.published(uri);
+      const hover = async (line: number, character: number) =>
+        (
+          await s.client.request<{ contents: { value: string } } | null>(
+            "textDocument/hover",
+            { textDocument: { uri }, position: { line, character } },
+            { timeoutMs: 30_000 },
+          ).result
+        )?.contents.value ?? "";
+      assert.match(await hover(0, 15), /passes when/);
+      assert.match(await hover(1, 15), /Return the length/);
+      // A library's: QCheck's, whose interfaces are in the packs.
+      const gen = await hover(2, 20);
+      assert.match(gen, /int QCheck\.Gen\.t/);
+      assert.match(gen, /Generates integers uniformly/);
     });
 
-    await check(`${label}: a hidden setup that fails is told apart from the reader's code`, async () => {
-      const run = await s.produce("run", "let x : int = 'a'\nlet () = ()\n", undefined, 1);
-      assert.equal(run.status, "error");
-      const d = s.diagnosticsItem(run.items) ?? [];
-      assert.equal(d[0]?.range.start.line, 0);
+    await check(`${label}: Merlin gives inlay hints for top-level lets`, async () => {
+      assert.equal(s.capabilities["inlayHintProvider"], true);
+      const text =
+        'let xs = [ 1; 2 ]\nlet f x = x + 1\nlet (a, b) = (1, 2)\nlet s : string = "a"\n' +
+        "let rec go n = if n = 0 then 0 else go (n - 1)\nlet () = ()\nlet id x = x\n";
+      const uri = s.open(text);
+      await s.published(uri);
+      const hints = await s.client.request<
+        { position: { line: number; character: number }; label: string; kind: number }[]
+      >(
+        "textDocument/inlayHint",
+        {
+          textDocument: { uri },
+          range: { start: { line: 0, character: 0 }, end: { line: 8, character: 0 } },
+        },
+        { timeoutMs: 30_000 },
+      ).result;
+      assert.deepEqual(
+        hints.map((h) => [h.position.line, h.position.character, h.label, h.kind]),
+        [
+          [0, 6, ": int list", 1],
+          [1, 5, ": int -> int", 1],
+          [4, 10, ": int -> int", 1],
+          [6, 6, ": 'a -> 'a", 1],
+        ],
+      );
+      const some = await s.client.request<{ label: string }[]>(
+        "textDocument/inlayHint",
+        {
+          textDocument: { uri },
+          range: { start: { line: 1, character: 0 }, end: { line: 2, character: 0 } },
+        },
+        { timeoutMs: 30_000 },
+      ).result;
+      assert.deepEqual(
+        some.map((h) => h.label),
+        [": int -> int"],
+      );
     });
 
     await check(`${label}: Merlin knows QCheck and Check`, async () => {
