@@ -321,6 +321,20 @@ _ | in a syntax-rules pattern: matches anything
 (cdddr pair) | (cdr (cdr (cdr pair)))
 (cadddr pair) | (car (cdr (cdr (cdr pair))))
 (cddddr pair) | (cdr (cdr (cdr (cdr pair))))
+(caaaar pair) | (car (car (car (car pair))))
+(caaadr pair) | (car (car (car (cdr pair))))
+(caadar pair) | (car (car (cdr (car pair))))
+(caaddr pair) | (car (car (cdr (cdr pair))))
+(cadaar pair) | (car (cdr (car (car pair))))
+(cadadr pair) | (car (cdr (car (cdr pair))))
+(caddar pair) | (car (cdr (cdr (car pair))))
+(cdaaar pair) | (cdr (car (car (car pair))))
+(cdaadr pair) | (cdr (car (car (cdr pair))))
+(cdadar pair) | (cdr (car (cdr (car pair))))
+(cdaddr pair) | (cdr (car (cdr (cdr pair))))
+(cddaar pair) | (cdr (cdr (car (car pair))))
+(cddadr pair) | (cdr (cdr (car (cdr pair))))
+(cdddar pair) | (cdr (cdr (cdr (car pair))))
 `,
   "(scheme case-lambda)": `
 (case-lambda (formals body ...) ...) | a procedure that dispatches on its argument count
