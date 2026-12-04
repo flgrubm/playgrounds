@@ -130,7 +130,7 @@
           {
             category = "verify";
             name = "playgrounds";
-            help = "The playgrounds command: check, exercises, precompute, compose (docs/guide.md)";
+            help = "The playgrounds command: check, exercises, precompute, compose, engines, worker world, headers, verify, serve";
             command = ''exec node "$PRJ_ROOT/packages/build/cli.ts" "$@"'';
           }
           {
