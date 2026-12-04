@@ -21,6 +21,11 @@
 #       (`playgrounds check --engines`). The remote runs the `unsafeProcess`
 #       sandbox, which is fine in a build's own sandbox.
 #
+#   lib.mkRemoteEngines pkgs [ package… ]
+#       A directory of engines for a remote: `<id>.<build>/` for each package,
+#       its hosted workers running through `packages.remote-world`, with the
+#       closure a jail may read (`passthru.closure`).
+#
 #   lib.checkExercises pkgs { package, src, output ? "check", mode ? "tests" }
 #       A derivation that runs a site's cells and exercises under `src' on
 #       `package' in every worker variant and fails if one does not behave
@@ -133,6 +138,35 @@ let
         ''
     );
 
+  # A directory of engines for a remote (`playgrounds engines`, D71): each
+  # package as `<id>.<build>/`, whose hosted workers run through the world
+  # alone (`packages.remote-world`: Node and a few files, no npm packages) and
+  # whose jails may read the closure of those two. `passthru.closure` is that
+  # closure (`closureInfo`), for engines of another kind.
+  mkRemoteEngines =
+    pkgs: packages:
+    withSystem pkgs.stdenv.hostPlatform.system (
+      { config, ... }:
+      let
+        node = pkgs.nodejs_24;
+        world = config.packages.remote-world;
+        closure = pkgs.closureInfo {
+          rootPaths = [
+            node
+            world
+          ];
+        };
+      in
+      pkgs.runCommand "playgrounds-engines" { passthru = { inherit closure; }; } ''
+        mkdir $out
+        ${lib.concatMapStringsSep "\n" (package: ''
+          ${config.packages.remote-kit}/bin/playgrounds engines ${package} $out \
+            --node ${node}/bin/node --cli ${world}/packages/conformance/world-cli.ts \
+            --closure ${closure}/store-paths
+        '') packages}
+      ''
+    );
+
   checkExercises =
     pkgs:
     {
@@ -164,12 +198,13 @@ in
       mkLanguage
       checkLanguage
       checkLanguageRemote
+      mkRemoteEngines
       checkExercises
       ;
   };
 
   config.perSystem =
-    { pkgs, ... }:
+    { config, pkgs, ... }:
     let
       echoDir = ../packages/conformance/fixtures/echo;
       echo = mkLanguage pkgs {
@@ -217,6 +252,21 @@ in
       };
     in
     {
+      # The kit and the build tools as a command, with their npm packages, for
+      # a machine that runs `playgrounds check --remote` (checks.remote-vm).
+      packages.remote-kit =
+        pkgs.runCommand "playgrounds-kit" { nativeBuildInputs = [ pkgs.makeWrapper ]; }
+          ''
+            mkdir -p $out/lib
+            cp -r ${remoteTools}/. $out/lib/
+            chmod -R u+w $out/lib
+            ln -s ${config.packages.node-modules}/node_modules $out/lib/node_modules
+            makeWrapper ${pkgs.nodejs_24}/bin/node $out/bin/playgrounds --add-flags $out/lib/packages/build/cli.ts
+          '';
+
+      # The kit options for the echo fixture (packages.echo, modules/dev/playgrounds.nix).
+      packages.echo-kit-options = pkgs.writeText "echo-kit-options.json" (builtins.toJSON echoOptions);
+
       checks.echo-conformance = checkLanguage pkgs echo echoOptions;
       checks.echo-remote-conformance = checkLanguageRemote pkgs echo echoOptions;
     };

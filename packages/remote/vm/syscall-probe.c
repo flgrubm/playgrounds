@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+/*
+ * What a hostile worker needs raw system calls for (checks.remote-vm): one
+ * call by name, printed as `OK`, or `errno=<NAME>` when the kernel or the
+ * jail's seccomp filter refused it. `forkbomb` forks until it cannot and
+ * `sleeper` waits, for the checks of the process limit and of cleanup.
+ *
+ * usage: syscall-probe <name> [marker]
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/reboot.h>
+#include <sched.h>
+#include <signal.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/ptrace.h>
+#include <sys/mount.h>
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+static int report(long rc) {
+  if (rc >= 0) {
+    printf("OK\n");
+    return 0;
+  }
+  int e = errno;
+  const char *name = e == EPERM ? "EPERM" : e == ENOSYS ? "ENOSYS" : e == EACCES ? "EACCES"
+                   : e == EAFNOSUPPORT ? "EAFNOSUPPORT" : e == EINVAL ? "EINVAL"
+                   : e == ENOENT ? "ENOENT" : e == EAGAIN ? "EAGAIN" : "OTHER";
+  printf("errno=%s (%d)\n", name, e);
+  return 0;
+}
+
+int main(int argc, char **argv) {
+  if (argc < 2) return 2;
+  const char *n = argv[1];
+  char zero[256] = {0};
+  if (!strcmp(n, "unshare-user")) return report(unshare(CLONE_NEWUSER));
+  if (!strcmp(n, "unshare-mount")) return report(unshare(CLONE_NEWNS));
+  if (!strcmp(n, "unshare-net")) return report(unshare(CLONE_NEWNET));
+  if (!strcmp(n, "clone-newuser"))
+    return report(syscall(SYS_clone, CLONE_NEWUSER | SIGCHLD, 0, 0, 0, 0));
+  if (!strcmp(n, "clone3")) return report(syscall(SYS_clone3, NULL, 0));
+  if (!strcmp(n, "setns")) return report(setns(open("/proc/self/ns/user", O_RDONLY), CLONE_NEWUSER));
+  if (!strcmp(n, "mount-proc")) return report(mount("proc", "/proc", "proc", 0, NULL));
+  if (!strcmp(n, "mount-sys")) return report(mount("sysfs", "/work", "sysfs", 0, NULL));
+  if (!strcmp(n, "mount-bind")) return report(mount("/work", "/tmp", NULL, MS_BIND, NULL));
+  if (!strcmp(n, "chroot")) return report(chroot("/work"));
+  if (!strcmp(n, "io_uring_setup")) return report(syscall(SYS_io_uring_setup, 8, zero));
+  if (!strcmp(n, "ptrace")) return report(ptrace(PTRACE_ATTACH, 1, 0, 0));
+  if (!strcmp(n, "bpf")) return report(syscall(SYS_bpf, 0, zero, 0));
+  if (!strcmp(n, "perf_event_open")) return report(syscall(SYS_perf_event_open, zero, 0, -1, -1, 0));
+  if (!strcmp(n, "keyctl")) return report(syscall(SYS_keyctl, 0, 0, 0, 0, 0));
+  if (!strcmp(n, "userfaultfd")) return report(syscall(SYS_userfaultfd, 0));
+  if (!strcmp(n, "open_by_handle_at")) return report(syscall(SYS_open_by_handle_at, 0, zero, 0));
+  if (!strcmp(n, "reboot")) return report(syscall(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2, LINUX_REBOOT_CMD_CAD_OFF, NULL));
+  if (!strcmp(n, "sethostname")) return report(sethostname("jail", 4));
+  if (!strcmp(n, "socket-inet")) return report(socket(AF_INET, SOCK_STREAM, 0));
+  if (!strcmp(n, "socket-inet6")) return report(socket(AF_INET6, SOCK_DGRAM, 0));
+  if (!strcmp(n, "socket-netlink")) return report(socket(AF_NETLINK, SOCK_RAW, 0));
+  if (!strcmp(n, "socket-packet")) return report(socket(AF_PACKET, SOCK_RAW, 0));
+  // The control: a Unix socket is allowed.
+  if (!strcmp(n, "socket-unix")) return report(socket(AF_UNIX, SOCK_STREAM, 0));
+  if (!strcmp(n, "forkbomb")) {
+    int made = 0;
+    for (int i = 0; i < 4000; i++) {
+      pid_t p = fork();
+      if (p == 0) for (;;) pause();
+      if (p < 0) break;
+      made++;
+    }
+    printf("forked %d\n", made);
+    fflush(stdout);
+    for (;;) pause();
+  }
+  if (!strcmp(n, "sleeper")) {
+    setsid();
+    for (;;) pause();
+  }
+  fprintf(stderr, "unknown probe %s\n", n);
+  return 2;
+}

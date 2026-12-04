@@ -1,0 +1,206 @@
+# checks.remote-vm: the remote and its jails for real, on a NixOS machine
+# (docs/plan.md D71, docs/remote.md; `requiredSystemFeatures` has `kvm`, so a
+# builder without it fails loudly instead of skipping).
+#
+# Two machines. `server` runs `services.playgrounds-remote` behind nginx, with
+# the unit exactly as the module writes it, over a directory of engines: the
+# echo fixture hosted (`lib.mkRemoteEngines`), and the hostile
+# package, whose one worker tries to get out. `client` is a reader's machine:
+# it runs the conformance kit and the escape probes through nginx.
+#
+# The test starts a jail before anything else, so that a change to the unit's
+# hardening that breaks bubblewrap (the options modules/_remote/service.nix lists
+# as "do not add") fails here and says so. Then it runs the kit through the
+# proxy on the echo fixture (the framework's own test package, so that the check
+# needs no built-in language), refuses every escape of docs/remote.md, ends each
+# resource limit, and checks that nothing is left: no process, no cgroup, even
+# after the supervisor is killed.
+#
+# A second unit, `playgrounds-remote-nofilter`, is the same remote whose seccomp
+# filter does not stop sockets. The network probes run against it too: they
+# show the empty network namespace and the unit's `IPAddressDeny=` hold without
+# the filter's help.
+{ lib, self, ... }:
+{
+  perSystem =
+    { config, pkgs, ... }:
+    let
+      nodejs = pkgs.nodejs_24;
+      vm = ../../packages/remote/vm;
+
+      # The VM's own tools: the client (`ws` and the wire's token signer) and the
+      # engine writer for the hostile package.
+      vmSource = lib.fileset.toSource {
+        root = ../../.;
+        fileset = lib.fileset.unions [
+          ../../package.json
+          ../../packages/protocol
+          ../../packages/build/assemble.ts
+          ../../packages/build/engines.ts
+          (vm + "/client.ts")
+          (vm + "/make-engine.ts")
+        ];
+      };
+      vmTools = pkgs.runCommand "remote-vm-tools" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
+        mkdir -p $out/lib
+        cp -r ${vmSource}/. $out/lib/
+        mkdir $out/lib/node_modules
+        cp -rL ${config.packages.node-modules}/node_modules/ws $out/lib/node_modules/ws
+        makeWrapper ${nodejs}/bin/node $out/bin/remote-vm-client \
+          --add-flags $out/lib/packages/remote/vm/client.ts
+      '';
+
+      syscallProbe = pkgs.runCommandCC "syscall-probe" { } ''
+        mkdir -p $out/bin
+        $CC -Wall -Werror -O2 ${vm + "/syscall-probe.c"} -o $out/bin/syscall-probe
+      '';
+      hostile = pkgs.runCommand "hostile-worker" { } ''
+        mkdir $out
+        cp ${vm + "/hostile.cjs"} $out/hostile.cjs
+      '';
+      closure = pkgs.closureInfo {
+        rootPaths = [
+          nodejs
+          hostile
+          syscallProbe
+        ];
+      };
+      attackEngine =
+        pkgs.runCommand "attack-engine"
+          {
+            nativeBuildInputs = [ nodejs ];
+          }
+          ''
+            mkdir $out
+            node ${vmSource}/packages/remote/vm/make-engine.ts ${vm + "/hostile"} $out \
+              --worker attack \
+              --command '${
+                builtins.toJSON [
+                  "${nodejs}/bin/node"
+                  "${hostile}/hostile.cjs"
+                ]
+              }' \
+              --env '${builtins.toJSON { SYSCALL_PROBE = "${syscallProbe}/bin/syscall-probe"; }}' \
+              --limits '{"busyMs": 5000}' \
+              --closure ${closure}/store-paths
+          '';
+
+      hosted = self.lib.mkRemoteEngines pkgs [
+        config.packages.echo
+      ];
+
+      # The same filter, but sockets are not stopped by it.
+      noSocketFilter =
+        pkgs.runCommandCC "seccomp-no-sockets.bpf" { buildInputs = [ pkgs.libseccomp ]; }
+          ''
+            $CC -O2 ${../../packages/remote/jail/seccomp-gen.c} -lseccomp -o gen
+            ./gen $out --allow-sockets
+          '';
+
+      # A test value: the ticket secret of a machine that exists for minutes.
+      secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+      common =
+        { ... }:
+        {
+          environment.etc."playgrounds-ticket-secret".text = secret;
+          environment.systemPackages = [
+            vmTools
+            pkgs.curl
+          ];
+        };
+
+      script =
+        builtins.replaceStrings
+          [
+            "@echoOptions@"
+            "@echo@"
+            "@closure@"
+            "@outside@"
+            "@abstractScript@"
+            "@node@"
+            "@kit@"
+          ]
+          [
+            "${config.packages.echo-kit-options}"
+            "${config.packages.echo}"
+            "${closure}/store-paths"
+            "${pkgs.hello}"
+            "${pkgs.writeText "listeners.js" ''
+              // Listeners on the host a jail must not reach: an abstract Unix socket
+              // and a TCP port on every address.
+              const net = require("node:net");
+              net.createServer((c) => c.end("reached")).listen("\0jail-test-abstract");
+              net.createServer((c) => c.end("reached")).listen(9999, "0.0.0.0");
+            ''}"
+            "${nodejs}/bin/node"
+            "${config.packages.remote-kit}/bin/playgrounds"
+          ]
+          (builtins.readFile (vm + "/test.py"));
+    in
+    {
+      checks.remote-vm = pkgs.testers.runNixOSTest {
+        name = "remote-vm";
+        # A builder without kvm refuses the check instead of skipping it.
+        requiredFeatures.kvm = true;
+        nodes = {
+          server =
+            { config, ... }:
+            {
+              imports = [
+                common
+                self.nixosModules.default
+              ];
+              # The test machines panic on any out-of-memory kill, a jail's own included; a
+              # host that runs jails must not (docs/remote.md).
+              boot.kernel.sysctl."vm.panic_on_oom" = 0;
+              virtualisation = {
+                memorySize = 6144;
+                cores = 4;
+              };
+              environment.systemPackages = [ pkgs.hello ];
+              networking.firewall.allowedTCPPorts = [ 80 ];
+
+              services.nginx = {
+                enable = true;
+                virtualHosts.server = { };
+              };
+
+              services.playgrounds-remote = {
+                enable = true;
+                engines = [
+                  hosted
+                  attackEngine
+                ];
+                origins = [ "https://example.org" ];
+                publicUrl = "ws://server/remote/";
+                tokenSecretFile = "/etc/playgrounds-ticket-secret";
+                nginx.virtualHost = "server";
+                limits = {
+                  jails = 4;
+                  perClient = 32;
+                  perMinute = 1000;
+                  monitorMs = 1000;
+                  defaults.memoryMiB = 1024;
+                };
+              };
+
+              # The same remote, with a filter that leaves sockets alone, on its own port.
+              services.playgrounds-remote.extraInstances.nofilter = {
+                listen = "127.0.0.1:8082";
+                publicUrl = "ws://127.0.0.1:8082/";
+                extraArgs = [
+                  "--seccomp"
+                  "${noSocketFilter}"
+                ];
+              };
+            };
+
+          client = {
+            imports = [ common ];
+          };
+        };
+        testScript = script;
+      };
+    };
+}

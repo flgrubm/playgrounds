@@ -1,0 +1,153 @@
+# The test script of checks.remote-vm (modules/dev/remote-vm.nix, docs/remote.md).
+# `@name@` is replaced by the Nix module with a store path.
+import json
+
+URL = "ws://server/remote/"
+CLIENT = "remote-vm-client"
+SECRET = "--secret-file /etc/playgrounds-ticket-secret"
+UNIT_CGROUP = "/sys/fs/cgroup/system.slice/playgrounds-remote.service"
+PLAYGROUNDS = "@kit@"
+
+
+def results(machine, command, timeout=900):
+    """The JSON lines a client command printed."""
+    out = machine.succeed(command, timeout=timeout)
+    return [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+
+
+def nothing_left(label):
+    """No process of a jail, no cgroup of one."""
+    server.fail("pgrep -x bwrap")
+    server.fail("pgrep -x syscall-probe")
+    server.fail("pgrep -f '[h]ostile.cjs'")
+    left = server.succeed(f"ls {UNIT_CGROUP}").split()
+    assert not [name for name in left if name.startswith("jail-")], f"{label}: cgroups left: {left}"
+
+
+start_all()
+server.wait_for_unit("playgrounds-remote.service")
+server.wait_for_unit("playgrounds-remote-nofilter.service")
+server.wait_for_open_port(8081)
+server.wait_for_open_port(8082)
+server.wait_for_unit("nginx.service")
+client.wait_for_unit("multi-user.target")
+
+info = json.loads(client.succeed("curl -sf http://server/remote/info"))
+builds = {e["id"]: e["build"] for e in info["engines"]}
+assert {"echo", "attack"} <= set(builds), builds
+
+with subtest("a jail starts first: the unit's hardening leaves bubblewrap working (amendment 10)"):
+    smoke = results(client, f"{CLIENT} smoke {URL} echo {builds['echo']} server {SECRET}")
+    assert smoke[0]["ok"], smoke
+    # None of the options the module lists as "do not add" is in the unit.
+    unit = server.succeed("systemctl cat playgrounds-remote.service")
+    for option in [
+        "ProtectKernelTunables",
+        "ProtectProc",
+        "ProcSubset",
+        "RestrictNamespaces",
+        "PrivateUsers",
+        "SystemCallFilter",
+        "ProtectControlGroups",
+        "MemoryDenyWriteExecute",
+        "ProtectHostname",
+    ]:
+        assert option not in unit, f"the unit sets {option}"
+    for option in ["CapabilityBoundingSet=", "IPAddressDeny=any", "DynamicUser=true", "DelegateSubgroup=supervisor"]:
+        assert option in unit, f"the unit lacks {option}"
+
+with subtest("the kit through nginx: the echo fixture, hosted"):
+    client.succeed(f"{PLAYGROUNDS} check @echo@ @echoOptions@ --remote {URL} {SECRET}", timeout=1800)
+
+with subtest("a page of another origin is refused (4403); a listed one is let in"):
+    refused = results(client, f"{CLIENT} origin {URL} echo {builds['echo']} server {SECRET} --origin https://evil.example")
+    assert refused[0]["closed"] == {"code": 4403, "reason": "origin"}, refused
+    allowed = results(client, f"{CLIENT} smoke {URL} echo {builds['echo']} server {SECRET} --origin https://example.org")
+    assert allowed[0]["ok"], allowed
+
+with subtest("a hello without a ticket is refused (4401)"):
+    bare = results(client, f"{CLIENT} origin {URL} echo {builds['echo']} server")
+    assert bare[0]["closed"]["code"] == 4401, bare
+
+# What the hostile worker may try to reach.
+server.succeed("systemd-run --unit=listeners @node@ @abstractScript@")
+server.wait_for_open_port(9999)
+host = server.succeed("ip -4 -o addr show dev eth1 | sed -E 's/.* inet ([0-9.]+).*/\\1/'").strip()
+pid = server.succeed("systemctl show -p MainPID --value playgrounds-remote.service").strip()
+closure_size = int(server.succeed("wc -l < @closure@").strip()) + 2
+common = (
+    f"--host {host} --port 8081 --outside @outside@ --pid {pid} --abstract jail-test-abstract "
+    f"--closure-size {closure_size} --secrets /etc/playgrounds-ticket-secret,/run/credentials/playgrounds-remote.service/ticket-secret"
+)
+
+with subtest("every escape is refused"):
+    probes = results(client, f"{CLIENT} probes {URL} attack {builds['attack']} {common} {SECRET}")
+    names = [p["probe"] for p in probes]
+    for expected in [
+        "identity", "environment", "file-descriptors", "network-interfaces", "connect-outside",
+        "connect-supervisor", "dns", "abstract-socket", "unix-sockets", "read-host-files",
+        "store-listing", "process-list", "write-outside", "cgroup-files", "symlink", "syscalls",
+        "disk", "large-file",
+    ]:
+        assert expected in names, f"{expected} did not run: {probes}"
+    for p in probes:
+        print(f"{p['probe']}: {p.get('detail', p.get('closed'))}")
+        assert not p.get("escaped", True), p
+        assert "closed" not in p, p
+
+with subtest("the network holds without the seccomp filter: the namespace and IPAddressDeny"):
+    server_common = common.replace("--port 8081", "--port 8082")
+    url = "ws://127.0.0.1:8082/"
+    probes = results(
+        server,
+        f"{CLIENT} probes {url} attack {builds['attack']} {server_common} --secret-file /etc/playgrounds-ticket-secret "
+        "--only network-interfaces,connect-outside,connect-supervisor,dns,abstract-socket",
+    )
+    for p in probes:
+        print(f"no filter, {p['probe']}: {p.get('detail', p.get('closed'))}")
+        assert not p.get("escaped", True), p
+    # Sockets did open: the failures are the network's, not the filter's.
+    outside = next(p for p in probes if p["probe"] == "connect-outside")
+    assert "EAFNOSUPPORT" not in outside["detail"], outside
+    sys_call = results(
+        server,
+        f"{CLIENT} probes {url} attack {builds['attack']} {server_common} --secret-file /etc/playgrounds-ticket-secret --only syscalls",
+    )[0]
+    assert "socket-inet: OK" in sys_call["detail"], sys_call
+    assert "unshare-user: errno=EPERM" in sys_call["detail"], sys_call
+
+with subtest("each resource limit ends the session with its word (4507)"):
+    for probe, word in [("memory", "memory"), ("forkbomb", "processes"), ("output", "output"), ("busy", "time")]:
+        ended = results(client, f"{CLIENT} ends {URL} attack {builds['attack']} {probe} {common} {SECRET}", timeout=300)
+        print(f"{probe}: {ended[0]['closed']}")
+        assert ended[0]["closed"] == {"code": 4507, "reason": word}, ended
+    nothing_left("after the limits")
+
+with subtest("two sessions share nothing"):
+    both = results(client, f"{CLIENT} sessions {URL} attack {builds['attack']} --token tok-A-unique {SECRET}")
+    print(both[0])
+    assert both[0]["planted"]["detail"] == "planted"
+    assert not both[0]["found"]["escaped"], both
+
+with subtest("the queue: a hello over capacity is told its place, then admitted"):
+    queue = results(client, f"{CLIENT} queue {URL} attack {builds['attack']} --jails 4 {SECRET}", timeout=120)
+    print(queue[0])
+    assert queue[0]["queuedPlace"] == 1 and queue[0]["admitted"], queue
+
+with subtest("nothing outlives a session"):
+    left = results(client, f"{CLIENT} outlive {URL} attack {builds['attack']} --token marker-xyz {SECRET}")
+    assert left[0]["started"]["detail"], left
+    server.wait_until_succeeds("! pgrep -f '[m]arker-xyz'")
+    nothing_left("after a session that left processes behind")
+
+with subtest("a crashed supervisor leaves nothing"):
+    client.execute(f"({CLIENT} hold {URL} attack {builds['attack']} --jails 3 --seconds 120 {SECRET} > /tmp/hold.log 2>&1 &)")
+    client.wait_until_succeeds("grep -q holding /tmp/hold.log")
+    server.succeed("pgrep -x bwrap")
+    server.succeed("systemctl kill --kill-whom=main --signal=SIGKILL playgrounds-remote.service")
+    server.wait_until_succeeds("systemctl is-active playgrounds-remote.service")
+    server.wait_for_open_port(8081)
+    nothing_left("after the supervisor was killed")
+    # And it starts a jail again.
+    again = results(client, f"{CLIENT} smoke {URL} echo {builds['echo']} server {SECRET}")
+    assert again[0]["ok"], again

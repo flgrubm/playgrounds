@@ -14,7 +14,7 @@
 #               file of packages/remote, and its LICENSE
 #
 # Elsewhere: claude-hooks (claude-hooks.nix), e2e (e2e.nix), consumer
-# (consumer.nix), site (site.nix), playgrounds, playgrounds-nested,
+# (consumer.nix), site (site.nix), remote-vm (remote-vm.nix, needs kvm), playgrounds, playgrounds-nested,
 # flake-module and flake-module-merge (playgrounds.nix), echo-conformance
 # (language-lib.nix), and each language's own (modules/languages/<id>.nix).
 {

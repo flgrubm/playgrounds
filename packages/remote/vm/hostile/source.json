@@ -1,0 +1,14 @@
+{
+  "id": "attack",
+  "name": "Attack",
+  "version": "1.0.0",
+  "description": "The remote VM test's package: its one worker is hostile and runs only in a jail.",
+  "aliases": [],
+  "editor": { "wordChars": "-" },
+  "extensions": [".attack"],
+  "grammar": { "scopeName": "source.attack", "path": "attack.tmLanguage.json" },
+  "workers": [{ "id": "attack", "serves": ["lsp", "outputs"], "variants": [] }],
+  "outputs": [{ "id": "run", "title": "Output", "triggers": ["run"], "kinds": ["text/plain"] }],
+  "examples": [],
+  "license": "AGPL-3.0-or-later"
+}
