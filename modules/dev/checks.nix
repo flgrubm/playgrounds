@@ -9,6 +9,9 @@
 #   docs        every language under languages/ is in README.md's table
 #               (`nix build .#<id>`) and in docs/guide.md's table of routes,
 #               the two lists that drift when a language is added
+#   remote-sources   no language name in the remote, the wire, the hosted world
+#               or the engine writer (D1); the AGPL's SPDX header on every
+#               file of packages/remote, and its LICENSE
 #
 # Elsewhere: claude-hooks (claude-hooks.nix), e2e (e2e.nix), consumer
 # (consumer.nix), site (site.nix), playgrounds, playgrounds-nested,
@@ -98,6 +101,47 @@
               grep -qF ".#$id" ${../../README.md} || { echo "README.md: no row for $id (nix build .#$id)"; fail=1; }
               grep -qF "\`$id\`" ${../../docs/guide.md} || { echo "docs/guide.md: $id not in the table of routes"; fail=1; }
             done
+            [ $fail = 0 ] && touch $out
+          '';
+
+        # D1 for the remote (docs/plan.md D71): no language name in the
+        # supervisor, the wire, the hosted world or the engine writer, whose
+        # commands are data; and the AGPL's own marks on `packages/remote`.
+        remote-sources =
+          let
+            languageNames =
+              lib.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir ../../languages))
+              ++ [
+                "ghc"
+                "coq"
+                "javascript"
+                "lean"
+                "merlin"
+              ];
+            sources = lib.fileset.toSource {
+              root = ../../.;
+              fileset = lib.fileset.unions [
+                ../../packages/remote
+                ../../packages/conformance/remote-host.ts
+                ../../packages/conformance/world-host.ts
+                ../../packages/build/engines.ts
+                ../../packages/protocol/remote.ts
+                ../../packages/protocol/framing.ts
+              ];
+            };
+          in
+          pkgs.runCommand "check-remote-sources" { } ''
+            cd ${sources}
+            fail=0
+            if grep -rniwE '${lib.concatStringsSep "|" languageNames}' --include='*.ts' packages; then
+              echo "a language name in the remote, the wire, the hosted world or the engine writer (D1)"; fail=1
+            fi
+            for f in $(find packages/remote -name '*.ts'); do
+              head -2 "$f" | grep -qx '// SPDX-License-Identifier: AGPL-3.0-or-later' \
+                || { echo "$f: no SPDX header"; fail=1; }
+            done
+            grep -q 'GNU AFFERO GENERAL PUBLIC LICENSE' packages/remote/LICENSE \
+              || { echo "packages/remote/LICENSE is not the AGPL"; fail=1; }
             [ $fail = 0 ] && touch $out
           '';
 

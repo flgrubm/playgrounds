@@ -21,6 +21,8 @@
 #       use in the reader's toplevel (docs/plan.md D60).
 #   checks.ocaml-conformance
 #       The conformance kit on it, with a diagnostic, a hover and a completion.
+#   checks.ocaml-remote-conformance
+#       The same, with the workers hosted under Node by a loopback remote (D71).
 #   checks.ocaml-examples
 #       Every example in both toplevel variants, under Node, against its
 #       `.expected' file (the kit's output step).
@@ -333,6 +335,22 @@ in
     }:
     let
       ocaml = mkOcamlEngine pkgs { };
+
+      conformanceOptions = {
+        diagnostic.text = ''let x : int = "no"'';
+        hover = {
+          text = "let x = 1 + 2\n";
+          line = 0;
+          character = 4;
+          contains = "int";
+        };
+        completion = {
+          text = "let _ = List.ma";
+          line = 0;
+          character = 15;
+          label = "map";
+        };
+      };
     in
     {
       packages = {
@@ -361,21 +379,9 @@ in
       };
 
       checks = {
-        ocaml-conformance = self.lib.checkLanguage pkgs ocaml {
-          diagnostic.text = ''let x : int = "no"'';
-          hover = {
-            text = "let x = 1 + 2\n";
-            line = 0;
-            character = 4;
-            contains = "int";
-          };
-          completion = {
-            text = "let _ = List.ma";
-            line = 0;
-            character = 15;
-            label = "map";
-          };
-        };
+        ocaml-conformance = self.lib.checkLanguage pkgs ocaml conformanceOptions;
+
+        ocaml-remote-conformance = self.lib.checkLanguageRemote pkgs ocaml conformanceOptions;
 
         ocaml-examples = self.lib.checkLanguage pkgs ocaml { };
 

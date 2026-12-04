@@ -14,6 +14,13 @@
 #       `package' under Node.js and fails if anything does. The options are
 #       the kit's (docs/guide.md, "The conformance kit").
 #
+#   lib.checkLanguageRemote pkgs package { …the kit's options… }
+#       The same kit, with every worker hosted by a remote (D71): the package
+#       is written as an engine (`playgrounds engines`), a remote starts on a
+#       loopback port over it, and the kit runs the package through that remote
+#       (`playgrounds check --engines`). The remote runs the `unsafeProcess`
+#       sandbox, which is fine in a build's own sandbox.
+#
 #   lib.checkExercises pkgs { package, src, output ? "check", mode ? "tests" }
 #       A derivation that runs a site's cells and exercises under `src' on
 #       `package' in every worker variant and fails if one does not behave
@@ -31,21 +38,39 @@
 # this flake's node_modules beside it.
 #
 #   checks.echo-conformance   the kit on its own hand-written fixture
+#   checks.echo-remote-conformance   the same, through a loopback remote
 { lib, withSystem, ... }:
 let
   # Only what the builder and the kit import, without tests.
+  toolsFiles = [
+    ../packages/protocol
+    ../packages/build
+    ../packages/core
+    ../packages/frame/world.ts
+    ../packages/conformance
+  ];
+  withoutTests = lib.fileset.fileFilter (
+    f: lib.hasSuffix ".test.ts" f.name || f.name == "fixtures"
+  ) ../packages;
   tools = lib.fileset.toSource {
     root = ../.;
-    fileset =
-      lib.fileset.difference
-        (lib.fileset.unions [
-          ../packages/protocol
-          ../packages/build
-          ../packages/core
-          ../packages/frame/world.ts
-          ../packages/conformance
-        ])
-        (lib.fileset.fileFilter (f: lib.hasSuffix ".test.ts" f.name || f.name == "fixtures") ../packages);
+    fileset = lib.fileset.difference (lib.fileset.unions toolsFiles) withoutTests;
+  };
+
+  # `tools', and the remote (AGPL-3.0-or-later) with the worker library its
+  # fixtures use: only what a hosted check starts. It runs the `playgrounds`
+  # command, which imports the headers and the server of a built directory.
+  remoteTools = lib.fileset.toSource {
+    root = ../.;
+    fileset = lib.fileset.difference (lib.fileset.unions (
+      toolsFiles
+      ++ [
+        ../packages/headers
+        ../packages/serve
+        ../packages/remote
+        ../packages/worker
+      ]
+    )) withoutTests;
   };
 
   mkLanguage =
@@ -87,6 +112,27 @@ let
         ''
     );
 
+  checkLanguageRemote =
+    pkgs: package: options:
+    withSystem pkgs.stdenv.hostPlatform.system (
+      { config, ... }:
+      pkgs.runCommand "check-remote-${package.name}"
+        {
+          nativeBuildInputs = [ pkgs.nodejs_24 ];
+          optionsJson = builtins.toJSON options;
+          passAsFile = [ "optionsJson" ];
+        }
+        ''
+          cp -r ${remoteTools} kit
+          chmod -R u+w kit
+          ln -s ${config.packages.node-modules}/node_modules kit/node_modules
+          cli=$PWD/kit/packages/build/cli.ts
+          node $cli engines ${package} engines --node ${pkgs.nodejs_24}/bin/node --cli $cli
+          node $cli check ${package} $optionsJsonPath --engines engines
+          touch $out
+        ''
+    );
+
   checkExercises =
     pkgs:
     {
@@ -113,7 +159,14 @@ in
     description = "Functions this flake offers to others, as its `lib' output.";
   };
 
-  config.flake.lib = { inherit mkLanguage checkLanguage checkExercises; };
+  config.flake.lib = {
+    inherit
+      mkLanguage
+      checkLanguage
+      checkLanguageRemote
+      checkExercises
+      ;
+  };
 
   config.perSystem =
     { pkgs, ... }:
@@ -124,9 +177,7 @@ in
         src = echoDir;
         source = lib.importJSON (echoDir + "/source.json");
       };
-    in
-    {
-      checks.echo-conformance = checkLanguage pkgs echo {
+      echoOptions = {
         diagnostic.text = "fine\n!wrong";
         invalid.text = "fine\n!wrong";
         hover = {
@@ -164,5 +215,9 @@ in
           label = "echo-back";
         };
       };
+    in
+    {
+      checks.echo-conformance = checkLanguage pkgs echo echoOptions;
+      checks.echo-remote-conformance = checkLanguageRemote pkgs echo echoOptions;
     };
 }
