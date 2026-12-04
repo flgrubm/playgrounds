@@ -6,6 +6,9 @@
 #   typecheck   tsc --noEmit: strict TypeScript over the repository
 #   lint        biome lint, from biome.json
 #   deadnix     no unused nix bindings or arguments
+#   docs        every language under languages/ is in README.md's table
+#               (`nix build .#<id>`) and in docs/guide.md's table of routes,
+#               the two lists that drift when a language is added
 #
 # Elsewhere: claude-hooks (claude-hooks.nix), e2e (e2e.nix), consumer
 # (consumer.nix), site (site.nix), playgrounds, playgrounds-nested,
@@ -82,6 +85,21 @@
           biome lint --error-on-warnings
           touch $out
         '';
+
+        docs =
+          let
+            ids = lib.attrNames (
+              lib.filterAttrs (_: type: type == "directory") (builtins.readDir ../languages)
+            );
+          in
+          pkgs.runCommand "check-docs" { } ''
+            fail=0
+            for id in ${lib.escapeShellArgs ids}; do
+              grep -qF ".#$id" ${../README.md} || { echo "README.md: no row for $id (nix build .#$id)"; fail=1; }
+              grep -qF "\`$id\`" ${../docs/guide.md} || { echo "docs/guide.md: $id not in the table of routes"; fail=1; }
+            done
+            [ $fail = 0 ] && touch $out
+          '';
 
         deadnix = pkgs.runCommand "check-deadnix" { nativeBuildInputs = [ pkgs.deadnix ]; } ''
           cd ${nixSources}
