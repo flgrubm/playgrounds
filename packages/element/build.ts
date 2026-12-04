@@ -18,6 +18,8 @@ export async function buildElement(out: string): Promise<void> {
     configFile: false,
     logLevel: "warn",
     plugins: [solid()],
+    // Module paths in the bundle stay under node_modules, never the store path it links to (D74).
+    resolve: { preserveSymlinks: true },
     // The element's files sit in `element/` of the built directory: its packages are one level up.
     define: { __PLAYGROUNDS_BUILT__: "true" },
     build: {

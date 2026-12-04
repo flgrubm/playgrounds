@@ -3613,7 +3613,7 @@ whole repository).
 revision of this repository); the `file:.playgrounds` link, an `npm install` of this
 repository's `packages.npm`; `packages.test-harness`; the exports `lib.*` (`mkLanguage`,
 `checkLanguage`, `mkEngine`, `mkPlaygrounds`, `checkSite`, `npmOverrides`, `mkNodeModules`,
-`renamePackage`); and `code-playgrounds/conformance`, `/testing`, `/worker`, `/protocol`,
+`renamePackage`, `rustRemapFlags`); and `code-playgrounds/conformance`, `/testing`, `/worker`, `/protocol`,
 `/core`. A change to any of them in this repository needs the lock there moved.
 
 ### D73. Licences by part (2026-12-04)
@@ -3678,6 +3678,29 @@ keeps its own licence and says so in `REUSE.toml`.
 **Contributions.** Inbound is outbound per directory: a contribution is under the licence of
 the part it changes, with a Developer Certificate of Origin (`Signed-off-by`), in
 `CONTRIBUTING.md`. No contributor agreement.
+
+### D74. A built directory references no store path (2026-12-04)
+
+A built directory is static web files. One that names a store path drags that path's whole
+closure into whatever copies or substitutes it (a binary cache, a site build): 3.3 GiB of
+toolchains and `node_modules` for a 352 MiB directory.
+
+- **Where the paths came from.** Vite's (Rolldown's) unminified bundles carry a comment per
+  module with its path, and a linked `node_modules` resolves to its store path; rustc writes
+  the path of each source file into a binary for panic messages (the toolchain's, the vendored
+  crates').
+- **Fixed at the source, never by rewriting the output** (blobs are named by their hash).
+  Bundles: `resolve: { preserveSymlinks: true }` in each Vite build, so a module's path stays
+  under `node_modules`. Rust: `--remap-path-prefix` for the toolchain and the vendor directory,
+  from `lib.rustRemapFlags { toolchain, cargoVendorDir }` in `CARGO_BUILD_RUSTFLAGS`, so the
+  dependencies and the crate are built with the same flags.
+- **Enforced** by `allowedReferences = [ ]` on `npmTask` (the frame, the element, the npm
+  package, the test harness), `lib.mkLanguage`, `lib.mkPlaygrounds`, `lib.renamePackage` (which
+  copies instead of linking), and on the Rust template's outputs. A regression fails the
+  build. `lib.mkRemoteEngines` is exempt: an engine's hosted workers run from the store.
+- **Rule for a language's build.** A Vite build sets `resolve.preserveSymlinks`; a Rust build
+  sets `CARGO_BUILD_RUSTFLAGS` from `lib.rustRemapFlags`; a derivation that makes a package
+  directory sets `allowedReferences = [ ]`. `docs/guide.md` §5 says so.
 
 ## 4. Repository layout
 

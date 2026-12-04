@@ -19,9 +19,11 @@
 # `nodejs' is a per-system option so the builds, the checks and the devshell
 # run one Node.js; `npmTask' runs an npm command over some of the project's
 # files in the sandbox with node_modules linked in, the shape shared by every
-# build and check that needs Node.js. `fileSets' names those files by who
-# reads them: each derivation copies only what it reads, so a change reruns
-# only the derivations that read it.
+# build and check that needs Node.js. Its output references nothing (D74): a
+# built file that names a store path (a bundler's module comment, say) fails
+# the build. `fileSets' names those files by who reads them: each derivation
+# copies only what it reads, so a change reruns only the derivations that read
+# it.
 {
   perSystem =
     {
@@ -188,6 +190,8 @@
             ]
             ++ nativeBuildInputs;
             npmDeps = config.packages.node-modules;
+
+            allowedReferences = [ ];
 
             env = {
               ASTRO_TELEMETRY_DISABLED = "1";

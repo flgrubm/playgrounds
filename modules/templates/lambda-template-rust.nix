@@ -16,7 +16,8 @@
 #
 # Pinned: rust-overlay's stable toolchain, every crate by its Cargo.lock
 # checksum, and wasm-bindgen at nixpkgs' wasm-bindgen-cli version (the build
-# fails if they differ).
+# fails if they differ). The binary names no store path: rustc's source paths
+# are remapped (lib.rustRemapFlags, D74), and each output allows no reference.
 {
   config,
   inputs,
@@ -24,7 +25,7 @@
   ...
 }:
 let
-  inherit (config.flake.lib) mkLanguage checkLanguage;
+  inherit (config.flake.lib) mkLanguage checkLanguage rustRemapFlags;
   dir = ../../templates/rust;
 in
 {
@@ -46,9 +47,12 @@ in
           (dir + "/src")
         ];
       };
+      cargoVendorDir = craneLib.vendorCargoDeps { inherit src; };
       common = {
-        inherit src;
+        inherit src cargoVendorDir;
         strictDeps = true;
+        # No store path in the binary's panic locations (lib.rustRemapFlags, D74).
+        CARGO_BUILD_RUSTFLAGS = rustRemapFlags { inherit toolchain cargoVendorDir; };
       };
       wasmArgs = common // {
         doCheck = false;
@@ -64,6 +68,7 @@ in
       wasm = craneLib.mkCargoDerivation (
         wasmArgs
         // {
+          allowedReferences = [ ];
           cargoArtifacts = craneLib.buildDepsOnly wasmArgs;
           nativeBuildInputs = [ pkgs.jq ];
           buildPhaseCargoCommand = "cargoWithProfile build --lib";
@@ -87,7 +92,11 @@ in
       );
 
       worker =
-        pkgs.runCommand "lambda-template-rust-worker" { nativeBuildInputs = [ pkgs.wasm-bindgen-cli ]; }
+        pkgs.runCommand "lambda-template-rust-worker"
+          {
+            nativeBuildInputs = [ pkgs.wasm-bindgen-cli ];
+            allowedReferences = [ ];
+          }
           ''
             [ "$(wasm-bindgen --version)" = "wasm-bindgen ${bindgen}" ] || {
               echo "wasm-bindgen-cli is $(wasm-bindgen --version), Cargo.lock has ${bindgen}" >&2
@@ -101,7 +110,7 @@ in
 
       lambda-template-rust = mkLanguage pkgs {
         id = "lambda-template-rust";
-        src = pkgs.runCommand "lambda-template-rust-files" { } ''
+        src = pkgs.runCommand "lambda-template-rust-files" { allowedReferences = [ ]; } ''
           mkdir -p $out
           cp ${worker}/server.js ${worker}/lambda_bg.wasm $out/
           cp ${wasm}/crates.txt $out/lambda.crates.txt

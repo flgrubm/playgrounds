@@ -20,6 +20,8 @@ await mkdir(out, { recursive: true });
 await build({
   configFile: false,
   logLevel: "warn",
+  // Module paths in the bundle stay under node_modules, never the store path it links to (D74).
+  resolve: { preserveSymlinks: true },
   build: {
     outDir: out,
     emptyOutDir: false,

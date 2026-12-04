@@ -137,6 +137,11 @@ allowed. The kit's `wordCompletion` option checks it (below).
 Build the workers as your project builds anything: `templates/typescript/build.ts` bundles
 the server into one classic script with Vite; `modules/templates/lambda-template-rust.nix`
 builds the Rust template with crane and rust-overlay (inputs your flake then needs too).
+A package references no store path (a copy of the built directory then moves nothing else), and
+`lib.mkLanguage` fails the build if one does. Set `resolve: { preserveSymlinks: true }` in a Vite
+build, whose module comments name the store path that `node_modules` links to, and pass
+`lib.rustRemapFlags { toolchain, cargoVendorDir }` as `CARGO_BUILD_RUSTFLAGS` in a Rust build,
+whose panic locations name the toolchain and the vendored crates (D74).
 Then, in your project's flake, with this repository as an input `playgrounds`:
 
 ```nix

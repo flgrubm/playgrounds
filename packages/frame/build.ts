@@ -42,6 +42,7 @@ export async function bundle(entry = "main.ts"): Promise<string> {
   const result = await build({
     configFile: false,
     logLevel: "warn",
+    resolve: { preserveSymlinks: true },
     build: {
       write: false,
       minify: true,

@@ -12,8 +12,9 @@
 #       nginx.conf,Caddyfile} for that base; without, `playgrounds headers'
 #       renders them. `precompress' adds a brotli `<file>.br' beside each file
 #       a host would compress, and headers that serve them from nginx and
-#       Caddy. The form `mkPlaygrounds { pkgs; … }' still works, with a
-#       warning, for one release.
+#       Caddy. The directory references no store path (D74), so copying or
+#       substituting it moves nothing else. The form `mkPlaygrounds { pkgs; … }'
+#       still works, with a warning, for one release.
 #   lib.checkPlaygrounds pkgs directory
 #       A derivation that fails unless the directory's index is version 2,
 #       lists a manifest for each package and a blob for each file, and no id
@@ -81,11 +82,17 @@ let
     }:
     withSystem pkgs.stdenv.hostPlatform.system (
       { config, ... }:
-      pkgs.runCommand "playgrounds" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
-        node ${tools}/packages/build/site.ts ${lib.optionalString precompress "--precompress"} \
-          ${lib.optionalString (base != null) "--base ${lib.escapeShellArg base}"} \
-          $out ${config.packages.frame} ${config.packages.element} ${lib.escapeShellArgs packages}
-      ''
+      pkgs.runCommand "playgrounds"
+        {
+          nativeBuildInputs = [ pkgs.nodejs_24 ];
+          # Static web files: a copy or a substitution moves the directory alone (D74).
+          allowedReferences = [ ];
+        }
+        ''
+          node ${tools}/packages/build/site.ts ${lib.optionalString precompress "--precompress"} \
+            ${lib.optionalString (base != null) "--base ${lib.escapeShellArg base}"} \
+            $out ${config.packages.frame} ${config.packages.element} ${lib.escapeShellArgs packages}
+        ''
     );
 
   # `mkPlaygrounds pkgs { … }'; the old `mkPlaygrounds { pkgs; … }' still builds.

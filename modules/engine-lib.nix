@@ -1,9 +1,9 @@
 # What every language's engine has in common (docs/plan.md D70, B11):
 #
 #   lib.renamePackage pkgs package { id; name ? null; aliases ? [ ]; }
-#       The same package under another id: its files, linked (a renamed
-#       Haskell package does not copy its 53 MB), and a new manifest.json with
-#       the new `id', `name' and `aliases'. The manifest's `languageId' keeps
+#       The same package under another id: its files, copied (a link would
+#       reference the original, D74), and a new manifest.json with the new
+#       `id', `name' and `aliases'. The manifest's `languageId' keeps
 #       the id the language server knows the language by (the package's own
 #       id, unless it already names another), so that the server, the
 #       grammar's scope and every tool see the same language under any name.
@@ -29,6 +29,7 @@ let
     pkgs.runCommand "playground-${id}"
       {
         nativeBuildInputs = [ pkgs.jq ];
+        allowedReferences = [ ];
         # What a site's native check reads (`passthru.native', Haskell's).
         passthru = lib.optionalAttrs (package ? native) { inherit (package) native; };
         env = {
@@ -38,7 +39,7 @@ let
         };
       }
       ''
-        cp -rs --no-preserve=mode ${package}/. $out
+        cp -r --no-preserve=mode ${package}/. $out
         rm $out/manifest.json
         jq --arg id "$id" --arg name "$newName" --argjson aliases "$aliasesJson" '
           .languageId = (.languageId // .id)

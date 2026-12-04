@@ -7,7 +7,8 @@
 #       written from `source' (the manifest without hashes and sizes;
 #       packages/build/assemble.ts adds them and validates the result). It
 #       stores a file over 25 MiB (Cloudflare Workers static assets accept
-#       no more) as parts of at most 24 MiB, which the host joins.
+#       no more) as parts of at most 24 MiB, which the host joins. It
+#       references no store path (D74): a worker that names one fails the build.
 #   lib.checkLanguage pkgs package { diagnostic?, hover?, completion?, inlayHints?,
 #                                    signatureHelp?, definition?, wordCompletion?, invalid? }
 #       A derivation that runs the conformance kit (packages/conformance) on
@@ -88,6 +89,8 @@ let
     pkgs.runCommand "playground-${id}"
       {
         nativeBuildInputs = [ pkgs.nodejs_24 ];
+        # A package directory is static files: a store path in one fails the build (D74).
+        allowedReferences = [ ];
         sourceJson = builtins.toJSON (source // { inherit id; });
         passAsFile = [ "sourceJson" ];
       }

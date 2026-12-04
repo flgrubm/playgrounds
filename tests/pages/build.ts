@@ -16,6 +16,7 @@ export async function buildHarness(out: string): Promise<void> {
   await build({
     configFile: false,
     logLevel: "warn",
+    resolve: { preserveSymlinks: true },
     build: {
       outDir: out,
       emptyOutDir: false,
