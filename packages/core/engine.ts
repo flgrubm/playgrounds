@@ -36,9 +36,12 @@ import {
   type Manifest,
   METHODS,
   type ActionParams,
+  type Fallback,
+  PlaygroundError,
   type ProduceParams,
   parseMessage,
   type Policy,
+  type Probe,
   type ProduceResult,
   type Trigger,
   type Variant,
@@ -56,7 +59,9 @@ import type { Launched, Launcher } from "./sandbox.ts";
 export type EngineState =
   | { kind: "idle" }
   | { kind: "loading"; loaded: number; total: number }
-  | { kind: "ready"; variant: number; fallback?: string }
+  /** The files are here; the workers start. */
+  | { kind: "starting" }
+  | { kind: "ready"; variant: number; fallback?: string; fallbackInfo?: Fallback }
   | { kind: "restarting"; reason: string }
   | { kind: "failed"; reason: string };
 
@@ -76,6 +81,14 @@ export interface EngineOptions {
   missing?: (probes: readonly string[]) => readonly string[];
   /** How long the workers may leave an editor request unanswered before a restart (60 s). */
   languageTimeoutMs?: number;
+}
+
+/** What a caller may say about one request's limits. */
+export interface RunLimits {
+  /** The limit per request or per announced step, in ms (default: the output's own). */
+  timeoutMs?: number;
+  /** A step the worker announces begins. */
+  onStep?: (step: string) => void;
 }
 
 /** The editor requests the watchdog leaves alone: the engine times them itself. */
@@ -99,6 +112,8 @@ export class Engine {
   #state: EngineState = { kind: "idle" };
   #variant: number;
   #fallback: string | undefined;
+  /** Why the first variant is not the one in use, as data (D69). */
+  #fallbackInfo: Fallback | undefined;
   #launcher: Launcher | undefined;
   #launcherPolicy: Policy | undefined;
   #launched: Launched[] = [];
@@ -113,6 +128,8 @@ export class Engine {
   /** Counts `close()`s: a restart that began before one stops itself. */
   #epoch = 0;
   #initialize: unknown;
+  /** What made the engine fail last, as thrown: a `PlaygroundError` where the cause was known. */
+  #failure: unknown;
   readonly #documents = new Map<string, { languageId: string; version: number; text: string }>();
   /** The editor's requests in flight, answered with an error if the workers restart. */
   readonly #pending = new Set<Id>();
@@ -128,6 +145,14 @@ export class Engine {
     this.#options = options;
     this.manifest = options.manifest;
     this.#variant = this.#choose(0);
+    if (this.#variant > 0) {
+      const probes = this.#variantsAt(0).flatMap((v) => v.probes ?? []);
+      const missing = (options.missing ?? ((p: readonly string[]) => missingProbes(p as never)))(
+        probes,
+      );
+      if (missing.length > 0)
+        this.#fallbackInfo = { kind: "missing", probes: [...missing] as Probe[] };
+    }
   }
 
   get state(): EngineState {
@@ -137,6 +162,13 @@ export class Engine {
   onState(handler: (state: EngineState) => void): () => void {
     this.#stateListeners.add(handler);
     return () => this.#stateListeners.delete(handler);
+  }
+
+  #fallbackFields(): { fallback?: string; fallbackInfo?: Fallback } {
+    return {
+      ...(this.#fallback ? { fallback: this.#fallback } : {}),
+      ...(this.#fallbackInfo ? { fallbackInfo: this.#fallbackInfo } : {}),
+    };
   }
 
   #set(state: EngineState): void {
@@ -175,10 +207,16 @@ export class Engine {
     };
   }
 
+  /** Why the engine failed, as the error it threw. */
+  get failure(): unknown {
+    return this.#failure;
+  }
+
   /** Downloads and starts the workers; safe to call again (it shares the first call). */
   activate(): Promise<void> {
     this.#activating ??= this.#activate().catch((error: unknown) => {
       this.#activating = undefined;
+      this.#failure = error;
       this.#set({ kind: "failed", reason: error instanceof Error ? error.message : String(error) });
       throw error;
     });
@@ -189,11 +227,12 @@ export class Engine {
     for (;;) {
       const files = await this.#fetch(this.#variant);
       try {
+        this.#set({ kind: "starting" });
         await this.#start(files);
         this.#set({
           kind: "ready",
           variant: this.#variant,
-          ...(this.#fallback ? { fallback: this.#fallback } : {}),
+          ...this.#fallbackFields(),
         });
         return;
       } catch (error) {
@@ -201,6 +240,13 @@ export class Engine {
         if (this.#variant + 1 >= this.#count) throw error;
         // Unavailable here: the next variant, for the rest of the page's life.
         this.#fallback = reason;
+        this.#fallbackInfo = {
+          kind: "refused",
+          error:
+            error instanceof PlaygroundError
+              ? error
+              : new PlaygroundError("worker-failed", reason, {}, { cause: error }),
+        };
         this.#variant = this.#choose(this.#variant + 1);
       }
     }
@@ -232,13 +278,25 @@ export class Engine {
                 const url = this.#options.blobs
                   ? new URL(blobName(piece.hash, file.path), this.#options.blobs)
                   : new URL(piece.path, this.#options.base);
-                const response = await doFetch(url);
-                if (!response.ok) throw new Error(`${piece.path}: HTTP ${response.status}`);
+                const response = await doFetch(url).catch((cause: unknown) => {
+                  throw new PlaygroundError(
+                    "network",
+                    `${piece.path}: ${cause instanceof Error ? cause.message : String(cause)}`,
+                    { url: url.href },
+                    { cause },
+                  );
+                });
+                if (!response.ok)
+                  throw new PlaygroundError("network", `${piece.path}: HTTP ${response.status}`, {
+                    url: url.href,
+                  });
                 const part = await response.arrayBuffer();
                 const hash = await sha256(part);
                 if (hash !== undefined && hash !== piece.hash)
-                  throw new Error(
+                  throw new PlaygroundError(
+                    "integrity",
                     `${piece.path} is not the file the manifest lists (sha256 differs)`,
+                    { url: url.href },
                   );
                 loaded += piece.compressed;
                 this.#set({ kind: "loading", loaded, total });
@@ -459,7 +517,7 @@ export class Engine {
       this.#set({
         kind: "ready",
         variant: this.#variant,
-        ...(this.#fallback ? { fallback: this.#fallback } : {}),
+        ...this.#fallbackFields(),
       });
     } catch (error) {
       for (const l of this.#launched) l.stop();
@@ -476,8 +534,9 @@ export class Engine {
     params: ProduceParams,
     onItems: (items: Item[]) => void = () => {},
     signal?: AbortSignal,
+    limits: RunLimits = {},
   ): Promise<ProduceResult> {
-    return this.#run(METHODS.produce, params, params.trigger, onItems, signal);
+    return this.#run(METHODS.produce, params, params.trigger, onItems, signal, limits);
   }
 
   /** A button an item offered. */
@@ -485,8 +544,9 @@ export class Engine {
     params: ActionParams,
     onItems: (items: Item[]) => void = () => {},
     signal?: AbortSignal,
+    limits: RunLimits = {},
   ): Promise<ProduceResult> {
-    return this.#run(METHODS.action, params, "demand", onItems, signal);
+    return this.#run(METHODS.action, params, "demand", onItems, signal, limits);
   }
 
   /** Forgets every session in the workers. */
@@ -519,10 +579,11 @@ export class Engine {
     trigger: Trigger,
     onItems: (items: Item[]) => void,
     signal?: AbortSignal,
+    limits: RunLimits = {},
   ): Promise<ProduceResult> {
     const output = this.manifest.outputs.find((o) => o.id === params.output);
     if (!output) throw new Error(`no output ${params.output}`);
-    const timeoutMs = defaultTimeout(output, trigger);
+    const timeoutMs = limits.timeoutMs ?? defaultTimeout(output, trigger);
     signal?.throwIfAborted();
     const client = await this.#running();
     const pending = client.request<unknown>(method, params);
@@ -541,13 +602,16 @@ export class Engine {
           this.#steps.delete(pending.id);
           pending.cancel();
           grace = setTimeout(() => {
-            reject(new Timeout(`${step ?? method} took longer than ${timeoutMs} ms`));
+            reject(
+              new Timeout(`${step ?? method} took longer than ${timeoutMs} ms`, step, timeoutMs),
+            );
             void this.restart("an output timed out");
           }, 250);
         }, timeoutMs);
       };
       this.#steps.set(pending.id, (next) => {
         step = next;
+        limits.onStep?.(next);
         arm();
       });
       arm();
@@ -591,6 +655,10 @@ export class Engine {
     this.#activating = undefined;
     this.#restarting = undefined;
     this.#started = false;
+    // A later activation is a fresh start: its language client initialises and opens its documents.
+    this.#initialize = undefined;
+    this.#documents.clear();
+    this.#pending.clear();
     this.#epoch++;
     this.#set({ kind: "idle" });
   }

@@ -133,10 +133,12 @@ const plugin = ViewPlugin.fromClass(
   },
 );
 
-/** The extension for `LSPClient`'s `extensions`: the capability and the editor side. */
+/** The editor's side: draws the server's hints. An editor adds it unless `disable` names `inlay-hints`. */
+export const inlayHintsExtension = [hintsField, plugin];
+
+/** The extension for `LSPClient`'s `extensions`: the capability (the editor adds its own side). */
 export function inlayHints(): LSPClientExtension {
   return {
     clientCapabilities: { textDocument: { inlayHint: { dynamicRegistration: false } } },
-    editorExtension: [hintsField, plugin],
   };
 }

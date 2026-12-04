@@ -128,7 +128,12 @@ describe("engine", () => {
     const states: EngineState["kind"][] = [];
     engine.onState((s) => states.push(s.kind));
     await engine.activate();
-    expect(engine.state).toEqual({ kind: "ready", variant: 1, fallback: "no gc here" });
+    expect(engine.state).toMatchObject({
+      kind: "ready",
+      variant: 1,
+      fallback: "no gc here",
+      fallbackInfo: { kind: "refused", error: { code: "worker-failed" } },
+    });
     expect(log).toEqual([
       "open wasm",
       "start server wasm/server.js wasm/server.js",
@@ -138,6 +143,7 @@ describe("engine", () => {
       "start server js/server.js js/server.js",
     ]);
     expect(states).toContain("loading");
+    expect(states).toContain("starting");
   });
 
   it("refuses a file whose sha256 is not the manifest's", async () => {

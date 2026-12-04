@@ -4,7 +4,7 @@
  * editor takes `client.plugin(uri)`). It advertises the item kinds this host
  * renders (docs/protocol.md §4.1), and sanitises the server's Markdown.
  */
-import { LSPClient, languageServerExtensions } from "@codemirror/lsp-client";
+import { LSPClient, serverDiagnostics } from "@codemirror/lsp-client";
 import { KINDS, PROTOCOL_VERSION } from "../protocol/index.ts";
 import { semanticTokens } from "./semantic-tokens.ts";
 import { inlayHints } from "./inlay-hints.ts";
@@ -73,7 +73,8 @@ export function languageClient(engine: Engine, options: { timeoutMs?: number } =
     timeout: options.timeoutMs ?? 30_000,
     sanitizeHTML: sanitize,
     extensions: [
-      ...languageServerExtensions(),
+      // The editor adds completion, hover, signature help and its own marks, each unless `disable` names it.
+      serverDiagnostics(),
       semanticTokens(),
       inlayHints(),
       {

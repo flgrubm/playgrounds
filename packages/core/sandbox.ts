@@ -8,6 +8,7 @@
  * tested without a browser.
  */
 import { fromFrame, listening } from "../frame/messages.ts";
+import { PlaygroundError } from "../protocol/snapshot.ts";
 import { is } from "../protocol/schema.ts";
 import { type Channel, Listeners } from "./channel.ts";
 
@@ -29,6 +30,59 @@ export interface Launcher {
 
 export class FrameError extends Error {}
 
+/**
+ * What the page finds when it fetches a frame document itself (docs/plan.md
+ * D69, A17): `frame-blocked` when the fetch fails, `frame-headers` when the
+ * response lacks the frame's own policy or forbids the page, `frame-silent`
+ * when the headers are right and the frame still never spoke.
+ */
+export async function diagnoseSandbox(url: string): Promise<PlaygroundError> {
+  const where = { url };
+  let response: Response;
+  try {
+    response = await fetch(url, { cache: "no-store" });
+  } catch (cause) {
+    return new PlaygroundError(
+      "frame-blocked",
+      `the sandbox frame ${url} could not be fetched: a content blocker or the network refused it`,
+      where,
+      { cause },
+    );
+  }
+  const csp = response.headers.get("content-security-policy") ?? "";
+  const xfo = response.headers.get("x-frame-options");
+  const ancestors = /(?:^|;)\s*frame-ancestors\s+([^;]*)/i.exec(csp)?.[1]?.trim();
+  if (!response.ok)
+    return new PlaygroundError(
+      "frame-blocked",
+      `the sandbox frame ${url} answered HTTP ${response.status}`,
+      where,
+    );
+  if (xfo !== null && /^(deny|sameorigin)$/i.test(xfo.trim()))
+    return new PlaygroundError(
+      "frame-headers",
+      `the sandbox frame ${url} comes with X-Frame-Options: ${xfo}, which forbids framing it; expected none (its Content-Security-Policy frame-ancestors decides)`,
+      where,
+    );
+  if (!/(?:^|;)\s*sandbox\b/i.test(csp) || ancestors === undefined)
+    return new PlaygroundError(
+      "frame-headers",
+      `the sandbox frame ${url} comes without its own Content-Security-Policy (with sandbox and frame-ancestors); got ${csp === "" ? "none" : `"${csp}"`}`,
+      where,
+    );
+  if (ancestors === "'none'")
+    return new PlaygroundError(
+      "frame-headers",
+      `the sandbox frame ${url} comes with Content-Security-Policy frame-ancestors 'none', which forbids the page; expected 'self'`,
+      where,
+    );
+  return new PlaygroundError(
+    "frame-silent",
+    `the sandbox frame ${url} has the right headers and never spoke: a content blocker stopped it, or the embedder (an Electron webview, say) runs no script in a sandboxed frame`,
+    where,
+  );
+}
+
 /** How many refused requests a launched worker remembers. */
 const MAX_REFUSED = 100;
 
@@ -36,6 +90,21 @@ const MAX_REFUSED = 100;
 export async function openFrame(
   url: string,
   options: { parent?: HTMLElement; timeoutMs?: number; loadGraceMs?: number } = {},
+): Promise<Launcher> {
+  // Failures are reported as the three frame codes: the cause goes to the console once.
+  try {
+    return await openFrameOnce(url, options);
+  } catch (error) {
+    if (!(error instanceof FrameError)) throw error;
+    const diagnosis = await diagnoseSandbox(url);
+    console.error(diagnosis.message);
+    throw diagnosis;
+  }
+}
+
+async function openFrameOnce(
+  url: string,
+  options: { parent?: HTMLElement; timeoutMs?: number; loadGraceMs?: number },
 ): Promise<Launcher> {
   const iframe = document.createElement("iframe");
   iframe.setAttribute("sandbox", "allow-scripts");
@@ -58,7 +127,7 @@ export async function openFrame(
     };
     const timer = setTimeout(
       () => fail(`the sandbox frame did not answer (${url})`),
-      options.timeoutMs ?? 30_000,
+      options.timeoutMs ?? 10_000,
     );
     // A frame document says it listens while it loads. One that has loaded and
     // not said so was refused, most often by headers that forbid framing it (a
@@ -70,9 +139,7 @@ export async function openFrame(
       if (answered) return;
       grace = setTimeout(
         () =>
-          fail(
-            `the sandbox frame was refused (${url}); its response must carry its own policy with frame-ancestors 'self', not the site's`,
-          ),
+          fail(`the sandbox frame was refused (${url})`),
         options.loadGraceMs ?? 3_000,
       );
     });

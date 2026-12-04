@@ -28,9 +28,17 @@ import {
   historyKeymap,
   indentWithTab,
   simplifySelection,
-  temporarilySetTabFocusMode,
 } from "@codemirror/commands";
-import { LSPPlugin } from "@codemirror/lsp-client";
+import {
+  formatKeymap,
+  hoverTooltips,
+  jumpToDefinitionKeymap,
+  findReferencesKeymap,
+  LSPPlugin,
+  renameKeymap,
+  serverCompletion,
+  signatureHelp,
+} from "@codemirror/lsp-client";
 import { forEachDiagnostic, setDiagnosticsEffect } from "@codemirror/lint";
 import {
   bracketMatching,
@@ -67,7 +75,8 @@ import type { Diagnostic, Position, Range } from "../protocol/index.ts";
 import { checkChanges, diffText, type TextChange } from "./changes.ts";
 import type { Highlighter, Token } from "./highlight.ts";
 import { ROLES } from "./highlight.ts";
-import { hintText, requestHints } from "./inlay-hints.ts";
+import { hintText, inlayHintsExtension, requestHints } from "./inlay-hints.ts";
+import { semanticTokensExtension } from "./semantic-tokens.ts";
 import { type Prefix, type PrefixLayout, prefixLayout } from "./prefix.ts";
 
 export type { Diagnostic, Position, Range };
@@ -432,9 +441,41 @@ export interface EditorOptions {
    * `editor.wordChars`): completion filters by the word at the cursor.
    */
   wordChars?: string;
+  /** Editor features to leave out (`disable`): the server's ones, and the editor's own marks of them. */
+  disable?: readonly EditorFeature[];
+  /** What Ctrl/Cmd+I says while no language server answers (default: a plain sentence). */
+  unavailable?: () => string;
 }
 
 export type Keymap = "default" | "vim";
+
+/** What `disable` may name (docs/plan.md D69). `semantic-tokens` keeps the grammar's colours. */
+export type EditorFeature =
+  | "semantic-tokens"
+  | "signature-help"
+  | "inlay-hints"
+  | "completion"
+  | "hover";
+
+export const EDITOR_FEATURES: readonly EditorFeature[] = [
+  "semantic-tokens",
+  "signature-help",
+  "inlay-hints",
+  "completion",
+  "hover",
+];
+
+/** The extensions that go with a language server, each unless disabled. */
+function serverFeatures(disable: ReadonlySet<EditorFeature>): Extension[] {
+  return [
+    disable.has("completion") ? [] : serverCompletion(),
+    disable.has("hover") ? [] : hoverTooltips(),
+    keymap.of([...formatKeymap, ...renameKeymap, ...jumpToDefinitionKeymap, ...findReferencesKeymap]),
+    disable.has("signature-help") ? [] : signatureHelp(),
+    disable.has("semantic-tokens") ? [] : semanticTokensExtension,
+    disable.has("inlay-hints") ? [] : inlayHintsExtension,
+  ];
+}
 
 export interface Editor {
   view: EditorView;
@@ -447,6 +488,10 @@ export interface Editor {
    * entry and no `onLocalChange`. Throws a RangeError for an invalid set.
    */
   applyRemote(changes: readonly TextChange[]): void;
+  /** Applies changes as the reader's own typing: an undo entry, `onLocalChange`. */
+  applyLocal(changes: readonly TextChange[]): void;
+  /** The selection in the code, as offsets into it (clamped to the code). */
+  selection(): { from: number; to: number };
   /** Replaces the code as a local change (Reset): one undo entry, `onLocalChange`. */
   setText(text: string): void;
   /** Lines of the document before the code (D49); 0 without a prefix. */
@@ -516,14 +561,17 @@ async function hoverAt(view: EditorView, position: Position): Promise<HoverInfo 
           : plugin.docToHTML(`\`\`\`${p.language}\n${p.value}\n\`\`\``, "markdown"),
     )
     .join("\n");
-  const text = (new DOMParser().parseFromString(html, "text/html").body.textContent ?? "").trim();
+  // Fences are markup, not words: a screen reader would say them.
+  const text = (new DOMParser().parseFromString(html, "text/html").body.textContent ?? "")
+    .replace(/^\s*```.*$/gm, "")
+    .trim();
   if (text === "") return null;
   return { text, html, ...(hover.range ? { range: hover.range } : {}) };
 }
 
 /** The language server's hover at the cursor, as plain text for a screen reader. */
-async function hoverText(view: EditorView): Promise<string> {
-  if (!LSPPlugin.get(view)) return "Nothing yet: the language server starts with Run.";
+async function hoverText(view: EditorView, unavailable: () => string): Promise<string> {
+  if (!LSPPlugin.get(view)) return unavailable();
   const hover = await hoverAt(
     view,
     positionAt(view.state.doc, view.state.selection.main.head),
@@ -564,6 +612,7 @@ export function createEditor(options: EditorOptions): Editor {
   root.append(description, said, parent);
 
   const lsp = new Compartment();
+  const disabled = new Set<EditorFeature>(options.disable ?? []);
   const keys = new Compartment();
   const diagnosticListeners = new Set<(diagnostics: Diagnostic[]) => void>();
   const layout = prefixLayout(options.prefix);
@@ -613,13 +662,18 @@ export function createEditor(options: EditorOptions): Editor {
             key: "Escape",
             run: (view) => {
               simplifySelection(view);
-              return temporarilySetTabFocusMode(view);
+              // Held until another key is pressed or focus leaves (A20), not for 2 s.
+              view.setTabFocusMode(true);
+              return true;
             },
           },
           {
             key: "Mod-i",
             run: (view) => {
-              void hoverText(view).then((text) => {
+              void hoverText(
+                view,
+                options.unavailable ?? (() => "Nothing yet: the language server is not running."),
+              ).then((text) => {
                 said.textContent = "";
                 said.textContent = text;
               });
@@ -668,6 +722,15 @@ export function createEditor(options: EditorOptions): Editor {
               },
             })
           : [],
+        EditorView.domEventHandlers({
+          keydown: (event, view) => {
+            if (event.key !== "Tab" && event.key !== "Escape" && event.key !== "Shift")
+              view.setTabFocusMode(false);
+          },
+          blur: (_event, view) => {
+            view.setTabFocusMode(false);
+          },
+        }),
         options.onFocus
           ? EditorView.domEventHandlers({
               focus: () => {
@@ -706,7 +769,10 @@ export function createEditor(options: EditorOptions): Editor {
 
   return {
     view,
-    setLanguageServer: (extension) => view.dispatch({ effects: lsp.reconfigure(extension ?? []) }),
+    setLanguageServer: (extension) =>
+      view.dispatch({
+        effects: lsp.reconfigure(extension ? [extension, serverFeatures(disabled)] : []),
+      }),
     setKeymap,
     applyRemote: (changes) => {
       checkChanges(changes, view.state.doc.length - start);
@@ -719,6 +785,22 @@ export function createEditor(options: EditorOptions): Editor {
         })),
         annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],
       });
+    },
+    applyLocal: (changes) => {
+      checkChanges(changes, view.state.doc.length - start);
+      if (changes.length === 0) return;
+      view.dispatch({
+        changes: changes.map(({ from, to, insert }) => ({
+          from: from + start,
+          to: to + start,
+          insert,
+        })),
+        userEvent: "input.type",
+      });
+    },
+    selection: () => {
+      const { from, to } = view.state.selection.main;
+      return { from: Math.max(0, from - start), to: Math.max(0, to - start) };
     },
     setText: (text) => {
       const changes = diffText(code(view.state.doc), text);

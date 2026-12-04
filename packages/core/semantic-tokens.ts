@@ -150,7 +150,10 @@ const plugin = ViewPlugin.fromClass(
   },
 );
 
-/** The extension for `LSPClient`'s `extensions`: the capability and the editor side. */
+/** The editor's side: marks the server's tokens. An editor adds it unless `disable` names `semantic-tokens`. */
+export const semanticTokensExtension = [tokensField, plugin];
+
+/** The extension for `LSPClient`'s `extensions`: the capability (the editor adds its own side). */
 export function semanticTokens(): LSPClientExtension {
   return {
     clientCapabilities: {
@@ -163,6 +166,5 @@ export function semanticTokens(): LSPClientExtension {
         },
       },
     },
-    editorExtension: [tokensField, plugin],
   };
 }

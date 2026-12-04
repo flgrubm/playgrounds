@@ -33,7 +33,17 @@ export class RpcError extends Error {
 }
 
 /** The request outlived its timeout; the caller decides what to restart. */
-export class Timeout extends Error {}
+export class Timeout extends Error {
+  readonly step: string | undefined;
+  readonly ms: number | undefined;
+
+  constructor(message?: string, step?: string, ms?: number) {
+    super(message);
+    this.name = "Timeout";
+    this.step = step;
+    this.ms = ms;
+  }
+}
 
 export interface Pending<T> {
   id: Id;

@@ -428,7 +428,7 @@ export class CodePlayground extends HTMLElement {
           ? { state: "failed", error: failure }
           : engine.kind === "failed"
             ? { state: "failed", error: engine.reason }
-            : { state: engine.kind === "restarting" ? "loading" : engine.kind };
+            : { state: engine.kind === "restarting" || engine.kind === "starting" ? "loading" : engine.kind };
       },
       { equals: (a, b) => a.state === b.state && a.error === b.error },
     );
