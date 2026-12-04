@@ -632,8 +632,8 @@ out of date.** GHC itself has run in the browser since 2025-10-25 [H1].
   ```
 
   This gives `packages.playgrounds`, one directory with the core, the frames, the chosen
-  packages, `headers.json` and the rendered header files. Non-dendritic consumers call the
-  same `lib` functions.
+  packages, and the header files rendered for that base (`headers/_headers`, `nginx.conf`,
+  `Caddyfile`). Non-dendritic consumers call the same `lib` functions.
 - **OxCaml's opam solve** is import-from-derivation. It is evaluated only when OxCaml is
   enabled, so a consumer of OCaml alone never pays for it.
 - **npm under Nix:** `importNpmLock`, `.npmrc` with the age gate (until 2027-01-15, a
