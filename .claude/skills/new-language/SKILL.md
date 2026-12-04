@@ -61,7 +61,7 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
 
 ## 5. Try it in a page
 
-1. Add the package to a site with `playgrounds.custom.<id>`. In the playgrounds repository,
+1. Add the package to a site with `playgrounds.languages.<id>.package`. In the playgrounds repository,
    wire it in as `docs/guide.md` ("In this repository") lists: `packages.playgrounds`, the
    site, the e2e packages and a spec, the docs.
 2. Open a page with `<code-playground language="<id>">`. Run, hover, and introduce an

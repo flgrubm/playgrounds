@@ -163,6 +163,9 @@ checks.my-language-playground = inputs.playgrounds.lib.checkLanguage pkgs
   };
 ```
 
+To offer the package to other flakes as a module, see "From your project's flake" below
+(`lib.mkLanguageModule`, `lib.checkFlakeModule`).
+
 ### The conformance kit
 
 `checkLanguage` runs the conformance kit under Node.js; `playgrounds check <package-dir>
@@ -207,7 +210,7 @@ A site whose flake imports `flakeModules.default`:
 
 ```nix
 perSystem = { inputs', ... }: {
-  playgrounds.custom.my-language = inputs'.my-language.packages.my-language;
+  playgrounds.languages.my-language.package = inputs'.my-language.packages.my-language;
 };
 ```
 
@@ -217,6 +220,13 @@ On a page:
 <code-playground language="my-language">your example</code-playground>
 ```
 
+`playgrounds.languages.<name>` is one language of the directory: `package` (a package from
+`lib.mkLanguage` or another flake) or `engine` (a built-in engine, by default the name itself,
+with its arguments); `enable` is on when either is set. `playgrounds.custom.<name>` is the
+old form of `package`, kept for one release. `packages.playgrounds` is the directory and
+`checks.playgrounds` checks it: it builds, its index lists a valid manifest for each
+package, and no id or alias names two.
+
 ### From your project's flake
 
 A project that makes a language, or a library for a built-in one, exports a flake-parts
@@ -224,16 +234,30 @@ module; a site imports it beside `flakeModules.default`, and gets the language w
 naming its package.
 
 ```nix
-# A module of the project's flake. `withSystem` is the project's, so the
-# exported module reaches the project's packages from the site's flake.
+# The project's flake: the module for a language of its own...
+flake.flakeModules.playgrounds = inputs.playgrounds.lib.mkLanguageModule {
+  id = "my-language";
+  package = pkgs: self.packages.${pkgs.stdenv.hostPlatform.system}.my-language;
+};
+# ...and a check that a site importing it gets a package that passes the kit.
+perSystem = { pkgs, ... }: {
+  checks.my-language-module = inputs.playgrounds.lib.checkFlakeModule pkgs {
+    module = self.flakeModules.playgrounds;
+    id = "my-language";
+  };
+};
+```
+
+`package` is a package, `pkgs: package` or `{ <system> = package; }`. A module that adds
+a library to a built-in engine sets `playgrounds.languages.ocaml.libraries` itself, from
+`withSystem` (the project's own, so the exported module reaches the project's packages from
+the site's flake):
+
+```nix
 { withSystem, ... }:
 {
-  flake.flakeModules.playgrounds = {
+  flake.flakeModules.playgrounds-library = {
     perSystem = { system, ... }: {
-      # A language of its own:
-      playgrounds.custom.my-language =
-        withSystem system ({ config, ... }: config.packages.my-language);
-      # Or a library for a built-in engine:
       playgrounds.languages.ocaml.libraries =
         [ (withSystem system ({ config, ... }: config.packages.my-library)) ];
     };
@@ -253,26 +277,32 @@ perSystem.playgrounds.languages.ocaml = { enable = true; libraries = [ /* the si
 ### Two engines of one built-in language
 
 A site that needs two sets of libraries (say, a lesson on optics and one on parsers) builds
-two packages from the same engine, each under its own id, name and aliases, and adds both
-through `custom`:
+two packages from the same engine, each under its own id, name and aliases:
 
 ```nix
 perSystem = { config, pkgs, ... }: {
-  playgrounds.custom = {
-    ocaml-optics = inputs.playgrounds.lib.mkOcamlEngine pkgs {
-      id = "ocaml-optics";
+  playgrounds.languages = {
+    ocaml-optics = {
+      engine = "ocaml";                    # the id is the attribute's name
       name = "OCaml with optics";
       aliases = [ "optics" ];
       libraries = [ config.packages.optics ]; # the site's own library
     };
-    ocaml-parsers = inputs.playgrounds.lib.mkOcamlEngine pkgs {
-      id = "ocaml-parsers";
+    ocaml-parsers = {
+      engine = "ocaml";
       aliases = [ "parsers" ];
       libraries = [ pkgs.ocamlPackages.angstrom ];
     };
   };
 };
 ```
+
+Without the module: `inputs.playgrounds.engines.ocaml pkgs { id = "ocaml-optics"; … }`. Every
+engine takes `id`, `name` and `aliases`: for the languages that have no arguments of their own
+(Python, SQL, Prolog, Rocq, Lua, Standard ML, Scheme, JavaScript, TypeScript) that is all they
+take. `lib.renamePackage pkgs package { id; name ? …; aliases ? [ ]; }` does the same to any
+package: it links the files and writes a new manifest, whose `languageId` keeps the id the
+language server knows the language by.
 
 ```html
 <code-playground language="optics">…</code-playground>
@@ -281,13 +311,57 @@ perSystem = { config, pkgs, ... }: {
 
 Each package has its own toplevel, interfaces for Merlin and downloads: a program that uses
 the other's library is an error there ("Unbound module"). Ids and aliases are unique on a
-site: `aliases` defaults to `[ "ml" ]`, so give each package its own, or `[ ]`.
+site: OCaml's `aliases` defaults to `[ "ml" ]`, so give each package its own, or `[ ]`.
 `checks.ocaml-engines` builds two such packages and tests this.
 
-Contributions merge: `custom` joins by id; an engine's `libraries`, `modules` and `sources`
-concatenate (lists) or join by name (attribute sets); `packages` and `extensions` concatenate.
-Two modules that both set one name, or both set an argument that is not a collection (such as
-Haskell's `language`), are an error.
+Contributions merge: an engine's `libraries`, `modules` and `sources` concatenate (lists) or
+join by name (attribute sets); `packages` and `extensions` concatenate. Two modules that both
+set one name, or both set an argument that is not a collection (such as Haskell's
+`language`), are an error.
+
+### The site's own code
+
+`sources` names code of the site's own, by name, for the languages that import it:
+
+| Engine | `sources` |
+|---|---|
+| OCaml, OxCaml | `{ mine = ./mine; }`: a dune library (a `dune` file with `(library (name mine))`), linked into the toplevel and visible to Merlin |
+| Koka, Effekt | a file is the module of that name (`{ "my/lib" = ./lib.kk; }`); a directory's modules are named by their paths below it (`{ my = ./my; }` gives `my/a` from `./my/a.kk`), the root module being `./my.kk` beside it |
+| Haskell | `{ mine = ./mine; }`: a cabal package, `mine.cabal` at the directory's root (or `{ src = ./mine; dependencies = [ … ]; }`) |
+
+Koka compiles every module of `sources` with the standard library when the package is built.
+`onReject = "fail"` (the default) stops the build at a module the compiler rejects and names
+it; `"skip"` leaves the module out, names it in the build log, and compiles the rest again
+(a module that imports a skipped one is skipped too). Koka's compiler on this build differs
+from a native one: it targets JavaScript only, so a module that needs a C or JVM library
+(`std/os/*`) fails, and a run refuses a program whose generated JavaScript has the compiler's
+known self tail call bug (docs/plan.md D59).
+
+### Native checks of a Haskell package
+
+The Haskell package's `passthru.native = { ghc; flags; fileName; }` is what a site's own
+check needs to compile as the page does: the native GHC of the page's version, the `-X`
+flags (the default language and extensions) and the name GHC's messages give the document
+(`fileName`, "Main.hs" unless the engine says otherwise).
+
+### A site's own npm build
+
+A site built with npm (Astro, say) installs the framework's npm package from the store:
+`"playgrounds": "file:.playgrounds"` in its `package.json`, and in the flake
+
+```nix
+nodeModules = inputs.playgrounds.lib.mkNodeModules pkgs { npmRoot = ./.; };
+```
+
+where `npmRoot` holds the site's `package.json` and `package-lock.json`. `lib.npmOverrides
+pkgs` is `{ packageSourceOverrides; env; }` for nixpkgs' `importNpmLock`, if the site builds
+`node_modules` itself: it replaces the lock's `node_modules/playgrounds` by `packages.npm`,
+installed as a copy (`npm_config_install_links`; a link into the store would find no
+`node_modules` for the package's own imports). To refresh the lock, link `nix build
+.#npm` to `.playgrounds` and run `npm install` (the lock only). The link is a build input,
+not source: put `.playgrounds` in the ignore lists of the site's linters, formatters and
+version control (Biome: `"!!.playgrounds"` in `files.includes`; `tsconfig.json`:
+`"exclude": [".playgrounds"]`).
 
 ## In this repository
 
@@ -296,10 +370,10 @@ A built-in language touches these files, besides its own:
 | File | What it gets |
 |---|---|
 | `languages/<id>/` | workers, grammar, examples, `source.json`, unit tests beside the code; a vendored file's licence beside it |
-| `modules/languages/<id>.nix` | a header comment; `packages.<id>`, `checks.<id>-conformance` and `checks.<id>-examples` (`lib.checkLanguage`) and any other check; `flake.playgroundEngines.<id>` (`pkgs: args: package`), which `playgrounds.languages.<id>` calls; for a language with arguments also `lib.mk<Name>Engine` |
-| `modules/playgrounds.nix` | the package in `packages.playgrounds`, and `<id>.enable` in `checks.flake-module` |
-| `modules/site.nix` | the site's languages, and the list `checks.site` looks for |
-| `modules/e2e.nix`, `tests/<id>.spec.ts` | the package for Playwright, and a spec: run, hover and an error in three browsers |
+| `modules/languages/<id>.nix` | a header comment; `packages.<id>`, `checks.<id>-conformance` and `checks.<id>-examples` (`lib.checkLanguage`) and any other check; `flake.engines.<id>` (`pkgs: args: package`, with `id`, `name` and `aliases`: `lib.mkEngine`), which `playgrounds.languages.<id>` calls |
+| `modules/dev/playgrounds.nix` | the package in `packages.playgrounds`, and `<id>.enable` in `checks.flake-module` |
+| `modules/dev/site.nix` | the site's languages, and the list `checks.site` looks for |
+| `modules/dev/e2e.nix`, `tests/<id>.spec.ts` | the package for Playwright, and a spec: run, hover and an error in three browsers |
 | `docs/plan.md` | a decision: the route, what works and what does not, sizes, and why |
 | `README.md`, `AGENTS.md`, `package.json` | the languages table (sizes in brotli), the status, the description |
 

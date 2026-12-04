@@ -85,6 +85,13 @@ with or without a framework; Solid and Astro get integrations of their own.
 - Done: the pure-data layer in `packages/protocol` (items, snapshots and their validators, Markdown,
   ANSI, `composeDocument`), the kit's and the exercises' additions (`mode = "gaps"`), the
   `playgrounds` command, and OCaml's and OxCaml's `document.terminator` (D67, first part).
+- Done, the Nix side of the next API: the languages' and development inputs in a partition
+  with a lock of its own, one `engines.<id> pkgs { id; name; aliases; libraries; sources; … }`
+  for every language, `lib.renamePackage`, `lib.mkLanguageModule`, `lib.checkFlakeModule`,
+  `lib.npmOverrides`, `lib.mkNodeModules`, `packages.playwright-browsers`, local sources for
+  OCaml, Koka, Effekt and Haskell, no import from derivation in Gleam or ty, a Haskell stanza
+  cutter that reads cabal files, Haskell's pack split by compiler and packages, Koka's
+  `onReject` (D70).
 - Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules
@@ -129,7 +136,8 @@ language missing from README or the guide.
 
 | Path | What |
 |---|---|
-| `flake.nix`, `modules/` | the Nix flake, one concern per module (dendritic); `modules/languages/` builds each language package |
+| `flake.nix`, `modules/` | the Nix flake, one concern per module (dendritic). The files directly in `modules/` need only nixpkgs and flake-parts (`lib`, `flakeModules.default`, the frame, the element, the npm package); `modules/languages/` (each language package and its engine) and `modules/dev/` (dev shell, formatter, checks) are the partition `full` |
+| `nix/inputs/` | the partition's inputs (`flake.nix`) and their lock; everything but nixpkgs and flake-parts (D70) |
 | `packages/protocol/` | the manifest, JSON-RPC and `playground/*`: types and validators; the pure-data layer (items, snapshots, Markdown, ANSI, `composeDocument`) |
 | `packages/core/` | the framework-free host: engine, frame host, client, router, editor, highlighting, registry |
 | `packages/frame/` | the sandbox frame and the worker's world |
@@ -157,6 +165,7 @@ them.
 | `tests [file]` | Vitest unit tests |
 | `lint` | Biome lint, then `tsc --noEmit` |
 | `check` | every flake check: the gate before a commit |
+| `up` | update `flake.lock` and `nix/inputs/flake.lock` (`nix flake update --flake ./nix/inputs` moves the second alone) and commit both with jj |
 | `nix fmt` | format everything (a hook formats each edited file) |
 | `node packages/protocol/write-schemas.ts` | regenerate `schemas/` after a protocol change |
 | `playgrounds check <dir>` | check a built language package (also `exercises`, `precompute`, `compose`: `packages/build/cli.ts`) |

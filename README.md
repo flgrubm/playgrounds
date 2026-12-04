@@ -49,16 +49,20 @@ language below work, tested in Chromium, Firefox and WebKit (`docs/plan.md` §6)
 | Calculi | deduxit's calculi given as rule files: natural deduction as trees and Fitch proofs, LK, LJ, LM, LL | deduxit's parse errors | built (`nix build .#calculus`: 2.1 MB) |
 | Scheme | Chibi-Scheme 0.12 (R7RS-small and its libraries) built to WebAssembly; a macro expanded at the cursor | read errors and unbound names without running the program, hover and completion for R7RS | built (`nix build .#scheme`: 0.6 MB) |
 
-The OCaml package is built from `languages/ocaml` by `modules/languages/ocaml.nix`;
-`lib.mkOcamlEngine pkgs { libraries = [ … ]; }` adds findlib libraries to its toplevel and to
-Merlin, and with an `id`, `name` and `aliases` of its own gives a site several OCaml engines
-(docs/guide.md §6); `lib.mkHaskellEngine pkgs { packages = hs: [ hs.lens ]; }` adds Hackage
-packages (at nixpkgs' versions) and local cabal packages (`{ name, src }`) to the Haskell
-package, whose native compiler of the same version is `packages.haskell-ghc`. The logic
-packages take a default fragment
-(`lib.mkLogicEngine pkgs { fragment = "intuitionistic"; }`, likewise `mkLinearLogicEngine`,
-`mkModalLogicEngine`, `mkLambdaEngine`, `mkCalculusEngine`), which a cell overrides with a line
-`% fragment: minimal` (docs/plan.md D37).
+The OCaml package is built from `languages/ocaml` by `modules/languages/ocaml.nix`. Every
+built-in language has an engine, `engines.<id> pkgs { … }`, that takes `id`, `name` and
+`aliases` (the package under another name, which gives a site several engines of one language,
+docs/guide.md §6) and, where the language has them, `libraries` and `sources`:
+`engines.ocaml pkgs { libraries = [ … ]; sources = { mine = ./mine; }; }` adds findlib libraries
+and a dune library of the site's own to its toplevel and to Merlin;
+`engines.haskell pkgs { libraries = hs: [ hs.lens ]; sources = { mine = ./mine; }; }` adds Hackage
+packages (at nixpkgs' versions) and local cabal packages to the Haskell package, whose native
+compiler of the same version, with the page's flags and file name, is `passthru.native`;
+`engines.koka pkgs { sources = { my = ./my; }; }` and `engines.effekt` add modules by name, a
+file or a directory each. The logic packages take a default fragment
+(`engines.logic pkgs { fragment = "intuitionistic"; }`, likewise `linear-logic`, `modal-logic`,
+`lambda`, `calculus`), which a cell overrides with a line `% fragment: minimal` (docs/plan.md
+D37). The old names, `lib.mkOcamlEngine` and the like, still work for one release.
 
 Sizes are what a reader downloads from a host that compresses scripts, WebAssembly and JSON
 (brotli); data files are gzip, stored that way (docs/plan.md D19).
@@ -73,17 +77,37 @@ In a flake built with flake-parts, import the module and choose languages:
   perSystem.playgrounds = {
     base = "/playgrounds/";
     languages.ocaml.enable = true;
+    # Another engine of the same language, with a library of the site's own:
+    languages.ocaml-optics = {
+      engine = "ocaml";
+      aliases = [ "optics" ];
+      libraries = [ config.packages.optics ];
+    };
+    # A language from another project:
+    languages.my-language.package = inputs'.my-language.packages.default;
   };
 }
 ```
 
-`packages.playgrounds` is then a directory to serve at `base`. It contains the sandbox
-frames, the element, the packages, and response headers for Cloudflare or Netlify
-(`headers/_headers`), nginx and Caddy. Merge those headers into your host's configuration.
-With `precompress = true`, each file a host would compress gets a brotli `<file>.br`, and the
-nginx (with ngx_brotli) and Caddy headers serve them.
+`packages.playgrounds` is then a directory to serve at `base`, and `checks.playgrounds`
+checks it. It contains the sandbox frames, the element, the packages, and response headers for
+Cloudflare or Netlify (`headers/_headers`), nginx and Caddy. Merge those headers into your
+host's configuration. With `precompress = true`, each file a host would compress gets a brotli
+`<file>.br`, and the nginx (with ngx_brotli) and Caddy headers serve them.
 Your pages' CSP needs `frame-src 'self'` and `connect-src 'self'`. Without flake-parts, call
-`inputs.playgrounds.lib.mkPlaygrounds { inherit pkgs; packages = [ … ]; }`.
+`inputs.playgrounds.lib.mkPlaygrounds pkgs { packages = [ … ]; }`.
+
+The flake keeps a consumer's lock small: its own inputs are `nixpkgs` and `flake-parts`, so a
+site that follows both locks one more node, `playgrounds`. The languages' inputs (OxCaml's opam
+repositories, Rust's toolchains, GHC's WebAssembly backend, and so on) belong to a partition
+with a lock of its own (`nix/inputs/`), which Nix reads only when a built-in language is
+built, and which moves without touching the site's lock. A site that only makes a language
+(`lib.mkLanguage`) or builds the directory from packages never reads it.
+
+For a site's own npm build (an Astro site, say), `lib.npmOverrides pkgs` and
+`lib.mkNodeModules pkgs { npmRoot = ./.; }` give `node_modules` that install this flake's npm
+package (`packages.npm`) from the store, as `file:.playgrounds` in the site's lock
+(docs/guide.md §6).
 
 On a page:
 
@@ -226,6 +250,11 @@ tests        # unit tests
 lint         # Biome and TypeScript
 check        # every check, the gate before a commit
 ```
+
+The flake has two locks: `flake.lock` (nixpkgs and flake-parts) and `nix/inputs/flake.lock`
+(every other input, the partition's). `nix flake update --flake ./nix/inputs` moves the
+second; `up` updates both and commits them. `checks.partition-pins` fails when the partition's
+nixpkgs or flake-parts is not the root's revision.
 
 `nix build .#site` builds this repository's own site (`site/`): every language's examples as
 playgrounds, the guide and the protocol, a static directory with its `_headers`.

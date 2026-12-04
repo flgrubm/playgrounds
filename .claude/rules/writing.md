@@ -37,7 +37,8 @@ A change to one of these updates every place that lists it. `rg` finds the rest.
 | The protocol | `docs/protocol.md`, `docs/guide.md`, `packages/protocol`, `schemas/`, the templates, the `new-language` skill |
 | The npm package's exports | README ("In an npm build"), `docs/plan.md` D35, the README that `packages/build/npm.ts` writes |
 | How a language is built or wired in | `docs/guide.md` ("In this repository"), `.claude/rules/nix.md`, the `new-language` skill |
-| Commands, layout, tools | AGENTS.md's tables, README ("Development"), `modules/devshell.nix`'s menu |
+| A flake input, or where one is declared | `flake.nix` or `nix/inputs/flake.nix` (the header comments), README ("Development"), AGENTS.md (layout), `.claude/rules/nix.md` |
+| Commands, layout, tools | AGENTS.md's tables, README ("Development"), `modules/dev/devshell.nix`'s menu |
 - **Public.** This repository is public. A file or commit message may name the author's other
   projects only if they are public repositories meant for anyone to use (a public library
   this one builds on); never their sites, private projects, people, a local path (`~/…`), or
