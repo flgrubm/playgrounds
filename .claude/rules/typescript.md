@@ -10,6 +10,10 @@ paths:
 - **Strict, erasable TypeScript.** `tsconfig.json` sets `strict`, `exactOptionalPropertyTypes`,
   `noUncheckedIndexedAccess` and `erasableSyntaxOnly`: no enums, namespaces or parameter
   properties. Node runs the files directly (type stripping), so imports name the `.ts` file.
+- **A file in `packages/protocol` or `packages/worker` starts with the
+  SPDX header of an MIT OR Apache-2.0 file (copy one) and imports nothing from another package
+  of the repository (`worker` may import `protocol`): Biome's `noRestrictedImports` fails on
+  it (`docs/plan.md` D73).
 - **No framework in `packages/protocol`, `core`, `frame`, `worker`, `conformance`, `build`.**
   Solid lives only in `packages/solid` and `packages/element`. React never.
 - **Solid 2, not 1** (`docs/plan.md` D55). Check an API against

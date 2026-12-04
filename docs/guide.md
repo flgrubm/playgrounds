@@ -11,6 +11,10 @@ Two complete examples, the same λ-calculus with five outputs. Copy one to start
 | `templates/typescript/` | about 500 lines of TypeScript on `serve()` | `modules/templates/lambda-template.nix` |
 | `templates/rust/` | about 900 lines of Rust and 20 of JavaScript, JSON-RPC by hand, with `cargo test` | `modules/templates/lambda-template-rust.nix` |
 
+The templates are 0BSD: a copy owes nothing, not even a notice. Set the copy's `license` (in
+`source.json`) to its own. A copy that imports `code-playgrounds/worker` or
+`code-playgrounds/protocol` (MIT OR Apache-2.0) takes that licence for that dependency.
+
 The ready-made languages, in `playgroundkit/languages`, are larger examples; its `docs/guide.md`
 lists them by route.
 
@@ -406,4 +410,5 @@ package). It names each failing cell or exercise and why, and exits 1.
       `.svg`, `.txt`, `.map`) when that saves 10 %, and the host decodes it, so the worker reads
       the original bytes. Data gzip barely shrinks is left alone.
       To keep a file as it is, give it one of those extensions.
-- [ ] Every file's licence is compatible with the sites that will serve it.
+- [ ] Every file's licence is compatible with the sites that will serve it, and `license` in
+      `source.json` names each licence a file of the package is under.

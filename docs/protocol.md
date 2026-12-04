@@ -5,6 +5,8 @@ playable. Approved by the author 2026-11-30 (`docs/plan.md` D2–D4).
 
 - The TypeScript types and validators are `packages/protocol`.
 - The JSON Schemas generated from them are in `schemas/`.
+- The types, validators, schemas and `packages/worker` are MIT OR Apache-2.0, so an implementer
+  of any licence may link them (`docs/plan.md` D73).
 - A site may also run a package's workers on a machine it operates, a **remote** (§3.2, §8).
 - The conformance kit (`packages/conformance`, `lib.checkLanguage` in Nix) checks a package
   against this document.

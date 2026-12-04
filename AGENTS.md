@@ -47,6 +47,7 @@ Done (decisions in `docs/plan.md`, by number):
 - Engines on a remote the site operates (D71): the wire, `stdioEndpoint()`, `packages/remote`
   (AGPL-3.0-or-later), the jail, `nixosModules.default`, `checks.remote-vm`. Not built: the
   page's side (S2), native engines (S4).
+- Licences by part (D73): protocol layer MIT OR Apache-2.0, templates 0BSD, REUSE 3.3.
 - The name and the split (D72): the languages, the demo site and their checks moved to
   `playgroundkit/languages`. What couples the two is listed there.
 - Next: the page's side of the remote (S2).
@@ -71,15 +72,26 @@ Done (decisions in `docs/plan.md`, by number):
    network from a frame or worker, nothing runs without the reader's action
    (`.claude/rules/sandbox.md`).
 6. **No language name in the core, frame or UI** (D1).
-7. **Licence: GPL-3.0-or-later,** except `packages/remote`, which is
-   **AGPL-3.0-or-later** (its own `LICENSE`, an SPDX header in each file; a network service owes
-   its source to its users). The wire, `stdioEndpoint()`, the token signer and the ready-made
-   workers stay GPL, so a client or another remote owes nothing to it. Keep it out of the
-   `code-playgrounds` npm package. A new dependency or vendored file must be compatible:
-   MIT, BSD, Apache-2.0, LGPL, GPL-3.0, EUPL-1.2 (its appendix lists GPL-3.0), MPL-2.0, and
-   permissive ones like them (ISC, Zlib, 0BSD, BSL-1.0, Unicode-3.0, CC0-1.0, Unlicense); for
-   fonts also OFL-1.1, for data also the W3C Document licence (the author, 2026-12-02). EPL,
-   GPL-2.0-only and any other: ask first.
+7. **Licences by part** (D73; each file's SPDX header or `REUSE.toml` says which; `reuse lint`
+   is a check):
+   - `packages/protocol`, `packages/worker` and `schemas/`: **MIT OR Apache-2.0.** They import
+     nothing from another package of this repository (`worker` imports `protocol` only;
+     Biome's `noRestrictedImports` enforces it) and hold no vendored code. A new file there
+     starts with the SPDX header of its neighbours.
+   - `templates/` and `packages/conformance/fixtures/echo`: **0BSD**, same
+     header rule (copy a neighbour's).
+   - `packages/remote`: **AGPL-3.0-or-later** (its own `LICENSE`, an SPDX header in each file; a
+     network service owes its source to its users). Keep it out of the `code-playgrounds` npm
+     package.
+   - Everything else: **GPL-3.0-or-later.** It may import the permissive layer.
+   - `LICENSES/` holds exactly the five texts used; a new licence in the tree adds its text.
+   - A new dependency or vendored file must be compatible with where it lands (a vendored file
+     keeps its licence, noted in `REUSE.toml`; the permissive set takes none). For GPL code:
+     MIT, BSD, Apache-2.0, LGPL, GPL-3.0, EUPL-1.2 (its appendix lists GPL-3.0), MPL-2.0, and
+     permissive ones like them (ISC, Zlib, 0BSD, BSL-1.0, Unicode-3.0, CC0-1.0, Unlicense); for
+     fonts also OFL-1.1, for data also the W3C Document licence (the author, 2026-12-02). EPL,
+     GPL-2.0-only and any other: ask first.
+   - A contribution is under its directory's licence, with `Signed-off-by` (`CONTRIBUTING.md`).
 
 ## Writing
 
@@ -99,22 +111,23 @@ depends on (D72 lists it) needs that repository's lock moved.
 |---|---|
 | `flake.nix`, `modules/` | the Nix flake, one concern per module (dendritic). The files directly in `modules/` need only nixpkgs and flake-parts (`lib`, `flakeModules.default`, the frame, the element, the npm package, the test harness); `modules/templates/` (the templates' packages) and `modules/dev/` (dev shell, formatter, checks) are the partition `full` |
 | `nix/inputs/` | the partition's inputs (`flake.nix`) and their lock; everything but nixpkgs and flake-parts: the formatter, the dev shell, the Rust toolchain (D70) |
-| `packages/protocol/` | the manifest, JSON-RPC and `playground/*`: types and validators; the pure-data layer (items, snapshots, Markdown, ANSI, `composeDocument`) |
+| `packages/protocol/` | the manifest, JSON-RPC and `playground/*`: types and validators; the pure-data layer (items, snapshots, Markdown, ANSI, `composeDocument`). MIT OR Apache-2.0 (D73) |
 | `packages/core/` | the framework-free host: engine, frame host, client, router, editor, highlighting, registry |
 | `packages/frame/` | the sandbox frame and the worker's world |
 | `packages/solid/` | the Solid front end: `createPlayground()`, `<Playground>`, item components, `playground.css` |
 | `packages/element/` | the three custom elements as shells (`specs.ts`, `shell.ts`) and their implementations, `api.ts` (the documented API: `docs/elements.md`, `custom-elements.json`), the entries and their size budget |
 | `packages/testing/` | `code-playgrounds/testing`: a test server for a built directory and a handle on a playground, for browser tests from any project |
-| `packages/worker/` | `serve()` and `stdioEndpoint()`, for workers written in TypeScript |
+| `packages/worker/` | `serve()` and `stdioEndpoint()`, for workers written in TypeScript. MIT OR Apache-2.0 (D73) |
 | `packages/remote/` | the remote's supervisor: the wire on Node with `ws`, admission, limits, the jail (`bubblewrap.ts`, `cgroup.ts`, `jail/seccomp-gen.c`), `unsafeProcess`; `vm/` is the VM check's own tools. AGPL-3.0-or-later (D71) |
 | `packages/build/` | `assemble` (a package's manifest), `site` (a playgrounds directory), `verify` (a built site), `npm` (the npm package), `precompute`, `engines` (an engines directory), `cli` (the `playgrounds` command) |
 | `packages/headers/` | headers as data (`headers.json`), rendered for `_headers`, nginx and Caddy |
 | `packages/serve/` | `serveDirectory`: a built directory served with its headers (D68) |
 | `packages/conformance/` | the conformance kit and its echo fixture; `world-host` (`worker world`) and `remote-host` (a worker through a remote) |
 | `tests/` | the Playwright specs on the echo fixture and test packages, their harness page (`pages/`, built as `packages.test-harness`), and `consumer/` (an Astro site that installs the npm package) |
-| `schemas/` | JSON Schemas generated from `packages/protocol` |
+| `schemas/` | JSON Schemas generated from `packages/protocol`. MIT OR Apache-2.0 (D73) |
 | `docs/` | `plan.md`, `protocol.md`, `guide.md` (adding a language), `elements.md` and `styling.md` (generated), `migrating.md`, `hosts.md` (serving a built directory), `remote.md` (engines on a server), `logo/` (the marks, and `make.py`, which writes them) |
-| `templates/typescript/`, `templates/rust/` | the λ-calculus: complete packages (`lambda-template`, `lambda-template-rust`), the templates for new languages |
+| `templates/typescript/`, `templates/rust/` | the λ-calculus: complete packages (`lambda-template`, `lambda-template-rust`), the templates for new languages. 0BSD (D73) |
+| `LICENSES/`, `REUSE.toml`, `CONTRIBUTING.md` | the licence texts, the licence of each path, how to contribute (D73) |
 
 ## Commands
 

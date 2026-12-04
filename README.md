@@ -272,12 +272,26 @@ Version control is Jujutsu. `docs/plan.md` records the architecture and its deci
 
 ## Licence
 
-GPL-3.0-or-later. See `LICENSE`.
+Four licences, by part (REUSE 3.3: each file's SPDX header or `REUSE.toml` says which; the texts
+are in `LICENSES/`):
+
+| Part | Licence |
+|---|---|
+| `packages/protocol`, `packages/worker`, `schemas/`: the protocol layer a worker or a server links | MIT OR Apache-2.0 |
+| `templates/`, the conformance kit's echo fixture: made to be copied | 0BSD |
+| `packages/remote`: the engine server | AGPL-3.0-or-later |
+| everything else: the core, the frame, the front ends, the build tools, the Nix library | GPL-3.0-or-later (`LICENSE`) |
+
+A language package that bundles the protocol layer into its workers owes the GPL nothing for
+that part; a copy of a template owes nothing at all, but a copy that depends on the protocol
+package takes its licence for that dependency. The `code-playgrounds` npm package holds the
+GPL and the permissive parts, each file marked; `code-playgrounds/protocol` and
+`code-playgrounds/worker` are the permissive ones. See `CONTRIBUTING.md` to contribute.
 
 `packages/remote`, the supervisor that runs a site's engines on a machine the site operates, is
 AGPL-3.0-or-later (`packages/remote/LICENSE`): a network service owes its source to its
 users, which the GPL's duties on distribution do not give. It combines with the rest by
 section 13 of both licences. The wire it speaks, `stdioEndpoint()`, the token signer and the
-ready-made workers are GPL, so a client, another remote or a worker in any language owes nothing
-to it. The `code-playgrounds` npm package does not contain it. An operator who changes it sets
+ready-made workers are in the permissive layer, so a client, another remote or a worker in any
+language owes nothing to it. The `code-playgrounds` npm package does not contain it. An operator who changes it sets
 `source`, the URL its welcome gives to its users.

@@ -38,6 +38,7 @@ A change to one of these updates every place that lists it. `rg` finds the rest.
 | The npm package's exports | README ("In an npm build"), `docs/plan.md` D35, the README that `packages/build/npm.ts` writes |
 | What `playgroundkit/languages` depends on (D72's list) | its `flake.lock` (moved after the push), `docs/plan.md` D72, `docs/migrating.md` |
 | A flake input, or where one is declared | `flake.nix` or `nix/inputs/flake.nix` (the header comments), README ("Development"), AGENTS.md (layout), `.claude/rules/nix.md` |
+| A part's licence, or a part added | README ("Licence"), AGENTS.md rule 7 and layout, `REUSE.toml`, `LICENSES/`, `docs/plan.md` D73, `packages/build/npm.ts`, the `license` of `package.json` and each `source.json` |
 | Commands, layout, tools | AGENTS.md's tables, README ("Development"), `modules/dev/devshell.nix`'s menu |
 - **Public.** This repository is public. A file or commit message may name the author's other
   projects only if they are public repositories meant for anyone to use (a public library

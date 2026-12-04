@@ -23,7 +23,7 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
 4. List what the readers should see besides Run (an intermediate form, a desugaring, a
    tree, a graph, goals). Each becomes an output with a trigger: `run`, `change` or `demand`. A `change` output
    answers `error` with its reason when the text cannot be produced from (protocol §5.2).
-5. Check every file's licence. Say plainly if a part is missing or blocked, and ask before
+5. Check every file's licence; the package's `license` in `source.json` names each. Say plainly if a part is missing or blocked, and ask before
    choosing a route that drops a promised feature.
 
 ## 2. Start from the template
@@ -34,6 +34,8 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
      `serve({ outputs, diagnose, hover, completion, produce })`. Outside this repository,
      import `code-playgrounds/worker` and `code-playgrounds/protocol` from the npm package in place of
      the template's paths (`docs/guide.md` §2).
+   - The templates are 0BSD: set the copy's `license` to its own. `code-playgrounds/worker` and
+     `code-playgrounds/protocol` are MIT OR Apache-2.0.
    - `templates/rust/` for a server in Rust, and the pattern for any language that compiles
      to WebAssembly. Replace `src/lambda.rs`; keep `src/server.rs` (JSON-RPC by hand) and
      `glue.js`. Copy `modules/templates/lambda-template-rust.nix` for the build.

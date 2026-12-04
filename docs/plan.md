@@ -1414,7 +1414,8 @@ Answers O6. `packages.npm` is the npm package `code-playgrounds`, for sites that
   project outside this repository can build one from the template (`docs/guide.md` §2).
   `tsc -p tsconfig.npm.json` compiles `packages/` to JavaScript with types; the Solid
   components stay JSX under the `solid` export condition, for the site's Solid plugin to
-  compile, as Solid libraries ship. `packages/build/npm.ts` writes `package.json`.
+  compile, as Solid libraries ship. `packages/build/npm.ts` writes `package.json`. Licences
+  are per file (D73): `protocol/` and `worker/` are MIT OR Apache-2.0, the rest GPL-3.0-or-later.
 - **Peers and dependencies.** What a page must hold once (Solid, CodeMirror, Lezer) is a peer
   dependency; the rest (Shiki, dagre, codemirror-vim) are dependencies. Ranges from this
   repository's exact versions.
@@ -3359,8 +3360,9 @@ the plan) holds; the author answered the open questions on 2026-12-04.
   limits, a seccomp filter, no network, the engine's closure read-only. gVisor later (S5).
 - **Licence.** `packages/remote` is AGPL-3.0-or-later: a network service owes its source to its
   users, which the GPL's duty on distribution does not give. Everything else stays
-  GPL-3.0-or-later; the wire, `stdioEndpoint()`, the token signer and the ready-made workers stay
-  in the protocol layer, so a client or another remote owes nothing to it. The welcome's `source`
+  GPL-3.0-or-later, apart from the protocol layer (D73); the wire, `stdioEndpoint()`, the token
+  signer and the ready-made workers stay in it, so a client or another remote owes nothing to
+  the AGPL. The welcome's `source`
   is the repository URL unless the operator sets another. It stays out of the `playgrounds` npm
   package (below).
 - **Rules.** Five lines in `.claude/rules/sandbox.md` (approved by the author 2026-12-04, the
@@ -3614,6 +3616,65 @@ repository's `packages.npm`; `packages.test-harness`; the exports `lib.*` (`mkLa
 `renamePackage`); and `code-playgrounds/conformance`, `/testing`, `/worker`, `/protocol`,
 `/core`. A change to any of them in this repository needs the lock there moved.
 
+### D73. Licences by part (2026-12-04)
+
+The author delegated the choice ("look up current best practices about the license and just go
+with what you think is best", 2026-12-04). Four licences by part, marked the REUSE way.
+
+| Part | Licence |
+|---|---|
+| `packages/protocol` (types, validators, items, snapshots, Markdown, ANSI, `composeDocument`, the remote wire types and the token signer), `packages/worker` (`serve()`, `stdioEndpoint()`), `schemas/` | `MIT OR Apache-2.0` |
+| `templates/typescript`, `templates/rust`, `packages/conformance/fixtures/echo` | `0BSD` |
+| `packages/remote` | `AGPL-3.0-or-later` |
+| everything else (core, frame, front ends, build, tests, docs, the Nix library) | `GPL-3.0-or-later` |
+
+**Why.**
+
+- **The protocol layer is permissive.** A language package bundles it into workers and servers
+  beside compilers and runtimes under many licences. The GPL would bind each of them to
+  GPL-3.0-compatible terms and exclude a GPLv2-only one. MIT keeps that bundling possible;
+  Apache-2.0 adds a patent grant for those who want it. The pair is the Rust ecosystem's
+  convention. LSP's `vscode-languageserver` is MIT and the MCP SDKs are moving to Apache-2.0,
+  so a protocol layer under these terms is what implementers expect.
+- **The templates are made to be copied.** A copy owes nothing, not even a notice: `0BSD`. Not
+  CC0: it grants no patent licence, and the FSF advises against it for code. A copy that
+  depends on the protocol package takes that package's licence for the dependency (each
+  template's README says so).
+- **The rest stays GPL, the remote AGPL** (D71). Both may import the permissive layer; the
+  reverse never holds.
+
+**What makes the permissive set.** What imports what: the set imports nothing from another
+package of this repository (`packages/worker` imports `packages/protocol` only). Biome's
+`noRestrictedImports`, with `overrides` in `biome.json`, fails `lint` on any other import. The
+set holds no vendored or copied code (every file is written here); anything vendored later
+keeps its own licence and says so in `REUSE.toml`.
+
+**How it is marked.**
+
+- **REUSE 3.3.** `LICENSES/` holds the five texts and nothing else (the GPL and AGPL texts are
+  the FSF's, the others SPDX's). `REUSE.toml` gives each path its licence and the copyright
+  line, for files that cannot carry a header (JSON, data, lock files, the default). Each source
+  file of the permissive and the 0BSD sets also has an SPDX header; `checks.reuse` (`reuse
+  lint`) and `checks.license-headers` hold both. `remote-license` stays for the remote.
+- **The top-level `LICENSE`** stays the GPL text, which GitHub shows; README says which part is
+  under which.
+- **The npm package stays one package** (a decision against a second package,
+  `code-playgrounds-protocol`). Why: `code-playgrounds` is installed from the store through a
+  `file:` link and `packageSourceOverrides`, and every consuming lock holds that one entry. A
+  second package would need a second entry in each lock, which cannot name a registry version
+  while nothing is published (rule 2 of AGENTS.md), and the compiled core imports the protocol
+  by relative path. One package with per-file licences is what npm supports: its `license` is
+  `GPL-3.0-or-later AND (MIT OR Apache-2.0)`, `LICENSES/` is inside, the compiled files keep
+  their SPDX headers, and `code-playgrounds/protocol` and `code-playgrounds/worker` are the
+  permissive subpaths. Splitting later is a build step and a new name; the exports stay.
+- **Manifests.** The templates' `source.json` says `0BSD AND (MIT OR Apache-2.0)` (the
+  TypeScript one bundles the worker library) and `0BSD AND MIT` (the Rust one, with its crates'
+  notices, D19); the echo fixture says `0BSD`.
+
+**Contributions.** Inbound is outbound per directory: a contribution is under the licence of
+the part it changes, with a Developer Certificate of Origin (`Signed-off-by`), in
+`CONTRIBUTING.md`. No contributor agreement.
+
 ## 4. Repository layout
 
 ```
@@ -3624,11 +3685,13 @@ modules/                  dendritic: one concern per file; the library, the fram
                           packages; dev/ holds the dev shell, formatter and checks
 packages/
   protocol/               types and validators (manifest, JSON-RPC, playground/* methods) and the
-                          pure-data layer: items, snapshots, Markdown, ANSI, composeDocument (D67)
+                          pure-data layer: items, snapshots, Markdown, ANSI, composeDocument (D67);
+                          MIT OR Apache-2.0 (D73)
   core/                   the framework-free host: engine, frame host, client, router,
                           editor, highlighting, registry, storage, graph layout
   frame/                  the frame documents, the worker's bootstrap and world
-  worker/                 serve() and stdioEndpoint(), for workers written in TypeScript
+  worker/                 serve() and stdioEndpoint(), for workers written in TypeScript;
+                          MIT OR Apache-2.0 (D73)
   remote/                 the supervisor that runs a site's engines (D71); AGPL-3.0-or-later
   build/                  assemble (a manifest), site (a playgrounds directory), verify (a built
                           site), precompute, engines (an engines directory), and cli (the
@@ -3640,13 +3703,14 @@ packages/
                           the first instance; the API as data (D69)
   testing/                code-playgrounds/testing: a test server and a handle on a playground (D69)
   astro/                  the Astro integration and its remark plugin
-  conformance/            the conformance kit and its echo fixture
+  conformance/            the conformance kit and its echo fixture (0BSD, D73)
 templates/typescript/     the λ-calculus on serve(): the template for a server in TypeScript
-                          (package `lambda-template`)
+                          (package `lambda-template`); 0BSD (D73)
 templates/rust/           the same in Rust: the template for a server built to WebAssembly
-                          (package `lambda-template-rust`)
+                          (package `lambda-template-rust`); 0BSD (D73)
 tests/consumer/           an Astro site that installs the npm package, as a consumer would
-schemas/                  JSON Schemas generated from packages/protocol
+schemas/                  JSON Schemas generated from packages/protocol; MIT OR Apache-2.0 (D73)
+LICENSES/, REUSE.toml     the licence texts and the licence of each path (D73)
 tests/                    Playwright specs, their harness page and test packages
 docs/                     plan.md, protocol.md, guide.md (adding a language), elements.md and
                           styling.md (generated), migrating.md, hosts.md, remote.md, logo/
