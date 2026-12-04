@@ -4,6 +4,9 @@
   "version": "1.0.0",
   "description": "The conformance kit's fixture: prints its document back.",
   "aliases": [],
+  "editor": {
+    "wordChars": "-"
+  },
   "extensions": [
     ".echo"
   ],

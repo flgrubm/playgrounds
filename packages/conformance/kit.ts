@@ -5,12 +5,19 @@
  *   1. the manifest against its schema;
  *   2. every file: present, its size and sha256 as listed (a file in parts: each
  *      part, and the parts joined; an encoded file: its decoded size too);
+ *      The grammar's `markup.*` scopes are warned of: a theme gives them
+ *      prose styles (strings, italics), which code rarely wants.
  *   3. initialize, and the playground capability equal to the manifest's outputs;
- *   4. diagnostics, hover and completion, where the server offers them;
- *   5. every output on every example, every item valid for its kind, and
- *      the text (text, ANSI and code items) of the outputs Run produces, in
- *      order, equal to its `expected` file, each with the status the example
- *      declares (default ok);
+ *   4. diagnostics, hover (matched against its plain text), completion, inlay
+ *      hints, signature help, definition and word completion, for the
+ *      probes the package names;
+ *   5. every output on every example, once for each trigger it declares, with
+ *      the example's hidden parts composed as a host composes them
+ *      (`composeDocument`, `firstLine`, tests in `context`); every item valid
+ *      for its kind; the text (text, ANSI and code items) of the outputs Run
+ *      produces, in order, equal to the `expected` file; each output's printed
+ *      text (`itemsToText`) equal to its `expectedOutputs` file; each with the
+ *      status the example declares (default ok);
  *      Given `invalid`, each `change` output also answers a document it cannot be
  *      produced from with status `error` and its reason (docs/protocol.md §5.2);
  *   6. cancellation: an answer (or RequestCancelled) soon after a cancel,
@@ -18,26 +25,30 @@
  *   7. no request outside the package's files, ever.
  *
  * `Probes` the Node.js running it lacks skip that variant, with a note.
+ * With `update`, the expected files are written instead of compared.
  */
 import { createHash } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { dirname, join, relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { decodeBlob } from "../core/encoding.ts";
 import { type Grammar, Highlighter } from "../core/highlight.ts";
-import { applyItems, streamedItems } from "../core/items.ts";
 import { Client, RpcError, Timeout } from "../core/rpc.ts";
 import { Router } from "../core/router.ts";
 import {
+  applyItems,
   checkItem,
+  composeDocument,
   ErrorCodes,
   formatIssues,
   type Item,
+  itemsToText,
   type Manifest,
   manifestSchema,
   METHODS,
   type OutputDecl,
   type ProduceResult,
+  streamedItems,
   type Trigger,
   type Variant,
   validate,
@@ -56,6 +67,40 @@ export interface KitOptions {
   /** A position whose completion must include `label`. */
   completion?: { text: string; line: number; character: number; label: string };
   /**
+   * Hints the server gives for `text` (over `range`, default the whole text):
+   * one of their labels must contain `contains`.
+   */
+  inlayHints?: {
+    text: string;
+    range?: { start: Position; end: Position };
+    contains: string;
+  };
+  /** A position inside a call: one signature's label must contain `contains`. */
+  signatureHelp?: { text: string; line: number; character: number; contains: string };
+  /**
+   * A position on a name: the server must give a place. With `target`, the
+   * first place starts on that line (and at that character, if given).
+   */
+  definition?: {
+    text: string;
+    line: number;
+    character: number;
+    target?: { line: number; character?: number };
+  };
+  /**
+   * The manifest's `editor.wordChars` at work: at the position, after a word
+   * with such characters, completion must include `label`, a word that has
+   * one.
+   */
+  wordCompletion?: { text: string; line: number; character: number; label: string };
+  /**
+   * A directory to write the expected files into, in place of comparing
+   * them: each `expected` and `expectedOutputs` file of the manifest, named
+   * relative to its example's directory (`playgrounds check <package>
+   * --update <examples-dir>`).
+   */
+  update?: string;
+  /**
    * A document that no output can be produced from (it does not parse): every
    * output with the `change` trigger must answer it with status `error` and
    * items saying why (docs/protocol.md §5.2). What cannot be produced differs by
@@ -64,6 +109,50 @@ export interface KitOptions {
   invalid?: { text: string };
   /** Per-request patience, ms; a package's own timeouts apply on top. */
   patienceMs?: number;
+}
+
+type Position = { line: number; character: number };
+
+/**
+ * A hover's contents as the reader sees them, in plain text: the strings,
+ * the `value` of Markdown and marked strings, without the fences around
+ * code.
+ */
+export function hoverText(contents: unknown): string {
+  if (typeof contents === "string") return contents.replace(/^```[^\n]*\n|\n?```[ \t]*$/gm, "");
+  if (Array.isArray(contents)) return contents.map(hoverText).join("\n\n");
+  if (typeof contents === "object" && contents !== null && "value" in contents)
+    return hoverText((contents as { value: unknown }).value);
+  return "";
+}
+
+/** The text of an inlay hint's label: a string, or the parts' values joined. */
+const hintLabel = (label: unknown): string =>
+  typeof label === "string"
+    ? label
+    : Array.isArray(label)
+      ? label.map((p) => String((p as { value?: unknown }).value ?? "")).join("")
+      : "";
+
+/** Output declarations without `replaces`, which only the manifest needs to carry. */
+const bare = (outputs: unknown): unknown =>
+  Array.isArray(outputs)
+    ? outputs.map((o) => {
+        const { replaces: _, ...rest } = (o ?? {}) as Record<string, unknown>;
+        return rest;
+      })
+    : outputs;
+
+/** The scope names a grammar's rules give, anywhere in it. */
+function scopesOf(node: unknown, found = new Set<string>()): Set<string> {
+  if (Array.isArray(node)) for (const n of node) scopesOf(n, found);
+  else if (typeof node === "object" && node !== null)
+    for (const [key, value] of Object.entries(node)) {
+      if ((key === "name" || key === "contentName") && typeof value === "string")
+        for (const scope of value.split(/\s+/)) found.add(scope);
+      else scopesOf(value, found);
+    }
+  return found;
 }
 
 const TEXT_KINDS = new Set(["text/plain", "text/x-ansi", "application/vnd.playground.code+json"]);
@@ -110,7 +199,10 @@ export async function checkPackage(dir: string, options: KitOptions = {}): Promi
   for (const r of manifest.renderers ?? []) paths.add(r.module);
   for (const e of manifest.examples) {
     paths.add(e.path);
-    if (e.expected) paths.add(e.expected);
+    // In update mode the expected files are about to be written: they may not exist yet.
+    const expected =
+      options.update === undefined ? [e.expected, ...Object.values(e.expectedOutputs ?? {})] : [];
+    for (const extra of [e.setup, e.prelude, e.tests, ...expected]) if (extra) paths.add(extra);
   }
   let filesOk = true;
   for (const worker of manifest.workers)
@@ -186,6 +278,14 @@ export async function checkPackage(dir: string, options: KitOptions = {}): Promi
     const grammar = JSON.parse(await readFile(join(dir, manifest.grammar.path), "utf8")) as {
       scopeName?: unknown;
     };
+    // `markup.*` is for prose (a theme makes it strings and italics): a warning, not a failure.
+    const markup = [...scopesOf(grammar)].filter((s) => s.startsWith("markup."));
+    if (markup.length > 0)
+      note(
+        "grammar scopes",
+        true,
+        `warning: markup scopes ${markup.slice(0, 5).join(", ")}${markup.length > 5 ? ", …" : ""} take prose styles; give code the scopes of a programming language (keyword, variable.parameter, constant.numeric, …)`,
+      );
     note(
       "grammar",
       grammar.scopeName === manifest.grammar.scopeName,
@@ -277,7 +377,7 @@ async function checkVariant(
     if (manifest.outputs.length === 0 && playground === undefined) note(at("initialize"), true);
     else if (playground?.version !== 1)
       note(at("initialize"), false, "no playground capability of version 1");
-    else if (!isDeepStrictEqual(playground.outputs, manifest.outputs))
+    else if (!isDeepStrictEqual(bare(playground.outputs), bare(manifest.outputs)))
       note(
         at("initialize"),
         false,
@@ -290,7 +390,12 @@ async function checkVariant(
     const open = (name: string, text: string) => {
       const uri = `playground:///conformance/${name}${manifest.extensions[0] ?? ""}`;
       client.notify("textDocument/didOpen", {
-        textDocument: { uri, languageId: manifest.id, version: ++version, text },
+        textDocument: {
+          uri,
+          languageId: manifest.languageId ?? manifest.id,
+          version: ++version,
+          text,
+        },
       });
       return uri;
     };
@@ -333,11 +438,12 @@ async function checkVariant(
         )
         .result.then(
           (h) => {
-            const shown = JSON.stringify(h?.contents ?? "");
+            // What the reader reads: plain text, not the JSON that carries it.
+            const shown = hoverText(h?.contents);
             note(
               at("hover"),
               shown.includes(contains),
-              shown.includes(contains) ? undefined : `got ${shown}`,
+              shown.includes(contains) ? undefined : `got ${JSON.stringify(shown)}`,
             );
           },
           (e: unknown) => note(at("hover"), false, String(e)),
@@ -379,6 +485,111 @@ async function checkVariant(
           (e: unknown) => note(at("completion"), false, String(e)),
         );
     }
+    const ask = <T>(method: string, params: unknown) =>
+      client.request<T>(method, params, { timeoutMs: patience }).result;
+    if (options.inlayHints) {
+      const { text, range, contains } = options.inlayHints;
+      const uri = open("inlay-hints", text);
+      const lines = text.split("\n");
+      await ask<{ label?: unknown }[] | null>("textDocument/inlayHint", {
+        textDocument: { uri },
+        range: range ?? {
+          start: { line: 0, character: 0 },
+          end: { line: lines.length - 1, character: (lines.at(-1) ?? "").length },
+        },
+      }).then(
+        (hints) => {
+          const labels = (hints ?? []).map((h) => hintLabel(h.label));
+          const found = labels.some((l) => l.includes(contains));
+          note(
+            at("inlay hints"),
+            found,
+            found ? undefined : `${JSON.stringify(contains)} not among ${JSON.stringify(labels)}`,
+          );
+        },
+        (e: unknown) => note(at("inlay hints"), false, String(e)),
+      );
+    }
+    if (options.signatureHelp) {
+      const { text, line, character, contains } = options.signatureHelp;
+      const uri = open("signature-help", text);
+      await ask<{ signatures?: { label?: string }[] } | null>("textDocument/signatureHelp", {
+        textDocument: { uri },
+        position: { line, character },
+      }).then(
+        (help) => {
+          const labels = (help?.signatures ?? []).map((s) => s.label ?? "");
+          const found = labels.some((l) => l.includes(contains));
+          note(
+            at("signature help"),
+            found,
+            found ? undefined : `${JSON.stringify(contains)} not among ${JSON.stringify(labels)}`,
+          );
+        },
+        (e: unknown) => note(at("signature help"), false, String(e)),
+      );
+    }
+    if (options.definition) {
+      const { text, line, character, target } = options.definition;
+      const uri = open("definition", text);
+      await ask<unknown>("textDocument/definition", {
+        textDocument: { uri },
+        position: { line, character },
+      }).then(
+        (found) => {
+          type Place = { range?: { start: Position }; targetSelectionRange?: { start: Position } };
+          const places = (Array.isArray(found) ? found : found ? [found] : []) as Place[];
+          const start = places[0]?.range?.start ?? places[0]?.targetSelectionRange?.start;
+          const ok =
+            start !== undefined &&
+            (target === undefined ||
+              (start.line === target.line &&
+                (target.character === undefined || start.character === target.character)));
+          note(
+            at("definition"),
+            ok,
+            ok
+              ? undefined
+              : start === undefined
+                ? "no place for the name"
+                : `starts at ${start.line}:${start.character}, expected ${target?.line}${target?.character === undefined ? "" : `:${target.character}`}`,
+          );
+        },
+        (e: unknown) => note(at("definition"), false, String(e)),
+      );
+    }
+    if (options.wordCompletion) {
+      const { text, line, character, label } = options.wordCompletion;
+      const wordChars = manifest.editor?.wordChars;
+      const outside = [...label].filter(
+        (c) => !/[\p{L}\p{N}_]/u.test(c) && !wordChars?.includes(c),
+      );
+      if (!wordChars) note(at("word completion"), false, "the manifest has no editor.wordChars");
+      else if (!label.split("").some((c) => wordChars.includes(c)))
+        note(at("word completion"), false, `${label} has none of the word characters ${wordChars}`);
+      else if (outside.length > 0)
+        note(at("word completion"), false, `${label} has characters that are not word characters`);
+      else {
+        const uri = open("word-completion", text);
+        await ask<unknown>("textDocument/completion", {
+          textDocument: { uri },
+          position: { line, character },
+        }).then(
+          (c) => {
+            const items = (
+              Array.isArray(c) ? c : ((c as { items?: unknown[] } | null)?.items ?? [])
+            ) as { label?: string }[];
+            const found = items.some((i) => i.label === label);
+            note(
+              at("word completion"),
+              found,
+              found ? undefined : `${label} not among ${items.length} items`,
+            );
+          },
+          (e: unknown) => note(at("word completion"), false, String(e)),
+        );
+      }
+    }
 
     // 5. Outputs on every example.
     const streamed = new Map<string | number, Item[]>();
@@ -401,15 +612,31 @@ async function checkVariant(
       }
       streamed.set(params.request, list);
     });
-    const produce = async (output: OutputDecl, uri: string, trigger: Trigger, text: string) => {
+    const produce = async (
+      output: OutputDecl,
+      uri: string,
+      trigger: Trigger,
+      text: string,
+      hidden: {
+        firstLine?: number;
+        context?: { name: string; text: string; role: "tests" }[];
+      } = {},
+    ) => {
       const lines = text.split("\n");
-      const range = {
-        start: { line: 0, character: 0 },
-        end: { line: lines.length - 1, character: (lines.at(-1) ?? "").length },
-      };
+      const start = { line: 0, character: 0 };
+      const end = { line: lines.length - 1, character: (lines.at(-1) ?? "").length };
+      // `selection` gets the whole text; `position` an empty range at its start (the caret).
+      const range = output.needs === "position" ? { start, end: start } : { start, end };
       const pending = client.request<ProduceResult>(
         METHODS.produce,
-        { output: output.id, textDocument: { uri }, trigger, ...(output.needs ? { range } : {}) },
+        {
+          output: output.id,
+          textDocument: { uri },
+          trigger,
+          ...(output.needs ? { range } : {}),
+          ...(hidden.firstLine ? { firstLine: hidden.firstLine } : {}),
+          ...(hidden.context ? { context: hidden.context } : {}),
+        },
         { timeoutMs: patience },
       );
       const result = await pending.result;
@@ -424,31 +651,96 @@ async function checkVariant(
           throw new Error(`an item of kind ${item.kind}, which ${output.id} does not declare`);
       return { result, items };
     };
+    const read = (path: string | undefined) =>
+      path === undefined ? Promise.resolve(undefined) : readFile(join(dir, path), "utf8");
+    /** Where `--update` writes a file the manifest names: beside its example, by its name there. */
+    const written = (example: { path: string }, path: string) => {
+      const inside = relative(dirname(example.path), path);
+      return join(options.update ?? "", inside.startsWith("..") ? path : inside);
+    };
+    const save = async (example: { path: string }, path: string, text: string) => {
+      const target = written(example, path);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, text);
+    };
     for (const example of manifest.examples) {
-      const text = await readFile(join(dir, example.path), "utf8");
+      const code = await read(example.path);
+      const [setup, prelude, tests] = await Promise.all([
+        read(example.setup),
+        read(example.prelude),
+        read(example.tests),
+      ]);
+      // The document a host composes for this example: hidden parts first, `firstLine` after them.
+      const doc = composeDocument({ setup, prelude, code: code ?? "" }, manifest);
+      const text = doc.text;
+      const hidden = {
+        firstLine: doc.firstLine,
+        ...(tests === undefined
+          ? {}
+          : {
+              context: [
+                {
+                  name: `tests${manifest.extensions[0] ?? ""}`,
+                  text: tests,
+                  role: "tests" as const,
+                },
+              ],
+            }),
+      };
       const uri = open(`example-${example.name.replace(/[^A-Za-z0-9-]/g, "-")}`, text);
       // What Run shows: the text of every output that runs on Run, in order (D56).
       let printed = "";
       const statuses: string[] = [];
       let ran = true;
       for (const output of manifest.outputs) {
-        const trigger = output.triggers[0] ?? "run";
-        const check = at(`${output.id} on ${example.name}`);
-        try {
-          const { result, items } = await produce(output, uri, trigger, text);
-          if (output.triggers.includes("run")) {
-            printed += printedText(items);
-            statuses.push(`${output.id}: ${result.status}`);
-            if (result.status !== (example.status ?? "ok")) ran = false;
+        // Every trigger the output declares is produced once, as a host would ask.
+        for (const trigger of output.triggers) {
+          const check = at(
+            `${output.id}${output.triggers.length > 1 ? ` (${trigger})` : ""} on ${example.name}`,
+          );
+          try {
+            const { result, items } = await produce(output, uri, trigger, text, hidden);
+            if (trigger === "run") {
+              printed += printedText(items);
+              statuses.push(`${output.id}: ${result.status}`);
+              if (result.status !== (example.status ?? "ok")) ran = false;
+            }
+            note(check, true);
+            // The output's printed text, from its first trigger's answer.
+            const expectedPath = example.expectedOutputs?.[output.id];
+            if (expectedPath !== undefined && trigger === output.triggers[0]) {
+              const got = itemsToText(items);
+              if (options.update !== undefined) {
+                await save(example, expectedPath, got);
+                note(
+                  at(`${output.id} text on ${example.name}`),
+                  true,
+                  `wrote ${written(example, expectedPath)}`,
+                );
+              } else {
+                const expected = (await read(expectedPath)) ?? "";
+                note(
+                  at(`${output.id} text on ${example.name}`),
+                  got === expected,
+                  got === expected
+                    ? undefined
+                    : `printed ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`,
+                );
+              }
+            }
+          } catch (error) {
+            note(check, false, String(error));
+            if (trigger === "run") ran = false;
           }
-          note(check, true);
-        } catch (error) {
-          note(check, false, String(error));
-          ran = false;
         }
       }
       if (example.expected) {
-        const expected = await readFile(join(dir, example.expected), "utf8");
+        if (options.update !== undefined) {
+          await save(example, example.expected, printed);
+          note(at(`Run on ${example.name}`), true, `wrote ${written(example, example.expected)}`);
+          continue;
+        }
+        const expected = (await read(example.expected)) ?? "";
         const status = example.status ?? "ok";
         note(
           at(`Run on ${example.name}`),

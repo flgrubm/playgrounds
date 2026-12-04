@@ -10,23 +10,29 @@
  * its `run` outputs must end with status `ok` and show no error or warning.
  * A directory holding `template`, `solution` and `tests` files (and
  * optionally `setup` and `prelude`; each named by its role, with the
- * package's extension) is an **exercise**:
+ * package's extension) is an **exercise**. The mode says what is checked,
+ * and is never guessed from a file that is missing:
  *
- *   - the template, with the tests, must compile (the `check` output answers
- *     `ok`) and fail every verdict;
- *   - the solution must pass every verdict.
+ *   - `tests` (default): the template, with the tests, must compile (the
+ *     `check` output answers `ok`) and fail every verdict; the solution
+ *     must pass every verdict. A `tests` file is required.
+ *   - `gaps`: the template must run (its `run` outputs end with status
+ *     `ok`), and the solution must run clean, as a cell does. No tests file.
  *
- * Setup and prelude go at the start of the document, as the host does
- * (core/prefix.ts, D49); the tests go in `context` as a file of role `tests`.
+ * The document is composed as the host does (`composeDocument`: setup and
+ * prelude first, each closed by the manifest's terminator), `firstLine` says
+ * where the code starts, and the tests go in `context` as a file of role
+ * `tests`.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { applyItems } from "../core/items.ts";
-import { type Prefix, withPrefix } from "../core/prefix.ts";
+import { parseArgs } from "node:util";
 import { Router } from "../core/router.ts";
 import { Client } from "../core/rpc.ts";
 import {
+  applyItems,
   checkItem,
+  composeDocument,
   formatIssues,
   type Item,
   type Manifest,
@@ -40,9 +46,13 @@ import {
 import { hasProbe, type Finding, report } from "./findings.ts";
 import { type NodeWorker, startNodeWorker } from "./node-host.ts";
 
+export type ExerciseMode = "tests" | "gaps";
+
 export interface ExerciseOptions {
   /** The output that answers an exercise's tests (default `check`). */
   checkOutput?: string;
+  /** What an exercise checks (default `tests`). */
+  mode?: ExerciseMode;
   /** Per-request patience, ms (default 120 s). */
   patienceMs?: number;
 }
@@ -143,6 +153,13 @@ export function judgeTemplate(answer: Answer): string | undefined {
   return undefined;
 }
 
+/** Why a gap exercise's template does not run, or undefined: it may warn, and its gaps fail. */
+export function judgeGapTemplate(answer: Answer): string | undefined {
+  if (answer.status === "ok") return undefined;
+  const errors = problemsOf(answer.items, 1);
+  return `does not run (status ${answer.status})${errors.length ? `: ${quote(errors)}` : ""}`;
+}
+
 /** Why a solution's answer is not "every check passes", or undefined. */
 export function judgeSolution(answer: Answer): string | undefined {
   const errors = problemsOf(answer.items, 1);
@@ -228,11 +245,16 @@ class Session {
   async produce(
     output: OutputDecl,
     text: string,
-    context?: { name: string; text: string; role: "tests" }[],
+    hidden: { firstLine?: number; context?: { name: string; text: string; role: "tests" }[] } = {},
   ): Promise<Answer> {
     const uri = `playground:///exercises/${++this.#n}${this.#manifest.extensions[0] ?? ""}`;
     this.client.notify("textDocument/didOpen", {
-      textDocument: { uri, languageId: this.#manifest.id, version: 1, text },
+      textDocument: {
+        uri,
+        languageId: this.#manifest.languageId ?? this.#manifest.id,
+        version: 1,
+        text,
+      },
     });
     try {
       const lines = text.split("\n");
@@ -247,7 +269,8 @@ class Session {
           textDocument: { uri },
           trigger: output.triggers[0] ?? "run",
           ...(output.needs ? { range } : {}),
-          ...(context ? { context } : {}),
+          ...(hidden.firstLine ? { firstLine: hidden.firstLine } : {}),
+          ...(hidden.context ? { context: hidden.context } : {}),
         },
         { timeoutMs: this.#patience },
       );
@@ -295,6 +318,7 @@ export async function checkExercises(
   if (!parsed.ok) return [{ check: "manifest", ok: false, message: formatIssues(parsed.issues) }];
   const manifest = parsed.value;
   const checkId = options.checkOutput ?? "check";
+  const mode = options.mode ?? "tests";
   const runOutputs = manifest.outputs.filter((o) => o.triggers.includes("run"));
   const checkOutput = manifest.outputs.find((o) => o.id === checkId);
   const found = await discover(src, manifest.extensions);
@@ -307,10 +331,17 @@ export async function checkExercises(
       },
     ];
   }
-  if (found.exercises.length > 0 && !checkOutput)
+  if (found.exercises.length > 0 && mode === "tests" && !checkOutput)
     note("package", false, `it has no output ${checkId}, which exercises need`);
-  if (found.cells.length > 0 && runOutputs.length === 0)
-    note("package", false, "it has no output that runs on Run, which cells need");
+  if (
+    (found.cells.length > 0 || (found.exercises.length > 0 && mode === "gaps")) &&
+    runOutputs.length === 0
+  )
+    note(
+      "package",
+      false,
+      `it has no output that runs on Run, which ${found.cells.length > 0 ? "cells" : "gap exercises"} need`,
+    );
 
   const text = (path: string) => readFile(join(src, path), "utf8");
   const count = Math.max(...manifest.workers.map((w) => w.variants.length));
@@ -360,39 +391,61 @@ export async function checkExercises(
           const name = exercise.files[role];
           return name === undefined ? undefined : text(join(exercise.path, name));
         };
-        const absent = (["template", "solution", "tests"] as const).filter(
-          (r) => exercise.files[r] === undefined,
-        );
-        if (absent.length > 0 || !checkOutput) {
-          if (absent.length > 0)
-            note(
-              `${label}: exercise ${exercise.path}`,
-              false,
-              `no ${absent.join(", ")} file (${manifest.extensions[0]})`,
-            );
+        const needed =
+          mode === "gaps"
+            ? (["template", "solution"] as const)
+            : (["template", "solution", "tests"] as const);
+        const absent = needed.filter((r) => exercise.files[r] === undefined);
+        if (absent.length > 0) {
+          note(
+            `${label}: exercise ${exercise.path}`,
+            false,
+            `no ${absent.join(", ")} file (${manifest.extensions[0]}), which mode ${mode} needs`,
+          );
           continue;
         }
+        if (mode === "tests" && !checkOutput) continue;
         const [setup, prelude, template, solution, tests] = await Promise.all(ROLES.map(read));
-        const prefix: Prefix = {
-          ...(setup ? { setup: setup.replace(/\n$/, "") } : {}),
-          ...(prelude ? { prelude: prelude.replace(/\n$/, "") } : {}),
+        const documentOf = (code: string) => composeDocument({ setup, prelude, code }, manifest);
+        const run = async (code: string, output: OutputDecl, withTests: boolean) => {
+          const doc = documentOf(code);
+          return session.produce(output, doc.text, {
+            firstLine: doc.firstLine,
+            ...(withTests && tests !== undefined
+              ? {
+                  context: [
+                    {
+                      name: `tests${manifest.extensions[0] ?? ""}`,
+                      text: tests,
+                      role: "tests" as const,
+                    },
+                  ],
+                }
+              : {}),
+          });
         };
-        const context = [
-          {
-            name: `tests${manifest.extensions[0] ?? ""}`,
-            text: tests as string,
-            role: "tests" as const,
-          },
-        ];
+        if (mode === "gaps") {
+          await attempt(`${label}: exercise ${exercise.path}: template`, async () => {
+            for (const output of runOutputs) {
+              const why = judgeGapTemplate(await run(template as string, output, false));
+              if (why) return runOutputs.length > 1 ? `${output.id}: ${why}` : why;
+            }
+            return undefined;
+          });
+          await attempt(`${label}: exercise ${exercise.path}: solution`, async () => {
+            for (const output of runOutputs) {
+              const why = judgeCell(await run(solution as string, output, false));
+              if (why) return runOutputs.length > 1 ? `${output.id}: ${why}` : why;
+            }
+            return undefined;
+          });
+          continue;
+        }
         await attempt(`${label}: exercise ${exercise.path}: template`, async () =>
-          judgeTemplate(
-            await session.produce(checkOutput, withPrefix(prefix, template as string), context),
-          ),
+          judgeTemplate(await run(template as string, checkOutput as OutputDecl, true)),
         );
         await attempt(`${label}: exercise ${exercise.path}: solution`, async () =>
-          judgeSolution(
-            await session.produce(checkOutput, withPrefix(prefix, solution as string), context),
-          ),
+          judgeSolution(await run(solution as string, checkOutput as OutputDecl, true)),
         );
       }
     } finally {
@@ -403,12 +456,20 @@ export async function checkExercises(
 }
 
 if (import.meta.main) {
-  const [dir, src] = process.argv.slice(2);
-  if (!dir || !src) {
-    console.error("usage: exercises.ts <package-dir> <dir>");
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: { output: { type: "string" }, mode: { type: "string" } },
+  });
+  const [dir, src] = positionals;
+  const mode = values.mode ?? "tests";
+  if (!dir || !src || (mode !== "tests" && mode !== "gaps")) {
+    console.error("usage: exercises.ts <package-dir> <dir> [--output <id>] [--mode tests|gaps]");
     process.exit(2);
   }
-  const findings = await checkExercises(dir, src);
+  const findings = await checkExercises(dir, src, {
+    mode,
+    ...(values.output ? { checkOutput: values.output } : {}),
+  });
   console.log(report(findings));
   const failed = findings.filter((f) => !f.ok).length;
   console.log(

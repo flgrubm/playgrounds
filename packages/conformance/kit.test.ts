@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assemble, type ManifestSource } from "../build/assemble.ts";
-import { checkPackage, printedText, report } from "./kit.ts";
+import { checkPackage, hoverText, printedText, report } from "./kit.ts";
 
 const fixture = join(import.meta.dirname, "fixtures", "echo");
 
@@ -239,5 +239,164 @@ describe("the conformance kit", () => {
         { kind: "text/plain", data: null, id: "q", op: "clear" },
       ]),
     ).toBe("Ab");
+  });
+});
+
+describe("the kit's checks of D67", () => {
+  const features = {
+    inlayHints: { text: "the keys\nother", contains: ": 8" },
+    signatureHelp: { text: "echo(", line: 0, character: 5, contains: "echo(text)" },
+    definition: { text: "a\nb", line: 1, character: 0, target: { line: 0, character: 0 } },
+    wordCompletion: { text: "echo-ba", line: 0, character: 7, label: "echo-back" },
+  };
+
+  it("checks inlay hints, signature help, definition and word completion", async () => {
+    const findings = await checkPackage(await echo(), { ...options, ...features });
+    expect(report(findings)).not.toContain("FAIL");
+    for (const check of ["inlay hints", "signature help", "definition", "word completion"])
+      expect(findings.map((f) => f.check)).toContain(`server:js: ${check}`);
+  });
+
+  it("fails each when the server does not answer as asked", async () => {
+    const wrong = report(
+      await checkPackage(await echo(), {
+        ...options,
+        inlayHints: { ...features.inlayHints, contains: "nothing" },
+        signatureHelp: { ...features.signatureHelp, contains: "other(" },
+        definition: { ...features.definition, target: { line: 3 } },
+        wordCompletion: { ...features.wordCompletion, label: "echoback" },
+      }),
+    );
+    expect(wrong).toMatch(/FAIL server:js: inlay hints: "nothing" not among/);
+    expect(wrong).toMatch(/FAIL server:js: signature help: "other\(" not among/);
+    expect(wrong).toMatch(/FAIL server:js: definition: starts at 0:0, expected 3/);
+    expect(wrong).toMatch(/FAIL server:js: word completion: echoback has none of the word/);
+  });
+
+  it("needs the manifest's wordChars for word completion", async () => {
+    const dir = await echo((s, source) => {
+      delete source.editor;
+      return s;
+    });
+    expect(report(await checkPackage(dir, { ...options, ...features }))).toMatch(
+      /FAIL server:js: word completion: the manifest has no editor.wordChars/,
+    );
+  });
+
+  it("matches a hover against its plain text, not the JSON that carries it", async () => {
+    expect(hoverText({ kind: "markdown", value: "```ocaml\nint -> int\n```\n\nthe type" })).toBe(
+      "int -> int\n\nthe type",
+    );
+    expect(hoverText(["a", { language: "x", value: "b" }])).toBe("a\n\nb");
+    const dir = await echo((s) =>
+      s.replace(
+        /result: \{ contents: "echo: "[^}]*\}/,
+        'result: { contents: { kind: "markdown", value: "```echo\\nint -> int\\n```" } }',
+      ),
+    );
+    const hover = (contains: string) => ({
+      ...options,
+      hover: { text: "abc", line: 0, character: 1, contains },
+    });
+    expect(report(await checkPackage(dir, hover("int -> int")))).not.toContain("FAIL");
+    // The fence and the JSON's quotes are not what a reader sees.
+    expect(report(await checkPackage(dir, hover("```")))).toMatch(/FAIL server:js: hover: got/);
+  });
+
+  it("produces an output once for each trigger it declares", async () => {
+    const dir = await echo((server, source) => {
+      (source.outputs[2] as { triggers: string[] }).triggers = ["demand", "change"];
+      return server.replace(
+        '{ id: "graph", title: "Graph", triggers: ["demand"]',
+        '{ id: "graph", title: "Graph", triggers: ["demand", "change"]',
+      );
+    });
+    // Without `invalid`: the graph answers every document, and says so on its `change`.
+    const { invalid: _, ...valid } = options;
+    const findings = await checkPackage(dir, valid);
+    expect(report(findings)).not.toContain("FAIL");
+    const checks = findings.map((f) => f.check);
+    expect(checks).toContain("server:js: graph (demand) on world");
+    expect(checks).toContain("server:js: graph (change) on world");
+  });
+
+  it("composes an example's hidden parts, sends firstLine and the tests, and honours the terminator", {
+    timeout: 30_000,
+  }, async () => {
+    const dir = await echo((server, source) => {
+      (source as { document?: unknown }).document = { terminator: ";;" };
+      Object.assign(source.examples[0] as object, {
+        setup: "examples/world.setup",
+        prelude: "examples/world.prelude",
+        tests: "examples/world.tests",
+      });
+      return server.replace(
+        "text: text }",
+        'text: text + "|" + m.params.firstLine + "|" + m.params.context[0].role + ":" + m.params.context[0].text }',
+      );
+    });
+    await writeFile(join(dir, "examples", "world.setup"), "S\n");
+    await writeFile(join(dir, "examples", "world.prelude"), "P");
+    await writeFile(join(dir, "examples", "world.tests"), "T");
+    await writeFile(join(dir, "examples", "world.out"), "hello, S\n;;\nP\n;;\nworld\n|4|tests:T");
+    expect(report(await checkPackage(dir, options))).not.toContain("FAIL");
+    await writeFile(join(dir, "examples", "world.out"), "hello, world\n|0|tests:T");
+    expect(report(await checkPackage(dir, options))).toMatch(/FAIL server:js: Run on world/);
+  });
+
+  it("compares each output's printed text with its expectedOutputs file", async () => {
+    const dir = await echo((s, source) => {
+      Object.assign(source.examples[0] as object, {
+        expectedOutputs: { lines: "examples/world.lines" },
+      });
+      return s;
+    });
+    await writeFile(join(dir, "examples", "world.lines"), "line\nworld\n\n");
+    expect(report(await checkPackage(dir, options))).not.toContain("FAIL");
+    await writeFile(join(dir, "examples", "world.lines"), "line\nwrong\n");
+    expect(report(await checkPackage(dir, options))).toMatch(
+      /FAIL server:js: lines text on world: printed "line\\nworld\\n\\n"/,
+    );
+  });
+
+  it("writes the expected files in update mode, relative to the examples' directory", async () => {
+    const dir = await echo((s, source) => {
+      Object.assign(source.examples[0] as object, {
+        expectedOutputs: { lines: "examples/world.lines" },
+      });
+      return s;
+    });
+    await writeFile(join(dir, "examples", "world.out"), "stale");
+    const update = await mkdtemp(join(tmpdir(), "kit-update-"));
+    const findings = await checkPackage(dir, { ...options, update });
+    expect(report(findings)).not.toContain("FAIL");
+    expect(await readFile(join(update, "world.out"), "utf8")).toBe("hello, world\n");
+    expect(await readFile(join(update, "world.lines"), "utf8")).toBe("line\nworld\n\n");
+  });
+
+  it("warns of markup scopes in the grammar, and fails nothing for them", async () => {
+    const dir = await echo();
+    await writeFile(
+      join(dir, "echo.tmLanguage.json"),
+      JSON.stringify({
+        name: "echo",
+        scopeName: "source.echo",
+        patterns: [{ match: "x", name: "markup.italic.echo" }],
+      }),
+    );
+    const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8"));
+    manifest.grammar.hash = undefined;
+    await writeFile(join(dir, "manifest.json"), JSON.stringify(manifest));
+    const text = report(await checkPackage(dir, options));
+    expect(text).toMatch(/ok {3}grammar scopes: warning: markup scopes markup\.italic\.echo/);
+    expect(text).not.toContain("FAIL");
+  });
+
+  it("ignores an output's `replaces` when it compares the capability with the manifest", async () => {
+    const dir = await echo((s, source) => {
+      (source.outputs[0] as { replaces?: string[] }).replaces = ["output"];
+      return s;
+    });
+    expect(report(await checkPackage(dir, options))).not.toContain("FAIL");
   });
 });

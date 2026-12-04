@@ -45,7 +45,7 @@ addEventListener("message", function (event) {
       jsonrpc: "2.0",
       id: m.id,
       result: {
-        capabilities: { textDocumentSync: 1, hoverProvider: true, completionProvider: {}, semanticTokensProvider: { legend: { tokenTypes: ["type"], tokenModifiers: [] }, full: true }, inlayHintProvider: true, experimental: { playground: { version: 1, outputs: OUTPUTS } } },
+        capabilities: { textDocumentSync: 1, hoverProvider: true, completionProvider: {}, signatureHelpProvider: {}, definitionProvider: true,semanticTokensProvider: { legend: { tokenTypes: ["type"], tokenModifiers: [] }, full: true }, inlayHintProvider: true, experimental: { playground: { version: 1, outputs: OUTPUTS } } },
         serverInfo: { name: "echo" },
       },
     });
@@ -77,7 +77,12 @@ addEventListener("message", function (event) {
     return send({ jsonrpc: "2.0", id: m.id, result: { data: data } });
   }
   if (m.method === "textDocument/completion")
-    return send({ jsonrpc: "2.0", id: m.id, result: [{ label: "echo" }, { label: "shout" }] });
+    return send({ jsonrpc: "2.0", id: m.id, result: [{ label: "echo" }, { label: "shout" }, { label: "echo-back" }] });
+  if (m.method === "textDocument/signatureHelp")
+    return send({ jsonrpc: "2.0", id: m.id, result: { signatures: [{ label: "echo(text)", parameters: [{ label: "text" }] }], activeSignature: 0, activeParameter: 0 } });
+  if (m.method === "textDocument/definition")
+    // Every name is defined on the document's first line.
+    return send({ jsonrpc: "2.0", id: m.id, result: { uri: m.params.textDocument.uri, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } } } });
   if (m.method === "playground/produce") {
     var text = documents[m.params.textDocument.uri];
     if (m.params.output === "run")

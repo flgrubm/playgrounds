@@ -1,9 +1,18 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { assemble, type ManifestSource } from "../build/assemble.ts";
 import type { Item } from "../protocol/index.ts";
-import { discover, judgeCell, judgeSolution, judgeTemplate } from "./exercises.ts";
+import {
+  checkExercises,
+  discover,
+  judgeCell,
+  judgeGapTemplate,
+  judgeSolution,
+  judgeTemplate,
+} from "./exercises.ts";
+import { report } from "./findings.ts";
 
 const verdicts = (...v: { name: string; ok: boolean; message?: string }[]): Item => ({
   kind: "application/vnd.playground.verdicts+json",
@@ -84,5 +93,92 @@ describe("judging an answer", () => {
         items: [verdicts({ name: "a", ok: true }), diagnostics(1, "type")],
       }),
     ).toMatch(/type/);
+  });
+});
+
+describe("gap exercises, and the document an exercise is run on (D67)", () => {
+  it("wants a gap template that runs, even with warnings", () => {
+    expect(judgeGapTemplate({ status: "ok", items: [diagnostics(2, "unused")] })).toBeUndefined();
+    expect(judgeGapTemplate({ status: "error", items: [diagnostics(1, "syntax")] })).toMatch(
+      /does not run.*syntax/,
+    );
+  });
+
+  /** The echo package; its Run answers `error` unless the expression `run` holds. */
+  async function echo(
+    run: string,
+    edit: (source: ManifestSource) => void = () => {},
+  ): Promise<string> {
+    const dir = await mkdtemp(join(tmpdir(), "exercises-"));
+    await cp(join(import.meta.dirname, "fixtures", "echo"), dir, { recursive: true });
+    const source = JSON.parse(await readFile(join(dir, "source.json"), "utf8")) as ManifestSource;
+    edit(source);
+    const server = (await readFile(join(dir, "server.js"), "utf8")).replace(
+      'result: { status: "ok", items: [{ kind: "text/x-ansi"',
+      `result: { status: (${run}) ? "ok" : "error", items: [{ kind: "text/x-ansi"`,
+    );
+    await writeFile(join(dir, "server.js"), server);
+    await assemble(dir, source);
+    return dir;
+  }
+
+  async function exercises(files: Record<string, string>): Promise<string> {
+    const src = await mkdtemp(join(tmpdir(), "exercise-src-"));
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(join(src, dirname(path)), { recursive: true });
+      await writeFile(join(src, path), text);
+    }
+    return src;
+  }
+
+  it("checks a gap exercise with no tests file: the template runs, the solution runs clean", {
+    timeout: 30_000,
+  }, async () => {
+    const dir = await echo('text.indexOf("BOOM") < 0');
+    const ok = await exercises({ "a/template.echo": "gap", "a/solution.echo": "done" });
+    const findings = await checkExercises(dir, ok, { mode: "gaps", patienceMs: 5000 });
+    expect(report(findings)).not.toContain("FAIL");
+    expect(findings.map((f) => f.check)).toEqual([
+      "server:js: exercise a: template",
+      "server:js: exercise a: solution",
+    ]);
+    const broken = await exercises({ "a/template.echo": "BOOM", "a/solution.echo": "BOOM" });
+    expect(report(await checkExercises(dir, broken, { mode: "gaps", patienceMs: 5000 }))).toMatch(
+      /FAIL server:js: exercise a: template: does not run \(status error\)/,
+    );
+  });
+
+  it("says what a missing file means for the mode, never guessing it", {
+    timeout: 30_000,
+  }, async () => {
+    const dir = await echo("true");
+    const src = await exercises({ "a/template.echo": "gap", "a/solution.echo": "done" });
+    expect(report(await checkExercises(dir, src, { patienceMs: 5000 }))).toMatch(
+      /FAIL server:js: exercise a: no tests file \(\.echo\), which mode tests needs/,
+    );
+  });
+
+  it("runs the composed document, closed by the terminator, with firstLine", {
+    timeout: 30_000,
+  }, async () => {
+    // The echo's Run answers ok only for a document of setup, terminator, prelude, terminator,
+    // code, with firstLine 4.
+    const accepts = 'm.params.firstLine === 4 && text === "S\\n;;\\nP\\n;;\\ngap"';
+    const dir = await echo(accepts, (source) => {
+      (source as { document?: unknown }).document = { terminator: ";;" };
+    });
+    const src = await exercises({
+      "a/setup.echo": "S\n",
+      "a/prelude.echo": "P\n",
+      "a/template.echo": "gap",
+      "a/solution.echo": "gap",
+    });
+    expect(
+      report(await checkExercises(dir, src, { mode: "gaps", patienceMs: 5000 })),
+    ).not.toContain("FAIL");
+    const plain = await echo(accepts);
+    expect(report(await checkExercises(plain, src, { mode: "gaps", patienceMs: 5000 }))).toMatch(
+      /FAIL server:js: exercise a: template/,
+    );
   });
 });

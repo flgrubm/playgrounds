@@ -8,14 +8,19 @@
 #       packages/build/assemble.ts adds them and validates the result). It
 #       stores a file over 25 MiB (Cloudflare Workers static assets accept
 #       no more) as parts of at most 24 MiB, which the host joins.
-#   lib.checkLanguage pkgs package { diagnostic?, hover?, completion?, invalid? }
+#   lib.checkLanguage pkgs package { diagnostic?, hover?, completion?, inlayHints?,
+#                                    signatureHelp?, definition?, wordCompletion?, invalid? }
 #       A derivation that runs the conformance kit (packages/conformance) on
-#       `package' under Node.js and fails if anything does.
+#       `package' under Node.js and fails if anything does. The options are
+#       the kit's (docs/guide.md, "The conformance kit").
 #
-#   lib.checkExercises pkgs { package, src }
+#   lib.checkExercises pkgs { package, src, output ? "check", mode ? "tests" }
 #       A derivation that runs a site's cells and exercises under `src' on
 #       `package' in every worker variant and fails if one does not behave
-#       (packages/conformance/exercises.ts, docs/plan.md D60, docs/guide.md).
+#       (packages/conformance/exercises.ts, docs/plan.md D60, D67, docs/guide.md).
+#       `output' is the output that answers an exercise's tests; `mode' is
+#       "tests" (the template fails every check, the solution passes them) or
+#       "gaps" (no tests file: the template runs, the solution runs clean).
 #
 # `flake.lib' is declared here as an attribute set that every module may add
 # to (languages/*.nix add lib.mkOcamlEngine and the like).
@@ -84,14 +89,19 @@ let
 
   checkExercises =
     pkgs:
-    { package, src }:
+    {
+      package,
+      src,
+      output ? "check",
+      mode ? "tests",
+    }:
     withSystem pkgs.stdenv.hostPlatform.system (
       { config, ... }:
       pkgs.runCommand "check-exercises-${package.name}" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
         cp -r ${tools} kit
         chmod -R u+w kit
         ln -s ${config.packages.node-modules}/node_modules kit/node_modules
-        node kit/packages/conformance/exercises.ts ${package} ${src}
+        node kit/packages/conformance/exercises.ts ${package} ${src} --output ${lib.escapeShellArg output} --mode ${lib.escapeShellArg mode}
         touch $out
       ''
     );
@@ -130,6 +140,28 @@ in
           line = 0;
           character = 0;
           label = "shout";
+        };
+        inlayHints = {
+          text = "the keys";
+          contains = ": 8";
+        };
+        signatureHelp = {
+          text = "echo(";
+          line = 0;
+          character = 5;
+          contains = "echo(text)";
+        };
+        definition = {
+          text = "a\nb";
+          line = 1;
+          character = 0;
+          target.line = 0;
+        };
+        wordCompletion = {
+          text = "echo-ba";
+          line = 0;
+          character = 7;
+          label = "echo-back";
         };
       };
     };
