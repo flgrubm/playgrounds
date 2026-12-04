@@ -24,6 +24,11 @@ with its sha256 and sizes. The host fetches the manifest and the grammar on its 
 before the reader activates anything. It fetches the worker files only on activation, then
 checks their hashes and hands them to the sandbox frame.
 
+In a built directory (docs/plan.md D68) the worker files are not under the package's path: each
+is `blobs/<sha256>.<ext>` beside `index.json`, named by the hash of the stored bytes (a part by
+its own), and the host fetches it from there. `index.json` lists the packages, `frames` and
+`blobs`; a package's path holds the manifest, grammar and examples.
+
 **No file in the built package is larger than 25 MiB** (26 214 400 bytes). Why: Cloudflare
 Workers static assets refuse a larger file, so a site that serves the package from there could
 not deploy it. `mkLanguage` (`assemble`) stores a larger file as parts: `<path>.part0`,

@@ -318,6 +318,7 @@ in
               "playgrounds"
               "flake-module"
               "site"
+              "playgrounds-site"
             ];
           systems = lib.attrNames self.packages;
           paths = lib.concatMap (

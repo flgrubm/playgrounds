@@ -2968,6 +2968,72 @@ follow as their own decisions). Everything here is additive within protocol vers
   "innermost wins" and "how items print" in §5.3, no `markup.*` in §6), the guide (the kit's
   options, `editor.wordChars`, exercise modes, `invalid.text`), README and AGENTS.md.
 
+### D68. The built directory and serving (2026-12-04)
+The part of the API overhaul that makes a playgrounds directory one thing a host serves.
+
+- **Layout.** `index.json` (version 2; the old fields stay beside the new), `blobs/<sha256>.<ext>`
+  (a part keeps its file's extension; the hash is of the stored bytes, gzip included),
+  `packages/<id>.<manifestHash12>/` (manifest, grammar and examples; no worker files),
+  `frame/<policy>/<hash12>.html` for the policies `wasm`, `eval` and `plain` (the new one: neither
+  `'wasm-unsafe-eval'` nor `'unsafe-eval'`, for a package that needs neither), `frame/render/<hash>.html`,
+  `element/`, `headers.json`, and `headers/{_headers,nginx.conf,Caddyfile}` only when a base is
+  given. **No base is baked in**: every URL is relative to `index.json`, so one build serves
+  under any path. `frames.json` is no longer in the directory; `index.json` has `frames` and `blobs`.
+  `runBytes` is the bytes a run fetches (the variant's files).
+- **`index.json` 2** (`packages/protocol/directory.ts`, `validateIndex`): `playgrounds: 2`,
+  `blobs`, `packages[{id, name, aliases, path, license, outputs, variants[{runtime, probes, bytes,
+  runBytes}]}]`, `frames{wasm, eval, plain, render}`, `headers{base}` when built with one.
+  Reserved: a top-level `remote` and a per-package `remote` (D71).
+- **Core edits, as few as possible.** `core/engine.ts`: option `blobs` (the directory's URL), a file
+  is fetched from `blobs/<blobName(hash, path)>`, the launcher is asked for a policy (`eval` if any
+  variant evaluates, `plain` if none needs WebAssembly, else `wasm`). `core/registry.ts`: reads
+  `index.json` for `frames` and `blobs`. Nothing else in core changed.
+- **Headers as data** (`packages/headers`): `headers.json` holds the rules (page, frame policies,
+  detach and set lists); `rulesFor(data, {base, frameAncestors, xFrameOptions})` resolves a base;
+  `toHeadersFile`, `toNginx`, `toCaddy` and `renderFor(host)` render. One rule per frame policy
+  directory, ending in `*`, covers a path with and without `.html`. Eight rules for the three
+  policies and the renderer frame. `X-Frame-Options` is kept by default (D18) or detached
+  (`--x-frame-options detach`); `--frame-ancestors` sets the frames' ancestors. Caddy cannot defer
+  a deletion, so its detach is a plain `-X-Frame-Options` before the site's own header.
+- **`playgrounds/serve`** (`packages/serve`): `serveDirectory(dir, {base, htmlHandling,
+  precompressed})`, a fetch-style handler returning `undefined` for what it does not hold;
+  `toNodeHandler()`. It applies the same rules as the files, so what a test sees is what a host
+  serves. `htmlHandling: "cloudflare"` serves `x.html` at `x` and redirects `x.html` (308).
+  Brotli siblings when `precompressed`. The Astro dev server and the e2e server use it.
+  `playgrounds serve <dir> --base … --port …`.
+- **`verifySite`** (`packages/build/verify.ts`): a list of checks (`CHECKS`) over a built site,
+  as the host serves it: the packages and blobs exist and match their hashes; each frame has exactly
+  one policy at its path with and without `.html`; the page's CSP (header and meta) allows the
+  sources `headers.json` names; a `_headers` file is read as Cloudflare and Netlify read it (file
+  order, splat, placeholders, `!` detach, values joined by commas) with the hosts' limits
+  (rule count, line length) and the reserved header name; nginx and Caddy compare the rendered
+  file. Netlify's reading is the same as Cloudflare's for these rules; this is from its
+  documentation, not run against a live site. `playgrounds verify <site> --base … --for <host>`;
+  `lib.checkSite pkgs { site; base; host ? "cloudflare"; }`; `checks.playgrounds-site` from the
+  flake module when `playgrounds.site` is set.
+- **`playgrounds headers <dir> --base … --for cloudflare|netlify|nginx|caddy`** prints the file.
+- **Build.** `mkPlaygrounds pkgs { packages; base ? null; precompress ? false; }`. `assembleSite`
+  verifies each file against the manifest before writing its blob, and refuses one that differs.
+  Precompute unpacks the packages from `blobs/` into temporary directories first, since module
+  workers import siblings by relative URL.
+- **Astro integration.** Joins the Markdown processor's own plugin list (`unified` or `satteri`),
+  computes Solid's hydration-script hash itself for a site with `security.csp` (a site no longer
+  lists it), renders the header file for the site's URL base and host, serves the directory in
+  the dev server through `serveDirectory`, and verifies the output after the build (`verify:
+  "error" | "warn" | false`; default error).
+- **Tests.** The e2e server is `serveDirectory`; `tests/prepare.ts` assembles directories with
+  `assembleSite`; `tests/sandbox.spec.ts` allows exactly `index.json`, the frames, the manifest
+  and `blobs/<hash>.<ext>` from a package's frame and still sees every escape refused.
+- **Docs.** README, guide §6, protocol §1, AGENTS.md and a "Hosts" page (`docs/hosts.md`, on the
+  site): each host's recipe, the one console error per page that Cloudflare's injected bot-detection
+  script causes under a strict CSP and how to turn it off, and the two-step copy for a deploy (the
+  content-addressed files first, then `index.json` and the entries, so a visitor never sees an
+  index that names a missing file). A deploy helper is not provided.
+- **Seams for the remote (D71), not implemented.** (1) The page policy and the renderers take extra
+  `connect-src` as data (`pageAdditions({connectSrc})`, `DataOptions`). (2) `verifySite` is a list
+  of checks, so a connect-src check joins it. (3) The `index.json` validator reserves `remote`
+  at the top level and per package. (4) `playgrounds serve` has the place for `--engines <dir>`.
+
 ### D70. The flake: a partition for the inputs, one engine vocabulary, sources without IFD (2026-12-04)
 The Nix half of the API overhaul (a project's lock, the engines' arguments, the vendoring
 of crates, the Haskell and Koka engines).
@@ -3047,9 +3113,10 @@ packages/
                           editor, highlighting, registry, storage, graph layout
   frame/                  the frame documents, the worker's bootstrap and world
   worker/                 serve(), for workers written in TypeScript
-  build/                  assemble (a manifest), site (a playgrounds directory), precompute,
-                          and cli (the `playgrounds` command)
+  build/                  assemble (a manifest), site (a playgrounds directory), verify (a built
+                          site), precompute, and cli (the `playgrounds` command)
   headers/                headers as data, rendered for _headers, nginx and Caddy
+  serve/                  serveDirectory: a built directory served with its headers (D68)
   solid/                  createPlayground, <Playground>, item components, playground.css
   element/                <code-playground>
   astro/                  the Astro integration and its remark plugin
@@ -3074,7 +3141,10 @@ Templates in OCaml or Haskell are not planned:
 
 `playgrounds/astro`:
 - copies `packages.playgrounds` into the build under `base`;
-- appends the header groups to the site's `public/_headers` copy;
+- appends the header rules to the output's `_headers` (or writes nginx's or Caddy's file),
+  rendered for the site's URL base;
+- adds Solid's hydration hash to a site with `security.csp`, serves the directory in the dev
+  server, and verifies the built site (D68);
 - exports the page additions (`frame-src`, `connect-src`) for the site's CSP.
 
 **It must work after a site's own CSP-hash integration.**

@@ -225,7 +225,10 @@ On a page:
 with its arguments); `enable` is on when either is set. `playgrounds.custom.<name>` is the
 old form of `package`, kept for one release. `packages.playgrounds` is the directory and
 `checks.playgrounds` checks it: it builds, its index lists a valid manifest for each
-package, and no id or alias names two.
+package, every blob is there, and no id or alias names two. The directory holds each file as
+`blobs/<sha256>.<ext>` and no base; `playgrounds.site` (a built site) adds
+`checks.playgrounds-site`, which verifies the site's headers as its host serves them
+(`lib.checkSite`, docs/hosts.md).
 
 ### From your project's flake
 

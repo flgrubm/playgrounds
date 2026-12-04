@@ -47,6 +47,10 @@ with or without a framework; Solid and Astro get integrations of their own.
   `linear-logic`, `modal-logic`, `lambda` and `calculus`, from one build of its WebAssembly
   module (the flake input `deduxit`, EUPL-1.2); a default fragment from Nix and a `% fragment:`
   pragma per cell; proofs as trees, step by step through `playground/action`, countermodels.
+- Done: the built directory and serving (D68): `index.json` 2, `blobs/<sha256>.<ext>`, frames by
+  policy (a `plain` one added), no base in the build, `headers.json`, `playgrounds headers`,
+  `serve` and `verify`, `packages/serve`, `lib.checkSite`, `checks.playgrounds-site`, the Astro
+  integration's hydration hash and post-build verification, `docs/hosts.md`.
 - Done: the repository's own site (`site/`, `packages.site`, D36), not deployed.
 - Done: the element's API for a host with a shared document: change, item and state events,
   remote changes, seeded outputs; precompressed files; merging engine arguments (D38).
@@ -144,8 +148,9 @@ language missing from README or the guide.
 | `packages/solid/` | the Solid front end: `createPlayground()`, `<Playground>`, item components, `playground.css` |
 | `packages/element/` | `<code-playground>`, the Solid UI as a custom element |
 | `packages/worker/` | `serve()`, for workers written in TypeScript |
-| `packages/build/` | `assemble` (a package's manifest), `site` (a playgrounds directory), `npm` (the npm package), `precompute`, `cli` (the `playgrounds` command) |
-| `packages/headers/` | headers as data, rendered for `_headers`, nginx and Caddy |
+| `packages/build/` | `assemble` (a package's manifest), `site` (a playgrounds directory), `verify` (a built site), `npm` (the npm package), `precompute`, `cli` (the `playgrounds` command) |
+| `packages/headers/` | headers as data (`headers.json`), rendered for `_headers`, nginx and Caddy |
+| `packages/serve/` | `serveDirectory`: a built directory served with its headers (D68) |
 | `packages/conformance/` | the conformance kit and its echo fixture |
 | `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks; `languages/logic/` holds the five logic packages |
 | `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/` |
@@ -168,7 +173,7 @@ them.
 | `up` | update `flake.lock` and `nix/inputs/flake.lock` (`nix flake update --flake ./nix/inputs` moves the second alone) and commit both with jj |
 | `nix fmt` | format everything (a hook formats each edited file) |
 | `node packages/protocol/write-schemas.ts` | regenerate `schemas/` after a protocol change |
-| `playgrounds check <dir>` | check a built language package (also `exercises`, `precompute`, `compose`: `packages/build/cli.ts`) |
+| `playgrounds check <dir>` | check a built language package (also `exercises`, `precompute`, `compose`, `headers`, `verify`, `serve`: `packages/build/cli.ts`) |
 | `e2e [file]` | Playwright in three browsers; builds the language packages and the consumer site first (`PLAYGROUND_PACKAGES`, `E2E_CONSUMER` skip that) |
 | `nix build .#ocaml` | the built OCaml package (checks: `ocaml-conformance`, `ocaml-examples`, `ocaml-behaviour`) |
 | `python3 .claude/hooks/test_hooks.py` | test this repo's agent hooks |

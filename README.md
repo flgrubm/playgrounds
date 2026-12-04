@@ -20,7 +20,8 @@ language below work, tested in Chromium, Firefox and WebKit (`docs/plan.md` §6)
   reader activates a playground, on a button that says how much.
 - **One engine per language per page,** shared by every playground on it.
 - **Any site.** A `<code-playground>` element for any page; Solid components for Solid sites;
-  an Astro integration; response headers for Cloudflare, Netlify, nginx and Caddy.
+  an Astro integration; response headers for Cloudflare, Netlify, nginx and Caddy
+  (docs/hosts.md).
 
 ## Languages
 
@@ -75,7 +76,6 @@ In a flake built with flake-parts, import the module and choose languages:
 {
   imports = [ inputs.playgrounds.flakeModules.default ];
   perSystem.playgrounds = {
-    base = "/playgrounds/";
     languages.ocaml.enable = true;
     # Another engine of the same language, with a library of the site's own:
     languages.ocaml-optics = {
@@ -89,12 +89,24 @@ In a flake built with flake-parts, import the module and choose languages:
 }
 ```
 
-`packages.playgrounds` is then a directory to serve at `base`, and `checks.playgrounds`
-checks it. It contains the sandbox frames, the element, the packages, and response headers for
-Cloudflare or Netlify (`headers/_headers`), nginx and Caddy. Merge those headers into your
-host's configuration. With `precompress = true`, each file a host would compress gets a brotli
-`<file>.br`, and the nginx (with ngx_brotli) and Caddy headers serve them.
-Your pages' CSP needs `frame-src 'self'` and `connect-src 'self'`. Without flake-parts, call
+`packages.playgrounds` is then a directory to serve under any path, and `checks.playgrounds`
+checks it. It contains `index.json`, the files of every package as `blobs/<sha256>.<ext>`, the
+sandbox frames (`frame/<policy>/`), the element and `headers.json`: the response headers as
+data, which hold no base, so one build serves anywhere. The headers for a host come from the
+`playgrounds` command, for where the directory is served:
+
+```sh
+playgrounds headers result --base /playgrounds/ --for cloudflare   # or netlify, nginx, caddy
+playgrounds verify site --base /playgrounds/ --for cloudflare      # a built site, as the host serves it
+playgrounds serve result --base /playgrounds/                      # the directory with its headers
+```
+
+Set `base` (and `host`) to have the directory carry `headers/` for that place, and set `site`
+to a built site to get `checks.playgrounds-site`, which runs `verify` on it
+(`lib.checkSite pkgs { site; base; host; }` without flake-parts). With `precompress = true`, each
+file a host would compress gets a brotli `<file>.br`, and the nginx (with ngx_brotli) and Caddy
+headers serve them. docs/hosts.md has each host's recipe. Your pages' CSP needs `frame-src
+'self'` and `connect-src 'self'`. Without flake-parts, call
 `inputs.playgrounds.lib.mkPlaygrounds pkgs { packages = [ … ]; }`.
 
 The flake keeps a consumer's lock small: its own inputs are `nixpkgs` and `flake-parts`, so a
@@ -181,8 +193,9 @@ follow what is linked through `playground-link` (D52).
 
 `packages.npm` is the npm package `playgrounds`: `playgrounds/solid` (`<Playground>`, a
 headless `createPlayground()`, `playground.css`), `playgrounds/astro` (the integration),
-`playgrounds/headers`, `playgrounds/worker` (`serve()`, for a language's worker), the core and
-the protocol. A site built with nixpkgs' `importNpmLock`
+`playgrounds/headers`, `playgrounds/serve` (`serveDirectory`, a built directory with its
+headers), `playgrounds/build` (`assembleSite`, `verifySite`), `playgrounds/worker` (`serve()`,
+for a language's worker), the core and the protocol, and the `playgrounds` command. A site built with nixpkgs' `importNpmLock`
 installs it from the store:
 
 1. Link `nix build .#npm` to `.playgrounds` in the site (git-ignored), add
@@ -218,8 +231,9 @@ installs it from the store:
    elements (docs/plan.md D41).
 
 `tests/consumer` is such a site, built by `checks.consumer` and run in three browsers. A site
-that uses Astro's `security.csp` must also hash Solid's hydration script, which Astro leaves
-out (see that site's `astro.config.ts`).
+that uses Astro's `security.csp` needs nothing more: the integration adds the hash of Solid's
+hydration script, which Astro leaves out. It also writes the headers for the site's URL base and
+checks the built site (`verify`, an error by default).
 
 ## Adding a language
 
