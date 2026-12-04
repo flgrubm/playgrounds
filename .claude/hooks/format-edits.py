@@ -6,7 +6,7 @@ unformatted file: a mis-indented line found there is a slow, dull way to
 find out. This hook formats the one
 file that was just written, so an unformatted file should not reach the gate.
 
-The file goes to treefmt as it is configured in modules/treefmt.nix, which
+The file goes to treefmt as it is configured in modules/dev/treefmt.nix, which
 decides whether any formatter covers it; this hook keeps no list of file
 types, so a formatter added there (Biome, rustfmt) applies here at once.
 treefmt comes from PATH when the session runs inside the dev shell, which

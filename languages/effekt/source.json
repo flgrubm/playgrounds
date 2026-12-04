@@ -1,8 +1,8 @@
 {
   "name": "Effekt",
   "version": "0.82.0",
+  "aliases": [],
   "description": "Effekt: a language with lexical effect handlers and a type system that tracks effects. The compiler and the language server run in your browser as JavaScript.",
-  "aliases": ["effekt"],
   "extensions": [".effekt"],
   "grammar": { "scopeName": "source.effekt", "path": "effekt.tmLanguage.json" },
   "editor": {

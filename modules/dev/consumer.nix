@@ -6,7 +6,7 @@
 # integration and the echo fixture's playgrounds, then looks at the output.
 #
 #   packages.consumer-site  the built site, after `astro check'; tests/consumer.spec.ts runs it in
-#                           three browsers (E2E_CONSUMER, modules/e2e.nix)
+#                           three browsers (E2E_CONSUMER, modules/dev/e2e.nix)
 #   checks.consumer         the island's static shell, the Markdown fence as
 #                           <code-playground>, a precompute fence's outputs
 #                           computed at build time, the CSP meta element, no
@@ -16,7 +16,7 @@
 #
 # To change the site's dependencies: link `nix build .#npm' to
 # tests/consumer/.playgrounds and run `npm install' there (the lock only).
-{ inputs, ... }:
+{ self, ... }:
 {
   perSystem =
     {
@@ -26,7 +26,7 @@
       ...
     }:
     let
-      root = ../tests/consumer;
+      root = ../../tests/consumer;
       lockFiles = lib.fileset.toSource {
         inherit root;
         fileset = lib.fileset.unions [
@@ -43,23 +43,8 @@
           (root + "/src")
         ];
       };
-      # buildNodeModules takes no packageSourceOverrides: its npmDeps is
-      # replaced by an importNpmLock that has them.
-      nodeModules = pkgs.importNpmLock.buildNodeModules {
-        npmRoot = lockFiles;
-        nodejs = config.nodejs;
-        derivationArgs = {
-          npmDeps = pkgs.importNpmLock {
-            npmRoot = lockFiles;
-            packageSourceOverrides."node_modules/playgrounds" = config.packages.npm;
-          };
-          # A copy, not a link into the store, whose imports would find no
-          # node_modules (the site's .npmrc says the same to npm).
-          env.npm_config_install_links = "true";
-        };
-      };
-      playgrounds = inputs.self.lib.mkPlaygrounds {
-        inherit pkgs;
+      nodeModules = self.lib.mkNodeModules pkgs { npmRoot = lockFiles; };
+      playgrounds = self.lib.mkPlaygrounds pkgs {
         packages = [ config.packages.echo ];
       };
     in

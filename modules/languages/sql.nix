@@ -167,7 +167,7 @@ let
     };
 in
 {
-  flake.playgroundEngines.sql = pkgs: _args: mkPackage pkgs;
+  flake.engines.sql = self.lib.mkEngine "sql" (pkgs: { }: mkPackage pkgs);
 
   perSystem =
     { config, pkgs, ... }:

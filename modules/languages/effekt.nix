@@ -3,14 +3,21 @@
 #   packages.effekt           the package directory: manifest.json, the two
 #                             workers, Effekt's compiler for JavaScript,
 #                             Effekt's TextMate grammar with its licence, and
-#                             the examples. `lib.mkEffektEngine pkgs { }`.
+#                             the examples. `engines.effekt pkgs { }`.
 #   packages.effekt-workers   effekt-compiler.js (the compiler as a classic
 #                             script, shared by both workers), compiler.js and
 #                             lsp.js (the workers, each bundled)
-#   lib.mkEffektEngine pkgs { modules ? { }; }
+#   engines.effekt pkgs { id ? ; name ? ; aliases ? ; sources ? { }; }
 #                             the package with Effekt modules of your own to
-#                             import, `{ "my/lib" = ./lib.effekt; }` for
-#                             `import my/lib`.
+#                             import (`lib.mkEffektEngine' and `modules' are
+#                             the old names). `sources' maps a name to a file,
+#                             the module of that name (`{ "my/lib" =
+#                             ./lib.effekt; }' for `import my/lib'), or to a
+#                             directory, whose modules are named by their
+#                             paths below it (`{ my = ./my; }': `my/a' from
+#                             `./my/a.effekt'), the root module `my' being
+#                             `./my.effekt' beside it (_module-sources.nix).
+#   checks.effekt-sources     a program imports a module given as `sources'
 #   checks.effekt-conformance the conformance kit on the package: a diagnostic,
 #                             hover and completion, every example, cancellation
 #   checks.effekt-examples    the examples again, with the type error and other
@@ -80,13 +87,19 @@ let
   mkEffektEngine =
     pkgs:
     {
+      sources ? { },
+      # The old name of `sources': a module per name, a file each.
       modules ? { },
     }:
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) effekt-workers;
       modulesJson = builtins.toFile "effekt-modules.json" (
-        builtins.toJSON (lib.mapAttrs (_: builtins.readFile) modules)
+        builtins.toJSON (
+          lib.mapAttrs (_: builtins.readFile) (
+            import ./_module-sources.nix { inherit lib; } "effekt" (modules // sources)
+          )
+        )
       );
       src = pkgs.runCommand "effekt-package-src" { } ''
         mkdir -p $out/examples
@@ -103,9 +116,8 @@ let
     };
 in
 {
-  flake.lib = { inherit mkEffektEngine; };
   # What flakeModules.default calls for `playgrounds.languages.effekt` (modules/playgrounds.nix).
-  flake.playgroundEngines.effekt = mkEffektEngine;
+  flake.engines.effekt = self.lib.mkEngine "effekt" mkEffektEngine;
 
   perSystem =
     {
@@ -123,7 +135,7 @@ in
         inherit (pin) hash;
       };
 
-      effekt = self.lib.mkEffektEngine pkgs { };
+      effekt = self.engines.effekt pkgs { };
     in
     {
       packages = {
@@ -182,6 +194,33 @@ in
               chmod -R u+w src
               ln -s ${config.packages.node-modules}/node_modules src/node_modules
               node src/languages/effekt/check.ts ${effekt} src/languages/effekt/examples
+              touch $out
+            '';
+
+        # `sources': a program imports a module of the site's own.
+        effekt-sources =
+          pkgs.runCommand "check-effekt-sources"
+            {
+              nativeBuildInputs = [ pkgs.nodejs_24 ];
+              tools = lib.fileset.toSource {
+                root = ../..;
+                fileset = lib.fileset.unions [
+                  ../../packages/protocol
+                  ../../packages/core
+                  ../../packages/conformance
+                  ../../packages/frame/world.ts
+                  ../../languages/effekt/check.ts
+                  ../../languages/effekt/fixtures
+                ];
+              };
+            }
+            ''
+              cp -r $tools src
+              chmod -R u+w src
+              ln -s ${config.packages.node-modules}/node_modules src/node_modules
+              node src/languages/effekt/check.ts ${
+                self.engines.effekt pkgs { sources.my = ../../languages/effekt/fixtures/my; }
+              } src/languages/effekt/fixtures/sources-examples
               touch $out
             '';
       };

@@ -247,10 +247,7 @@ let
     config.flake.lib.mkLanguage pkgs { inherit id src source; };
 in
 {
-  flake.playgroundEngines = lib.genAttrs ids (
-    id: pkgs: _args:
-    mkPackage pkgs id
-  );
+  flake.engines = lib.genAttrs ids (id: self.lib.mkEngine id (pkgs: { }: mkPackage pkgs id));
 
   perSystem =
     {

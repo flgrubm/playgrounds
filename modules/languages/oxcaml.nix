@@ -3,7 +3,7 @@
 # and the rest of its extensions. It is the OCaml package's sources
 # (languages/ocaml), built by OxCaml's compiler and tools.
 #
-#   lib.mkOxcamlEngine pkgs { libraries ? { }; sources ? { }; }
+#   engines.oxcaml pkgs { id ? ; name ? ; aliases ? ; libraries ? { }; sources ? { }; }
 #       The package directory built by `lib.mkLanguage', with the extra
 #       libraries linked into the toplevel and visible to the language
 #       server. `libraries' maps an opam package of OxCaml's or the official
@@ -74,22 +74,8 @@ let
     let
       scope = toolchain pkgs libraries;
       names = lib.attrNames libraries;
-      locals = lib.attrNames sources;
-      # Each local library's compiled interfaces, in the build tree.
-      objs = name: "../vendor/${name}/.${name}.objs/byte";
-      # A unit's name is its interface's file name, capitalised.
-      localUnitsRule = pkgs.writeText "local-units.dune" ''
-
-        (rule
-         (target local-units.txt)
-         (deps ${lib.concatMapStringsSep " " (n: "(glob_files ${objs n}/*.cmi)") locals})
-         (action
-          (with-stdout-to
-           %{target}
-           (run bash -c "for f in ${
-             lib.concatMapStringsSep " " (n: "${objs n}/*.cmi") locals
-           }; do b=$(basename $f .cmi); echo ''${b^}; done"))))
-      '';
+      local = import ./_ocaml/local-sources.nix { inherit lib pkgs; } sources;
+      locals = local.names;
 
       # The OCaml package's dune project, and the file OxCaml replaces.
       dune = pkgs.runCommand "oxcaml-dune-sources" { } ''
@@ -143,27 +129,7 @@ let
           } libraries.txt
           substituteInPlace toplevel/dune toplevel-wasm/dune \
             --replace-fail '; @libraries@' ${lib.escapeShellArg (lib.concatStringsSep " " (names ++ locals))}
-          ${lib.concatStrings (
-            lib.mapAttrsToList (name: path: ''
-              mkdir -p vendor
-              cp -r --no-preserve=mode ${path} vendor/${name}
-            '') sources
-          )}
-          ${lib.optionalString (locals != [ ]) ''
-            # The local libraries' units, exported by the toplevel beside the
-            # findlib ones; their interfaces, embedded for Merlin.
-            cat ${localUnitsRule} >> toplevel/dune
-            substituteInPlace toplevel/dune \
-              --replace-fail '(cat %{dep:units.txt})' '(cat %{dep:units.txt}) (cat %{dep:local-units.txt})'
-            substituteInPlace lsp/dune \
-              --replace-fail '(glob_files ../check/.check.objs/byte/*.{cmi,cmti}))' '(glob_files ../check/.check.objs/byte/*.{cmi,cmti}) ${
-                lib.concatMapStringsSep " " (n: "(glob_files ${objs n}/*.{cmi,cmti,cmt})") locals
-              })' \
-              --replace-fail '  (run' '  (setenv EMBED_LOCAL "${
-                lib.concatMapStringsSep " " objs locals
-              }" (run' \
-              --replace-fail '   cmis)))' '   cmis))))'
-          ''}
+          ${local.postPatch}
           substituteInPlace lsp/lsp_toolchain.ml \
             --replace-fail '@merlin_version@' ${scope.merlin-lib.version}
         '';
@@ -320,9 +286,8 @@ let
     };
 in
 {
-  flake.lib = { inherit mkOxcamlEngine; };
   # What flakeModules.default calls for `playgrounds.languages.oxcaml' (modules/playgrounds.nix).
-  flake.playgroundEngines.oxcaml = mkOxcamlEngine;
+  flake.engines.oxcaml = self.lib.mkEngine "oxcaml" mkOxcamlEngine;
 
   perSystem =
     {

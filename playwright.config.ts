@@ -3,8 +3,8 @@
 // playwright.nix). Two servers serve what tests/prepare.ts built: one with
 // the full headers, one with none, since the frame must be contained on a
 // host that sends no headers (docs/plan.md D6). A third serves the consuming
-// site (modules/consumer.nix) when E2E_CONSUMER names it (D35), a fourth the
-// repository's own site (modules/site.nix) when E2E_DOCS does (D36).
+// site (modules/dev/consumer.nix) when E2E_CONSUMER names it (D35), a fourth the
+// repository's own site (modules/dev/site.nix) when E2E_DOCS does (D36).
 import { defineConfig, devices } from "@playwright/test";
 import { DOCS, FULL, NONE, PORTS, SITE } from "./tests/sites.ts";
 

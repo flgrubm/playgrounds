@@ -204,7 +204,7 @@ let
     };
 in
 {
-  flake.playgroundEngines.prolog = pkgs: _args: mkPackage pkgs;
+  flake.engines.prolog = self.lib.mkEngine "prolog" (pkgs: { }: mkPackage pkgs);
 
   perSystem =
     {

@@ -13,7 +13,7 @@
   perSystem =
     { config, pkgs, ... }:
     let
-      lock = lib.importJSON ../package-lock.json;
+      lock = lib.importJSON ../../package-lock.json;
       playwrightNpm = lock.packages."node_modules/@playwright/test".version;
       playwrightNix = pkgs.playwright-driver.version;
     in
@@ -31,6 +31,10 @@
       };
 
       config = {
+        # The same set as a package: a project that tests its own site with
+        # Playwright sets PLAYWRIGHT_BROWSERS_PATH to it, without this dev shell.
+        packages.playwright-browsers = config.playwrightBrowsers;
+
         devshells.default.env = [
           {
             name = "PLAYWRIGHT_BROWSERS_PATH";

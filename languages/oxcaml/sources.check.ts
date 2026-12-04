@@ -1,6 +1,6 @@
 /**
- * A package built with a local dune library (mkOxcamlEngine's `sources`,
- * docs/plan.md D25), in both toplevel variants under Node: a program that
+ * A package built with a local dune library (the engine's `sources`,
+ * docs/plan.md D25, D70), in both toplevel variants under Node: a program that
  * calls the library runs, and Merlin knows its types. Nix's `oxcaml-sources`
  * runs it on fixtures/greeting:
  *

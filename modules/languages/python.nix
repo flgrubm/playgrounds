@@ -181,7 +181,7 @@ let
     };
 in
 {
-  flake.playgroundEngines.python = pkgs: _args: mkPackage pkgs;
+  flake.engines.python = self.lib.mkEngine "python" (pkgs: { }: mkPackage pkgs);
 
   perSystem =
     {
@@ -270,6 +270,15 @@ in
           };
         };
         python-examples = self.lib.checkLanguage pkgs python { };
+
+        # The lock file ty is vendored from is the release's own (_python/ty.nix).
+        python-ty-lock = pkgs.runCommand "check-python-ty-lock" { } ''
+          cmp ${ty.src}/Cargo.lock ${../../languages/python/ty.Cargo.lock} || {
+            echo "languages/python/ty.Cargo.lock is not Cargo.lock of ruff ${ruffVersion}: copy it from the release" >&2
+            exit 1
+          }
+          touch $out
+        '';
       };
     };
 }

@@ -3,12 +3,12 @@
 # warnings with ranges, and hover and completion from `typst-ide`; the outline lists the
 # headings.
 #
-#   lib.mkTypstEngine pkgs { fonts ? …, aliases ? …, mathFont ? "STIX Two Math" }
+#   engines.typst pkgs { fonts ? …, fontAliases ? …, mathFont ? "STIX Two Math"; id ? ; name ? ; aliases ? }
 #       The package directory built by `lib.mkLanguage'.
 #         fonts    a list of `{ package, files, license, licenseText, notice }': the font
 #                  files to ship (names inside `package'/share/fonts), their SPDX licence,
 #                  its text and a copyright line. The default is the set below.
-#         aliases  a list of `[ name family ]': the family's fonts also answer to `name'.
+#         fontAliases  a list of `[ name family ]' (`aliases', a list of pairs, is the old name): the family's fonts also answer to `name'.
 #                  Typst's own defaults (Libertinus Serif for text, DejaVu Sans Mono for
 #                  code, New Computer Modern Math for formulas) are fonts the repository
 #                  may not ship, so a document that sets no font resolves them to ours.
@@ -125,7 +125,7 @@ let
     pkgs:
     {
       fonts ? defaultFonts pkgs,
-      aliases ? defaultAliases,
+      fontAliases ? defaultAliases,
       mathFont ? "STIX Two Math",
     }:
     let
@@ -165,7 +165,7 @@ let
       fontsJson = pkgs.writeText "typst-fonts.json" (
         builtins.toJSON {
           aliases =
-            aliases
+            fontAliases
             ++ lib.optional (mathFont != null) [
               "New Computer Modern Math"
               mathFont
@@ -199,9 +199,17 @@ let
     };
 in
 {
-  flake.lib = { inherit mkTypstEngine; };
   # What flakeModules.default calls for `playgrounds.languages.typst' (modules/playgrounds.nix).
-  flake.playgroundEngines.typst = mkTypstEngine;
+  flake.engines.typst =
+    let
+      engine = self.lib.mkEngine "typst" mkTypstEngine;
+    in
+    pkgs: args:
+    # `aliases' used to be the fonts' (a list of pairs); it is the language's now.
+    if args ? aliases && args.aliases != [ ] && lib.isList (lib.head args.aliases) then
+      engine pkgs (removeAttrs args [ "aliases" ] // { fontAliases = args.aliases; })
+    else
+      engine pkgs args;
 
   perSystem =
     { config, pkgs, ... }:

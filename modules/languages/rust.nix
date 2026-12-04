@@ -3,8 +3,8 @@
 # a macro expansion at the cursor. There is no Run: rustc needs threads in every
 # browser build there is (D21).
 #
-#   lib.mkRustEngine pkgs { }
-#       The package directory built by `lib.mkLanguage'. It takes no arguments.
+#   engines.rust pkgs { id ? ; name ? ; aliases ? }
+#       The package directory built by `lib.mkLanguage'.
 #   packages.rust
 #       That.
 #   packages.rust-analysis
@@ -207,9 +207,8 @@ let
     };
 in
 {
-  flake.lib = { inherit mkRustEngine; };
   # What flakeModules.default calls for `playgrounds.languages.rust' (modules/playgrounds.nix).
-  flake.playgroundEngines.rust = mkRustEngine;
+  flake.engines.rust = self.lib.mkEngine "rust" mkRustEngine;
 
   perSystem =
     {

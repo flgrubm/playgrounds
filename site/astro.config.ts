@@ -1,4 +1,4 @@
-// The repository's own site (docs/plan.md D36), built by modules/site.nix.
+// The repository's own site (docs/plan.md D36), built by modules/dev/site.nix.
 // Pages are Markdown with playground fences, and one page per language with
 // its package's examples; no island, so no inline script. The strict policy
 // is a header (public/_headers); the integration appends the frames' rules.

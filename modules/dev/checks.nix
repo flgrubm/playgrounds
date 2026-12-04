@@ -26,17 +26,17 @@
       inherit (config) fileSets;
 
       nixSources = lib.fileset.toSource {
-        root = ../.;
-        fileset = lib.fileset.fileFilter (file: file.hasExt "nix") ../.;
+        root = ../../.;
+        fileset = lib.fileset.fileFilter (file: file.hasExt "nix") ../../.;
       };
 
       # Biome enables a rule domain when package.json depends on its library,
       # so the manifest comes along; only the files Biome reads otherwise.
       biomeSources = lib.fileset.toSource {
-        root = ../.;
+        root = ../../.;
         fileset = lib.fileset.unions [
-          ../biome.json
-          ../package.json
+          ../../biome.json
+          ../../package.json
           (lib.fileset.fileFilter (
             f:
             lib.any f.hasExt [
@@ -46,7 +46,7 @@
               "json"
               "jsonc"
             ]
-          ) ../.)
+          ) ../../.)
         ];
       };
 
@@ -54,13 +54,13 @@
       # JSON Schemas a test holds equal to the protocol's.
       typescriptSources = lib.fileset.unions [
         fileSets.npm
-        ../packages
+        ../../packages
         # The TypeScript and JSON of the language packages, not their OCaml.
-        (lib.fileset.fileFilter (f: f.hasExt "ts" || f.hasExt "json") ../languages)
-        ../schemas
-        ../tests
-        ../vitest.config.ts
-        ../playwright.config.ts
+        (lib.fileset.fileFilter (f: f.hasExt "ts" || f.hasExt "json") ../../languages)
+        ../../schemas
+        ../../tests
+        ../../vitest.config.ts
+        ../../playwright.config.ts
       ];
     in
     {
@@ -89,14 +89,14 @@
         docs =
           let
             ids = lib.attrNames (
-              lib.filterAttrs (_: type: type == "directory") (builtins.readDir ../languages)
+              lib.filterAttrs (_: type: type == "directory") (builtins.readDir ../../languages)
             );
           in
           pkgs.runCommand "check-docs" { } ''
             fail=0
             for id in ${lib.escapeShellArgs ids}; do
-              grep -qF ".#$id" ${../README.md} || { echo "README.md: no row for $id (nix build .#$id)"; fail=1; }
-              grep -qF "\`$id\`" ${../docs/guide.md} || { echo "docs/guide.md: $id not in the table of routes"; fail=1; }
+              grep -qF ".#$id" ${../../README.md} || { echo "README.md: no row for $id (nix build .#$id)"; fail=1; }
+              grep -qF "\`$id\`" ${../../docs/guide.md} || { echo "docs/guide.md: $id not in the table of routes"; fail=1; }
             done
             [ $fail = 0 ] && touch $out
           '';

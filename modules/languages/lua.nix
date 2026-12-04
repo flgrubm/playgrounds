@@ -197,7 +197,7 @@ let
     };
 in
 {
-  flake.playgroundEngines.lua = pkgs: _args: mkPackage pkgs;
+  flake.engines.lua = self.lib.mkEngine "lua" (pkgs: { }: mkPackage pkgs);
 
   perSystem =
     { config, pkgs, ... }:

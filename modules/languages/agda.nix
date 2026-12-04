@@ -5,15 +5,16 @@
 #                            the standard library it bundles (sources and
 #                            precompiled interfaces), the TextMate grammar
 #                            with its licence, and the examples.
-#                            `lib.mkAgdaEngine pkgs { modules }` with the
-#                            default list.
+#                            `engines.agda pkgs { }` with the default list.
 #   packages.agda-wasm       agda.wasm, from the agda-wasm-dist release
 #   packages.agda-stdlib     stdlib.bin, built from the library by Agda itself
 #   packages.agda-workers    check.js and lsp.js, the two workers bundled
-#   lib.mkAgdaEngine pkgs { modules ? defaultModules; }
+#   engines.agda pkgs { id ? ; name ? ; aliases ? ; libraries ? defaultModules; }
 #                            the package with a standard-library module list
 #                            of your own: the modules a program may import,
-#                            each with everything it imports, precompiled.
+#                            each with everything it imports, precompiled
+#                            (`lib.mkAgdaEngine' and `modules' are the old
+#                            names).
 #   checks.agda-conformance  the conformance kit on the package: a diagnostic,
 #                            hover and completion, every example, cancellation
 #   checks.agda-examples     the three outputs on fixed programs, with the type
@@ -98,11 +99,14 @@ let
   mkAgdaEngine =
     pkgs:
     {
+      # The standard library's modules to ship; `modules' is the old name.
+      libraries ? null,
       modules ? defaultModules,
     }:
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) agda-wasm agda-workers agda-grammar;
+      shipped = if libraries != null then libraries else modules;
       stdlib = pkgs.runCommand "agda-stdlib-bundle" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
         cp -r ${stdlibSources} work
         chmod -R u+w work
@@ -112,7 +116,7 @@ let
         } work/languages/agda/node_modules/@bjorn3/browser_wasi_shim
         node work/languages/agda/stdlib.ts ${agda-wasm}/agda.wasm ${
           self.packages.${system}.agda-stdlib-source
-        } ${lib.escapeShellArg (lib.concatStringsSep "," modules)} $out
+        } ${lib.escapeShellArg (lib.concatStringsSep "," shipped)} $out
       '';
 
       src = pkgs.runCommand "agda-package-src" { } ''
@@ -138,9 +142,8 @@ let
     };
 in
 {
-  flake.lib = { inherit mkAgdaEngine; };
   # What flakeModules.default calls for `playgrounds.languages.agda` (modules/playgrounds.nix).
-  flake.playgroundEngines.agda = mkAgdaEngine;
+  flake.engines.agda = self.lib.mkEngine "agda" mkAgdaEngine;
 
   perSystem =
     {
@@ -149,7 +152,7 @@ in
       ...
     }:
     let
-      agda = self.lib.mkAgdaEngine pkgs { };
+      agda = self.engines.agda pkgs { };
 
       release = "v2.8.0-ghc9.10.3-r0";
       grammarRev = "ba5005841ff9bdc5186af68befd58ed456fc7a8c";

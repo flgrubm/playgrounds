@@ -109,7 +109,8 @@ export async function assembleSite(options: SiteOptions): Promise<void> {
     checkNames([...index, { id, aliases }]);
     const hash = createHash("sha256").update(text).digest("hex").slice(0, 12);
     const path = `packages/${id}.${hash}/`;
-    await cp(dir, join(options.out, path), { recursive: true });
+    // Dereferencing: `renamePackage` links its files (modules/engine-lib.nix).
+    await cp(dir, join(options.out, path), { recursive: true, dereference: true });
     index.push({ id, aliases, path });
   }
   await writeFile(

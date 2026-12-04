@@ -1,5 +1,5 @@
 # The repository's own site (site/, docs/plan.md D36): an Astro site built
-# the way a consuming one is (modules/consumer.nix), with every language's
+# the way a consuming one is (modules/dev/consumer.nix), with every language's
 # examples as playgrounds, the guide and the protocol.
 #
 #   packages.site   the built site, with the playgrounds at /playgrounds/ and
@@ -10,7 +10,7 @@
 #
 # To change the site's dependencies: link `nix build .#npm' to
 # site/.playgrounds and run `npm install' there (the lock only).
-{ inputs, ... }:
+{ self, ... }:
 {
   perSystem =
     {
@@ -20,7 +20,7 @@
       ...
     }:
     let
-      root = ../site;
+      root = ../../site;
       lockFiles = lib.fileset.toSource {
         inherit root;
         fileset = lib.fileset.unions [
@@ -30,27 +30,17 @@
       };
       # The site, and the docs its pages import from beside it.
       sources = lib.fileset.toSource {
-        root = ../.;
+        root = ../../.;
         fileset = lib.fileset.unions [
           (root + "/package.json")
           (root + "/astro.config.ts")
           (root + "/src")
           (root + "/public")
-          ../docs/guide.md
-          ../docs/protocol.md
+          ../../docs/guide.md
+          ../../docs/protocol.md
         ];
       };
-      nodeModules = pkgs.importNpmLock.buildNodeModules {
-        npmRoot = lockFiles;
-        nodejs = config.nodejs;
-        derivationArgs = {
-          npmDeps = pkgs.importNpmLock {
-            npmRoot = lockFiles;
-            packageSourceOverrides."node_modules/playgrounds" = config.packages.npm;
-          };
-          env.npm_config_install_links = "true";
-        };
-      };
+      nodeModules = self.lib.mkNodeModules pkgs { npmRoot = lockFiles; };
       # Every language; not the templates or the test packages.
       languages = [
         "ocaml"
@@ -77,8 +67,7 @@
         "sql"
         "scheme"
       ];
-      playgrounds = inputs.self.lib.mkPlaygrounds {
-        inherit pkgs;
+      playgrounds = self.lib.mkPlaygrounds pkgs {
         packages = map (id: config.packages.${id}) languages;
       };
     in

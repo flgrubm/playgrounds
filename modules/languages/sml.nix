@@ -182,7 +182,7 @@ let
     };
 in
 {
-  flake.playgroundEngines.sml = pkgs: _args: mkPackage pkgs;
+  flake.engines.sml = self.lib.mkEngine "sml" (pkgs: { }: mkPackage pkgs);
 
   perSystem =
     {

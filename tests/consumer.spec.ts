@@ -1,7 +1,7 @@
 /**
  * A consuming site in three browsers (docs/plan.md D35): the Astro site of
  * tests/consumer, built against the npm package `playgrounds` from the store
- * (modules/consumer.nix), under its own strict policy (a meta element with
+ * (modules/dev/consumer.nix), under its own strict policy (a meta element with
  * hashes) and with `X-Frame-Options: DENY` on every response. Its Solid
  * island hydrates and runs; its Markdown fence's element runs.
  *

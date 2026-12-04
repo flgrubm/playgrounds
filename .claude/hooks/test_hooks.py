@@ -6,7 +6,7 @@ regression would otherwise show only as a guard that silently stops guarding
 or starts blocking ordinary commands.
 
 Run from anywhere inside the dev shell:  python3 .claude/hooks/test_hooks.py
-`nix flake check` runs it as the `claude-hooks` check (modules/claude-hooks.nix).
+`nix flake check` runs it as the `claude-hooks` check (modules/dev/claude-hooks.nix).
 It needs python3, jj and the configured treefmt on PATH, and touches nothing
 outside its temporary directory: jj runs with a config of its own (no
 signing, a fixed identity), so the suite behaves the same in the sandbox and

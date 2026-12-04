@@ -59,6 +59,8 @@ const LIBDIR = "/tmp/hslib/lib";
 const FLAGS = ["-fdiagnostics-as-json", "-fdiagnostics-color=never"];
 /** The package's language and extensions (`mkHaskellEngine`'s), for every compile. */
 let options: string[] = [];
+/** The name GHC's messages call the document (`fileName` of the package's engine; native checks use it too). */
+let fileName = "Main.hs";
 
 interface RootIndex {
   libs: Record<string, string>;
@@ -139,15 +141,25 @@ interface Sink {
 let sink: Sink | undefined;
 
 async function start(): Promise<Driver> {
-  const [ghc, index, pack, ghcOptions] = await Promise.all([
+  // The compiler's files, then the packages' laid over them (rootfs.nix).
+  const part = (name: string) =>
+    Promise.all([
+      fetch(`${name}.json`).then((r) => r.json() as Promise<RootIndex>),
+      fetch(`${name}.pack`).then((r) => r.arrayBuffer()),
+    ]);
+  const [ghc, [index, pack], [packagesIndex, packagesPack], ghcOptions] = await Promise.all([
     importModule("ghc.mjs"),
-    fetch("rootfs.json").then((r) => r.json() as Promise<RootIndex>),
-    fetch("rootfs.pack").then((r) => r.arrayBuffer()),
-    fetch("ghc-options.json").then((r) => r.json() as Promise<{ flags?: unknown }>),
+    part("rootfs"),
+    part("packages"),
+    fetch("ghc-options.json").then(
+      (r) => r.json() as Promise<{ flags?: unknown; fileName?: unknown }>,
+    ),
   ]);
   options = Array.isArray(ghcOptions.flags)
     ? ghcOptions.flags.filter((f): f is string => typeof f === "string" && /^-X\w+$/.test(f))
     : [];
+  if (typeof ghcOptions.fileName === "string" && /^[\w.-]+\.l?hs$/.test(ghcOptions.fileName))
+    fileName = ghcOptions.fileName;
 
   // The file system: the packed files (views of one buffer), and an empty
   // placeholder for each library, which the host below serves from its file.
@@ -165,11 +177,16 @@ async function start(): Promise<Driver> {
     }
     dir.set(parts.at(-1) as string, new ghc.File(data));
   };
-  for (const f of index.files) put(f.path, new Uint8Array(pack, f.offset, f.length));
   const libraries = new Map<string, Blob>();
-  for (const [path, file] of Object.entries(index.libs)) {
-    put(path, new Uint8Array());
-    libraries.set(path, await (await fetch(file)).blob());
+  for (const [part, data] of [
+    [index, pack],
+    [packagesIndex, packagesPack],
+  ] as const) {
+    for (const f of part.files) put(f.path, new Uint8Array(data, f.offset, f.length));
+    for (const [path, file] of Object.entries(part.libs)) {
+      put(path, new Uint8Array());
+      libraries.set(path, await (await fetch(file)).blob());
+    }
   }
 
   // The linker gives GHC's stdout and stderr to the shim as `lineBuffered`,
@@ -355,7 +372,7 @@ serve({
       const text = outcome.diagnostics.map((d) => `${d.rendered ?? `${d.message}\n`}\n`).join("");
       const diagnostics = diagnosticsOf(outcome.diagnostics, document.text);
       const items: Item[] = [
-        { kind: "text/plain", data: text.replaceAll(`${MAIN_FILE}:`, "Main.hs:") },
+        { kind: "text/plain", data: text.replaceAll(`${MAIN_FILE}:`, `${fileName}:`) },
       ];
       if (diagnostics.length > 0)
         items.push({ kind: "application/vnd.playground.diagnostics+json", data: diagnostics });

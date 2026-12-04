@@ -1,9 +1,11 @@
 # The OCaml language package (languages/ocaml, docs/plan.md D8, D19, D20):
 #
-#   lib.mkOcamlEngine pkgs { id ? "ocaml"; name ? "OCaml"; aliases ? [ "ml" ]; libraries ? [ ]; }
+#   engines.ocaml pkgs { id ? "ocaml"; name ? "OCaml"; aliases ? [ "ml" ]; libraries ? [ ]; sources ? { }; }
 #       The package directory built by `lib.mkLanguage', with the extra
 #       libraries linked into the toplevel and visible to the language
-#       server. A library is a derivation that installs a findlib package
+#       server (`lib.mkOcamlEngine' is the old name). `sources' maps a name to
+#       a directory holding a dune library, of the site's own code
+#       (_ocaml/local-sources.nix; OxCaml takes the same). A library is a derivation that installs a findlib package
 #       (nixpkgs' ocamlPackages.*, or your own); its findlib names are its
 #       `passthru.libraries', else its `pname'
 #       (without nixpkgs' `ocaml<version>-' prefix). A site that wants
@@ -42,6 +44,10 @@
 #   checks.ocaml-engines
 #       Two packages with different ids and libraries (languages/ocaml/
 #       engines.check.ts): each sees its own library and not the other's.
+#   checks.ocaml-sources
+#       A package with a local dune library (languages/ocaml/fixtures/greeting):
+#       a program that calls it runs and Merlin knows its types, in both toplevel
+#       variants (languages/ocaml/sources.check.ts).
 #   checks.ocaml-messages
 #       A corpus of erroneous programs (languages/ocaml/messages.check.ts):
 #       Merlin's message beside the toplevel's, as a table.
@@ -84,6 +90,7 @@ let
           (root + "/limits.check.ts")
           (root + "/engines.check.ts")
           (root + "/messages.check.ts")
+          (root + "/sources.check.ts")
           (root + "/fixtures")
           (root + "/harness.ts")
           (root + "/fixtures/exercises")
@@ -108,10 +115,12 @@ let
       name ? "OCaml",
       aliases ? [ "ml" ],
       libraries ? [ ],
+      sources ? { },
     }:
     let
       inherit (pkgs) ocamlPackages;
       names = lib.concatMap findlibNames libraries;
+      local = import ./_ocaml/local-sources.nix { inherit lib pkgs; } sources;
 
       dune = lib.fileset.toSource {
         inherit root;
@@ -156,7 +165,10 @@ let
             pkgs.writeText "libraries.txt" (lib.concatMapStrings (n: "${n}\n") names)
           } libraries.txt
           substituteInPlace toplevel/dune toplevel-wasm/dune \
-            --replace-fail '; @libraries@' ${lib.escapeShellArg (lib.concatStringsSep " " names)}
+            --replace-fail '; @libraries@' ${
+              lib.escapeShellArg (lib.concatStringsSep " " (names ++ local.names))
+            }
+          ${local.postPatch}
           substituteInPlace toplevel/toplevel.ml \
             --replace-fail '"" (* @language@ *)' ${lib.escapeShellArg ''"${id}"''}
         '';
@@ -308,26 +320,10 @@ let
       inherit id src source;
     };
 
-  ocamlCheck =
-    pkgs:
-    pkgs.ocamlPackages.buildDunePackage {
-      pname = "playground-check";
-      version = "0.1.0";
-      src = lib.fileset.toSource {
-        root = root;
-        fileset = lib.fileset.unions [
-          (root + "/dune-project")
-          (root + "/check")
-        ];
-      };
-      propagatedBuildInputs = [ pkgs.ocamlPackages.qcheck-core ];
-      meta.license = lib.licenses.gpl3Plus;
-    };
 in
 {
-  flake.lib = { inherit mkOcamlEngine ocamlCheck; };
   # What flakeModules.default calls for `playgrounds.languages.ocaml` (modules/playgrounds.nix).
-  flake.playgroundEngines.ocaml = mkOcamlEngine;
+  flake.engines.ocaml = mkOcamlEngine;
 
   perSystem =
     {
@@ -342,7 +338,7 @@ in
       packages = {
         inherit ocaml;
 
-        ocaml-check = ocamlCheck pkgs;
+        ocaml-check = self.lib.ocamlCheck pkgs;
 
         ocaml-glue = config.npmTask {
           name = "ocaml-glue";
@@ -453,6 +449,15 @@ in
             ''
               node ${behaviourSources}/languages/ocaml/messages.check.ts ${ocaml} | tee $out
             '';
+
+        # A local dune library (`sources'): a program that uses it runs, and
+        # Merlin knows it, in both toplevel variants.
+        ocaml-sources = pkgs.runCommand "check-ocaml-sources" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
+          node ${behaviourSources}/languages/ocaml/sources.check.ts ${
+            mkOcamlEngine pkgs { sources.greeting = root + "/fixtures/greeting"; }
+          }
+          touch $out
+        '';
 
         # Two engines on one site (D62): an id, a name, aliases and libraries each.
         ocaml-engines =

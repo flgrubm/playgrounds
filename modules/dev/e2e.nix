@@ -82,9 +82,9 @@
         sources = lib.fileset.unions [
           config.fileSets.npm
           config.fileSets.packages
-          ../packages/conformance/fixtures
-          ../tests
-          ../playwright.config.ts
+          ../../packages/conformance/fixtures
+          ../../tests
+          ../../playwright.config.ts
         ];
         script = ''
           export HOME=$TMPDIR

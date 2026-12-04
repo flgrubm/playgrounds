@@ -23,7 +23,7 @@
 #       "gaps" (no tests file: the template runs, the solution runs clean).
 #
 # `flake.lib' is declared here as an attribute set that every module may add
-# to (languages/*.nix add lib.mkOcamlEngine and the like).
+# to (modules/engine-lib.nix and modules/playgrounds.nix add to it).
 #
 # Both run Node.js on this repo's TypeScript (Node strips the types). The
 # builder imports nothing from npm; the kit highlights each example with the

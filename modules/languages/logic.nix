@@ -10,9 +10,9 @@
 #                             the terms of a type
 #   packages.calculus         calculi given as rule files: natural deduction
 #                             (as trees and Fitch proofs), LK, LJ, LM, LL
-#   lib.mkLogicEngine pkgs { fragment ? "classical" }
-#   lib.mkLinearLogicEngine, lib.mkModalLogicEngine, lib.mkLambdaEngine,
-#   lib.mkCalculusEngine      the same package with another default
+#   engines.<id> pkgs { fragment ? ; id ? ; name ? ; aliases ? }
+#                             for each of those ids: the same package with
+#                             another default
 #                             fragment, which a cell's `% fragment:' line
 #                             overrides; the fragments are those of
 #                             languages/logic/src/fragments.ts
@@ -523,17 +523,7 @@ let
 in
 {
   config = {
-    flake.playgroundEngines = lib.genAttrs ids (
-      id: pkgs: args:
-      mkPackage pkgs id args
-    );
-    flake.lib = {
-      mkLogicEngine = pkgs: mkPackage pkgs "logic";
-      mkLinearLogicEngine = pkgs: mkPackage pkgs "linear-logic";
-      mkModalLogicEngine = pkgs: mkPackage pkgs "modal-logic";
-      mkLambdaEngine = pkgs: mkPackage pkgs "lambda";
-      mkCalculusEngine = pkgs: mkPackage pkgs "calculus";
-    };
+    flake.engines = lib.genAttrs ids (id: self.lib.mkEngine id (pkgs: mkPackage pkgs id));
 
     perSystem =
       {
@@ -568,9 +558,9 @@ in
             pkgs.runCommand "check-logic-default-fragment" { nativeBuildInputs = [ pkgs.jq ]; }
               ''
                 jq -e '.id == "logic" and .fragment == "intuitionistic"' \
-                  ${self.lib.mkLogicEngine pkgs { fragment = "intuitionistic"; }}/config.json
+                  ${self.engines.logic pkgs { fragment = "intuitionistic"; }}/config.json
                 jq -e '.fragment == "S5"' \
-                  ${self.lib.mkModalLogicEngine pkgs { fragment = "S5"; }}/config.json
+                  ${self.engines.modal-logic pkgs { fragment = "S5"; }}/config.json
                 touch $out
               '';
         }

@@ -28,7 +28,7 @@
         # The check formats a copy of the files a formatter reads, not the
         # whole flake, so a note or a doc does not rerun it.
         projectRoot = lib.fileset.toSource {
-          root = ../.;
+          root = ../../.;
           fileset = lib.fileset.difference (lib.fileset.fileFilter (
             f:
             lib.any f.hasExt [
@@ -41,7 +41,7 @@
               "css"
               "astro"
             ]
-          ) ../.) ../package-lock.json;
+          ) ../../.) ../../package-lock.json;
         };
 
         programs = {

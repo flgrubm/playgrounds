@@ -3,8 +3,8 @@
 # with the compiler's spans, hover, completion, the generated JavaScript and
 # Erlang, and Run: the program is compiled to JavaScript and imported.
 #
-#   lib.mkGleamEngine pkgs { }
-#       The package directory built by `lib.mkLanguage'. It takes no arguments.
+#   engines.gleam pkgs { id ? ; name ? ; aliases ? }
+#       The package directory built by `lib.mkLanguage'.
 #   packages.gleam
 #       That.
 #   packages.gleam-compiler
@@ -253,9 +253,8 @@ let
     };
 in
 {
-  flake.lib = { inherit mkGleamEngine; };
   # What flakeModules.default calls for `playgrounds.languages.gleam' (modules/playgrounds.nix).
-  flake.playgroundEngines.gleam = mkGleamEngine;
+  flake.engines.gleam = self.lib.mkEngine "gleam" mkGleamEngine;
 
   perSystem =
     {
@@ -303,8 +302,10 @@ in
         } $out/compiler
       '';
 
+      # From the repository's lock file alone: a `src' that is a derivation
+      # (the crate beside Gleam's fetched source) would be read at evaluation
+      # time, which no other system's builder can do (D4).
       cargoVendorDir = craneLib.vendorCargoDeps {
-        src = crateSource;
         cargoLock = compiler + "/Cargo.lock";
       };
 

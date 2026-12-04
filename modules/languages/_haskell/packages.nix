@@ -13,7 +13,8 @@
 # packages need, with no package index and no network. Test suites,
 # benchmarks, executables and unused internal libraries are cut from each
 # .cabal file first (their dependencies would otherwise have to be solvable:
-# `vector' has benchmarks that need `tasty'). `allow-newer' and `installed'
+# `vector' has benchmarks that need `tasty'), and so are the build tools the
+# toolchain lacks (languages/haskell/cabal.ts). `allow-newer' and `installed'
 # for GHC's boot libraries are ghc-wasm-meta's own (cabal.project.local).
 # Template Haskell (lens uses it) runs through GHC's external interpreter in
 # Node.js, so the packages are built shared.
@@ -26,6 +27,18 @@
   requested,
 }:
 let
+  # The build tools the toolchain has: GHC's own and hsc2hs. Any other
+  # `build-tool-depends' entry is cut (a Hackage package ships what alex or
+  # happy generate).
+  engineTools = [
+    "ghc"
+    "ghc-pkg"
+    "haddock"
+    "hpc"
+    "hsc2hs"
+    "runghc"
+  ];
+
   # One package into the file repository. A package from Hackage has a
   # tarball as its source; a local one, or one built from a repository, a
   # directory. A local package's version is its .cabal file's.
@@ -53,7 +66,7 @@ let
         version=${version}
         mkdir -p ../../licenses/${p.pname}-$version
         cp LICEN[CS]E* ../../licenses/${p.pname}-$version/ || true
-        bash ${./cut-stanzas.sh} ${p.pname}.cabal
+        node ${../../../languages/haskell/cabal.ts} ${p.pname} ${p.pname}.cabal ${lib.concatStringsSep "," engineTools}
         echo $version > ../${p.pname}.version
       )
       pv=${p.pname}-$(cat deps/${p.pname}.version)
@@ -81,6 +94,7 @@ pkgs.stdenvNoCC.mkDerivation {
   dontUnpack = true;
   nativeBuildInputs = toolchain.nativeBuildInputs ++ [
     pkgs.gawk
+    pkgs.nodejs_24
     pkgs.perl
   ];
 

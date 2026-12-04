@@ -22,10 +22,10 @@
     { config, pkgs, ... }:
     let
       claude = lib.fileset.toSource {
-        root = ../.claude;
+        root = ../../.claude;
         fileset = lib.fileset.unions [
-          ../.claude/hooks
-          ../.claude/settings.json
+          ../../.claude/hooks
+          ../../.claude/settings.json
         ];
       };
     in

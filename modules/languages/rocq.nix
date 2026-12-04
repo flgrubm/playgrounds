@@ -154,7 +154,7 @@ let
     };
 in
 {
-  flake.playgroundEngines.rocq = pkgs: _args: mkPackage pkgs;
+  flake.engines.rocq = self.lib.mkEngine "rocq" (pkgs: { }: mkPackage pkgs);
 
   perSystem =
     {

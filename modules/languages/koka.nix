@@ -4,18 +4,31 @@
 #                            Koka's compiler and language server for
 #                            WebAssembly, the precompiled standard library,
 #                            Koka's TextMate grammar with its licence, and the
-#                            examples. `lib.mkKokaEngine pkgs { modules }` with
-#                            no modules.
+#                            examples. `engines.koka pkgs { }` with no sources.
 #   packages.koka-compiler   koka.wasm, GHC's WebAssembly backend's build of the
 #                            compiler (_koka/compiler.nix)
 #   packages.koka-lsp        koka-lsp.wasm and jsffi.mjs, the language server as
 #                            a reactor (_koka/lsp.nix)
 #   packages.koka-workers    compiler.js and lsp.js, the two workers bundled
-#   lib.mkKokaEngine pkgs { modules ? { }; }
+#   engines.koka pkgs { id ? ; name ? ; aliases ? ; sources ? { }; onReject ? "fail"; }
 #                            the package with Koka modules of your own to
-#                            import, `{ "my/lib" = ./lib.kk; }` for `import
-#                            my/lib`. They are precompiled with the standard
-#                            library, so a run compiles only the program.
+#                            import (`lib.mkKokaEngine' and `modules' are the
+#                            old names). `sources' maps a name to a file, the
+#                            module of that name (`{ "my/lib" = ./lib.kk; }'
+#                            for `import my/lib'), or to a directory, whose
+#                            modules are named by their paths below it
+#                            (`{ my = ./my; }': `my/a' from `./my/a.kk'), the
+#                            root module `my' being `./my.kk' beside it
+#                            (_module-sources.nix). They are precompiled with
+#                            the standard library, so a run compiles only the
+#                            program. A module the compiler rejects stops the
+#                            build, naming it (`onReject = "fail"'); with
+#                            `"skip"' it is left out, named in the build log,
+#                            and the rest are compiled again (a module that
+#                            imports a skipped one is skipped too).
+#   checks.koka-sources      `sources' with `onReject = "skip"' on a module the
+#                            compiler rejects and one that imports it
+#                            (languages/koka/fixtures)
 #   checks.koka-conformance  the conformance kit on the package: a diagnostic,
 #                            hover and completion, every example, cancellation
 #   checks.koka-examples     the examples again, with the type error and other
@@ -91,6 +104,7 @@ let
         "engine.ts"
         "jsbugs.ts"
         "messages.ts"
+        "reject.ts"
         "stdlib.ts"
       ]
     );
@@ -99,7 +113,10 @@ let
   mkKokaEngine =
     pkgs:
     {
+      sources ? { },
+      # The old name of `sources': a module per name, a file each.
       modules ? { },
+      onReject ? "fail",
     }:
     let
       system = pkgs.stdenv.hostPlatform.system;
@@ -108,7 +125,7 @@ let
         lib.mapAttrsToList (name: path: {
           name = "${name}.kk";
           inherit path;
-        }) modules
+        }) (import ./_module-sources.nix { inherit lib; } "kk" (modules // sources))
       );
 
       # The standard library and the modules, as sources and precompiled, by
@@ -121,7 +138,7 @@ let
           self.packages.${system}.koka-shim
         } work/languages/koka/node_modules/@bjorn3/browser_wasi_shim
         node work/languages/koka/stdlib.ts ${koka-compiler}/koka.wasm ${inputs.koka-dev}/lib \
-          ${modulesDir} ${lib.escapeShellArg engineVersion} $out
+          ${modulesDir} ${lib.escapeShellArg engineVersion} $out ${onReject}
       '';
 
       src = pkgs.runCommand "koka-package-src" { } ''
@@ -146,9 +163,8 @@ let
     };
 in
 {
-  flake.lib = { inherit mkKokaEngine; };
   # What flakeModules.default calls for `playgrounds.languages.koka` (modules/playgrounds.nix).
-  flake.playgroundEngines.koka = mkKokaEngine;
+  flake.engines.koka = self.lib.mkEngine "koka" mkKokaEngine;
 
   perSystem =
     {
@@ -173,7 +189,7 @@ in
         ln -s ${shim} languages/koka/node_modules/@bjorn3/browser_wasi_shim
       '';
 
-      koka = self.lib.mkKokaEngine pkgs { };
+      koka = self.engines.koka pkgs { };
     in
     {
       packages = {
@@ -216,6 +232,22 @@ in
             label = "println";
           };
         };
+
+        # `sources' and `onReject = "skip"': my/ok compiles; my/bad does not, and
+        # my/user imports it, so both are left out (the real compiler's verdict).
+        koka-sources =
+          let
+            engine = self.engines.koka pkgs {
+              sources.my = ../../languages/koka/fixtures/my;
+              onReject = "skip";
+            };
+          in
+          pkgs.runCommand "check-koka-sources" { nativeBuildInputs = [ pkgs.jq ]; } ''
+            files=$(jq -r '.files | keys[]' ${engine}/stdlib.json)
+            echo "$files" | grep -qx 'my/ok.kk'
+            ! echo "$files" | grep -q 'my/bad.kk\|my/user.kk'
+            touch $out
+          '';
 
         koka-examples =
           pkgs.runCommand "check-koka-examples"

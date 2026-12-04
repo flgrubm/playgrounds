@@ -30,6 +30,8 @@
             "ghc.mjs",
             "rootfs.json",
             "rootfs.pack",
+            "packages.json",
+            "packages.pack",
             "ghc-options.json",
             "so/*.so"
           ],

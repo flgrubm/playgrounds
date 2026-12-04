@@ -16,15 +16,26 @@
 #
 #   tests, lint, check   the verify commands; `e2e' is defined in e2e.nix
 #   playgrounds          the package author's command (packages/build/cli.ts)
-#   up                   update flake.lock and commit it with jj
+#   up                   update flake.lock and nix/inputs/flake.lock and commit them with jj
 { inputs, ... }:
 {
   imports = [ inputs.devshell.flakeModule ];
 
   perSystem =
-    { config, pkgs, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     let
       nodeModules = "${config.packages.node-modules}/node_modules";
+      # This repository's package.json names it; another project that enters
+      # this shell has its own, and keeps its node_modules.
+      packageName = (lib.importJSON ../../package.json).name;
+      # The store paths of earlier node_modules of this repository (their
+      # names say so); a link into any other store path is not this shell's.
+      ownStorePaths = "${builtins.storeDir}/*-${lib.getName config.packages.node-modules}-*";
     in
     {
       devshells.default = {
@@ -56,26 +67,31 @@
 
         devshell.startup.node-modules.deps = [ "prj-root" ];
         devshell.startup.node-modules.text = ''
-          nm="$PRJ_ROOT/node_modules"
-          mkdir -p "$nm" "$PRJ_ROOT/.cache"
-          nix-store --add-root "$PRJ_ROOT/.cache/node-modules" --realise ${config.packages.node-modules} >/dev/null \
-            || echo "could not root node_modules at .cache/node-modules" >&2
-          for entry in ${nodeModules}/* ${nodeModules}/.[!.]*; do
-            [ -e "$entry" ] || continue
-            link="$nm/''${entry##*/}"
-            if [ -e "$link" ] && [ ! -L "$link" ]; then
-              echo "node_modules/''${entry##*/} is not a link into the store; leaving it alone" >&2
-              continue
-            fi
-            ln -sfn "$entry" "$link"
-          done
-          for link in "$nm"/* "$nm"/.[!.]*; do
-            [ -L "$link" ] || continue
-            case "$(readlink "$link")" in
-              ${nodeModules}/*) ;;
-              ${builtins.storeDir}/*) rm "$link" ;;
-            esac
-          done
+          # Only in this repository: the project the shell is entered from has
+          # its own package.json, and its node_modules is not ours to link or clean.
+          if grep -qs '"name": *"${packageName}"' "$PRJ_ROOT/package.json"; then
+            nm="$PRJ_ROOT/node_modules"
+            mkdir -p "$nm" "$PRJ_ROOT/.cache"
+            nix-store --add-root "$PRJ_ROOT/.cache/node-modules" --realise ${config.packages.node-modules} >/dev/null \
+              || echo "could not root node_modules at .cache/node-modules" >&2
+            for entry in ${nodeModules}/* ${nodeModules}/.[!.]*; do
+              [ -e "$entry" ] || continue
+              link="$nm/''${entry##*/}"
+              if [ -e "$link" ] && [ ! -L "$link" ]; then
+                echo "node_modules/''${entry##*/} is not a link into the store; leaving it alone" >&2
+                continue
+              fi
+              ln -sfn "$entry" "$link"
+            done
+            # Links into an older node_modules of this repository are stale; any other link is left.
+            for link in "$nm"/* "$nm"/.[!.]*; do
+              [ -L "$link" ] || continue
+              case "$(readlink "$link")" in
+                ${nodeModules}/*) ;;
+                ${ownStorePaths}) rm "$link" ;;
+              esac
+            done
+          fi
         '';
 
         env = [
@@ -120,7 +136,7 @@
           {
             category = "maintain";
             name = "up";
-            help = "Update this flake and commit the lock file (jj)";
+            help = "Update this flake and its partition's inputs (nix/inputs), and commit the lock files (jj)";
             # `nix flake update --commit-lock-file' makes a *git* commit,
             # which bypasses jj; this reproduces its message with jj instead.
             command = ''
@@ -133,7 +149,9 @@
               fi
               err=$(mktemp)
               trap 'rm -f "$err"' EXIT
-              if ! nix flake update 2>"$err"; then
+              # The root's lock, and the partition's (nix/inputs): nixpkgs and
+              # flake-parts must stay at one revision in both (checks.partition-pins).
+              if ! { nix flake update && nix flake update --flake ./nix/inputs; } 2>"$err"; then
                 cat "$err" >&2
                 if [ "$isolated" = 1 ]; then jj abandon; fi
                 exit 1
@@ -159,5 +177,36 @@
           }
         ];
       };
+
+      # The startup that links node_modules, run against two projects: another
+      # project's package.json and links are left as they are; this
+      # repository's get the links, and only its own stale ones are removed.
+      checks.devshell-node-modules =
+        pkgs.runCommand "check-devshell-node-modules" { nativeBuildInputs = [ pkgs.bash ]; }
+          ''
+            startup=${pkgs.writeText "node-modules-startup.sh" config.devshells.default.devshell.startup.node-modules.text}
+            stale=${builtins.storeDir}/zzzz-${lib.getName config.packages.node-modules}-0.0.1/node_modules/stale
+            foreign=${builtins.storeDir}/zzzz-another-project/node_modules/foreign
+            project() {
+              mkdir -p "$1/node_modules"
+              echo "{\"name\": \"$2\"}" > "$1/package.json"
+              ln -s $stale "$1/node_modules/stale"
+              ln -s $foreign "$1/node_modules/foreign"
+            }
+
+            project other other
+            PRJ_ROOT=$PWD/other bash $startup 2>/dev/null
+            [ "$(readlink other/node_modules/stale)" = $stale ] || { echo "another project's link was removed" >&2; exit 1; }
+            [ "$(readlink other/node_modules/foreign)" = $foreign ] || { echo "another project's link was changed" >&2; exit 1; }
+            [ ! -e other/.cache ] || { echo "another project got a .cache" >&2; exit 1; }
+            [ "$(ls other/node_modules | wc -l)" = 2 ] || { echo "another project got links" >&2; exit 1; }
+
+            project ours ${packageName}
+            PRJ_ROOT=$PWD/ours bash $startup 2>/dev/null
+            [ ! -L ours/node_modules/stale ] || { echo "a stale link of this repository stayed" >&2; exit 1; }
+            [ "$(readlink ours/node_modules/foreign)" = $foreign ] || { echo "a link to another store path was removed" >&2; exit 1; }
+            [ -L ours/node_modules/vitest ] || { echo "no link for vitest" >&2; exit 1; }
+            touch $out
+          '';
     };
 }

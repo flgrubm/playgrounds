@@ -5,19 +5,26 @@
 #                             libraries and interface files), the driver
 #                             module, Shiki's Haskell grammar with its
 #                             licence, the licence notes and the examples.
-#                             `lib.mkHaskellEngine pkgs { packages }'.
-#   lib.mkHaskellEngine pkgs { packages ? (hs: [ ]), language ? "GHC2024", extensions ? [ ] }
-#                             the package with packages of your own to import,
-#                             as names or as a function of
+#                             `engines.haskell pkgs { libraries }'.
+#   engines.haskell pkgs { id ? ; name ? ; aliases ? ; libraries ? ; sources ? { }; language ? "GHC2024"; extensions ? [ ]; fileName ? "Main.hs" }
+#                             the package with packages of your own to import
+#                             (`lib.mkHaskellEngine' and `packages' are the
+#                             old names), as names or as a function of
 #                             `pkgs.haskellPackages': `[ "lens" ]' or
 #                             `hs: [ hs.lens hs.optics ]'. An entry is also a
 #                             package from any source (`hs.callCabal2nix "x"
 #                             ./x { }', a flake input's) or a local cabal
 #                             package, `{ name, src, dependencies ? [ ] }'
-#                             (_haskell/closure.nix). Each is built, with its
-#                             dependencies, at the version and from the
-#                             source nixpkgs has, by the compiler below
-#                             (_haskell/packages.nix).
+#                             (_haskell/closure.nix); `sources' names local
+#                             cabal packages, `{ my-pkg = ./my-pkg; }', each a
+#                             directory holding `my-pkg.cabal'. Each is built,
+#                             with its dependencies, at the version and from
+#                             the source nixpkgs has, by the compiler below
+#                             (_haskell/packages.nix). `fileName' is what
+#                             GHC's messages call the document. The package's
+#                             `passthru.native = { ghc; flags; fileName; }' is
+#                             what a native check needs to compile as the page
+#                             does: the compiler, `-X' flags and file name.
 #   packages.haskell-ghc      the native GHC of the version the page runs (the
 #                             manifest's `version'), for a site's own checks
 #   packages.haskell-workers  worker.js and ghc.mjs, bundled
@@ -66,19 +73,41 @@ let
   mkHaskellEngine =
     pkgs:
     {
+      # Names, packages, local cabal packages, or a function of
+      # `pkgs.haskellPackages' giving them; `packages' is the old name.
+      libraries ? null,
       packages ? (_: [ ]),
+      # The site's own cabal packages by name: each a directory holding
+      # `<name>.cabal' (or `{ src; dependencies ? [ ]; }').
+      sources ? { },
       # The default language and extensions (`[ "LambdaCase" ]`), as a cabal
       # file's default-language and default-extensions: given to every
       # compile, Run and the editor's alike (ghc-options.json). The newest
       # edition this GHC knows by default; `null` leaves GHC's own (GHC2021).
       language ? "GHC2024",
       extensions ? [ ],
+      # What GHC's messages call the document, and what a native check names
+      # its file (`passthru.native.fileName').
+      fileName ? "Main.hs",
     }:
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) haskell-workers;
 
-      requested = if lib.isFunction packages then packages pkgs.haskellPackages else packages;
+      listed = if libraries != null then libraries else packages;
+      local =
+        name: source:
+        if builtins.isAttrs source && !(source ? outPath) then
+          { inherit name; } // source
+        else
+          {
+            inherit name;
+            src = source;
+          };
+      requested =
+        (if lib.isFunction listed then listed pkgs.haskellPackages else listed)
+        ++ lib.mapAttrsToList local sources;
+      flags = map (x: "-X${x}") ((lib.optional (language != null) language) ++ extensions);
       toolchain = import ./_haskell/toolchain.nix { inherit inputs pkgs; };
       closure = import ./_haskell/closure.nix { inherit lib pkgs; } requested;
       hackage = lib.optionalAttrs (requested != [ ]) {
@@ -95,7 +124,7 @@ let
       };
       rootfs = import ./_haskell/rootfs.nix (
         {
-          inherit lib pkgs toolchain;
+          inherit pkgs toolchain;
           driver = ../../languages/haskell/driver;
           split = ../../languages/haskell/rootfs.ts;
         }
@@ -114,24 +143,29 @@ let
         cp ${../../languages/haskell/examples}/*.{hs,expected} $out/examples/
         ${lib.optionalString (hackage ? hackage) "cp -r ${hackage.hackage}/licenses $out/licenses"}
         cp ${
-          pkgs.writeText "ghc-options.json" (
-            builtins.toJSON {
-              flags = map (x: "-X${x}") ((lib.optional (language != null) language) ++ extensions);
-            }
-          )
+          pkgs.writeText "ghc-options.json" (builtins.toJSON { inherit flags fileName; })
         } $out/ghc-options.json
       '';
     in
-    config.flake.lib.mkLanguage pkgs {
+    (config.flake.lib.mkLanguage pkgs {
       id = "haskell";
       inherit src;
       source = lib.importJSON ../../languages/haskell/source.json;
-    };
+    }).overrideAttrs
+      (old: {
+        # What a site's native check needs to match the page: the compiler of
+        # the version the page runs, the flags, and the file's name.
+        passthru = (old.passthru or { }) // {
+          native = {
+            ghc = pkgs.haskell.compiler.ghc914;
+            inherit flags fileName;
+          };
+        };
+      });
 in
 {
-  flake.lib = { inherit mkHaskellEngine; };
   # What flakeModules.default calls for `playgrounds.languages.haskell` (modules/playgrounds.nix).
-  flake.playgroundEngines.haskell = mkHaskellEngine;
+  flake.engines.haskell = self.lib.mkEngine "haskell" mkHaskellEngine;
 
   perSystem =
     {
@@ -141,6 +175,9 @@ in
     }:
     let
       toolchain = import ./_haskell/toolchain.nix { inherit inputs pkgs; };
+
+      # What a native check of the package needs (the engine's `passthru.native').
+      inherit (config.packages.haskell) native;
 
       # A script of languages/haskell, run by Node.js on a built package.
       nodeCheck = name: script: nodeCheckWith [ ] name script;
@@ -203,14 +240,14 @@ in
           installPhase = "cp -r $TMPDIR/workers $out";
         };
 
-        haskell = self.lib.mkHaskellEngine pkgs { };
+        haskell = self.engines.haskell pkgs { };
 
         # The native GHC of the version the page runs (the manifest's `version'):
         # a site's own checks compile with the compiler its playgrounds use.
         haskell-ghc = pkgs.haskell.compiler.ghc914;
 
         # The package with lens and optics: what `haskell-packages' checks.
-        haskell-lens-optics = self.lib.mkHaskellEngine pkgs {
+        haskell-lens-optics = self.engines.haskell pkgs {
           packages = hs: [
             hs.lens
             hs.optics
@@ -218,7 +255,7 @@ in
         };
 
         # linear-base from nixpkgs and a local package: what `haskell-local' checks.
-        haskell-linear = self.lib.mkHaskellEngine pkgs {
+        haskell-linear = self.engines.haskell pkgs {
           packages = hs: [
             hs.linear-base
             {
@@ -234,28 +271,26 @@ in
         # The Compile output against the native compiler of the same version
         # (`haskell-ghc'): `ghc -c -v0 -Wall' on each file of languages/haskell/compile
         # as `Main.hs', with the package's default language.
-        haskell-compile =
-          nodeCheckWith [ config.packages.haskell-ghc toolchain.ghcWasm ] "check-haskell-compile"
-            ''
-              # ghc-wasm-meta's compiler is a dated snapshot of the release
-              # (9.14.1.20260731): the same release is the common prefix.
-              case "$(wasm32-wasi-ghc --numeric-version)" in
-                "$(ghc --numeric-version)"*) ;;
-                *) echo "native $(ghc --numeric-version) and WebAssembly $(wasm32-wasi-ghc --numeric-version) GHC differ" >&2; exit 1 ;;
-              esac
-              [ "$(ghc --numeric-version)" = "$(node -p 'require("${config.packages.haskell}/manifest.json").version')" ] || {
-                echo "the manifest names another GHC" >&2; exit 1; }
-              # A UTF-8 locale, as the in-browser GHC has: the quotes and bullets are Unicode.
-              export LC_ALL=C.UTF-8
-              mkdir expected
-              for f in src/languages/haskell/compile/*.hs; do
-                n=$(basename $f .hs)
-                mkdir work-$n
-                cp $f work-$n/Main.hs
-                (cd work-$n && ghc -c -v0 -Wall -XGHC2024 Main.hs 2> ../expected/$n.expected || true)
-              done
-              node src/languages/haskell/compile.check.ts ${config.packages.haskell} expected
-            '';
+        haskell-compile = nodeCheckWith [ native.ghc toolchain.ghcWasm ] "check-haskell-compile" ''
+          # ghc-wasm-meta's compiler is a dated snapshot of the release
+          # (9.14.1.20260731): the same release is the common prefix.
+          case "$(wasm32-wasi-ghc --numeric-version)" in
+            "$(ghc --numeric-version)"*) ;;
+            *) echo "native $(ghc --numeric-version) and WebAssembly $(wasm32-wasi-ghc --numeric-version) GHC differ" >&2; exit 1 ;;
+          esac
+          [ "$(ghc --numeric-version)" = "$(node -p 'require("${config.packages.haskell}/manifest.json").version')" ] || {
+            echo "the manifest names another GHC" >&2; exit 1; }
+          # A UTF-8 locale, as the in-browser GHC has: the quotes and bullets are Unicode.
+          export LC_ALL=C.UTF-8
+          mkdir expected
+          for f in src/languages/haskell/compile/*.hs; do
+            n=$(basename $f .hs)
+            mkdir work-$n
+            cp $f work-$n/${native.fileName}
+            (cd work-$n && ghc -c -v0 -Wall ${lib.escapeShellArgs native.flags} ${native.fileName} 2> ../expected/$n.expected || true)
+          done
+          node src/languages/haskell/compile.check.ts ${config.packages.haskell} expected
+        '';
 
         haskell-local = nodeCheck "check-haskell-local" ''
           node src/languages/haskell/local.check.ts ${config.packages.haskell-linear}
