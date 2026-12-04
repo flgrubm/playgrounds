@@ -41,7 +41,10 @@ information all change; set `--pg-accent` and only the accent does.
   colour and Run stays legible, but the syntax colours are the light scheme's.
 - **Neutral colours.** `--pg-muted`, `--pg-border`, `--pg-code-bg`, `--pg-hover` and the like
   are `color-mix(in oklab, currentColor N%, transparent)`: they follow the page's text colour.
-  Set them to any colour to take control.
+  Set them to any colour to take control. The text ones (muted text and placeholders at 70%,
+  line numbers and comments at 66%) are at least 4.5:1 (WCAG AA) on the editor's ground on a
+  white page with near-black text, a cream one and a dark one with near-white text; a test holds
+  that line. Your own colours are yours to check.
 - **Space.** `--pg-space-1` to `--pg-space-6` are a scale on a 4px base. `--pg-pad` is the one
   left edge: the toolbar's label, the line numbers (or the code, with no numbers) and the output
   text all start there.
@@ -63,13 +66,13 @@ information all change; set `--pg-accent` and only the accent does.
 | `--pg-purple` | `#704d94` | `#c5a8e9` | Purple: keywords. |
 | `--pg-bg` | `transparent` |  | Background of the frame. |
 | `--pg-fg` | `currentColor` |  | Text: the page's. |
-| `--pg-muted` | `color-mix(in oklab, currentColor 62%, transparent)` |  | Secondary text: status, placeholders, the language. |
+| `--pg-muted` | `color-mix(in oklab, currentColor 70%, transparent)` |  | Secondary text: status, placeholders, the language. |
 | `--pg-border` | `color-mix(in oklab, currentColor 16%, transparent)` |  | Hairlines. |
 | `--pg-code-bg` | `color-mix(in oklab, currentColor 4%, transparent)` |  | Code background. |
 | `--pg-surface` | `#ffffff` | `#1e2127` | Opaque background of what floats: tooltips. |
 | `--pg-hover` | `color-mix(in oklab, currentColor 8%, transparent)` |  | A hovered control. |
 | `--pg-active-line` | `color-mix(in oklab, currentColor 5%, transparent)` |  | The editor's current line. |
-| `--pg-gutter` | `color-mix(in oklab, currentColor 50%, transparent)` |  | Line numbers. |
+| `--pg-gutter` | `color-mix(in oklab, currentColor 66%, transparent)` |  | Line numbers. |
 | `--pg-accent` | `--pg-blue` |  | The Run button, the selection. |
 | `--pg-accent-fg` | `#ffffff` | `#10151c` | Text on the accent. |
 | `--pg-focus` | `color-mix(in oklab, var(--pg-accent, var(--pgd-accent, light-dark(#2e61a0, #8ebaf4))) 60%, currentColor)` |  | The keyboard focus ring. |
@@ -113,7 +116,7 @@ information all change; set `--pg-accent` and only the accent does.
 | `--pg-token-keyword` | `--pg-purple` |  | Keywords. |
 | `--pg-token-string` | `--pg-green` |  | Strings. |
 | `--pg-token-string-expression` | `--pg-green` |  | Expressions inside strings. |
-| `--pg-token-comment` | `color-mix(in oklab, currentColor 60%, transparent)` |  | Comments. |
+| `--pg-token-comment` | `color-mix(in oklab, currentColor 66%, transparent)` |  | Comments. |
 | `--pg-token-constant` | `--pg-orange` |  | Constants and numbers. |
 | `--pg-token-parameter` | `--pg-yellow` |  | Parameters. |
 | `--pg-token-function` | `--pg-blue` |  | Functions. |
@@ -194,6 +197,22 @@ sheet.replaceSync(`
 `);
 const remove = addStyleSheet(sheet); // or addStyleSheet("css text")
 ```
+
+A page without a bundler imports it from `define.js`, the file it loads for the elements, which
+exports `addStyleSheet()`, `setDefaultStyles()` and `configure()`:
+
+```html
+<script type="module">
+  import { addStyleSheet } from "/playgrounds/element/define.js";
+  addStyleSheet("code-playground { --pg-radius: 0 }");
+</script>
+```
+
+A module is chosen over a static method on the element class: the functions are not about one
+element, they reach every playground, the editor's roots included, and the same names work for
+Solid. The registry is global (`Symbol.for("code-playgrounds.styles")`), so a bundle of the npm
+package and the built `define.js` on one page share it, whichever copy's `addStyleSheet()` is
+called (`tests/styles.spec.ts`).
 
 `addStyleSheet(sheet: CSSStyleSheet | string): () => void` adds the sheet to every playground's
 shadow roots, present and future, the editor's nested root included, and returns a function that

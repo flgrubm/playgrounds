@@ -38,13 +38,13 @@
     --pgd-purple: light-dark(#704d94, #c5a8e9);
     --pgd-bg: transparent;
     --pgd-fg: currentColor;
-    --pgd-muted: color-mix(in oklab, currentColor 62%, transparent);
+    --pgd-muted: color-mix(in oklab, currentColor 70%, transparent);
     --pgd-border: color-mix(in oklab, currentColor 16%, transparent);
     --pgd-code-bg: color-mix(in oklab, currentColor 4%, transparent);
     --pgd-surface: light-dark(#ffffff, #1e2127);
     --pgd-hover: color-mix(in oklab, currentColor 8%, transparent);
     --pgd-active-line: color-mix(in oklab, currentColor 5%, transparent);
-    --pgd-gutter: color-mix(in oklab, currentColor 50%, transparent);
+    --pgd-gutter: color-mix(in oklab, currentColor 66%, transparent);
     --pgd-accent: var(--pg-blue, var(--pgd-blue));
     --pgd-accent-fg: light-dark(#ffffff, #10151c);
     --pgd-focus: color-mix(
@@ -109,7 +109,7 @@
     --pgd-token-keyword: var(--pg-purple, var(--pgd-purple));
     --pgd-token-string: var(--pg-green, var(--pgd-green));
     --pgd-token-string-expression: var(--pg-green, var(--pgd-green));
-    --pgd-token-comment: color-mix(in oklab, currentColor 60%, transparent);
+    --pgd-token-comment: color-mix(in oklab, currentColor 66%, transparent);
     --pgd-token-constant: var(--pg-orange, var(--pgd-orange));
     --pgd-token-parameter: var(--pg-yellow, var(--pgd-yellow));
     --pgd-token-function: var(--pg-blue, var(--pgd-blue));

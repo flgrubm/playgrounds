@@ -3760,7 +3760,7 @@ and slick by default, and a site can restyle all of it. The look and the hooks a
   is transparent: a surface of its own would be wrong on at least one of a white, a tinted and a
   dark page, while a page's own background always fits it. Lines, tints and muted text are
   `color-mix(in oklab, currentColor N%, transparent)` (border 16%, code background 4%, muted
-  62%), so they follow the page without configuration. Only what must be opaque has a surface
+  70%), so they follow the page without configuration. Only what must be opaque has a surface
   (`--pg-surface`: tooltips). A mix of a faded colour fades with it (a tint on an element whose
   colour is already a mix is weaker): the editor's current line number is in full colour for
   that reason.
@@ -3813,7 +3813,20 @@ and slick by default, and a site can restyle all of it. The look and the hooks a
   by `WeakRef`. CodeMirror's own sheet, which it prepends, is left alone. Why constructed sheets:
   no `<style>` element and no `style` attribute, so D6's policy holds. Solid's rest renders in
   the light DOM, where the page's own CSS (and the layer) applies; the editor's root gets the
-  same registry.
+  same registry. A page without a bundler imports `addStyleSheet`, `setDefaultStyles` and
+  `configure` from `define.js` (a static method on the class was the other option: these are not
+  about one element and Solid has them too). A browser test puts a second copy of the module (the
+  harness bundle's) on a page that loads the built elements, and the added sheet reaches them in
+  Chromium, Firefox and WebKit: the registry is shared, so a failure on a site is a different
+  version of the module on one side (before the symbol key) or a sheet added before the
+  element's root exists, which `addStyleSheet` also handles.
+- **Contrast.** Every default text colour is at least 4.5:1 on the default editor ground (the
+  code background's 4% tint) and, for syntax, muted text and line numbers, on the current line's
+  tint too: on a white page with `#111` text, a cream one, and two dark ones. Muted text and the
+  placeholder went from 62% to 70% of the text colour, line numbers from 50% to 66%, comments
+  from 60% to 66% (50% gave 3.5:1 on white). `tokens.test.ts` computes the ratios from
+  `tokens.ts`, compositing a `color-mix` of `currentColor` over the ground. A hue that passes on
+  the plain ground was not enough: the cream page needs 65% on the current line.
 - **Width.** No default rule depends on the viewport; only `(pointer: coarse)` is queried. A rule
   that depends on width must be a container query on the playground's own root, never a
   viewport media query. The default does not set `container-type` (inline-size containment makes

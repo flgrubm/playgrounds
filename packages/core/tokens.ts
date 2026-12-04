@@ -94,7 +94,7 @@ export const TOKENS: Token[] = [
   // Colour: neutral, from the text colour, so that it fits any page.
   { name: "bg", light: "transparent", doc: "Background of the frame." },
   { name: "fg", light: "currentColor", doc: "Text: the page's." },
-  { name: "muted", light: ink(62), doc: "Secondary text: status, placeholders, the language." },
+  { name: "muted", light: ink(70), doc: "Secondary text: status, placeholders, the language." },
   { name: "border", light: ink(16), doc: "Hairlines." },
   { name: "code-bg", light: ink(4), doc: "Code background." },
   {
@@ -105,7 +105,7 @@ export const TOKENS: Token[] = [
   },
   { name: "hover", light: ink(8), doc: "A hovered control." },
   { name: "active-line", light: ink(5), doc: "The editor's current line." },
-  { name: "gutter", light: ink(50), doc: "Line numbers." },
+  { name: "gutter", light: ink(66), doc: "Line numbers." },
   // Colour: accent and status.
   {
     name: "accent",
@@ -237,7 +237,7 @@ export const TOKENS: Token[] = [
     from: "green",
     doc: "Expressions inside strings.",
   },
-  { name: "token-comment", light: ink(60), doc: "Comments." },
+  { name: "token-comment", light: ink(66), doc: "Comments." },
   {
     name: "token-constant",
     light: "#914b0e",

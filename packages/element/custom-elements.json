@@ -922,7 +922,7 @@
             {
               "name": "--pg-muted",
               "description": "Secondary text: status, placeholders, the language.",
-              "default": "color-mix(in oklab, currentColor 62%, transparent)"
+              "default": "color-mix(in oklab, currentColor 70%, transparent)"
             },
             {
               "name": "--pg-border",
@@ -952,7 +952,7 @@
             {
               "name": "--pg-gutter",
               "description": "Line numbers.",
-              "default": "color-mix(in oklab, currentColor 50%, transparent)"
+              "default": "color-mix(in oklab, currentColor 66%, transparent)"
             },
             {
               "name": "--pg-accent",
@@ -1172,7 +1172,7 @@
             {
               "name": "--pg-token-comment",
               "description": "Comments.",
-              "default": "color-mix(in oklab, currentColor 60%, transparent)"
+              "default": "color-mix(in oklab, currentColor 66%, transparent)"
             },
             {
               "name": "--pg-token-constant",
@@ -1583,7 +1583,7 @@
             {
               "name": "--pg-muted",
               "description": "Secondary text: status, placeholders, the language.",
-              "default": "color-mix(in oklab, currentColor 62%, transparent)"
+              "default": "color-mix(in oklab, currentColor 70%, transparent)"
             },
             {
               "name": "--pg-border",
@@ -1613,7 +1613,7 @@
             {
               "name": "--pg-gutter",
               "description": "Line numbers.",
-              "default": "color-mix(in oklab, currentColor 50%, transparent)"
+              "default": "color-mix(in oklab, currentColor 66%, transparent)"
             },
             {
               "name": "--pg-accent",
@@ -1833,7 +1833,7 @@
             {
               "name": "--pg-token-comment",
               "description": "Comments.",
-              "default": "color-mix(in oklab, currentColor 60%, transparent)"
+              "default": "color-mix(in oklab, currentColor 66%, transparent)"
             },
             {
               "name": "--pg-token-constant",
@@ -2258,7 +2258,7 @@
             {
               "name": "--pg-muted",
               "description": "Secondary text: status, placeholders, the language.",
-              "default": "color-mix(in oklab, currentColor 62%, transparent)"
+              "default": "color-mix(in oklab, currentColor 70%, transparent)"
             },
             {
               "name": "--pg-border",
@@ -2288,7 +2288,7 @@
             {
               "name": "--pg-gutter",
               "description": "Line numbers.",
-              "default": "color-mix(in oklab, currentColor 50%, transparent)"
+              "default": "color-mix(in oklab, currentColor 66%, transparent)"
             },
             {
               "name": "--pg-accent",
@@ -2508,7 +2508,7 @@
             {
               "name": "--pg-token-comment",
               "description": "Comments.",
-              "default": "color-mix(in oklab, currentColor 60%, transparent)"
+              "default": "color-mix(in oklab, currentColor 66%, transparent)"
             },
             {
               "name": "--pg-token-constant",
