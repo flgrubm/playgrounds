@@ -15,6 +15,7 @@ import {
   object,
   oneOf,
   optional,
+  record,
   refine,
   type Schema,
   string,
@@ -54,9 +55,11 @@ export type Probe = (typeof PROBES)[number];
 /**
  * The frame policies (D6): `wasm` allows compiling WebAssembly, `eval`
  * also evaluating JavaScript (a toplevel compiled by js_of_ocaml, a
- * compiler's JavaScript output).
+ * compiler's JavaScript output), `plain` neither (a worker of plain
+ * JavaScript). A host that does not know `plain` refuses the manifest, as
+ * with an unknown `encoding`.
  */
-export const POLICIES = ["wasm", "eval"] as const;
+export const POLICIES = ["wasm", "eval", "plain"] as const;
 export type Policy = (typeof POLICIES)[number];
 
 /**
@@ -113,6 +116,12 @@ export const fileEntry = refine(
      * sizes added up, and so is `compressed`.
      */
     parts: optional(array(partEntry, { maxItems: 1024 })),
+    /**
+     * The host fetches, checks and hands the file over when the worker first
+     * asks for it, not at start (an interface pack a compiler reads on
+     * demand). A host that does not know `lazy` loads it at start.
+     */
+    lazy: optional(boolean()),
   }),
   (f) => {
     if ((f.encoding === undefined) !== (f.decoded === undefined))
@@ -183,6 +192,12 @@ export const manifestSchema = refine(
     name: string({ minLength: 1, maxLength: 64 }),
     version: string({ minLength: 1, maxLength: 64 }),
     description: optional(string({ maxLength: 500 })),
+    /**
+     * What `didOpen` says, and what the package's own code items may name;
+     * default `id`. A package under another id stays the same language to its
+     * server.
+     */
+    languageId: optional(identifier),
     aliases: array(identifier),
     extensions: array(string({ pattern: /^\.[A-Za-z0-9.+-]{1,16}$/ })),
     /** A TextMate grammar (D9), fetched by the page itself, before activation. */
@@ -211,6 +226,17 @@ export const manifestSchema = refine(
         module: optional(packagePath),
       }),
     ),
+    /** How the host builds the document the package sees (docs/protocol.md §4.2). */
+    document: optional(
+      object({
+        /**
+         * Text the host puts on a line of its own after a non-empty setup and
+         * after a non-empty prelude (OCaml: `;;`), so the hidden parts are
+         * closed phrases for the run and the language server alike.
+         */
+        terminator: optional(string({ minLength: 1, maxLength: 16, pattern: /^[^\r\n]+$/ })),
+      }),
+    ),
     workers: array(workerDecl, { maxItems: 8 }),
     outputs: array(outputDecl, { maxItems: 32 }),
     examples: array(
@@ -219,10 +245,21 @@ export const manifestSchema = refine(
         path: packagePath,
         /** What the `run` output prints for it, as text: the conformance kit compares. */
         expected: optional(packagePath),
+        /**
+         * Expected text per output, for any trigger, in the printed form of
+         * `itemsToText` (docs/protocol.md §5.3). `expected` keeps its meaning.
+         */
+        expectedOutputs: optional(record(packagePath)),
         /** The status `run` answers with: `ok` unless the example shows an error (default `ok`). */
         status: optional(oneOf(["ok", "error"] as const)),
+        /** Hidden parts for this example, as a playground gives its own: the kit composes them. */
+        setup: optional(packagePath),
+        prelude: optional(packagePath),
+        tests: optional(packagePath),
       }),
     ),
+    /** Output ids that are gone: a host drops snapshots stored under them. */
+    retired: optional(array(string({ pattern: /^[a-z][a-z0-9-]{0,63}$/ }), { maxItems: 64 })),
     /** Custom renderers (D13): an item kind, and the module that draws it. */
     renderers: optional(
       array(
@@ -247,6 +284,12 @@ export const manifestSchema = refine(
       return "outputs are declared, but no worker serves them";
     const outputs = m.outputs.map((o) => o.id);
     if (new Set(outputs).size !== outputs.length) return "two outputs share an id";
+    const known = new Set(outputs);
+    for (const gone of m.retired ?? [])
+      if (known.has(gone)) return `output ${gone} is retired, but still declared`;
+    for (const o of m.outputs)
+      for (const old of o.replaces ?? [])
+        if (known.has(old)) return `output ${o.id} replaces ${old}, which is still declared`;
     return undefined;
   },
 );

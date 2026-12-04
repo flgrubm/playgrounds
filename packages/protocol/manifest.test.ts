@@ -24,6 +24,27 @@ describe("manifest", () => {
     expect(check({ ...toyManifest(), editor: { wordChars: "-'?" } })).toBe("ok");
   });
 
+  it("accepts what version 1 gained in D67", () => {
+    const m = toyManifest() as Loose;
+    m.languageId = "toy";
+    m.document = { terminator: ";;" };
+    m.retired = ["old"];
+    m.outputs[0].replaces = ["normal", "nf"];
+    m.workers[0].variants[0].policy = "plain";
+    m.workers[0].variants[0].files[1].lazy = true;
+    Object.assign(m.examples[0], {
+      expectedOutputs: { run: "examples/id.out", tree: "examples/id.tree" },
+      setup: "examples/id.setup",
+      prelude: "examples/id.prelude",
+      tests: "examples/id.tests",
+    });
+    expect(check(m)).toBe("ok");
+  });
+
+  it("accepts a license of NOASSERTION", () => {
+    expect(check({ ...toyManifest(), license: "NOASSERTION" })).toBe("ok");
+  });
+
   it("sums a variant's compressed sizes", () => {
     const [wasm] = toyManifest().workers[0]?.variants ?? [];
     expect(wasm && downloadSize(wasm)).toBe(30400);
@@ -165,6 +186,30 @@ describe("manifest", () => {
     ["a kind it does not know", (m: Loose) => (m.outputs[0].kinds = ["text/rtf"]), "kinds"],
     ["a trigger it does not know", (m: Loose) => (m.outputs[0].triggers = ["save"]), "triggers"],
     ["a timeout of none", (m: Loose) => (m.outputs[0].timeoutMs = 0), "timeoutMs"],
+    ["a trigger-less output", (m: Loose) => (m.outputs[0].triggers = []), "at least one"],
+    [
+      "needs without demand",
+      (m: Loose) => (m.outputs[0].needs = "selection"),
+      "needs belongs to a demand output",
+    ],
+    [
+      "a terminator of two lines",
+      (m: Loose) => (m.document = { terminator: "a\nb" }),
+      "terminator",
+    ],
+    ["an empty terminator", (m: Loose) => (m.document = { terminator: "" }), "terminator"],
+    [
+      "an output that replaces a declared one",
+      (m: Loose) => (m.outputs[0].replaces = ["tree"]),
+      "still declared",
+    ],
+    ["a retired output that is declared", (m: Loose) => (m.retired = ["run"]), "retired"],
+    ["a language id with capitals", (m: Loose) => (m.languageId = "OCaml"), "languageId"],
+    [
+      "expected outputs out of the package",
+      (m: Loose) => (m.examples[0].expectedOutputs = { run: "../x" }),
+      "expectedOutputs",
+    ],
   ])("refuses %s", (_, change, expected) => {
     const m = toyManifest();
     change(m);

@@ -161,7 +161,7 @@ class PreludeToggle extends WidgetType {
 }
 
 /**
- * The prefix in the editor (core/prefix.ts, D49): read-only, the setup
+ * The prefix in the editor (packages/protocol/prefix.ts, D49): read-only, the setup
  * hidden, the prelude folded behind a toggle, the cursor stepping over what
  * is hidden, and line numbers counted from the code.
  */

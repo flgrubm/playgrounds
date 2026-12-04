@@ -5,9 +5,14 @@
  * is the same in prose, for implementers in other languages, and
  * `schemas/` the same as JSON Schema.
  */
+export * from "./ansi.ts";
+export * from "./items.ts";
 export * from "./jsonrpc.ts";
 export * from "./manifest.ts";
+export * from "./markdown.ts";
 export * from "./outputs.ts";
+export * from "./prefix.ts";
+export * from "./snapshot.ts";
 export * from "./text.ts";
 export {
   formatIssues,

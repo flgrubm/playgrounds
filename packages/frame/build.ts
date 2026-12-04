@@ -18,6 +18,9 @@ import { join } from "node:path";
 import { build } from "vite";
 import type { Policy } from "../protocol/manifest.ts";
 
+/** The frames built so far: `plain` (D67) has none yet. */
+type FramePolicy = Exclude<Policy, "plain">;
+
 export interface FrameEntry {
   /** Relative to the output directory. */
   path: string;
@@ -28,7 +31,7 @@ export interface FrameEntry {
 }
 
 /** The worker frames by policy, and the renderer frame (D13). */
-export type Frames = Record<Policy | "render", FrameEntry>;
+export type Frames = Record<FramePolicy | "render", FrameEntry>;
 
 /** A frame's script, bundled into one classic script. */
 export async function bundle(entry = "main.ts"): Promise<string> {
@@ -59,7 +62,9 @@ const sha256 = (text: string, encoding: "base64" | "hex") =>
   createHash("sha256").update(text).digest(encoding);
 
 /** The two policies, in their meta and header forms. */
-export function policies(scriptHash: string): Record<Policy, { meta: string; header: string }> {
+export function policies(
+  scriptHash: string,
+): Record<FramePolicy, { meta: string; header: string }> {
   const base = (evaluates: boolean) =>
     [
       "default-src 'none'",
@@ -117,7 +122,7 @@ export async function buildFrames(out: string): Promise<Frames> {
   const frames = {} as Frames;
   await mkdir(join(out, "frame"), { recursive: true });
   for (const [policy, csp] of Object.entries(policies(scriptHash)) as [
-    Policy,
+    FramePolicy,
     { meta: string; header: string },
   ][]) {
     const html = documentFor(code, csp.meta);

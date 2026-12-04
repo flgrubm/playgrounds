@@ -1,0 +1,123 @@
+/**
+ * A playground's document (docs/plan.md D49, D67): the text the language
+ * package sees is the hidden setup, the prelude, then the reader's code, so
+ * that its editor features know what the hidden parts define. The setup is
+ * never shown; the prelude is folded, and shown on request. Neither is the
+ * reader's: the editor keeps them read-only, and the code a page reads,
+ * stores or shares excludes them.
+ *
+ *   document = setup + "\n" + [terminator + "\n"] + prelude + "\n" + [terminator + "\n"] + code
+ *
+ * Each part only if given. The terminator is the manifest's
+ * `document.terminator` (OCaml's `;;`): a line of its own that closes a
+ * hidden part, so that a hidden definition and the reader's first
+ * expression are never one phrase. `composeDocument` is the one place this
+ * is written: the editor, the build-time step, the conformance kit and the
+ * exercises harness all call it, so their line numbers agree.
+ */
+
+export interface Prefix {
+  /** Before the prelude, never shown. */
+  setup?: string;
+  /** Before the code, folded; the reader may unfold it. */
+  prelude?: string;
+  /** The manifest's `document.terminator`: closes each hidden part, on a line of its own. */
+  terminator?: string;
+}
+
+export interface PrefixLayout {
+  /** The prefix's text: each part, its terminator line if any, and a line break after each. */
+  text: string;
+  /** Where the setup ends and the prelude starts (0 without a setup). */
+  setupEnd: number;
+  /** Where the code starts (the prefix's length). */
+  end: number;
+  /** Lines the setup takes, its terminator included. */
+  setupLines: number;
+  /** Lines the prelude takes, its terminator included. */
+  preludeLines: number;
+}
+
+const lines = (text: string) => text.split("\n").length;
+
+/** One hidden part as lines: the part, then the terminator on a line of its own. */
+function part(text: string | undefined, terminator: string | undefined): string {
+  if (!text) return "";
+  return `${text}\n${terminator ? `${terminator}\n` : ""}`;
+}
+
+/** The prefix's text and where its parts end. An empty part is left out. */
+export function prefixLayout(prefix: Prefix = {}): PrefixLayout {
+  const setup = part(prefix.setup, prefix.terminator);
+  const prelude = part(prefix.prelude, prefix.terminator);
+  return {
+    text: setup + prelude,
+    setupEnd: setup.length,
+    end: setup.length + prelude.length,
+    setupLines: setup === "" ? 0 : lines(setup) - 1,
+    preludeLines: prelude === "" ? 0 : lines(prelude) - 1,
+  };
+}
+
+/** The document a package sees for `code` after `prefix`. */
+export function withPrefix(prefix: Prefix | undefined, code: string): string {
+  return prefixLayout(prefix).text + code;
+}
+
+/** What a playground's document is made of. */
+export interface DocumentParts {
+  setup?: string | undefined;
+  prelude?: string | undefined;
+  code: string;
+}
+
+/** The manifest's say in the document: only `document.terminator` matters. */
+export interface DocumentRules {
+  document?: { terminator?: string | undefined } | undefined;
+}
+
+export interface ComposedDocument {
+  /** What the package sees: `didOpen`'s text. */
+  text: string;
+  /** The document's line (from 0) where the reader's code starts: `produce`'s `firstLine`. */
+  firstLine: number;
+  /** The offset where the reader's code starts. */
+  codeStart: number;
+}
+
+/**
+ * The document for a playground's parts, honouring the manifest's
+ * `document.terminator`. A hidden part's last line break is not significant:
+ * one is written after each part.
+ */
+export function composeDocument(parts: DocumentParts, manifest?: DocumentRules): ComposedDocument {
+  const terminator = manifest?.document?.terminator;
+  const layout = prefixLayout({
+    ...(parts.setup ? { setup: parts.setup.replace(/\n$/, "") } : {}),
+    ...(parts.prelude ? { prelude: parts.prelude.replace(/\n$/, "") } : {}),
+    ...(terminator ? { terminator } : {}),
+  });
+  return {
+    text: layout.text + parts.code,
+    firstLine: layout.setupLines + layout.preludeLines,
+    codeStart: layout.end,
+  };
+}
+
+/**
+ * A short hash of a document's text, to tell whether an output was made from
+ * the document now in the playground (hidden parts included). Not
+ * cryptographic: 53 bits (cyrb53), the same in every runtime, synchronous.
+ */
+export function documentHash(text: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, "0");
+}

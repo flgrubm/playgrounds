@@ -338,7 +338,7 @@
   gap: 0.25rem;
 }
 
-/* ANSI colours (core/ansi.ts): the 16 terminal colours, as tokens. */
+/* ANSI colours (protocol/ansi.ts): the 16 terminal colours, as tokens. */
 .pg-ansi-fg-0 {
   color: var(--pg-ansi-0, var(--pgd-ansi-0));
 }

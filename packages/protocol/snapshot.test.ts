@@ -1,0 +1,200 @@
+import { describe, expect, it } from "vitest";
+import { itemsToText, validateItems } from "./items.ts";
+import {
+  type ItemsDetail,
+  type OutputSnapshot,
+  PlaygroundError,
+  toStorable,
+  validateSnapshot,
+} from "./snapshot.ts";
+
+const KIND = "application/vnd.playground.";
+
+const snapshot = (): OutputSnapshot => ({
+  snapshot: 1,
+  output: "run",
+  language: "ocaml",
+  items: [{ kind: "text/plain", data: "1\n" }],
+  status: "ok",
+  code: "print 1",
+  firstLine: 2,
+  documentHash: "abc",
+});
+
+describe("validateSnapshot", () => {
+  it("accepts a snapshot and hands it back", () => {
+    const result = validateSnapshot(snapshot());
+    expect(result).toEqual({ ok: true, snapshot: snapshot(), errors: [] });
+  });
+
+  it("round-trips JSON, which is how a host stores it", () => {
+    const stored = JSON.parse(JSON.stringify(snapshot())) as unknown;
+    expect(validateSnapshot(stored).ok).toBe(true);
+  });
+
+  it("refuses a wrong envelope, naming the path", () => {
+    const bad = validateSnapshot({ ...snapshot(), status: "done", firstLine: -1 });
+    expect(bad.ok).toBe(false);
+    expect(bad.snapshot).toBeUndefined();
+    expect(bad.errors.map((e) => e.path)).toEqual(expect.arrayContaining(["status", "firstLine"]));
+    expect(validateSnapshot({ ...snapshot(), snapshot: 2 }).ok).toBe(false);
+    expect(validateSnapshot(null).ok).toBe(false);
+    expect(validateSnapshot({ ...snapshot(), items: "no" }).ok).toBe(false);
+  });
+
+  it("drops an invalid item, says which, and keeps the rest", () => {
+    const bad = validateSnapshot({
+      ...snapshot(),
+      items: [
+        { kind: "text/plain", data: "a" },
+        { kind: `${KIND}table+json`, data: { columns: 1 } },
+        { nonsense: true },
+      ],
+    });
+    expect(bad.ok).toBe(false);
+    expect(bad.snapshot?.items).toEqual([{ kind: "text/plain", data: "a" }]);
+    expect(bad.errors.map((e) => e.path)).toEqual(["items[1]", "items[2]"]);
+  });
+
+  it("does not keep what a snapshot does not hold", () => {
+    const result = validateSnapshot({ ...snapshot(), run: { id: "r" }, final: true, extra: 1 });
+    expect(result.ok && Object.keys(result.snapshot).sort()).toEqual([
+      "code",
+      "documentHash",
+      "firstLine",
+      "items",
+      "language",
+      "output",
+      "snapshot",
+      "status",
+    ]);
+  });
+});
+
+describe("toStorable", () => {
+  it("is the snapshot without the run and the final flag", () => {
+    const detail: ItemsDetail = {
+      ...snapshot(),
+      run: { id: "r1", by: "reader", trigger: "run" },
+      final: true,
+    };
+    expect(toStorable(detail)).toEqual(snapshot());
+  });
+});
+
+describe("validateItems", () => {
+  it("separates valid items from invalid ones", () => {
+    const result = validateItems([{ kind: "text/plain", data: "x" }, 7]);
+    expect(result.ok).toBe(false);
+    expect(result.items).toHaveLength(1);
+    expect(result.errors[0]?.path).toBe("items[1]");
+    expect(validateItems("x").ok).toBe(false);
+  });
+});
+
+describe("itemsToText (docs/protocol.md §5.3)", () => {
+  const range = { start: { line: 1, character: 2 }, end: { line: 1, character: 4 } };
+  it("prints each kind in its documented form", () => {
+    expect(
+      itemsToText([
+        { kind: "text/plain", data: "plain\n" },
+        { kind: "text/x-ansi", data: { stream: "stdout", text: "\u001b[31mred\u001b[0m\n" } },
+        { kind: `${KIND}code+json`, data: { language: "ocaml", text: "let x = 1" } },
+        {
+          kind: `${KIND}table+json`,
+          data: {
+            columns: ["a", "b"],
+            rows: [
+              [1, null],
+              ["x", true],
+            ],
+          },
+        },
+        {
+          kind: `${KIND}tree+json`,
+          data: {
+            label: "root",
+            children: [{ label: "l", children: [{ label: "ll" }] }, { label: "r" }],
+          },
+        },
+        {
+          kind: `${KIND}graph+json`,
+          data: {
+            nodes: [
+              { id: "a", label: "A" },
+              { id: "b", label: "B" },
+              { id: "c", label: "C" },
+            ],
+            edges: [{ from: "a", to: "b", label: "step" }],
+          },
+        },
+        {
+          kind: `${KIND}verdicts+json`,
+          data: [
+            { name: "one", ok: true },
+            { name: "two", ok: false, message: "got 3" },
+          ],
+        },
+        {
+          kind: `${KIND}diagnostics+json`,
+          data: [
+            { range, severity: 2, message: "unused" },
+            { range, message: "bad" },
+          ],
+        },
+        { kind: "image/svg+xml", data: "<svg/>" },
+      ]),
+    ).toBe(
+      [
+        "plain",
+        "red",
+        "let x = 1",
+        "a\tb",
+        "1\t",
+        "x\ttrue",
+        "root",
+        "  l",
+        "    ll",
+        "  r",
+        "A -> B step",
+        "C",
+        "ok one",
+        "FAIL two: got 3",
+        "2:3 warning: unused",
+        "2:3 error: bad",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("applies replace and clear first", () => {
+    expect(
+      itemsToText([
+        { kind: "text/plain", data: "a\n", id: "p" },
+        { kind: "text/plain", data: "b\n" },
+        { kind: "text/plain", data: "A\n", id: "p", op: "replace" },
+        { kind: "text/plain", data: "", id: "gone" },
+        { kind: "text/plain", data: null, id: "gone", op: "clear" },
+      ]),
+    ).toBe("A\nb\n");
+  });
+});
+
+describe("PlaygroundError", () => {
+  it("is an Error with a code, and plain data through toJSON", () => {
+    const error = new PlaygroundError("timeout", "check took too long", {
+      output: "check",
+      step: "the phrase at line 3",
+      ms: 5000,
+    });
+    expect(error).toBeInstanceOf(Error);
+    expect(error.name).toBe("PlaygroundError");
+    expect(JSON.parse(JSON.stringify(error))).toEqual({
+      code: "timeout",
+      message: "check took too long",
+      output: "check",
+      step: "the phrase at line 3",
+      ms: 5000,
+    });
+  });
+});

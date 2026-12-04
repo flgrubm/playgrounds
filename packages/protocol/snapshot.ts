@@ -1,0 +1,226 @@
+/**
+ * The data a host and a page exchange about outputs, with no DOM and no
+ * runtime beyond JavaScript (docs/plan.md D67): positions in the reader's
+ * code, an output's snapshot (what a host stores, sends to a server, seeds
+ * back), who started a run, and the errors a playground reports. A server
+ * validates what it receives with `validateSnapshot` and prints it with
+ * `itemsToMarkdown` or `itemsToText`, without a browser.
+ */
+import { validateItems, type ItemIssue } from "./items.ts";
+import type { Item } from "./outputs.ts";
+import type { Probe } from "./manifest.ts";
+import {
+  array,
+  literal,
+  number,
+  object,
+  oneOf,
+  optional,
+  string,
+  validate,
+  unknown,
+} from "./schema.ts";
+import type { Position } from "./text.ts";
+
+/** Which hidden part of the document a range lies in; absent: the reader's code. */
+export type HiddenPart = "setup" | "prelude";
+
+/**
+ * A place in the reader's code, in both forms. With `part`, it lies in hidden
+ * code and positions count within that part.
+ */
+export interface CodeRange {
+  from: number;
+  to: number;
+  start: Position;
+  end: Position;
+  part?: HiddenPart;
+}
+
+/** A range a host passes in: offsets or positions, whichever it has. */
+export type RangeInput = ({ from: number; to: number } | { start: Position; end: Position }) & {
+  part?: HiddenPart;
+};
+
+export const OUTPUT_STATUSES = [
+  "idle",
+  "running",
+  "ok",
+  "error",
+  "timeout",
+  "failed",
+  "cancelled",
+] as const;
+export type OutputStatus = (typeof OUTPUT_STATUSES)[number];
+
+/** What an output shows, and what a host stores. */
+export interface OutputSnapshot {
+  snapshot: 1;
+  /** The output's id. */
+  output: string;
+  /** The package's id. */
+  language: string;
+  /** Ops applied, as the package gave them. */
+  items: Item[];
+  status: OutputStatus;
+  /** The reader's code the items came from. */
+  code?: string;
+  /** Where that code starts in the items' positions (default 0). */
+  firstLine?: number;
+  /** A hash of the composed document (setup, prelude and code) they came from. */
+  documentHash?: string;
+  error?: { code: string; message: string; step?: string; ms?: number };
+}
+
+/** Who started a run. */
+export interface RunInfo {
+  /** Unique: one per `run()` call or reader's action. */
+  id: string;
+  /** A button or key; `run()`; an edit or a view that opened. */
+  by: "reader" | "host" | "auto";
+  /** The protocol's word. */
+  trigger: "run" | "change" | "demand";
+  /** An item's button. */
+  action?: { id: string; item: string };
+}
+
+/** The detail of `playground-items`: a snapshot, and the run it belongs to. */
+export interface ItemsDetail extends OutputSnapshot {
+  run: RunInfo;
+  /** The run's last event for this output. */
+  final: boolean;
+}
+
+export interface RunResult {
+  run: RunInfo;
+  outputs: Record<string, OutputSnapshot>;
+}
+
+/** The snapshot alone: without `run` and `final`, and nothing else. */
+export function toStorable(detail: OutputSnapshot | ItemsDetail): OutputSnapshot {
+  return {
+    snapshot: 1,
+    output: detail.output,
+    language: detail.language,
+    items: detail.items,
+    status: detail.status,
+    ...(detail.code === undefined ? {} : { code: detail.code }),
+    ...(detail.firstLine === undefined ? {} : { firstLine: detail.firstLine }),
+    ...(detail.documentHash === undefined ? {} : { documentHash: detail.documentHash }),
+    ...(detail.error === undefined ? {} : { error: detail.error }),
+  };
+}
+
+const ID = /^[a-z][a-z0-9-]{0,63}$/;
+
+const envelope = object({
+  snapshot: literal(1),
+  output: string({ pattern: ID }),
+  language: string({ pattern: ID }),
+  items: array(unknown()),
+  status: oneOf(OUTPUT_STATUSES),
+  code: optional(string()),
+  firstLine: optional(number({ integer: true, minimum: 0 })),
+  documentHash: optional(string({ maxLength: 128 })),
+  error: optional(
+    object({
+      code: string({ maxLength: 64 }),
+      message: string(),
+      step: optional(string({ maxLength: 200 })),
+      ms: optional(number({ minimum: 0 })),
+    }),
+  ),
+});
+
+export type SnapshotCheck =
+  | { ok: true; snapshot: OutputSnapshot; errors: [] }
+  | { ok: false; snapshot?: OutputSnapshot; errors: ItemIssue[] };
+
+/**
+ * Checks untrusted data as a snapshot: its envelope, then each item as a host
+ * does. `ok` means nothing was wrong. When only items are, `snapshot` still
+ * holds the rest with those items dropped, which a page may draw; when the
+ * envelope is wrong there is none. The result's data is a copy: the input is
+ * not changed.
+ */
+export function validateSnapshot(value: unknown): SnapshotCheck {
+  const result = validate(envelope, value);
+  if (!result.ok)
+    return {
+      ok: false,
+      errors: result.issues.map((i) => ({ path: i.path || "(root)", message: i.message })),
+    };
+  const { items, errors } = validateItems(result.value.items);
+  const snapshot = toStorable({ ...result.value, items } as OutputSnapshot);
+  return errors.length === 0 ? { ok: true, snapshot, errors: [] } : { ok: false, snapshot, errors };
+}
+
+/** Every code a `PlaygroundError` has. */
+export const ERROR_CODES = [
+  "package-not-found",
+  "package-invalid",
+  "network",
+  "integrity",
+  "frame-headers",
+  "frame-blocked",
+  "frame-silent",
+  "worker-failed",
+  "timeout",
+  "cancelled",
+  "protocol",
+] as const;
+export type PlaygroundErrorCode = (typeof ERROR_CODES)[number];
+
+export interface PlaygroundErrorDetails {
+  url?: string;
+  output?: string;
+  step?: string;
+  ms?: number;
+  probes?: Probe[];
+}
+
+/**
+ * What a playground's promises reject with. `toJSON()` gives plain data a
+ * host may log, send or store.
+ */
+export class PlaygroundError extends Error {
+  readonly code: PlaygroundErrorCode;
+  readonly url?: string;
+  readonly output?: string;
+  readonly step?: string;
+  readonly ms?: number;
+  readonly probes?: Probe[];
+
+  constructor(
+    code: PlaygroundErrorCode,
+    message: string,
+    details: PlaygroundErrorDetails = {},
+    options?: { cause?: unknown },
+  ) {
+    super(message, options);
+    this.name = "PlaygroundError";
+    this.code = code;
+    if (details.url !== undefined) this.url = details.url;
+    if (details.output !== undefined) this.output = details.output;
+    if (details.step !== undefined) this.step = details.step;
+    if (details.ms !== undefined) this.ms = details.ms;
+    if (details.probes !== undefined) this.probes = details.probes;
+  }
+
+  toJSON(): { code: PlaygroundErrorCode; message: string } & PlaygroundErrorDetails {
+    return {
+      code: this.code,
+      message: this.message,
+      ...(this.url === undefined ? {} : { url: this.url }),
+      ...(this.output === undefined ? {} : { output: this.output }),
+      ...(this.step === undefined ? {} : { step: this.step }),
+      ...(this.ms === undefined ? {} : { ms: this.ms }),
+      ...(this.probes === undefined ? {} : { probes: this.probes }),
+    };
+  }
+}
+
+/** Why a package's first variant did not run: no variant's probes pass, or the frame refused it. */
+export type Fallback =
+  | { kind: "missing"; probes: Probe[] }
+  | { kind: "refused"; error: PlaygroundError };

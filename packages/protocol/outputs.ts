@@ -25,6 +25,7 @@ import {
   object,
   oneOf,
   optional,
+  refine,
   type Schema,
   string,
   union,
@@ -135,19 +136,35 @@ export type KindData<K extends KnownKind> = Infer<(typeof KINDS)[K]>;
 
 export const kind = union([oneOf(Object.keys(KINDS) as KnownKind[]), customKind]);
 
-export const outputDecl = object({
-  id: outputId,
-  /** The tab's label. */
-  title: string({ minLength: 1, maxLength: 64 }),
-  /** Run: on the Run button. Change: after a pause in typing. Demand: when asked. */
-  triggers: array(oneOf(TRIGGERS)),
-  /** A demand output that works on the selection, or the cursor's position. */
-  needs: optional(oneOf(["selection", "position"] as const)),
-  /** The host's limit; then it cancels, and restarts the worker (D4). */
-  timeoutMs: optional(number({ integer: true, minimum: 100, maximum: 600_000 })),
-  /** The kinds its items may take. */
-  kinds: array(kind),
-});
+export const outputDecl = refine(
+  object({
+    id: outputId,
+    /** The tab's label. */
+    title: string({ minLength: 1, maxLength: 64 }),
+    /**
+     * Run: on the Run button. Change: after a pause in typing. Demand: when
+     * asked. At least one (docs/protocol.md §5.1 says what each does).
+     */
+    triggers: array(oneOf(TRIGGERS)),
+    /** A demand output that works on the selection, or the cursor's position. */
+    needs: optional(oneOf(["selection", "position"] as const)),
+    /** The host's limit; then it cancels, and restarts the worker (D4). */
+    timeoutMs: optional(number({ integer: true, minimum: 100, maximum: 600_000 })),
+    /** The kinds its items may take. */
+    kinds: array(kind),
+    /**
+     * Ids this output had before: a host that holds snapshots stored under
+     * one of them maps them to this output (D67).
+     */
+    replaces: optional(array(outputId, { maxItems: 16 })),
+  }),
+  (o) => {
+    if (o.triggers.length === 0) return "triggers is empty: an output needs at least one";
+    if (o.needs !== undefined && !o.triggers.includes("demand"))
+      return "needs belongs to a demand output: add demand to triggers";
+    return undefined;
+  },
+);
 export type OutputDecl = Infer<typeof outputDecl>;
 
 /** The default timeouts: 5 s for a run, 2 s for a change. */
