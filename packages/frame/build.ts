@@ -1,9 +1,14 @@
 /**
  * Builds the sandbox frame documents (docs/plan.md D6):
  *
- *   <out>/frame/wasm.<hash>.html   may compile WebAssembly
- *   <out>/frame/eval.<hash>.html   may also evaluate JavaScript
- *   <out>/frames.json              their paths and policies, for the host and the headers
+ *   <out>/frame/wasm/<hash>.html    may compile WebAssembly
+ *   <out>/frame/eval/<hash>.html    may also evaluate JavaScript
+ *   <out>/frame/plain/<hash>.html   neither: plain JavaScript
+ *   <out>/frame/render/<hash>.html  draws renderers' output (D13)
+ *   <out>/frames.json               their paths and policies, for the site build
+ *
+ * A directory per policy: one header rule ending in `*` covers a policy's
+ * documents, with or without `.html` (D68).
  *
  * Each document is one inline script (./main.ts, bundled), allowed by its
  * sha256, and a `<meta>` policy, so a host that sends no headers still
@@ -18,8 +23,7 @@ import { join } from "node:path";
 import { build } from "vite";
 import type { Policy } from "../protocol/manifest.ts";
 
-/** The frames built so far: `plain` (D67) has none yet. */
-type FramePolicy = Exclude<Policy, "plain">;
+type FramePolicy = Policy;
 
 export interface FrameEntry {
   /** Relative to the output directory. */
@@ -61,14 +65,14 @@ export async function bundle(entry = "main.ts"): Promise<string> {
 const sha256 = (text: string, encoding: "base64" | "hex") =>
   createHash("sha256").update(text).digest(encoding);
 
-/** The two policies, in their meta and header forms. */
+/** The worker policies, in their meta and header forms. */
 export function policies(
   scriptHash: string,
 ): Record<FramePolicy, { meta: string; header: string }> {
-  const base = (evaluates: boolean) =>
+  const base = (evaluates: boolean, wasm = true) =>
     [
       "default-src 'none'",
-      `script-src 'sha256-${scriptHash}' blob: 'wasm-unsafe-eval'${evaluates ? " 'unsafe-eval'" : ""}`,
+      `script-src 'sha256-${scriptHash}' blob:${wasm ? " 'wasm-unsafe-eval'" : ""}${evaluates ? " 'unsafe-eval'" : ""}`,
       "worker-src blob:",
       "base-uri 'none'",
       "form-action 'none'",
@@ -76,6 +80,8 @@ export function policies(
   return {
     wasm: { meta: base(false), header: `${base(false)}; sandbox allow-scripts` },
     eval: { meta: base(true), header: `${base(true)}; sandbox allow-scripts` },
+    // Plain JavaScript: no WebAssembly either.
+    plain: { meta: base(false, false), header: `${base(false, false)}; sandbox allow-scripts` },
   };
 }
 
@@ -120,20 +126,21 @@ export async function buildFrames(out: string): Promise<Frames> {
   const code = await bundle();
   const scriptHash = sha256(code, "base64");
   const frames = {} as Frames;
-  await mkdir(join(out, "frame"), { recursive: true });
   for (const [policy, csp] of Object.entries(policies(scriptHash)) as [
     FramePolicy,
     { meta: string; header: string },
   ][]) {
     const html = documentFor(code, csp.meta);
-    const path = `frame/${policy}.${sha256(html, "hex").slice(0, 12)}.html`;
+    const path = `frame/${policy}/${sha256(html, "hex").slice(0, 12)}.html`;
+    await mkdir(join(out, "frame", policy), { recursive: true });
     await writeFile(join(out, path), html);
     frames[policy] = { path, meta: csp.meta, header: csp.header };
   }
   const renderCode = await bundle("render-main.ts");
   const render = renderPolicy(sha256(renderCode, "base64"));
   const renderHtml = documentFor(renderCode, render.meta);
-  const renderPath = `frame/render.${sha256(renderHtml, "hex").slice(0, 12)}.html`;
+  const renderPath = `frame/render/${sha256(renderHtml, "hex").slice(0, 12)}.html`;
+  await mkdir(join(out, "frame", "render"), { recursive: true });
   await writeFile(join(out, renderPath), renderHtml);
   frames.render = { path: renderPath, meta: render.meta, header: render.header };
   await writeFile(join(out, "frames.json"), `${JSON.stringify(frames, null, 2)}\n`);

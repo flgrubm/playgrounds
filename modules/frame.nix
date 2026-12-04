@@ -1,8 +1,8 @@
 # The sandbox frame documents (packages/frame/build.ts, docs/plan.md D6):
 #
-#   packages.frame   frame/wasm.<hash>.html, frame/eval.<hash>.html and
-#                    frames.json (their paths and their meta and header
-#                    policies)
+#   packages.frame   frame/<policy>/<hash>.html for wasm, eval, plain and render
+#                    (D68), and frames.json (their paths and their meta and
+#                    header policies), which the site build reads
 #
 # Vite bundles the frame's script, so this runs with node_modules.
 {
