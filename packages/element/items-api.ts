@@ -1,0 +1,44 @@
+/**
+ * Items without a DOM (docs/plan.md D69; `playgrounds/items`): checking,
+ * applying and turning them into text, Markdown and standalone SVG, in Node
+ * as in a browser. Nothing here starts an engine or draws.
+ */
+import { graphDataSvg } from "../core/graph.ts";
+import { itemsToMarkdown } from "../core/markdown.ts";
+import {
+  applyItems,
+  checkItem,
+  type Item,
+  type KindData,
+  itemsToText,
+  toStorable,
+  validateItems,
+  validateSnapshot,
+} from "../protocol/index.ts";
+
+export {
+  applyItems,
+  checkItem,
+  itemsToMarkdown,
+  itemsToText,
+  toStorable,
+  validateItems,
+  validateSnapshot,
+};
+export type {
+  Item,
+  ItemsDetail,
+  OutputSnapshot,
+  RunInfo,
+} from "../protocol/index.ts";
+
+const GRAPH = "application/vnd.playground.graph+json";
+
+/**
+ * A graph item as a standalone SVG (in `currentColor`, no classes or custom
+ * properties), for a file or an image; undefined for any other item.
+ */
+export async function graphSvg(item: Item): Promise<string | undefined> {
+  if (item.kind !== GRAPH || item.op === "clear") return undefined;
+  return graphDataSvg(item.data as KindData<typeof GRAPH>);
+}

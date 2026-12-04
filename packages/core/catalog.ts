@@ -1,0 +1,218 @@
+/**
+ * The catalog of a built directory (docs/plan.md D5, D12, D69): its index,
+ * each package's manifest and grammar, renderers and the frame documents, per
+ * base. A name (an id or an alias) is resolved to an id once, so a package and
+ * its alias are one entry. Highlighting code and drawing items need only this
+ * and never build an `Engine`, so this module imports none (`registry.ts`
+ * adds engines).
+ *
+ * Layout under `base` (what the flake's `packages.playgrounds` builds):
+ *
+ *   index.json                  version 2 (packages/build/site.ts, D68): the packages,
+ *                               the frame documents' paths, the blobs' directory
+ *   frame/<policy>/<hash>.html  the frame documents
+ *   blobs/<sha256>.<ext>        each package's worker files
+ *   <path>/manifest.json        each package, at the path the index names
+ */
+import {
+  formatIssues,
+  type Manifest,
+  manifestSchema,
+  PlaygroundError,
+  type Policy,
+  validate,
+} from "../protocol/index.ts";
+import { configure, defaultBase } from "./config.ts";
+import { checkHash } from "./hash.ts";
+import { type Grammar, Highlighter } from "./highlight.ts";
+
+export { configure, defaultBase };
+
+export interface IndexEntry {
+  id: string;
+  aliases: string[];
+  /** The package's directory, relative to `base`. */
+  path: string;
+}
+
+/** A package as the catalog knows it: its manifest and what draws its code. */
+export interface CatalogEntry {
+  manifest: Manifest;
+  /** The package's directory. */
+  base: URL;
+  highlighter: Highlighter;
+  /** The grammar's name, for the highlighter. */
+  grammar: string;
+}
+
+/** The frame documents' paths, relative to `index.json`. */
+export type Frames = Record<Policy | "render", string>;
+
+export interface Index {
+  packages: IndexEntry[];
+  frames: Frames;
+  /** The stored files' directory, relative to `index.json`. */
+  blobs?: string;
+}
+
+/** Why a request for a file failed, as a `PlaygroundError`. */
+export function httpError(url: URL, status: number): PlaygroundError {
+  return new PlaygroundError("network", `${url.pathname}: HTTP ${status}`, { url: url.href });
+}
+
+/** What item views need of a catalog: a `Catalog`, or a `Registry`, which has the same members. */
+export type CatalogView = Pick<Catalog, "language" | "renderer" | "rendererFrame">;
+
+export class Catalog {
+  readonly #baseInput: string | URL;
+  #base: URL | undefined;
+  #index: Promise<Index> | undefined;
+  /** Entries by package id. */
+  readonly #entries = new Map<string, Promise<CatalogEntry>>();
+  /** A name as given (an id or an alias) to the id it means, once found. */
+  readonly #ids = new Map<string, string>();
+  readonly #renderers = new Map<string, Promise<Blob>>();
+
+  constructor(base: string | URL) {
+    this.#baseInput = base;
+  }
+
+  /** The id a name (an id or an alias) means, if the index has it. */
+  async resolve(name: string): Promise<string | undefined> {
+    const known = this.#ids.get(name);
+    if (known !== undefined) return known;
+    return (await this.find(name))?.id;
+  }
+
+  /** The id a name was resolved to, if it was; an id is its own. */
+  idOf(name: string): string {
+    return this.#ids.get(name) ?? name;
+  }
+
+  /** Where the playgrounds are, resolved against the page on first use (none on a server). */
+  get base(): URL {
+    this.#base ??= new URL(this.#baseInput, globalThis.location?.href);
+    return this.#base;
+  }
+
+  /** The package's grammar, checked against the manifest's hash (D51). */
+  async #grammar(manifest: Manifest, base: URL): Promise<Grammar> {
+    const url = new URL(manifest.grammar.path, base);
+    const response = await fetch(url);
+    if (!response.ok) throw httpError(url, response.status);
+    const bytes = await response.arrayBuffer();
+    await checkHash(bytes, manifest.grammar.hash, manifest.grammar.path);
+    return JSON.parse(new TextDecoder().decode(bytes)) as Grammar;
+  }
+
+  async #json(url: URL): Promise<unknown> {
+    const response = await fetch(url).catch((cause: unknown) => {
+      throw new PlaygroundError(
+        "network",
+        `${url.pathname}: ${cause instanceof Error ? cause.message : String(cause)}`,
+        { url: url.href },
+        { cause },
+      );
+    });
+    if (!response.ok) throw httpError(url, response.status);
+    return response.json();
+  }
+
+  /** `index.json` (the packages, the frame documents, the blobs' directory), fetched once; a failed fetch is tried again at the next use. */
+  layout(): Promise<Index> {
+    this.#index ??= (this.#json(new URL("index.json", this.base)) as Promise<Index>).catch(
+      (error: unknown) => {
+        this.#index = undefined;
+        throw error;
+      },
+    );
+    return this.#index;
+  }
+
+  /** The renderer frame document's URL (D13). */
+  async rendererFrame(): Promise<string> {
+    return new URL((await this.layout()).frames.render, this.base).href;
+  }
+
+  /**
+   * The renderer module for an item kind, from a language's package (its
+   * manifest's `renderers`), or undefined if it declares none.
+   */
+  async renderer(language: CatalogEntry, kind: string): Promise<Blob | undefined> {
+    const entry = language.manifest.renderers?.find((r) => r.kind === kind);
+    if (!entry) return undefined;
+    const url = new URL(entry.module, language.base).href;
+    let module = this.#renderers.get(url);
+    if (!module) {
+      module = fetch(url).then(async (r) => {
+        if (!r.ok) throw httpError(new URL(url), r.status);
+        const bytes = await r.arrayBuffer();
+        await checkHash(bytes, entry.hash, entry.module);
+        return new Blob([bytes], { type: "text/javascript" });
+      });
+      this.#renderers.set(url, module);
+      module.catch(() => this.#renderers.delete(url));
+    }
+    return module;
+  }
+
+  /** The packages this base offers. */
+  async index(): Promise<IndexEntry[]> {
+    return (await this.layout()).packages;
+  }
+
+  /** The package for an id or alias (a code fence's label), or undefined. */
+  async find(name: string): Promise<IndexEntry | undefined> {
+    const index = await this.index();
+    const entry = index.find((p) => p.id === name || p.aliases.includes(name));
+    if (entry) this.#ids.set(name, entry.id);
+    return entry;
+  }
+
+  /**
+   * A package's entry, loaded once per page under its id: manifest and
+   * grammar. A `Registry` adds the engine.
+   */
+  async language(name: string): Promise<CatalogEntry> {
+    const id = await this.resolve(name);
+    if (id === undefined)
+      throw new PlaygroundError("package-not-found", `no playground package for "${name}"`, {
+        url: new URL("index.json", this.base).href,
+      });
+    let entry = this.#entries.get(id);
+    if (!entry) {
+      entry = this.#load(id);
+      this.#entries.set(id, entry);
+      entry.catch(() => this.#entries.delete(id));
+    }
+    return entry;
+  }
+
+  async #load(id: string): Promise<CatalogEntry> {
+    const index = await this.layout();
+    const found = index.packages.find((p) => p.id === id) as IndexEntry;
+    const base = new URL(found.path.endsWith("/") ? found.path : `${found.path}/`, this.base);
+    const manifestUrl = new URL("manifest.json", base);
+    const result = validate(manifestSchema, await this.#json(manifestUrl));
+    if (!result.ok)
+      throw new PlaygroundError("package-invalid", `${found.id}: ${formatIssues(result.issues)}`, {
+        url: manifestUrl.href,
+      });
+    const manifest = result.value;
+    const grammar = await this.#grammar(manifest, base);
+    return { manifest, base, highlighter: new Highlighter([grammar]), grammar: grammar.name };
+  }
+}
+
+const catalogs = new Map<string, Catalog>();
+
+/** The page's catalog for `base` (default: `defaultBase()`): one per base, shared. */
+export function catalog(base: string | URL = defaultBase()): Catalog {
+  const key = String(base);
+  let c = catalogs.get(key);
+  if (!c) {
+    c = new Catalog(base);
+    catalogs.set(key, c);
+  }
+  return c;
+}

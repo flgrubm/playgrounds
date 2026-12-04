@@ -4,6 +4,7 @@
 #
 #   packages.npm   the package directory: JavaScript and types from
 #                  `tsc -p tsconfig.npm.json', the Solid components as JSX,
+#                  the elements built by packages/element/build.ts (`element/`),
 #                  package.json from packages/build/npm.ts
 {
   perSystem =
@@ -19,6 +20,7 @@
         ];
         script = ''
           tsc -p tsconfig.npm.json --outDir dist
+          node packages/element/build.ts dist/element
           node packages/build/npm.ts dist
         '';
         installPhase = "cp -r dist $out";

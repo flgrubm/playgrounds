@@ -1,0 +1,13 @@
+{
+  "define": 3500,
+  "index": 12500,
+  "chunks": {
+    "code-playground": 126000,
+    "output": 121000,
+    "items": 121000,
+    "editor": 272000,
+    "lsp": 143000,
+    "dist": 318000,
+    "dagre.esm": 18500
+  }
+}

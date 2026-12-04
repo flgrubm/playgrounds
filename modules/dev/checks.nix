@@ -4,6 +4,7 @@
 #
 #   unit        vitest: the logic under packages/ and languages/ (*.test.ts)
 #   typecheck   tsc --noEmit: strict TypeScript over the repository
+#   element-size   the elements' downloads (brotli) within packages/element/size-budget.json
 #   lint        biome lint, from biome.json
 #   deadnix     no unused nix bindings or arguments
 #   docs        every language under languages/ is in README.md's table
@@ -81,6 +82,20 @@
           name = "typecheck";
           script = "npm run typecheck";
           sources = typescriptSources;
+        };
+
+        # What a page downloads for the elements, brotli, against the ceilings
+        # in packages/element/size-budget.json (docs/plan.md D69).
+        element-size = config.npmTask {
+          name = "element-size";
+          sources = lib.fileset.unions [
+            fileSets.npm
+            fileSets.packages
+          ];
+          script = ''
+            node packages/element/build.ts dist
+            node packages/element/sizes.ts dist --check
+          '';
         };
 
         lint = pkgs.runCommand "check-lint" { nativeBuildInputs = [ pkgs.biome ]; } ''

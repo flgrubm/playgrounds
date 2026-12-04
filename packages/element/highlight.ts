@@ -5,14 +5,14 @@
  * manifest and grammar only, never an engine (D5).
  */
 import type { Token } from "../core/highlight.ts";
-import { registry } from "../core/registry.ts";
+import { catalog } from "../core/catalog.ts";
 
 export async function highlight(
   language: string,
   code: string,
   options: { base?: string } = {},
 ): Promise<string> {
-  const l = await registry(options.base).language(language);
+  const l = await catalog(options.base).language(language);
   return l.highlighter.toHtml(l.grammar, code);
 }
 
@@ -26,8 +26,8 @@ export async function highlightRanges(
   code: string,
   options: { base?: string } = {},
 ): Promise<Token[]> {
-  const l = await registry(options.base).language(language);
+  const l = await catalog(options.base).language(language);
   return l.highlighter.tokenize(l.grammar, code).filter((t) => t.classes !== "" && t.to > t.from);
 }
 
-export type { Token };
+export { escapeHtml, type Grammar, Highlighter, type Token } from "../core/highlight.ts";

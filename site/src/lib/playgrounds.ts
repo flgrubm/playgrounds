@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { escapeHtml, type Grammar, Highlighter } from "playgrounds/core/highlight";
+import { escapeHtml, type Grammar, Highlighter } from "playgrounds/highlight";
 
 const dir = process.env["PLAYGROUNDS_DIR"] ?? "";
 /** Test packages the site does not show. */

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Catalog } from "./catalog.ts";
 import { Registry } from "./registry.ts";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -67,18 +68,42 @@ describe("the registry", () => {
     expect(closed).toHaveBeenCalledOnce();
     expect(await registry.language("toy")).not.toBe(first);
   });
+
+  it("shares one catalog between scopes, and one engine between a package and its alias", async () => {
+    serve(grammar, ["t"]);
+    const shared = new Catalog("https://example.test/pg/");
+    const a = new Registry("https://example.test/pg/", { catalog: shared });
+    const b = new Registry("https://example.test/pg/", { catalog: shared });
+    const toy = await a.language("toy");
+    // The catalog's entry is one object; the engines are each registry's own.
+    expect(await shared.language("t")).toBe(await shared.language("toy"));
+    expect(await a.language("t")).toBe(toy);
+    expect((await b.language("toy")).engine).not.toBe(toy.engine);
+    expect(fetched.filter((p) => p.endsWith("index.json"))).toHaveLength(1);
+  });
+
+  it("highlights through the catalog without making an engine", async () => {
+    serve(grammar);
+    const entry = await new Catalog("https://example.test/pg/").language("toy");
+    expect(entry.grammar).toBe("toy");
+    expect("engine" in entry).toBe(false);
+  });
 });
 
 const grammar = JSON.stringify({ name: "toy", scopeName: "source.toy", patterns: [] });
 const hash = createHash("sha256").update(grammar).digest("hex");
 
-/** Serves a package `toy` whose grammar file holds `served`. */
-const serve = (served: string) =>
+const fetched: string[] = [];
+
+/** Serves a package `toy` (with `aliases`) whose grammar file holds `served`. */
+const serve = (served: string, aliases: string[] = []) => {
+  fetched.length = 0;
   vi.stubGlobal("fetch", async (url: URL) => {
+    fetched.push(url.pathname);
     if (url.pathname.endsWith("index.json"))
       return Response.json({
         playgrounds: 2,
-        packages: [{ id: "toy", aliases: [], path: "toy" }],
+        packages: [{ id: "toy", aliases, path: "toy" }],
         frames: { wasm: "w.html", eval: "e.html", plain: "p.html", render: "r.html" },
         blobs: "blobs/",
       });
@@ -88,7 +113,7 @@ const serve = (served: string) =>
       id: "toy",
       name: "Toy",
       version: "1",
-      aliases: [],
+      aliases,
       extensions: [".toy"],
       grammar: { scopeName: "source.toy", path: "g.json", hash },
       workers: [
@@ -110,3 +135,4 @@ const serve = (served: string) =>
       license: "MIT",
     });
   });
+};

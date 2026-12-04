@@ -20,7 +20,7 @@ import {
 import { parseAnsi } from "../core/ansi.ts";
 import { edgePath, graphSvg, labelPoint, layoutGraph } from "../core/graph.ts";
 import { escapeHtml } from "../core/highlight.ts";
-import type { Language, Registry } from "../core/registry.ts";
+import type { CatalogEntry, CatalogView } from "../core/catalog.ts";
 import { htmlRenderer, renderInFrame } from "../core/render-host.ts";
 import { offsetIn, rangeHas, rangesOverlap } from "../core/ranges.ts";
 import { themeSvgFor } from "../core/svg.ts";
@@ -149,7 +149,7 @@ export function AnsiItem(props: { data: Data<"text/x-ansi"> }) {
  */
 export function CodeItem(props: {
   data: Data<"application/vnd.playground.code+json">;
-  registry: Registry;
+  registry: CatalogView;
   linker?: Linker | undefined;
 }) {
   const html = createMemo(async () => {
@@ -511,8 +511,8 @@ function widthOf(report: (width: number) => void) {
  */
 export function CustomItem(props: {
   item: Item;
-  registry: Registry;
-  language?: Language | undefined;
+  registry: CatalogView;
+  language?: CatalogEntry | undefined;
   onAction?: (action: string, args?: unknown) => void;
   /** The renderer links document ranges, and hears what is linked and marked (D53). */
   linker?: Linker | undefined;
@@ -561,7 +561,7 @@ function RendererFrame(props: {
   container: HTMLElement;
   module: Blob;
   item: Item;
-  registry: Registry;
+  registry: CatalogView;
   onAction?: (action: string, args?: unknown) => void;
   linker?: Linker | undefined;
 }) {
@@ -621,9 +621,9 @@ function RendererFrame(props: {
  */
 export function ItemView(props: {
   item: Item;
-  registry: Registry;
+  registry: CatalogView;
   /** The language that produced it, whose renderers draw its own kinds. */
-  language?: Language | undefined;
+  language?: CatalogEntry | undefined;
   onAction?: (action: string, args?: unknown) => void;
   linker?: Linker | undefined;
 }) {

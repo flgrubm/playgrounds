@@ -1,10 +1,11 @@
 /**
  * Builds the elements: `node packages/element/build.ts <out>` writes
  * `<out>/define.js` (registers the three elements as small shells) and
- * `<out>/index.js` (the classes), with each element's implementation, the
+ * `<out>/index.js` (the classes), `<out>/highlight.js` (`highlight()`, no
+ * engine and no Solid) and `<out>/items.js` (items without a DOM), with each element's implementation, the
  * editor, the language server client and the item views as chunks beside
  * them; `<out>/code-playground.js`, which defines the elements and re-exports
- * the classes (the old name of the one file); and `<out>/playground.css`, the
+ * the other entries' exports (the old name of the one file); and `<out>/playground.css`, the
  * stylesheet a page links to colour `highlight()`'s HTML (D65).
  */
 import { copyFile, writeFile } from "node:fs/promises";
@@ -17,6 +18,8 @@ export async function buildElement(out: string): Promise<void> {
     configFile: false,
     logLevel: "warn",
     plugins: [solid()],
+    // The element's files sit in `element/` of the built directory: its packages are one level up.
+    define: { __PLAYGROUNDS_BUILT__: "true" },
     build: {
       outDir: out,
       emptyOutDir: false,
@@ -26,6 +29,8 @@ export async function buildElement(out: string): Promise<void> {
         entry: {
           define: join(import.meta.dirname, "define.ts"),
           index: join(import.meta.dirname, "index.ts"),
+          highlight: join(import.meta.dirname, "highlight.ts"),
+          items: join(import.meta.dirname, "items-api.ts"),
         },
         formats: ["es"],
       },
@@ -39,7 +44,7 @@ export async function buildElement(out: string): Promise<void> {
   });
   await writeFile(
     join(out, "code-playground.js"),
-    'import "./define.js";\nexport * from "./index.js";\n',
+    'import "./define.js";\nexport * from "./index.js";\nexport * from "./highlight.js";\nexport { itemsToMarkdown } from "./items.js";\n',
   );
   await copyFile(
     join(import.meta.dirname, "..", "solid", "playground.css"),

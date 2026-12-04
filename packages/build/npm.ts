@@ -50,11 +50,15 @@ const manifest = {
   license: repo.license,
   repository: repo.repository,
   type: "module",
-  sideEffects: ["*.css"],
+  sideEffects: ["*.css", "./element/define.js"],
   bin: { playgrounds: "./build/cli.js" },
   exports: {
     "./protocol": "./protocol/index.js",
-    "./core/*": "./core/*.js",
+    "./core": "./core/index.js",
+    "./element": "./element/index.js",
+    "./element/define": "./element/define.js",
+    "./highlight": "./element/highlight.js",
+    "./items": "./element/items.js",
     "./solid": { solid: "./solid/index.js", default: "./solid/index.js" },
     "./solid/playground.css": "./solid/playground.css",
     "./headers": "./headers/index.js",
@@ -79,7 +83,8 @@ await writeFile(
   `# playgrounds
 
 The framework of in-browser code playgrounds, for a site's own build: the Solid
-components (\`playgrounds/solid\`), the Astro integration (\`playgrounds/astro\`),
+components (\`playgrounds/solid\`), the elements (\`playgrounds/element\`,
+\`playgrounds/element/define\`), \`playgrounds/highlight\` and \`playgrounds/items\`, the Astro integration (\`playgrounds/astro\`),
 headers as data (\`playgrounds/headers\`), a built directory's server
 (\`playgrounds/serve\`), the build and the site verifier (\`playgrounds/build\`),
 outputs computed at build time (\`playgrounds/precompute\`), \`serve()\` for a

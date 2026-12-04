@@ -3077,12 +3077,15 @@ left a choice. Sections are added as the layers land.
   `Engine.close()` forgets the `initialize` request and the documents, and the registry drops its
   language client when the engine goes idle: after `stop()`, `activate()` makes a new client and
   the editor connects to it (bug 2 of §5).
-- **Registry: catalog and engines.** `Registry.language(name)` resolves a name to an id once and
-  caches by id, so an alias shares its package's engine (bug 4). `Language.engine` is made when
-  first read: highlighting and drawing items never build an `Engine`. `hold(id)` and
-  `holders(name)` count by id. `configure({ base })` and `defaultBase()`: the base is what
-  `configure` said, else the directory beside a built element (the build defines
-  `__PLAYGROUNDS_BUILT__`), else `/playgrounds/`.
+- **Catalog and engines.** `core/catalog.ts` is the catalog, one per base: the index, each
+  package's manifest and grammar, renderers, the frame documents. It resolves a name to an id once
+  and imports no `Engine`, so highlighting and drawing items never build or load one.
+  `core/registry.ts` is the engines, per base and scope: `Registry.language(name)` is the catalog's
+  entry plus an `engine` made when first read, cached by id, so an alias shares its package's
+  engine (bug 4). Registries of one base share one catalog. `hold(id)` and `holders(name)` count
+  by id. `core/config.ts` holds `configure({ base })` and `defaultBase()` alone, so that setting
+  the base loads nothing: the base is what `configure` said, else the directory beside a built
+  element (the build defines `__PLAYGROUNDS_BUILT__`), else `/playgrounds/`.
 - **The frame's three failures** (A17): the handshake waits 10 s (3 s of grace after `load`),
   then `diagnoseSandbox(url)` fetches the frame document once and names the cause:
   `frame-blocked`, `frame-headers` (its policy lacks `sandbox` or `frame-ancestors`, or the
@@ -3096,6 +3099,63 @@ left a choice. Sections are added as the layers land.
   `RunOptions` and the state are plain data that S2 extends (`connection`, `remote-*`,
   `remote: true`). `Engine.#start` starts every worker at once through one launcher: S2 starts
   workers by role and placement there, per worker.
+
+**The faces** (layers 2 and 3).
+- **Solid.** `createPlayground(options)` is the model with a `Proxy` whose reads track one signal,
+  bumped a microtask after the model changes (a model may change while a component runs, where
+  Solid 2 allows no write). `<Playground>`, `<PlaygroundOutput>` and `<PlaygroundItems>` show a
+  model (`playground`) or make one from their props. A rule that cost a freeze: anything read
+  from the tracked model that must keep its identity (the registry, a linker, an action
+  function, liveness) goes through a `createMemo`, and an effect whose apply writes to the model
+  computes a primitive. A new object at every read re-ran the effect, which wrote, which bumped.
+  The static code is removed when the editor is made.
+- **Shells.** `shell.ts` makes each element a small class: attributes and their properties work
+  at once (a property is its attribute), `queued` members run when the implementation is there
+  (`mark`, `seed`, `stop`, `focus`, …), `waits` members return a promise that waits for it
+  (`run`, `activate`, `hover`, …), `answers` members answer from what is known (`output(id)` is
+  idle, `state` is `loading`), `lazy` properties are promises (`ready`), and a property set
+  before the upgrade is taken over. States go to `ElementInternals.states`. The implementation
+  (`code-playground.tsx`, `output.tsx`, `items.tsx`) is a chunk loaded with the first instance.
+- **`<code-playground>`** makes its model from its attributes and children at its first
+  connection and keeps it across a move. Disconnecting detaches the editor and, after 30 s,
+  drops the model, keeping the code. Changing `language`, `base` or `scope` makes a new model
+  with the code as it is; every other attribute is `model.update()`. `language` is the
+  attribute's string (the package's description is `playground.language`). `storage-key`
+  defaults to `<pathname><search>#<share or id>`, and the old key `<pathname>#<id>` is moved
+  once. An example chosen in the menu is kept under `<key>:<example id>` where edits are kept,
+  else replaces the code. `precompute`'s `<template data-outputs>` takes snapshots or the old
+  `{ output: items }` record. Commands `--run`, `--activate`, `--stop` and `--reset` come from
+  `command` events; a button press is the reader's action. There is no `playground-ready`:
+  `state.editor` says it.
+- **Views.** `<code-playground-output>` and `<code-playground-items>` find a model by the
+  `playground` property (an element or a model) or by `for`, an id in their own root; a
+  `<code-playground>` announces its model when it makes or drops one and every view re-binds.
+  They fire `playground-bind` and `playground-render` (a `ResizeObserver` on their content).
+  The pane's `data-output` and `data-status` are set on the `.pg-output` inside the shadow root
+  (a hook for CSS and tests), no longer on the host.
+- **One release of old names**, each warning once: `outputs` for `tabs`, `storage="browser"`
+  for `indexeddb`, `seed(output, items)` for `seed(snapshot)`, and `run(output, args)` for
+  `run(output, { args })`. The `id` is not a share name any more: `share` is.
+
+**Entries and sizes** (layer 4).
+- The build writes `define.js` (the three shells, 2.2 kB brotli), `index.js` (the classes,
+  `configure`, `diagnoseSandbox`; 10 kB), `highlight.js` (`highlight()`, `highlightRanges()`,
+  `Highlighter`, no engine and no Solid), `items.js` (`validateItems`, `validateSnapshot`,
+  `toStorable`, `applyItems`, `itemsToText`, `itemsToMarkdown`, `graphSvg(item)`; no DOM), and
+  hashed chunks beside them: the playground, the editor, the language-server client, the item
+  views, Vim's bindings, `layoutGraph`. `code-playground.js` is `define.js` plus the other
+  entries' exports, for the old script tag. The npm package's entries are named: `core`,
+  `element`, `element/define`, `highlight`, `items`; `core/*` is gone.
+- `packages/element/sizes.ts` measures the files and what each entry and each lazy chunk loads;
+  `checks.element-size` holds them under `size-budget.json` (ceilings about 15 % above what is
+  measured). The measured sizes are larger than the specification's estimates for the views
+  (about 105 kB each, against 42 kB), because the playground, output and items chunks share one
+  common chunk (Solid, the highlighter, the core); a finer split is a follow-up. The editor
+  chunk is 237 kB and the language-server client 124 kB, with the editor's own share included.
+- Not done from phase 4: the workers by role (the engine still starts every worker at once),
+  lazy files (a worker's files are all fetched at the start) and the document-without-a-view
+  queries (a model without an editor answers `null` to `hover()` and has no diagnostics). They
+  are the seam S2 needs (D71); `Engine.#start` and `Launcher` are where they go.
 
 ### D70. The flake: a partition for the inputs, one engine vocabulary, sources without IFD (2026-12-04)
 The Nix half of the API overhaul (a project's lock, the engines' arguments, the vendoring

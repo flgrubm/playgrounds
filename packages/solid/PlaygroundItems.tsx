@@ -15,7 +15,7 @@
  */
 import { createEffect, createMemo, For } from "solid-js";
 import type { Playground } from "../core/playground.ts";
-import { registry as pageRegistry, type Registry } from "../core/registry.ts";
+import { type CatalogView, catalog } from "../core/catalog.ts";
 import {
   applyItems,
   type Item,
@@ -66,7 +66,7 @@ function checked(props: PlaygroundItemsProps): { items: Item[]; snapshot?: Outpu
 export function PlaygroundItems(props: PlaygroundItemsProps) {
   const content = createMemo(() => checked(props));
   // A memo: the tracked playground notifies at every change, and a new read of the same registry must not redraw the items.
-  const registry = createMemo((): Registry => props.playground?.registry ?? pageRegistry(props.base));
+  const registry = createMemo((): CatalogView => props.playground?.registry ?? catalog(props.base));
   const language = useCatalog(registry, () => content().snapshot?.language ?? props.language);
   const live = createMemo(() => {
     const pg = props.playground;
