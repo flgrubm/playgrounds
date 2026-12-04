@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+/**
+ * Puts a remote (./server.ts) on a TCP port: an HTTP server whose `upgrade`
+ * goes to `handleUpgrade` and whose `GET <path>info` goes to `handle`. With a
+ * sandbox that contains nothing (`unsafe`) it listens on loopback only and
+ * makes its own ticket secret, so that only a holder of the secret may start
+ * a worker (docs/plan.md D71).
+ */
+import { randomBytes } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { signRemoteToken } from "../protocol/index.ts";
+import { isLoopbackHost } from "./address.ts";
+import { type Remote, type RemoteOptions, serveEngines } from "./server.ts";
+
+export interface ListenOptions extends Omit<RemoteOptions, "audience"> {
+  /** The address to listen on (default `127.0.0.1`). */
+  host?: string;
+  /** The port (default 0: one the system picks). */
+  port?: number;
+}
+
+export interface Listening {
+  remote: Remote;
+  /** `ws://127.0.0.1:<port>/`: the remote's own URL, and a ticket's audience. */
+  url: string;
+  /** The ticket secret: given, or made at start for an unsafe sandbox. */
+  secret: Uint8Array | undefined;
+  /** A ticket for this remote (needs a secret). */
+  ticket(options?: { subject?: string; ttlSeconds?: number }): Promise<string>;
+  close(): Promise<void>;
+}
+
+export async function listen(options: ListenOptions): Promise<Listening> {
+  const host = options.host ?? "127.0.0.1";
+  const { sandbox } = options;
+  if (sandbox.unsafe && !isLoopbackHost(host))
+    throw new Error(
+      `the ${sandbox.name} sandbox listens on loopback only, not on ${host}: it contains nothing`,
+    );
+  const token =
+    options.token ??
+    (sandbox.unsafe ? { secret: new Uint8Array(randomBytes(32)), required: true } : undefined);
+  const server = createServer();
+  server.headersTimeout = 10_000;
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(options.port ?? 0, host, resolve);
+  });
+  const { port } = server.address() as AddressInfo;
+  const url = `ws://${host.includes(":") ? `[${host}]` : host}:${port}${options.path ?? "/"}`;
+  let remote: Remote;
+  try {
+    remote = await serveEngines({ ...options, ...(token ? { token } : {}), audience: url });
+  } catch (error) {
+    server.close();
+    throw error;
+  }
+  server.on("upgrade", (request, socket, head) => {
+    if (!remote.handleUpgrade(request, socket, head)) {
+      socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      socket.destroy();
+    }
+  });
+  server.on("request", async (request, response) => {
+    const answer = await remote.handle(
+      new Request(new URL(request.url ?? "/", `http://${request.headers.host ?? host}`), {
+        method: request.method ?? "GET",
+      }),
+    );
+    if (!answer) {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(answer.status, Object.fromEntries(answer.headers));
+    response.end(await answer.text());
+  });
+  return {
+    remote,
+    url,
+    secret: token?.secret,
+    ticket: async (ticketOptions = {}) => {
+      if (!token) throw new Error("this remote has no ticket secret");
+      return signRemoteToken(token.secret, {
+        ttlSeconds: ticketOptions.ttlSeconds ?? 60,
+        audience: url,
+        ...(ticketOptions.subject === undefined ? {} : { subject: ticketOptions.subject }),
+      });
+    },
+    close: async () => {
+      await remote.close();
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}

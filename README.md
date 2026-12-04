@@ -254,6 +254,12 @@ A site's own cells and exercises are checked against a built package with
 for a playground's hidden parts, and `playgrounds precompute` fills a built site's
 `<code-playground precompute>` elements.
 
+A package's workers can run on a remote the site operates instead of in the reader's browser
+(`docs/protocol.md` §3.2, §8; `docs/plan.md` D71). `playgrounds engines <package> <dir>` writes
+what a remote serves, and `playgrounds check <package> --engines <dir>` runs the kit through a
+remote of its own on loopback (`--remote <url>` through one that runs). The page's side is not
+built yet.
+
 ## Development
 
 Needs Nix with flakes. `direnv allow` (or `nix develop`) enters the dev shell; `menu` lists
@@ -279,3 +285,11 @@ Version control is Jujutsu. `docs/plan.md` records the architecture and its deci
 ## Licence
 
 GPL-3.0-or-later. See `LICENSE`.
+
+`packages/remote`, the supervisor that runs a site's engines on a machine the site operates, is
+AGPL-3.0-or-later (`packages/remote/LICENSE`): a network service owes its source to its
+users, which the GPL's duties on distribution do not give. It combines with the rest by
+section 13 of both licences. The wire it speaks, `stdioEndpoint()`, the token signer and the
+ready-made workers are GPL, so a client, another remote or a worker in any language owes nothing
+to it. The `playgrounds` npm package does not contain it. An operator who changes it sets
+`source`, the URL its welcome gives to its users.

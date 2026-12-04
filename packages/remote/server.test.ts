@@ -1,0 +1,628 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { isAbsolute, join, relative } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import WebSocket from "ws";
+import { assemble, type ManifestSource } from "../build/assemble.ts";
+import { writeEngine } from "../build/engines.ts";
+import { checkPackage, report } from "../conformance/kit.ts";
+import {
+  type Before,
+  REMOTE_PROTOCOL,
+  REMOTE_SUBPROTOCOL,
+  type RemoteWorker,
+  signRemoteToken,
+  workerBuild,
+} from "../protocol/index.ts";
+import { loadEngines } from "./engines.ts";
+import { listen } from "./listen.ts";
+import { unsafeProcess } from "./sandbox.ts";
+import { serveEngines } from "./server.ts";
+import { type EngineServer, startEngineServer } from "./testing.ts";
+
+const echoFixture = join(import.meta.dirname, "..", "conformance", "fixtures", "echo");
+const stdioServer = join(import.meta.dirname, "fixtures", "stdio-server.ts");
+const cli = join(import.meta.dirname, "..", "build", "cli.ts");
+
+const node = (...argv: string[]): RemoteWorker => ({
+  command: [process.execPath, ...argv],
+  closure: [],
+});
+const script = (code: string) => node("-e", code);
+
+/** What the tests run: echo (hosted) and a package of workers that are plain processes. */
+const workers: Record<string, RemoteWorker> = {
+  stdio: node(stdioServer),
+  // Exits 3 as `worker world` does when no variant can run here.
+  noruntime: script("process.exit(3)"),
+  // Exits before a first message.
+  crash: script("process.exit(1)"),
+  // Says nothing and lives until it is killed; writes its pid for the test.
+  silent: script("setInterval(() => {}, 1000)"),
+  // Writes a frame that breaks the framing.
+  garbage: script('process.stdout.write("x".repeat(2000)); setInterval(() => {}, 1000)'),
+  // Writes a message over the remote's cap.
+  loud: script(
+    'const b = "x".repeat(600); process.stdout.write("Content-Length: " + b.length + "\\r\\n\\r\\n" + b); setInterval(() => {}, 1000)',
+  ),
+};
+
+let engines: string;
+let echoBuild: string;
+let nativeBuild: string;
+let server: EngineServer;
+
+async function assembled(edit: (source: ManifestSource) => void): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "remote-pkg-"));
+  await cp(echoFixture, dir, { recursive: true });
+  const source = JSON.parse(await readFile(join(dir, "source.json"), "utf8")) as ManifestSource;
+  edit(source);
+  await assemble(dir, source);
+  return dir;
+}
+
+beforeAll(async () => {
+  engines = await mkdtemp(join(tmpdir(), "remote-engines-"));
+  const hosted = [process.execPath, cli];
+  const echo = await writeEngine(await assembled(() => {}), engines, { hosted });
+  echoBuild = echo.build;
+  const native: Record<string, RemoteWorker> = {};
+  // The manifest lists each entry's hash, so the entries come first.
+  const declared: ManifestSource["workers"] = [];
+  for (const [id, entry] of Object.entries(workers)) {
+    native[id] = entry;
+    declared.push({
+      id,
+      serves: id === "stdio" ? ["lsp", "outputs"] : [],
+      variants: [],
+      remote: { build: await workerBuild(entry) },
+    });
+  }
+  const dir = await assembled((source) => {
+    source.id = "native";
+    source.workers = declared;
+  });
+  nativeBuild = (await writeEngine(dir, engines, { hosted, native })).build;
+  server = await startEngineServer({ engines: [engines] });
+}, 60_000);
+
+afterAll(async () => {
+  await server.close();
+});
+
+/** A raw client: what a page does, without the page. */
+class Client {
+  readonly ws: WebSocket;
+  readonly frames: string[] = [];
+  readonly closed: Promise<{ code: number; reason: string }>;
+  #waiting: (() => void)[] = [];
+
+  constructor(
+    url: string,
+    options: { origin?: string; headers?: Record<string, string>; protocols?: string[] } = {},
+  ) {
+    this.ws = new WebSocket(url, options.protocols ?? [REMOTE_SUBPROTOCOL], {
+      ...(options.origin === undefined ? {} : { origin: options.origin }),
+      ...(options.headers ? { headers: options.headers } : {}),
+    });
+    this.ws.on("message", (data, isBinary) => {
+      if (!isBinary) this.frames.push(data.toString());
+      for (const w of this.#waiting.splice(0)) w();
+    });
+    this.closed = new Promise((resolve) => {
+      this.ws.on("close", (code, reason) => resolve({ code, reason: reason.toString() }));
+      this.ws.on("error", () => resolve({ code: -1, reason: "handshake failed" }));
+    });
+    this.closed.then(() => {
+      for (const w of this.#waiting.splice(0)) w();
+    });
+  }
+
+  opened = () =>
+    new Promise<void>((resolve, reject) => {
+      this.ws.once("open", resolve);
+      this.ws.once("error", reject);
+    });
+
+  send = (text: string | Buffer, binary = false) => this.ws.send(text, { binary });
+
+  async frame(n: number): Promise<string> {
+    while (this.frames.length <= n) {
+      let done = false;
+      await new Promise<void>((resolve) => {
+        this.#waiting.push(resolve);
+        void this.closed.then(() => {
+          done = true;
+          resolve();
+        });
+      });
+      if (done && this.frames.length <= n) throw new Error(`closed before frame ${n}`);
+    }
+    return this.frames[n] as string;
+  }
+}
+
+const helloFor = async (over: object = {}, token = true) =>
+  JSON.stringify({
+    playgrounds: REMOTE_PROTOCOL,
+    package: "native",
+    build: nativeBuild,
+    worker: "stdio",
+    ...(token ? { token: await server.ticket() } : {}),
+    ...over,
+  });
+
+async function start(worker: string, over: object = {}): Promise<Client> {
+  const client = new Client(server.url);
+  await client.opened();
+  client.send(await helloFor({ worker, ...over }));
+  return client;
+}
+
+describe("a worker through the remote", () => {
+  it("passes the conformance kit, echo hosted under Node (the S1 gate)", async () => {
+    const dir = await assembled(() => {});
+    const findings = await checkPackage(dir, {
+      diagnostic: { text: "fine\n!wrong" },
+      invalid: { text: "fine\n!wrong" },
+      hover: { text: "abc", line: 0, character: 1, contains: "3 characters" },
+      completion: { text: "", line: 0, character: 0, label: "shout" },
+      patienceMs: 10_000,
+      remote: {
+        url: server.url,
+        token: () => server.ticket(),
+        engines,
+      },
+    });
+    expect(report(findings)).not.toContain("FAIL");
+    expect(findings.map((f) => f.check)).toEqual(
+      expect.arrayContaining([
+        "remote.json",
+        "remote: a bad hello",
+        "remote: an unknown build",
+        "remote: run on world",
+      ]),
+    );
+    expect(echoBuild).toMatch(/^[0-9a-f]{64}$/);
+  }, 60_000);
+
+  it("fails the kit for a remote that does not hold the build", async () => {
+    const dir = await assembled((source) => {
+      source.version = "9.9.9";
+    });
+    const findings = await checkPackage(dir, {
+      remote: { url: server.url, token: () => server.ticket() },
+    });
+    expect(report(findings)).toMatch(/FAIL remote: start: .*4404 \(unknown-build\)/);
+  }, 30_000);
+
+  it("fails the kit at once, with the close, for a worker the remote ends", async () => {
+    const entry = workers["crash"] as RemoteWorker;
+    const dir = await assembled((source) => {
+      source.id = "crashy";
+      source.workers = [
+        {
+          id: "server",
+          serves: ["lsp", "outputs"],
+          variants: [],
+          remote: { build: "0".repeat(64) },
+        },
+      ];
+    });
+    // The manifest lists the entry's hash, so assemble again with the right one.
+    const source = JSON.parse(await readFile(join(dir, "source.json"), "utf8")) as ManifestSource;
+    (source.workers[0] as ManifestSource["workers"][number]).remote = {
+      build: await workerBuild(entry),
+    };
+    await assemble(dir, source);
+    const out = await mkdtemp(join(tmpdir(), "remote-engines-"));
+    await writeEngine(dir, out, { hosted: [process.execPath, cli], native: { server: entry } });
+    const own = await startEngineServer({ engines: [out] });
+    const began = Date.now();
+    const findings = await checkPackage(dir, {
+      remote: { url: own.url, token: () => own.ticket() },
+    });
+    await own.close();
+    expect(report(findings)).toMatch(/FAIL remote: initialize: .*closed 4500 \(start\)/);
+    expect(Date.now() - began).toBeLessThan(20_000);
+  }, 40_000);
+
+  it("runs a worker written with stdioEndpoint(): welcome, then JSON-RPC both ways", async () => {
+    const client = await start("stdio");
+    const welcome = JSON.parse(await client.frame(0)) as Before;
+    expect(welcome).toMatchObject({
+      playgrounds: 1,
+      resumed: false,
+      received: 0,
+      limits: { up: 1048576, down: 4194304, resumeMs: 0 },
+      features: [],
+      source: "https://github.com/flgrubm/playgrounds",
+    });
+    client.send(
+      JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { capabilities: {} } }),
+    );
+    const answer = JSON.parse(await client.frame(1));
+    expect(answer).toMatchObject({ id: 1, result: { serverInfo: { name: "stdio-fixture" } } });
+    client.ws.close(1000);
+    expect(await client.closed).toMatchObject({ code: 1000 });
+  });
+
+  it("ends the process when the socket closes, and leaves nothing", async () => {
+    const client = await start("stdio");
+    await client.frame(0);
+    client.send(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }));
+    await client.frame(1);
+    client.send(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "test/pid", params: {} }));
+    // The method needs `initialize` first; the pid is in the result.
+    const pid = (JSON.parse(await client.frame(2)) as { result: number }).result;
+    expect(() => process.kill(pid, 0)).not.toThrow();
+    client.ws.close(1000);
+    await client.closed;
+    for (let i = 0; i < 100 && server.sessions() > 0; i++)
+      await new Promise((r) => setTimeout(r, 20));
+    expect(server.sessions()).toBe(0);
+    for (let i = 0; i < 100; i++) {
+      try {
+        process.kill(pid, 0);
+      } catch {
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    throw new Error(`process ${pid} is still running`);
+  });
+
+  it("closes 4404 no-runtime for a worker with nothing runnable here", async () => {
+    const client = await start("noruntime");
+    expect(await client.closed).toEqual({ code: 4404, reason: "no-runtime" });
+  });
+
+  it("closes 4500 start for a process that exits before a first message", async () => {
+    const client = await start("crash");
+    expect(await client.closed).toEqual({ code: 4500, reason: "start" });
+  });
+
+  it("closes 4507 output for a worker that breaks the framing or sends a frame over the cap", async () => {
+    const garbage = await start("garbage");
+    expect(await garbage.closed).toEqual({ code: 4507, reason: "output" });
+    const loud = await startEngineServer({ engines: [engines], limits: { down: 500 } });
+    const client = new Client(loud.url);
+    await client.opened();
+    client.send(await helloFor({ worker: "loud", token: await loud.ticket() }, false));
+    expect(await client.closed).toEqual({ code: 4507, reason: "output" });
+    await loud.close();
+  });
+
+  it("answers GET info with the engines and the source", async () => {
+    const url = `http${server.url.slice(2)}info`;
+    const info = (await (await fetch(url)).json()) as { engines: { id: string }[]; source: string };
+    expect(info["playgrounds-remote" as never]).toBe(1);
+    expect(info.engines.map((e) => e.id).sort()).toEqual(["echo", "native"]);
+    expect(info.source).toBe("https://github.com/flgrubm/playgrounds");
+    expect((await fetch(`http${server.url.slice(2)}elsewhere`)).status).toBe(404);
+  });
+});
+
+describe("refusals", () => {
+  it("a bad hello: not JSON, wrong shape, binary, or none in time", async () => {
+    for (const text of ["nope", JSON.stringify({ playgrounds: 1 }), JSON.stringify([])]) {
+      const client = new Client(server.url);
+      await client.opened();
+      client.send(text);
+      expect(await client.closed).toEqual({ code: 4400, reason: "bad-hello" });
+    }
+    const binary = new Client(server.url);
+    await binary.opened();
+    binary.send(Buffer.from([1, 2, 3]), true);
+    expect(await binary.closed).toMatchObject({ code: 1003 });
+    const slow = await startEngineServer({ engines: [engines], limits: { helloMs: 100 } });
+    const late = new Client(slow.url);
+    expect(await late.closed).toEqual({ code: 4400, reason: "late-hello" });
+    await slow.close();
+  });
+
+  it("an unknown build or worker: 4404", async () => {
+    for (const [over, word] of [
+      [{ build: "0".repeat(64) }, "unknown-build"],
+      [{ worker: "nobody" }, "unknown-worker"],
+      [{ package: "ghost" }, "unknown-build"],
+    ] as const) {
+      const client = new Client(server.url);
+      await client.opened();
+      client.send(await helloFor(over));
+      expect(await client.closed).toEqual({ code: 4404, reason: word });
+    }
+  });
+
+  it("a ticket that is missing, wrong, for another remote, or expired: 4401, never echoed", async () => {
+    const now = Date.now();
+    const forged = await signRemoteToken(new Uint8Array(32).fill(1), {
+      ttlSeconds: 60,
+      audience: server.url,
+    });
+    const elsewhere = await signRemoteToken(server.secret, {
+      ttlSeconds: 60,
+      audience: "wss://run.example.org/",
+    });
+    const expired = await signRemoteToken(server.secret, {
+      ttlSeconds: 1,
+      audience: server.url,
+      now: now - 10_000,
+    });
+    for (const token of [undefined, "v1.x.y", forged, elsewhere, expired]) {
+      const client = new Client(server.url);
+      await client.opened();
+      client.send(await helloFor(token === undefined ? {} : { token }, false));
+      const close = await client.closed;
+      expect(close).toEqual({ code: 4401, reason: "ticket" });
+      if (token) expect(close.reason).not.toContain(token);
+    }
+  });
+
+  it("an origin outside the list: 4403, after the handshake, having read nothing", async () => {
+    const guarded = await startEngineServer({
+      engines: [engines],
+      origins: ["https://example.org"],
+    });
+    const wrong = new Client(guarded.url, { origin: "https://evil.example" });
+    expect(await wrong.closed).toEqual({ code: 4403, reason: "origin" });
+    const none = new Client(guarded.url);
+    await none.opened();
+    none.send("x");
+    expect((await none.closed).code).toBe(4400);
+    const right = new Client(guarded.url, { origin: "https://example.org" });
+    await right.opened();
+    right.send(
+      JSON.stringify({
+        playgrounds: 1,
+        package: "native",
+        build: nativeBuild,
+        worker: "stdio",
+        token: await guarded.ticket(),
+      }),
+    );
+    expect(JSON.parse(await right.frame(0))).toMatchObject({ resumed: false });
+    right.ws.close(1000);
+    await guarded.close();
+  });
+
+  it("a handshake without the subprotocol fails", async () => {
+    const client = new Client(server.url, { protocols: ["something-else"] });
+    expect((await client.closed).code).toBe(-1);
+    const none = new WebSocket(server.url);
+    await new Promise((resolve) => none.on("error", resolve));
+  });
+
+  it("a Host that is not loopback fails: no DNS rebinding to a plain process", async () => {
+    const client = new Client(server.url, { headers: { Host: "evil.example" } });
+    expect((await client.closed).code).toBe(-1);
+  });
+});
+
+describe("limits", () => {
+  it("queues a hello over the jail limit, with its place, and admits it when one ends", async () => {
+    const small = await startEngineServer({ engines: [engines], limits: { jails: 1 } });
+    const hello = async (worker: string) =>
+      JSON.stringify({
+        playgrounds: 1,
+        package: "native",
+        build: nativeBuild,
+        worker,
+        token: await small.ticket(),
+      });
+    const first = new Client(small.url);
+    await first.opened();
+    first.send(await hello("silent"));
+    await first.frame(0);
+    const second = new Client(small.url);
+    await second.opened();
+    second.send(await hello("silent"));
+    expect(JSON.parse(await second.frame(0))).toEqual({ playgrounds: 1, queued: 1 });
+    first.ws.close(1000);
+    await first.closed;
+    expect(JSON.parse(await second.frame(1))).toMatchObject({ resumed: false });
+    second.ws.close(1000);
+    await second.closed;
+    await small.close();
+  });
+
+  it("refuses with 4503 when the queue is full or the wait is over", async () => {
+    const small = await startEngineServer({
+      engines: [engines],
+      limits: { jails: 1, queueMax: 1, queueMs: 200 },
+    });
+    const hello = async () =>
+      JSON.stringify({
+        playgrounds: 1,
+        package: "native",
+        build: nativeBuild,
+        worker: "silent",
+        token: await small.ticket(),
+      });
+    const held = new Client(small.url);
+    await held.opened();
+    held.send(await hello());
+    await held.frame(0);
+    const waiting = new Client(small.url);
+    await waiting.opened();
+    waiting.send(await hello());
+    const full = new Client(small.url);
+    await full.opened();
+    full.send(await hello());
+    expect(await full.closed).toMatchObject({
+      code: 4503,
+      reason: expect.stringMatching(/^queue-full; retry=\d+$/),
+    });
+    expect(await waiting.closed).toMatchObject({ code: 4503 });
+    expect((await waiting.closed).reason).toMatch(/^queue-timeout; retry=\d+$/);
+    held.ws.close(1000);
+    await small.close();
+  });
+
+  it("refuses with 4429 beyond a client's caps", async () => {
+    const small = await startEngineServer({ engines: [engines], limits: { perClient: 1 } });
+    const hello = async () =>
+      JSON.stringify({
+        playgrounds: 1,
+        package: "native",
+        build: nativeBuild,
+        worker: "silent",
+        token: await small.ticket(),
+      });
+    const first = new Client(small.url);
+    await first.opened();
+    first.send(await hello());
+    await first.frame(0);
+    const second = new Client(small.url);
+    await second.opened();
+    second.send(await hello());
+    expect(await second.closed).toMatchObject({ code: 4429 });
+    first.ws.close(1000);
+    await small.close();
+  });
+
+  it("ends an idle session with 4507 idle", async () => {
+    const small = await startEngineServer({ engines: [engines], limits: { idleMs: 150 } });
+    const client = new Client(small.url);
+    await client.opened();
+    client.send(
+      JSON.stringify({
+        playgrounds: 1,
+        package: "native",
+        build: nativeBuild,
+        worker: "silent",
+        token: await small.ticket(),
+      }),
+    );
+    expect(await client.closed).toEqual({ code: 4507, reason: "idle" });
+    await small.close();
+  });
+
+  it("ends a frame flood with 4429 rate", async () => {
+    const small = await startEngineServer({ engines: [engines], limits: { framesPerSecond: 5 } });
+    const client = new Client(small.url);
+    await client.opened();
+    client.send(
+      JSON.stringify({
+        playgrounds: 1,
+        package: "native",
+        build: nativeBuild,
+        worker: "silent",
+        token: await small.ticket(),
+      }),
+    );
+    await client.frame(0);
+    for (let i = 0; i < 20; i++) client.send("{}");
+    expect(await client.closed).toMatchObject({ code: 4429 });
+    await small.close();
+  });
+
+  it("closes a frame over the size with 1009", async () => {
+    const small = await startEngineServer({ engines: [engines], limits: { up: 1024 } });
+    const client = new Client(small.url);
+    await client.opened();
+    client.send(
+      JSON.stringify({
+        playgrounds: 1,
+        package: "native",
+        build: nativeBuild,
+        worker: "silent",
+        token: await small.ticket(),
+      }),
+    );
+    await client.frame(0);
+    client.send("x".repeat(2048));
+    expect((await client.closed).code).toBe(1009);
+    await small.close();
+  });
+});
+
+describe("the sandbox that contains nothing", () => {
+  it("is refused beyond loopback", async () => {
+    await expect(
+      listen({ engines: [engines], origins: [], sandbox: unsafeProcess(), host: "0.0.0.0" }),
+    ).rejects.toThrow(/loopback only/);
+    await expect(
+      listen({ engines: [engines], origins: [], sandbox: unsafeProcess(), host: "example.org" }),
+    ).rejects.toThrow(/loopback only/);
+  });
+
+  it("is refused without a ticket secret", async () => {
+    await expect(
+      serveEngines({ engines: [engines], origins: [], sandbox: unsafeProcess() }),
+    ).rejects.toThrow(/ticket secret/);
+    await expect(
+      serveEngines({
+        engines: [engines],
+        origins: [],
+        sandbox: unsafeProcess(),
+        token: { secret: new Uint8Array(32), required: false },
+        audience: "ws://127.0.0.1/",
+      }),
+    ).rejects.toThrow(/ticket secret/);
+  });
+
+  it("needs no other secret than its own: a client without the ticket cannot start a worker", async () => {
+    const client = new Client(server.url);
+    await client.opened();
+    client.send(await helloFor({}, false));
+    expect(await client.closed).toEqual({ code: 4401, reason: "ticket" });
+  });
+});
+
+describe("setup", () => {
+  it('refuses an origin of "*" and one that is not an origin', async () => {
+    const sandbox = unsafeProcess();
+    const token = { secret: new Uint8Array(32), required: true };
+    const audience = "ws://127.0.0.1/";
+    await expect(
+      serveEngines({ engines: [engines], origins: ["*"], sandbox, token, audience }),
+    ).rejects.toThrow(/refused/);
+    await expect(
+      serveEngines({
+        engines: [engines],
+        origins: ["https://example.org/"],
+        sandbox,
+        token,
+        audience,
+      }),
+    ).rejects.toThrow(/not an origin/);
+  });
+
+  it("holds a directory it was given relatively as an absolute path: a jail starts elsewhere", async () => {
+    const found = await loadEngines([relative(process.cwd(), engines)]);
+    expect([...found.values()].every((e) => isAbsolute(e.dir))).toBe(true);
+    expect(found.size).toBe(2);
+  });
+
+  it("refuses an engine whose manifest is not its build", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "remote-bad-"));
+    await cp(join(engines, `echo.${echoBuild}`), join(dir, `echo.${echoBuild}`), {
+      recursive: true,
+    });
+    await writeFile(join(dir, `echo.${echoBuild}`, "manifest.json"), "{}");
+    await expect(startEngineServer({ engines: [dir] })).rejects.toThrow(
+      /not the directory's build/,
+    );
+  });
+
+  it("closing the remote ends an open session with 1001", async () => {
+    const draining = await startEngineServer({ engines: [engines] });
+    const open = new Client(draining.url);
+    await open.opened();
+    open.send(
+      JSON.stringify({
+        playgrounds: 1,
+        package: "native",
+        build: nativeBuild,
+        worker: "silent",
+        token: await draining.ticket(),
+      }),
+    );
+    await open.frame(0);
+    expect(draining.sessions()).toBe(1);
+    await draining.close();
+    expect((await open.closed).code).toBe(1001);
+  });
+});

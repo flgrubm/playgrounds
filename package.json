@@ -62,11 +62,13 @@
     "@shikijs/langs": "4.6.0",
     "@solidjs/vite-plugin": "3.0.1",
     "@types/node": "24.19.2",
+    "@types/ws": "8.18.2",
     "fast-check": "4.10.2",
     "sql.js": "1.16.0",
     "typescript": "6.0.3",
     "vite": "8.3.8",
-    "vitest": "5.1.0"
+    "vitest": "5.1.0",
+    "ws": "8.23.1"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",

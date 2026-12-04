@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+/**
+ * What the supervisor runs a worker in. A `Sandbox` starts one process per
+ * session and gives its pipes; the supervisor owns the rest (framing,
+ * limits, the socket). Only `unsafeProcess` exists in this phase: a plain
+ * child process, for tests and builds (docs/plan.md D71).
+ */
+import { type ChildProcess, spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Readable, Writable } from "node:stream";
+
+/** What a jail may use; the sandbox enforces what it can. */
+export interface JailLimits {
+  memoryMiB: number;
+  cpuSeconds: number;
+  wallSeconds: number;
+  idleSeconds: number;
+  /** A jail with more than half a CPU busy this long and no frame sent is ended. */
+  busyMs: number;
+}
+
+/** One worker, ready to start: its spec with `{engine}` resolved. */
+export interface JailSpec {
+  command: string[];
+  env: Record<string, string>;
+  closure: string[];
+  /** The build's directory. */
+  engine: string;
+}
+
+export type Limit = "memory" | "cpu" | "processes" | "disk" | "output" | "time" | "idle";
+
+export interface JailExit {
+  code: number | null;
+  signal: string | null;
+  /** Set when a limit the sandbox enforces ended the jail. */
+  limit?: Limit;
+}
+
+export interface Jail {
+  stdin: Writable;
+  stdout: Readable;
+  stderr: Readable;
+  exited: Promise<JailExit>;
+  usage(): Promise<{ cpuMs: number; memoryBytes: number }>;
+  /** Ends the process and everything it started; resolves when it is gone. */
+  kill(): Promise<void>;
+}
+
+export interface Sandbox {
+  name: string;
+  /**
+   * True for a sandbox that contains nothing: the supervisor then listens on
+   * loopback only, needs a ticket secret and checks the `Host` header.
+   */
+  unsafe?: boolean;
+  spawn(spec: JailSpec, limits: JailLimits): Promise<Jail>;
+}
+
+/**
+ * A plain child process in its own process group and an empty working
+ * directory (`PLAYGROUND_WORK`), with a clean environment. It runs whatever
+ * the worker runs, as the user that runs the supervisor, with the network:
+ * never for a public listener. The supervisor refuses it beyond loopback,
+ * without a ticket secret, and for a `Host` that is not a loopback name.
+ */
+export function unsafeProcess(): Sandbox {
+  return {
+    name: "unsafe-process",
+    unsafe: true,
+    async spawn(spec) {
+      const [file, ...args] = spec.command;
+      if (file === undefined) throw new Error("the worker has no command");
+      const work = await mkdtemp(join(tmpdir(), "playgrounds-jail-"));
+      let child: ChildProcess;
+      try {
+        child = spawn(file, args, {
+          cwd: work,
+          env: { ...spec.env, PLAYGROUND_WORK: work },
+          detached: true,
+          stdio: ["pipe", "pipe", "pipe"],
+        });
+        await new Promise<void>((resolve, reject) => {
+          child.once("spawn", resolve);
+          child.once("error", reject);
+        });
+      } catch (error) {
+        await rm(work, { recursive: true, force: true });
+        throw error;
+      }
+      const exited = new Promise<JailExit>((resolve) => {
+        child.once("close", (code, signal) => resolve({ code, signal }));
+      });
+      // A broken pipe is the process ending; `exited` says so.
+      child.stdin?.on("error", () => {});
+      const gone = exited.then(() => rm(work, { recursive: true, force: true }));
+      return {
+        stdin: child.stdin as Writable,
+        stdout: child.stdout as Readable,
+        stderr: child.stderr as Readable,
+        exited,
+        usage: async () => ({ cpuMs: 0, memoryBytes: 0 }),
+        kill: async () => {
+          try {
+            if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
+          } catch {
+            // already gone
+          }
+          await gone;
+        },
+      };
+    },
+  };
+}
