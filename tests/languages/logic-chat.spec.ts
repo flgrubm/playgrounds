@@ -1,7 +1,7 @@
 /**
  * A chat's items drawn outside the element (docs/plan.md D65), with a real
- * language: the logic package's proof steps, whose buttons act through the
- * playground. The same page and elements as `tests/chat.spec.ts`, which uses
+ * language: the logic package's proof steps, which a `for` element follows
+ * and whose buttons act through the playground. The same page and elements as `tests/chat.spec.ts`, which uses
  * the echo fixture alone.
  */
 import { expect, test } from "@playwright/test";
@@ -14,16 +14,6 @@ test.skip(
 
 test.beforeEach(async ({ page }) => {
   await page.goto(`${FULL}/chat.html`);
-  await page.evaluate(() => {
-    document.getElementById("proof")?.addEventListener("playground-items", (e) => {
-      const detail = (e as CustomEvent).detail as { output: string; items: unknown[] };
-      // The page keeps the items and draws them itself, as a chat's tabs do.
-      if (detail.output === "steps") {
-        const list = document.getElementById("steps") as HTMLElement & { items: unknown[] };
-        list.items = detail.items;
-      }
-    });
-  });
 });
 
 test("items drawn outside the element, with buttons that act through its playground", async ({

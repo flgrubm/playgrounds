@@ -28,11 +28,6 @@ test.beforeEach(async ({ page }) => {
           final: boolean;
         };
         window.chat.events.push(detail);
-        // The page keeps the items and draws them itself, as a chat's tabs do.
-        if (id === "proof" && detail.output === "steps") {
-          const list = document.getElementById("steps") as HTMLElement & { items: unknown[] };
-          list.items = detail.items;
-        }
       });
   });
 });

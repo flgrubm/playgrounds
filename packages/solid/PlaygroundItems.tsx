@@ -3,7 +3,8 @@
  * D69): for a page that keeps outputs itself, such as a chat's tabs. Give a
  * `snapshot` (an `ItemsDetail` from `playground-items`, or a stored
  * `OutputSnapshot`; it is checked, and an invalid item is dropped) or plain
- * `items`.
+ * `items`; with neither, a bound `playground` and an `output`, it follows that
+ * playground's output.
  *
  * Its buttons act only while the snapshot is live in the bound `playground`
  * (this model's own current snapshot of that output, from a run here, not
@@ -47,15 +48,18 @@ export interface PlaygroundItemsProps {
 }
 
 /** The snapshot's items, checked: an invalid one is dropped. */
-function checked(props: PlaygroundItemsProps): { items: Item[]; snapshot?: OutputSnapshot } {
-  if (props.snapshot !== undefined) {
-    const result = validateSnapshot(props.snapshot);
+function checked(
+  props: PlaygroundItemsProps,
+  given: OutputSnapshot | ItemsDetail | undefined,
+): { items: Item[]; snapshot?: OutputSnapshot } {
+  if (given !== undefined) {
+    const result = validateSnapshot(given);
     const snapshot = result.snapshot;
     return snapshot ? { items: applyItems([], snapshot.items), snapshot } : { items: [] };
   }
-  const given = Array.isArray(props.items) ? props.items : [];
+  const plain = Array.isArray(props.items) ? props.items : [];
   // `svg` is what `playground-items` once added to a graph item; the item is the rest.
-  const cleaned = given.map((v) => {
+  const cleaned = plain.map((v) => {
     if (v === null || typeof v !== "object") return v;
     const { svg: _svg, ...rest } = v as Record<string, unknown>;
     return rest;
@@ -64,13 +68,29 @@ function checked(props: PlaygroundItemsProps): { items: Item[]; snapshot?: Outpu
 }
 
 export function PlaygroundItems(props: PlaygroundItemsProps) {
-  const content = createMemo(() => checked(props));
+  // With a playground and an output but no snapshot or items of its own, the playground's snapshot of that output.
+  // A memo compared by value: the tracked playground notifies at every change, and the items must not redraw for it.
+  const followed = createMemo(
+    (): OutputSnapshot | undefined => {
+      const pg = props.playground;
+      const id = props.output;
+      return props.snapshot === undefined && props.items === undefined && pg && id
+        ? pg.output(id)
+        : undefined;
+    },
+    { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  const snapshot = () => props.snapshot ?? followed();
+  const content = createMemo(() => checked(props, snapshot()));
   // A memo: the tracked playground notifies at every change, and a new read of the same registry must not redraw the items.
   const registry = createMemo((): CatalogView => props.playground?.registry ?? catalog(props.base));
   const language = useCatalog(registry, () => content().snapshot?.language ?? props.language);
   const live = createMemo(() => {
     const pg = props.playground;
-    const detail = props.snapshot;
+    // A followed output is the playground's own current one: live while it has run and is not stale.
+    if (props.snapshot === undefined && followed() !== undefined)
+      return !!pg && !props.readonly && pg.isLive(props.output as string);
+    const detail = snapshot();
     return !!pg && !props.readonly && !!detail && pg.isLive(detail);
   });
   createEffect(
