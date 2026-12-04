@@ -49,7 +49,11 @@ export const API: ElementApi[] = [
         "string",
         "Where the packages are served from; the default is beside the built element.",
       ),
-      m("scope", "string", "Playgrounds with one scope share one engine and its state."),
+      m(
+        "scope",
+        "string",
+        "Playgrounds share one engine (one loaded runtime and language server) only when their language, base and scope are equal; with no scope, all of a language's playgrounds on the page share it. A scope shares no definitions: every run is a fresh program that sees neither another run nor another playground's code. Give playgrounds whose authors do not trust each other different scopes (docs/plan.md D63).",
+      ),
       m("chrome", "string", "`none` is the editor alone, with no toolbar, tabs or outputs."),
       m(
         "tabs",

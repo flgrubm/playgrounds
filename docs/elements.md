@@ -20,7 +20,7 @@ An editor for one language with a toolbar and its outputs. Its children are temp
 |---|---|
 | `language` : `string` | The language package: a name from the package index, or an alias. |
 | `base` : `string` | Where the packages are served from; the default is beside the built element. |
-| `scope` : `string` | Playgrounds with one scope share one engine and its state. |
+| `scope` : `string` | Playgrounds share one engine (one loaded runtime and language server) only when their language, base and scope are equal; with no scope, all of a language's playgrounds on the page share it. A scope shares no definitions: every run is a fresh program that sees neither another run nor another playground's code. Give playgrounds whose authors do not trust each other different scopes (docs/plan.md D63). |
 | `chrome` : `string` | `none` is the editor alone, with no toolbar, tabs or outputs. |
 | `tabs` : `string` | The outputs the tabs show: ids separated by spaces, `all` (default) or `none`. |
 | `live` : `string` | Which outputs follow the code: `shown` (default), `all`, `none`, or ids. |

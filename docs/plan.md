@@ -2841,6 +2841,14 @@ of its language, and write it where its author can read it.
   toplevel about a second, GHC three, Pyodide more), and the language server would still see
   every document. A scope is the boundary that holds for both; a host that wants a fresh
   engine per text gives each text its own scope.
+- **What a scope shares, said in the docs** (2026-12-04): a reader took cells with one `scope`
+  to share state between runs. They share the engine: the loaded runtime, the workers and the
+  language server, which sees every document of the scope. They share no definitions: each run
+  is a fresh program (protocol §5, "Fresh state"), so it sees neither an earlier run nor another
+  playground's code. What code leaves in the workers themselves (the threat above) is shared.
+  Playgrounds with no `scope` already share one engine per language and base; `scope` only
+  separates. `docs/elements.md` (from `api.ts`) and the README say so. State shared between
+  cells is a site's to build (a prelude or setup, D49).
 
 ### D64. Change outputs: errors and cheap runs (2026-12-03)
 Asked for by a host that shows each playground's outputs as tabs: it reruns the outputs that

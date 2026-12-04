@@ -115,10 +115,13 @@ event); `el.insertText(text)` and `el.focus({ at: "end" })` type and focus as th
 would, waiting for the editor (`state.editor` is `ready`); `--pg-tooltip-bg`, `-fg`, `-border`,
 `-font` and `-radius` style its tooltips (D66).
 
-Playgrounds of one language share an engine, which runs all their code and keeps what it
-leaves: give playgrounds whose authors do not trust each other different `scope` attributes
-(any string), and each scope gets an engine of its own (docs/plan.md D63). An engine ends 30 s
-after its last playground leaves the page.
+Playgrounds of one language share an engine: one download and start of the runtime and one
+language server, which sees every document and runs every playground's code in the same
+workers. A run is still a fresh program, so definitions do not carry from one run or playground
+to another; what code leaves in the workers themselves (a changed prototype, a global) does.
+Give playgrounds whose authors do not trust each other different `scope` attributes (any
+string), and each scope gets an engine of its own (docs/plan.md D63). An engine ends 30 s after
+its last playground leaves the page.
 
 It fits any width down to 320 px and is sized for touch. Add `keymap="vim"` for Vim's key
 bindings, `readonly`, `label` (the editor's accessible name), `start="edit"` or

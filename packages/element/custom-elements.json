@@ -35,7 +35,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Playgrounds with one scope share one engine and its state."
+              "description": "Playgrounds share one engine (one loaded runtime and language server) only when their language, base and scope are equal; with no scope, all of a language's playgrounds on the page share it. A scope shares no definitions: every run is a fresh program that sees neither another run nor another playground's code. Give playgrounds whose authors do not trust each other different scopes (docs/plan.md D63)."
             },
             {
               "name": "chrome",
