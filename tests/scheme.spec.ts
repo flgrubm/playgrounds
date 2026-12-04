@@ -1,18 +1,5 @@
-/**
- * The Scheme package in real browsers (docs/plan.md D48): activated through the
- * harness behind the page's strict policy, it runs a program on Chibi-Scheme
- * (built to WebAssembly) and prints each top-level value, reports an error as
- * status `error` at its form, expands a macro at a position, answers hover for
- * a standard procedure, and underlines an unbalanced parenthesis and an unbound
- * name in the editor.
- *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. Without it the test is skipped.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
 const URI = "playground:///scheme/main.scm";
@@ -34,7 +21,7 @@ const PROGRAM = [
 ].join("\n");
 
 test.skip(
-  !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "scheme", "manifest.json")),
+  !hasPackage("scheme"),
   "the Scheme package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 

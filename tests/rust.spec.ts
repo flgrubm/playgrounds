@@ -1,17 +1,5 @@
-/**
- * The Rust package in real browsers (docs/plan.md D31): rust-analyzer built to
- * WebAssembly, over the standard library's sources. Activated through the
- * harness behind the page's strict policy, it underlines a type error, answers
- * hover for a standard library type and expands a macro at a position. There
- * is no Run.
- *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. Without it the test is skipped.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
 const URI = "playground:///rust/main.rs";
@@ -33,7 +21,7 @@ const PROGRAM = [
 ].join("\n");
 
 test.skip(
-  !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "rust", "manifest.json")),
+  !hasPackage("rust"),
   "the Rust package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 

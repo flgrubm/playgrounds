@@ -1,18 +1,5 @@
-/**
- * The TypeScript package in real browsers (docs/plan.md D27): activated
- * through the harness behind the page's strict policy, it runs a program
- * (TypeScript's `transpileModule`, then an import of a blob: URL), reports an
- * uncaught exception as status `error`, shows the transpiled JavaScript,
- * answers hover from the language service and underlines a type error in the
- * editor.
- *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. Without it the test is skipped.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
 const URI = "playground:///typescript/main.ts";
@@ -25,9 +12,7 @@ const PROGRAM = [
 ].join("\n");
 
 test.skip(
-  !existsSync(
-    join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "typescript", "manifest.json"),
-  ),
+  !hasPackage("typescript"),
   "the TypeScript package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 

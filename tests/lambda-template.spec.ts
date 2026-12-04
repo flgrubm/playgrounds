@@ -6,17 +6,15 @@
  * Needs the built packages: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
  * `e2e` check sets. Without one, its test is skipped.
  */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 
 const CODE = "id = \\x. x;\ntwo = \\f. \\x. f (f x);\ntwo id";
 
 for (const id of ["lambda-template", "lambda-template-rust"]) {
   test(`${id}: streams steps, reaches the normal form, and draws a graph`, async ({ page }) => {
     test.skip(
-      !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", id, "manifest.json")),
+      !hasPackage(id),
       `the ${id} package is not in the e2e directory (PLAYGROUND_PACKAGES)`,
     );
     const uri = `playground:///${id}/main.lam`;

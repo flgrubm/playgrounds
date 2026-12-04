@@ -1,18 +1,5 @@
-/**
- * The Gleam package in real browsers (docs/plan.md D44): Gleam's compiler
- * built to WebAssembly, activated through the harness behind the page's strict
- * policy. It runs a program (compiled to JavaScript and imported from a blob:
- * URL), reports a panic as status `error`, shows the generated JavaScript and
- * Erlang, answers hover with the type and documentation of a library function,
- * and underlines a type error in the editor.
- *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. Without it the test is skipped.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
 const URI = "playground:///gleam/main.gleam";
@@ -29,7 +16,7 @@ const PROGRAM = [
 ].join("\n");
 
 test.skip(
-  !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "gleam", "manifest.json")),
+  !hasPackage("gleam"),
   "the Gleam package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 

@@ -1,24 +1,12 @@
-/**
- * The Effekt package in real browsers (docs/plan.md D24): activated through the
- * harness behind the page's strict policy, it runs a program (Effekt's compiler,
- * built for JavaScript, compiles it to JavaScript, which runs from blob: URLs),
- * answers hover from its language server (the same compiler in a worker of its
- * own), and shows the server's diagnostic in the editor.
- *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. Without it the test is skipped.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
 const URI = "playground:///effekt/main.effekt";
 const PROGRAM = 'def main() = {\n  println("Hello from Effekt")\n}\n';
 
 test.skip(
-  !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "effekt", "manifest.json")),
+  !hasPackage("effekt"),
   "the Effekt package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 

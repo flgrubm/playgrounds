@@ -1,16 +1,4 @@
-/**
- * The Rocq package in real browsers (docs/plan.md D29): activated through the
- * harness behind the page's strict policy, it checks a document (coq-lsp's
- * WebAssembly build, which needs no SharedArrayBuffer here), prints the
- * messages of its commands, reports a failing proof as status `error`, answers
- * hover, and shows the server's diagnostic in the editor.
- *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. Without it the test is skipped.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 import { expect, test } from "@playwright/test";
 
 const SITE = FULL;
@@ -18,7 +6,7 @@ const URI = "playground:///rocq/main.v";
 const PROGRAM = "Definition double (n : nat) : nat := n + n.\n\nCompute double 21.\n";
 
 test.skip(
-  !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "rocq", "manifest.json")),
+  !hasPackage("rocq"),
   "the Rocq package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 

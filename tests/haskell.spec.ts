@@ -1,17 +1,4 @@
-/**
- * The Haskell package in real browsers (docs/plan.md D26): activated through
- * the harness behind the page's strict policy, it starts GHC (the GHC API
- * compiled to WebAssembly, linked in the worker with `new Function`, so under
- * the `eval` policy), runs a program in GHC's bytecode interpreter, and
- * shows GHC's diagnostic for a type error under the text.
- *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. Without it the test is skipped. GHC takes seconds to
- * start and 255 MB of memory, so the timeouts are long.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 import { expect, test } from "@playwright/test";
 
 const SITE = FULL;
@@ -19,7 +6,7 @@ const URI = "playground:///haskell/main.hs";
 const PROGRAM = 'main :: IO ()\nmain = putStrLn "Hello from GHC"\n';
 
 test.skip(
-  !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "haskell", "manifest.json")),
+  !hasPackage("haskell"),
   "the Haskell package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 

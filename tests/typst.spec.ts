@@ -1,16 +1,5 @@
-/**
- * The Typst package in real browsers (docs/plan.md D47): Typst's compiler built to
- * WebAssembly. Activated through the harness behind the page's strict policy, it draws a
- * document as SVG pages with text in them, underlines an error, answers hover from
- * Typst's IDE library, completes a name, and lists the headings.
- *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the `e2e` check
- * sets. Without it the test is skipped.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
 const URI = "playground:///typst/main.typ";
@@ -24,7 +13,7 @@ const DOCUMENT = [
 ].join("\n");
 
 test.skip(
-  !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "typst", "manifest.json")),
+  !hasPackage("typst"),
   "the Typst package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 

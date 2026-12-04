@@ -1,17 +1,5 @@
-/**
- * The JavaScript package in real browsers (docs/plan.md D27): activated
- * through the harness behind the page's strict policy, it runs a program
- * (an import of a blob: URL), reports an uncaught exception as status
- * `error`, answers hover from TypeScript's language service and underlines a
- * syntax error in the editor (JavaScript is not type-checked).
- *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. Without it the test is skipped.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
 const URI = "playground:///javascript/main.js";
@@ -24,9 +12,7 @@ const PROGRAM = [
 ].join("\n");
 
 test.skip(
-  !existsSync(
-    join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "javascript", "manifest.json"),
-  ),
+  !hasPackage("javascript"),
   "the JavaScript package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 

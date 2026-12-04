@@ -1,66 +1,63 @@
 /**
- * The e2e tests' static server: serves a directory, logs every request,
- * and sends the headers of one of two modes:
+ * The e2e tests' static server: serves a directory with `playgrounds/serve`
+ * (docs/plan.md D68) and logs every request. A playgrounds directory gets
+ * the header rules of its `headers.json`; the host's own headers come from
+ * the mode:
  *
- *   full   the page's strict CSP, and each frame document's own policy with
- *          `frame-ancestors 'self'` and `sandbox`, plus `X-Frame-Options:
- *          DENY` everywhere, as a host that adds it to every path would
- *          (docs/plan.md D18)
+ *   full   the page's strict CSP on every path, and `X-Frame-Options: DENY`,
+ *          as a host that adds it to every path would (D18): each frame
+ *          document's own policy replaces the CSP, and `frame-ancestors 'self'`
+ *          overrides the rest
  *   none   no headers at all: the frame must still be contained (D6)
- *
  *   site   a built site with its own policy in a meta element: no page CSP
- *          header, and the frame documents' headers under `base`
+ *          header
+ *
+ * The directory at `base` (default `/`) is the playgrounds directory; one at
+ * `chat/playgrounds/` (a nested base, precompressed) is served too when there.
  *
  * `GET /__requests` returns the log and clears it, so a test can assert what
  * the sandbox fetched (nothing).
  *
  *   node tests/server.ts <dir> <port> <full|none|site> [base]
  */
-import { readFile, stat } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { createServer } from "node:http";
-import { extname, join, normalize } from "node:path";
+import { join } from "node:path";
+import { serveDirectory, toNodeHandler } from "../packages/serve/index.ts";
 
 const [dir = ".", portText = "4310", mode = "full", base = "/"] = process.argv.slice(2);
-const frames = JSON.parse(await readFile(join(dir, base, "frames.json"), "utf8")) as Record<
-  string,
-  { path: string; header: string }
->;
-
-const TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript",
-  ".mjs": "text/javascript",
-  ".json": "application/json",
-  ".wasm": "application/wasm",
-  ".txt": "text/plain",
-  ".css": "text/css",
-  ".svg": "image/svg+xml",
-};
+const NESTED = "/chat/playgrounds/";
 
 const PAGE_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-function headersFor(path: string): Record<string, string> {
-  if (mode === "none") return {};
-  // A frame document under `base`, or under a nested playgrounds directory.
-  const frame = Object.values(frames).find(
-    (f) => `${base}${f.path}` === path || path.endsWith(`/playgrounds/${f.path}`),
-  );
-  const common = {
-    "X-Frame-Options": "DENY",
-    "X-Content-Type-Options": "nosniff",
-    "Cross-Origin-Resource-Policy": "same-origin",
-    "Cross-Origin-Opener-Policy": "same-origin",
-    "Referrer-Policy": "strict-origin-when-cross-origin",
-  };
-  if (frame)
-    return { ...common, "Content-Security-Policy": `${frame.header}; frame-ancestors 'self'` };
-  if (mode === "site") return common;
-  return { ...common, "Content-Security-Policy": PAGE_CSP };
-}
+const common = {
+  "X-Frame-Options": "DENY",
+  "X-Content-Type-Options": "nosniff",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+};
+const siteHeaders = (): Record<string, string> =>
+  mode === "none"
+    ? {}
+    : mode === "site"
+      ? common
+      : { ...common, "Content-Security-Policy": PAGE_CSP };
+
+const options = {
+  ...(mode === "none" ? { headers: false as const } : { siteHeaders }),
+};
+const handlers = [
+  ...(existsSync(join(dir, NESTED, "index.json"))
+    ? [serveDirectory(join(dir, NESTED), { ...options, base: NESTED, precompressed: true })]
+    : []),
+  ...(base === "/" ? [] : [serveDirectory(join(dir, base), { ...options, base })]),
+  serveDirectory(dir, { ...options, base: "/" }),
+].map(toNodeHandler);
 
 let log: string[] = [];
-createServer(async (request, response) => {
+createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://localhost");
   if (url.pathname === "/__requests") {
     response.writeHead(200, { "Content-Type": "application/json" });
@@ -69,20 +66,16 @@ createServer(async (request, response) => {
     return;
   }
   log.push(`${request.method} ${url.pathname}`);
-  const path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, "");
-  const file = join(dir, path.endsWith("/") ? `${path}index.html` : path);
-  try {
-    if (!(await stat(file)).isFile()) throw new Error("not a file");
-    const body = await readFile(file);
-    response.writeHead(200, {
-      "Content-Type": TYPES[extname(file)] ?? "application/octet-stream",
-      ...headersFor(url.pathname),
-    });
-    response.end(body);
-  } catch {
-    response.writeHead(404, headersFor(url.pathname));
-    response.end("not found");
-  }
+  const next = (i: number) => {
+    const handler = handlers[i];
+    if (!handler) {
+      response.writeHead(404, mode === "none" ? {} : siteHeaders());
+      response.end("not found");
+      return;
+    }
+    handler(request, response, () => next(i + 1));
+  };
+  next(0);
 }).listen(Number(portText), "127.0.0.1", () =>
   console.log(`serving ${dir} on http://127.0.0.1:${portText} (${mode} headers)`),
 );

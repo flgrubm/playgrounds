@@ -1,18 +1,5 @@
-/**
- * The Python package in real browsers (docs/plan.md D28): activated through the
- * harness behind the page's strict policy, it runs a program on Pyodide
- * (CPython 3.14 on WebAssembly, imported by a classic worker from the
- * package's own files), reports an exception as status `error` with its
- * traceback, answers hover from ty (Astral's type checker, built to
- * WebAssembly) and underlines a type error in the editor.
- *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. Without it the test is skipped.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
 const URI = "playground:///python/main.py";
@@ -29,7 +16,7 @@ const PROGRAM = [
 ].join("\n");
 
 test.skip(
-  !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "python", "manifest.json")),
+  !hasPackage("python"),
   "the Python package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 

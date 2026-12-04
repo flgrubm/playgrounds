@@ -1,16 +1,4 @@
-/**
- * The Koka package in real browsers (docs/plan.md D7): activated through the
- * harness behind the page's strict policy, it runs a program (Koka's compiler,
- * built for WebAssembly, compiles it to JavaScript, which runs from blob:
- * URLs), answers hover from its language server (the reactor build, with no
- * SharedArrayBuffer), and shows the server's diagnostic in the editor.
- *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. Without it the test is skipped.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 import { expect, test } from "@playwright/test";
 
 const SITE = FULL;
@@ -18,7 +6,7 @@ const URI = "playground:///koka/main.kk";
 const PROGRAM = 'fun fst-lens(x : int) : int\n  x\n\nfun main()\n  println("Hello from Koka")\n';
 
 test.skip(
-  !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "koka", "manifest.json")),
+  !hasPackage("koka"),
   "the Koka package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 

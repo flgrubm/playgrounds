@@ -1,15 +1,4 @@
-/**
- * The Agda package in real browsers (docs/plan.md D30): activated through the
- * harness behind the page's strict policy, it type-checks a module (Agda 2.8.0,
- * built for WebAssembly, one run per request: no SharedArrayBuffer), answers
- * hover from its language worker, and shows Agda's diagnostic in the editor.
- *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. Without it the test is skipped.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 import { expect, test } from "@playwright/test";
 
 const SITE = FULL;
@@ -17,7 +6,7 @@ const URI = "playground:///agda/Main.agda";
 const PROGRAM = "module Main where\n\ndata N : Set where\n  z : N\n  s : N → N\n";
 
 test.skip(
-  !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "agda", "manifest.json")),
+  !hasPackage("agda"),
   "the Agda package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 

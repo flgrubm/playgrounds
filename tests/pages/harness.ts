@@ -16,17 +16,23 @@ import {
   formatIssues,
   type Item,
   manifestSchema,
+  type Policy,
   validate,
 } from "../../packages/protocol/index.ts";
 
-type Frames = Record<"wasm" | "eval", { path: string }>;
+/** `index.json`: what the registry reads (packages/protocol/directory.ts). */
+interface Index {
+  packages: { id: string; path: string }[];
+  frames: Record<Policy, string>;
+  blobs: string;
+}
 
 const engines = new Map<string, { engine: Engine; client: Client }>();
 const editors = new Map<string, Editor>();
 const languageClients = new Map<string, ReturnType<typeof languageClient>>();
 /** What the page sent each engine, by method: for tests. */
 const trace: string[] = [];
-let frames: Frames | undefined;
+let index: Index | undefined;
 
 /**
  * Loads a package's engine. `jsFallback` makes every probe fail, as in a
@@ -36,12 +42,16 @@ let frames: Frames | undefined;
  * probes but cannot compile the module: the engine must fall back at start.
  */
 async function load(id: string, options: { jsFallback?: boolean; brokenWasm?: boolean } = {}) {
-  frames ??= (await (await fetch("/frames.json")).json()) as Frames;
-  const base = new URL(`/packages/${id}/`, location.href);
+  index ??= (await (await fetch("/index.json")).json()) as Index;
+  const found = index;
+  const entry = found.packages.find((p) => p.id === id);
+  if (!entry) throw new Error(`${id} is not in index.json`);
+  const base = packageBase(id);
+  const blobs = new URL(found.blobs, new URL("/index.json", location.href));
   const raw: unknown = await (await fetch(new URL("manifest.json", base))).json();
   const result = validate(manifestSchema, raw);
   if (!result.ok) throw new Error(formatIssues(result.issues));
-  const known = frames;
+  const known = found.frames;
   const garbage = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 255]);
   if (options.brokenWasm) {
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", garbage));
@@ -54,13 +64,14 @@ async function load(id: string, options: { jsFallback?: boolean; brokenWasm?: bo
   const engine = new Engine({
     manifest: result.value,
     base,
+    blobs,
     ...(options.brokenWasm
       ? {
           fetch: async (url: URL) =>
             url.pathname.endsWith(".wasm") ? new Response(garbage) : fetch(url),
         }
       : {}),
-    launch: (policy) => openFrame(new URL(known[policy].path, location.href).href),
+    launch: (policy) => openFrame(new URL(known[policy], location.href).href),
     ...(options.jsFallback ? { missing: (probes: readonly string[]) => probes } : {}),
   });
   const client = new Client(engine.channel);
@@ -73,6 +84,13 @@ async function load(id: string, options: { jsFallback?: boolean; brokenWasm?: bo
   };
   engines.set(id, { engine, client });
   return engine.download;
+}
+
+/** The package's directory, once `index.json` is read. */
+function packageBase(id: string): URL {
+  const entry = index?.packages.find((p) => p.id === id);
+  if (!entry) throw new Error(`${id} is not loaded`);
+  return new URL(entry.path, new URL("/index.json", location.href));
 }
 
 function get(id: string) {
@@ -134,7 +152,7 @@ const harness = {
   async editor(id: string, uri: string, text: string) {
     const { engine } = get(id);
     const grammar = (await (
-      await fetch(new URL(engine.manifest.grammar.path, new URL(`/packages/${id}/`, location.href)))
+      await fetch(new URL(engine.manifest.grammar.path, packageBase(id)))
     ).json()) as Grammar;
     let client: ReturnType<typeof languageClient> | undefined;
     const host = document.createElement("div");

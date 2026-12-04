@@ -1,19 +1,5 @@
-/**
- * The Lua package in real browsers (docs/plan.md D45): activated through the
- * harness behind the page's strict policy, it runs a program on Lua 5.5 built
- * to WebAssembly (loaded by a classic worker from the package's own files,
- * using WebAssembly exception handling for Lua's errors), streams `print` and
- * `io.write`, reports an error as status `error` with its traceback and a
- * diagnostic, lists the bytecode, answers hover and completion for the
- * standard library, and underlines a syntax error in the editor.
- *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. Without it the test is skipped.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
 const URI = "playground:///lua/main.lua";
@@ -24,10 +10,7 @@ const PROGRAM = [
   "",
 ].join("\n");
 
-test.skip(
-  !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "lua", "manifest.json")),
-  "the Lua package is not in the e2e directory (PLAYGROUND_PACKAGES)",
-);
+test.skip(!hasPackage("lua"), "the Lua package is not in the e2e directory (PLAYGROUND_PACKAGES)");
 
 test("Lua runs a program, answers hover and completion, and shows a syntax error", async ({
   page,

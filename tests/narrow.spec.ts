@@ -6,15 +6,11 @@
  * square (WCAG 2.2, 2.5.8) and 44 px tall with a coarse pointer, and code
  * is 16 px there (smaller text makes iOS zoom in on focus).
  */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 
 test.skip(
-  !existsSync(
-    join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "lambda-template", "manifest.json"),
-  ),
+  !hasPackage("lambda-template"),
   "the λ-calculus template package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 test.use({ viewport: { width: 320, height: 640 } });

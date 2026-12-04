@@ -1,7 +1,8 @@
 /**
  * Builds what the e2e tests serve, into `.cache/e2e` (or the given
- * directory): the frame documents, the test packages (assembled with their
- * manifests), and the harness page with its bundled script.
+ * directory): a playgrounds directory at its root (`site.ts`: the frame
+ * documents, the element, the test packages and their blobs, `index.json`,
+ * `headers.json`), and the harness page with its bundled script.
  *
  * `chat/playgrounds/` is a second playgrounds directory, assembled by
  * `site.ts` under that nested base, precompressed, with the echo package
@@ -10,7 +11,7 @@
  *
  * Built language packages (from Nix, with their manifests) come from
  * `PLAYGROUND_PACKAGES`: a directory whose every subdirectory is a package,
- * served at /packages/<name>/. In the dev shell:
+ * listed in `index.json`. In the dev shell:
  *
  *   PLAYGROUND_PACKAGES=$(nix build .#e2e-packages --no-link --print-out-paths) e2e
  *
@@ -20,7 +21,8 @@
  * (one subdirectory each, named by id), copied beside the test packages.
  */
 import { execFileSync } from "node:child_process";
-import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "vite";
 import { assemble, type ManifestSource } from "../packages/build/assemble.ts";
@@ -34,7 +36,12 @@ const out = process.argv[2] ?? join(root, ".cache", "e2e");
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
-await buildFrames(out);
+// What the directory is assembled from: the frame documents, the element, each package.
+const parts = await mkdtemp(join(tmpdir(), "e2e-parts-"));
+const frames = join(parts, "frames");
+await buildFrames(frames);
+const element = join(parts, "element");
+await buildElement(element);
 
 const packages: Record<string, string> = {
   echo: join(root, "packages", "conformance", "fixtures", "echo"),
@@ -42,32 +49,28 @@ const packages: Record<string, string> = {
   checker: join(root, "tests", "packages", "checker"),
   links: join(root, "tests", "packages", "links"),
 };
-const index: { id: string; aliases: string[]; path: string }[] = [];
+const dirs: string[] = [];
 for (const [id, dir] of Object.entries(packages)) {
-  const target = join(out, "packages", id);
+  const target = join(parts, "packages", id);
   await cp(dir, target, { recursive: true });
   const source = JSON.parse(await readFile(join(target, "source.json"), "utf8")) as ManifestSource;
   await assemble(target, source);
-  index.push({ id, aliases: source.aliases, path: `packages/${id}/` });
+  dirs.push(target);
 }
 // Built language packages: each subdirectory of PLAYGROUND_PACKAGES is one,
 // named by its id (Nix's `e2e-packages'). Without it, their specs skip.
 const built = process.env["PLAYGROUND_PACKAGES"];
 if (built) {
   for (const id of await readdir(built)) {
-    const target = join(out, "packages", id);
+    const target = join(parts, "packages", id);
     await cp(join(built, id), target, { recursive: true, dereference: true });
     // Store files are read-only; a later prepare removes this directory.
     execFileSync("chmod", ["-R", "u+w", target]);
-    const manifest = JSON.parse(await readFile(join(target, "manifest.json"), "utf8")) as {
-      aliases: string[];
-    };
-    index.push({ id, aliases: manifest.aliases, path: `packages/${id}/` });
+    dirs.push(target);
   }
 }
-await writeFile(join(out, "index.json"), `${JSON.stringify({ packages: index }, null, 2)}\n`);
-
-await buildElement(join(out, "element"));
+// The directory at the root, as `lib.mkPlaygrounds pkgs { packages; }` builds it: no base.
+await assembleSite({ out, frames, element, packages: dirs });
 await writeFile(
   join(out, "element.html"),
   [
@@ -268,14 +271,14 @@ await writeFile(
   ].join("\n"),
 );
 
-// Under a nested base, as `lib.mkPlaygrounds { base; precompress = true; }` builds it.
+// Under a nested base, as `lib.mkPlaygrounds pkgs { base; precompress = true; }` builds it.
 const nested = "/chat/playgrounds/";
 await assembleSite({
   out: join(out, nested),
   base: nested,
-  frames: out,
-  element: join(out, "element"),
-  packages: [join(out, "packages", "echo")],
+  frames,
+  element,
+  packages: [join(parts, "packages", "echo")],
   precompress: true,
 });
 await writeFile(

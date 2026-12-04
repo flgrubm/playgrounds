@@ -58,9 +58,10 @@ for (const [mode, site] of Object.entries(SITES)) {
       const allowed = [
         /^GET \/$/,
         /^GET \/harness\.js$/,
-        /^GET \/frames\.json$/,
-        /^GET \/frame\/(wasm|eval)\.[0-9a-f]{12}\.html$/,
-        /^GET \/packages\/echo\/(manifest\.json|server\.js|data\/greeting\.txt)$/,
+        /^GET \/index\.json$/,
+        /^GET \/frame\/(wasm|eval|plain)\/[0-9a-f]{12}\.html$/,
+        /^GET \/packages\/echo\.[0-9a-f]{12}\/manifest\.json$/,
+        /^GET \/blobs\/[0-9a-f]{64}\.(js|txt)$/,
         /^GET \/favicon\.ico$/,
       ];
       for (const r of seen)
@@ -98,7 +99,7 @@ for (const [mode, site] of Object.entries(SITES)) {
       const seen = await requests(site);
       const fromSandbox = seen.filter(
         (r) =>
-          !/^GET \/(|harness\.js|frames\.json|favicon\.ico|frame\/.*|packages\/escape\/.*)$/.test(
+          !/^GET \/(|harness\.js|index\.json|favicon\.ico|frame\/.*|packages\/escape\..*|blobs\/[0-9a-f]{64}\.js)$/.test(
             r,
           ),
       );
@@ -134,13 +135,12 @@ test("a frame refused by its headers fails at once, saying why", async ({ page }
 });
 
 test("the frame document runs nothing when opened by itself", async ({ page }) => {
-  const frames = (await (await fetch(`${SITES["no headers"]}/frames.json`)).json()) as Record<
-    string,
-    { path: string }
-  >;
+  const { frames } = (await (await fetch(`${SITES["no headers"]}/index.json`)).json()) as {
+    frames: Record<string, string>;
+  };
   const said: unknown[] = [];
   await page.exposeFunction("record", (m: unknown) => said.push(m));
-  await page.goto(`${SITES["no headers"]}/${frames["eval"]?.path}`);
+  await page.goto(`${SITES["no headers"]}/${frames["eval"]}`);
   await page.evaluate(() => {
     const port = new MessageChannel();
     port.port1.onmessage = (e) =>

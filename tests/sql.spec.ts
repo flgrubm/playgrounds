@@ -1,18 +1,5 @@
-/**
- * The SQL package in real browsers (docs/plan.md D42): SQLite as WebAssembly
- * (sql.js), activated through the harness behind the page's strict policy. A
- * script runs and gives a table for its query and a line for its changes; a
- * statement SQLite rejects is underlined; hover shows a table's columns and
- * a column's declared type; the schema output lists the tables; typing offers
- * keywords and the tables the script created.
- *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. Without it the test is skipped.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
 const URI = "playground:///sql/main.sql";
@@ -23,10 +10,7 @@ const PROGRAM = [
   "",
 ].join("\n");
 
-test.skip(
-  !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "sql", "manifest.json")),
-  "the SQL package is not in the e2e directory (PLAYGROUND_PACKAGES)",
-);
+test.skip(!hasPackage("sql"), "the SQL package is not in the e2e directory (PLAYGROUND_PACKAGES)");
 
 test("SQL runs a script, shows an error, answers hover and completion, and lists the schema", async ({
   page,

@@ -1,20 +1,7 @@
-/**
- * The logic packages on deduxit (docs/plan.md D37) in real browsers: each of
- * the five runs a cell behind the page's strict policy and answers with its
- * verdict and its evidence; a `% fragment:` pragma changes the verdict; a
- * proof is built step by step through `playground/action`; a syntax error is
- * underlined in the editor; hover answers.
- *
- * Needs the built packages: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. A test without its package is skipped.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 
-const have = (id: string) =>
-  existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", id, "manifest.json"));
+const have = (id: string) => hasPackage(id);
 
 interface Item {
   kind: string;

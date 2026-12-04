@@ -46,8 +46,13 @@ async function open(page: Page, site: string) {
 for (const [mode, site] of Object.entries(SITES)) {
   test.describe(mode, () => {
     test.beforeAll(async () => {
-      const found = await fetch(`${site}/packages/oxcaml/manifest.json`);
-      test.skip(!found.ok, "the OxCaml package is not built in");
+      const index = (await (await fetch(`${site}/index.json`)).json()) as {
+        packages: { id: string }[];
+      };
+      test.skip(
+        !index.packages.some((p) => p.id === "oxcaml"),
+        "the OxCaml package is not built in",
+      );
     });
 
     test("WebAssembly: the editor colours modes and underlines a mode error, and a program runs", async ({

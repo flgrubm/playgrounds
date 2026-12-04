@@ -52,8 +52,10 @@ async function open(page: Page, site: string) {
 for (const [mode, site] of Object.entries(SITES)) {
   test.describe(mode, () => {
     test.beforeAll(async () => {
-      const found = await fetch(`${site}/packages/ocaml/manifest.json`);
-      test.skip(!found.ok, "the OCaml package is not built in");
+      const index = (await (await fetch(`${site}/index.json`)).json()) as {
+        packages: { id: string }[];
+      };
+      test.skip(!index.packages.some((p) => p.id === "ocaml"), "the OCaml package is not built in");
     });
 
     test("WebAssembly: the editor shows a type error, and a program runs", async ({ page }) => {

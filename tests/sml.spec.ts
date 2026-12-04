@@ -1,19 +1,5 @@
-/**
- * The Standard ML package in real browsers (docs/plan.md D46): activated
- * through the harness behind the page's strict policy, it runs a program
- * (SOSML, in plain JavaScript, so the frame needs no eval), prints each
- * declaration's bindings as a toplevel does, reports an uncaught exception
- * as status `error`, lists the types of a program, answers hover and
- * completion from SOSML's environment and underlines a type error in the
- * editor.
- *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. Without it the test is skipped.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
 const URI = "playground:///sml/main.sml";
@@ -25,7 +11,7 @@ const PROGRAM = [
 ].join("\n");
 
 test.skip(
-  !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "sml", "manifest.json")),
+  !hasPackage("sml"),
   "the Standard ML package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 

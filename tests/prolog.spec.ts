@@ -1,19 +1,5 @@
-/**
- * The Prolog package in real browsers (docs/plan.md D43): activated through the
- * harness behind the page's strict policy, it consults a program in SWI-Prolog
- * (WebAssembly, loaded by a classic worker from the package's own files),
- * answers each `?- Goal.` of the document as a table with a row per answer,
- * reports a failed load as status `error`, answers hover for the program's
- * predicates and the built-ins, completes names, and underlines a singleton
- * variable in the editor.
- *
- * Needs the built package: PLAYGROUND_PACKAGES (tests/prepare.ts), which the
- * `e2e` check sets. Without it the test is skipped.
- */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
 const URI = "playground:///prolog/main.pl";
@@ -31,7 +17,7 @@ const PROGRAM = [
 ].join("\n");
 
 test.skip(
-  !existsSync(join(process.env["E2E_DIR"] ?? ".cache/e2e", "packages", "prolog", "manifest.json")),
+  !hasPackage("prolog"),
   "the Prolog package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
