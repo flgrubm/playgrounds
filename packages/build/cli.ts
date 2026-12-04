@@ -14,10 +14,13 @@
  *       (`--secret-file <file>`: its ticket secret, hex); `--engines <dir>`
  *       starts a remote of its own on loopback over a directory of engines
  *       (`playgrounds engines`) and runs them through it (docs/plan.md D71).
- *   playgrounds engines <package-dir> <engines-dir> [--node <path>] [--cli <path>]
+ *   playgrounds engines <package-dir> <engines-dir> [--node <path>] [--cli <path>] [--closure <file>]
  *       Writes `<engines-dir>/<id>.<build>/`: the package and its `remote.json`,
  *       what a remote serves. A hosted worker runs `worker world` through
- *       `--node` and `--cli` (default: this process's).
+ *       `--node` and `--cli` (default: this process's); `--cli` may be
+ *       packages/conformance/world-cli.ts, which holds the world alone. A jail
+ *       binds `--closure`, a file of store paths one to a line (what
+ *       `closureInfo` writes), read-only.
  *   playgrounds worker world <package-dir> <worker>
  *       The worker's browser variant under Node, JSON-RPC with LSP framing on
  *       stdin and stdout: what a remote starts for a hosted worker.
@@ -33,15 +36,20 @@
  *       serves it (packages/build/verify.ts).
  *   playgrounds serve [<dir>] [--base <base>] [--port <n>] [--html-handling none|cloudflare]
  *                     [--precompressed] [--engines <dir>… [--origin <origin>…]
- *                     [--listen <host:port>] --sandbox unsafe-process [--secret-file <file>]]
+ *                     [--listen <host:port>] --sandbox bubblewrap|unsafe-process [--seccomp <file>]
+ *                     [--bwrap <path>] [--cgroup <dir>] [--trusted-proxy <cidr>…]
+ *                     [--public-url <url>] [--limits-file <file>] [--secret-file <file>]]
  *       Serves a playgrounds directory with its headers (packages/serve).
  *       `--engines` also runs the engine server of packages/remote, over
  *       directories of engines (`playgrounds engines`), on the same port: the
  *       wire upgrades and `GET /info` are its, everything else is the
- *       directory's. With no `<dir>` it is the engine server alone. The only
- *       sandbox built is `unsafe-process`, so `--listen` (default
- *       `127.0.0.1:<--port>`) must be loopback. The ticket secret is made at
- *       start and printed once as `secret <hex>`, or read from `--secret-file`.
+ *       directory's. With no `<dir>` it is the engine server alone.
+ *       `--sandbox bubblewrap` is the jail (docs/remote.md): it needs `--seccomp`
+ *       and a delegated cgroup, and listens wherever `--listen` says (default
+ *       `127.0.0.1:<--port>`). `unsafe-process` contains nothing: loopback only,
+ *       and the ticket secret is made at start and printed once as
+ *       `secret <hex>`. `--secret-file` reads a secret (hex) and makes tickets
+ *       required.
  *       packages/remote is AGPL-3.0-or-later and not in the npm package.
  *   playgrounds compose <package-dir> (--code <file> [--setup <file>] [--prelude <file>]
  *                                      | --exercise <dir> [--part template|solution]) [--json]
@@ -84,14 +92,15 @@ export interface Io {
 
 const USAGE = `usage: playgrounds <command> …
   check <package-dir> [options.json] [--update <examples-dir>] [--remote <url> [--secret-file <file>] | --engines <dir>]
-  engines <package-dir> <engines-dir> [--node <path>] [--cli <path>]
+  engines <package-dir> <engines-dir> [--node <path>] [--cli <path>] [--closure <file>]
   worker world <package-dir> <worker>
   exercises <package-dir> <dir> [--output <id>] [--mode tests|gaps]
   precompute <site-dir> <playgrounds-dir>
   headers <dir> --base <base> --for cloudflare|netlify|nginx|caddy [--frame-ancestors <sources>] [--x-frame-options keep|detach]
   verify <site-dir> --base <base> [--host cloudflare|netlify|nginx|caddy] [--frame-ancestors <sources>] [--x-frame-options keep|detach]
   serve [<dir>] [--base <base>] [--port <n>] [--html-handling none|cloudflare] [--precompressed]
-        [--engines <dir>… [--origin <origin>…] [--listen <host:port>] --sandbox unsafe-process [--secret-file <file>]]
+        [--engines <dir>… [--origin <origin>…] [--listen <host:port>] --sandbox bubblewrap|unsafe-process
+         [--seccomp <file>] [--bwrap <path>] [--cgroup <dir>] [--trusted-proxy <cidr>…] [--public-url <url>] [--limits-file <file>] [--secret-file <file>]]
   compose <package-dir> (--code <file> [--setup <file>] [--prelude <file>] | --exercise <dir> [--part template|solution]) [--json]
 
 --engines of serve runs the engine server of packages/remote beside <dir> (or alone, with no <dir>). It
@@ -121,10 +130,19 @@ interface RemoteModule {
     host: string;
     port: number;
     token?: { secret: Uint8Array; required: boolean };
+    trustedProxies?: string[];
+    publicUrl?: string;
+    limits?: unknown;
     fallback?: (request: IncomingMessage, response: ServerResponse) => void;
     log(event: unknown): void;
   }): Promise<Listening>;
-  unsafeProcess(): unknown;
+  sandboxFromFlags(flags: {
+    sandbox: string | undefined;
+    seccomp: string | undefined;
+    bwrap: string | undefined;
+    cgroup: string | undefined;
+  }): unknown;
+  readLimits(file: string): Promise<unknown>;
   isLoopbackHost(host: string): boolean;
 }
 
@@ -251,13 +269,24 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
         const { positionals, values } = parseArgs({
           args: rest,
           allowPositionals: true,
-          options: { node: { type: "string" }, cli: { type: "string" } },
+          options: {
+            node: { type: "string" },
+            cli: { type: "string" },
+            closure: { type: "string" },
+          },
         });
         const [dir, engines] = positionals;
         if (!dir || !engines)
           return usage("engines needs a package directory and an engines directory");
         const made = await writeEngine(dir, engines, {
           hosted: [values.node ?? process.execPath, values.cli ?? fileURLToPath(import.meta.url)],
+          ...(values.closure
+            ? {
+                closure: (await readFile(values.closure, "utf8"))
+                  .split("\n")
+                  .filter((l) => l !== ""),
+              }
+            : {}),
         });
         io.out(`${made.dir}`);
         return 0;
@@ -353,6 +382,12 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
             origin: { type: "string", multiple: true },
             listen: { type: "string" },
             sandbox: { type: "string" },
+            seccomp: { type: "string" },
+            bwrap: { type: "string" },
+            cgroup: { type: "string" },
+            "trusted-proxy": { type: "string", multiple: true },
+            "limits-file": { type: "string" },
+            "public-url": { type: "string" },
             "secret-file": { type: "string" },
           },
         });
@@ -372,7 +407,18 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
             )
           : undefined;
         if (engines.length === 0) {
-          for (const flag of ["origin", "listen", "sandbox", "secret-file"] as const)
+          for (const flag of [
+            "origin",
+            "listen",
+            "sandbox",
+            "seccomp",
+            "bwrap",
+            "cgroup",
+            "trusted-proxy",
+            "limits-file",
+            "public-url",
+            "secret-file",
+          ] as const)
             if (values[flag] !== undefined) return usage(`--${flag} needs --engines`);
           const server = createServer((request, response) => handler?.(request, response));
           const port = Number(values.port ?? 8080);
@@ -381,9 +427,9 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
           return 0;
         }
         // The engine server (D71): `--listen` is the address of the whole server.
-        if (values.sandbox !== "unsafe-process")
+        if (values.sandbox !== "unsafe-process" && values.sandbox !== "bubblewrap")
           return usage(
-            "--engines needs --sandbox unsafe-process: no jail is built yet, and that sandbox contains nothing",
+            "--engines needs --sandbox bubblewrap (the jail, with --seccomp) or unsafe-process (a plain process, loopback only)",
           );
         if (values.listen !== undefined && values.port !== undefined)
           return usage("--listen and --port exclude each other");
@@ -391,7 +437,7 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
         if (!at) return usage("--listen takes <host>:<port>");
         const host = (at[1] as string).replace(/^\[(.*)\]$/, "$1");
         const remote = await loadRemote("--engines");
-        if (!remote.isLoopbackHost(host))
+        if (values.sandbox === "unsafe-process" && !remote.isLoopbackHost(host))
           return usage(
             `--sandbox unsafe-process listens on loopback only, not on ${host}: it contains nothing`,
           );
@@ -403,10 +449,20 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
         const listening = await remote.listen({
           engines,
           origins: values.origin ?? [],
-          sandbox: remote.unsafeProcess(),
+          sandbox: remote.sandboxFromFlags({
+            sandbox: values.sandbox,
+            seccomp: values.seccomp,
+            bwrap: values.bwrap,
+            cgroup: values.cgroup,
+          }),
           host,
           port: Number(at[2]),
           ...(secret ? { token: { secret, required: true } } : {}),
+          ...(values["public-url"] ? { publicUrl: values["public-url"] } : {}),
+          ...(values["trusted-proxy"] ? { trustedProxies: values["trusted-proxy"] } : {}),
+          ...(values["limits-file"]
+            ? { limits: await remote.readLimits(values["limits-file"]) }
+            : {}),
           ...(handler ? { fallback: handler } : {}),
           log: (event) => console.error(JSON.stringify(event)),
         });

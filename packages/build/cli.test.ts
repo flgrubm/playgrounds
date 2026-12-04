@@ -85,7 +85,7 @@ describe("the playgrounds command", () => {
     };
     expect(await refused()).toContain("serve needs a directory or --engines");
     expect(await refused("dir", "--origin", "https://a.example")).toContain("needs --engines");
-    expect(await refused("--engines", "e")).toContain("--sandbox unsafe-process");
+    expect(await refused("--engines", "e")).toContain("--sandbox bubblewrap");
     expect(
       await refused("--engines", "e", "--sandbox", "unsafe-process", "--listen", "0.0.0.0:8080"),
     ).toContain("loopback only");
@@ -104,6 +104,25 @@ describe("the playgrounds command", () => {
         "2",
       ),
     ).toContain("exclude each other");
+  });
+
+  it("lets the jail listen beyond loopback, and wants its filter", async () => {
+    const c = capture();
+    const saved = process.env["PLAYGROUNDS_SECCOMP"];
+    delete process.env["PLAYGROUNDS_SECCOMP"];
+    try {
+      const engines = await mkdtemp(join(tmpdir(), "engines-"));
+      expect(
+        await run(
+          ["serve", "--engines", engines, "--sandbox", "bubblewrap", "--listen", "0.0.0.0:0"],
+          c.io,
+        ),
+      ).toBe(1);
+    } finally {
+      if (saved !== undefined) process.env["PLAYGROUNDS_SECCOMP"] = saved;
+    }
+    expect(c.err.join("")).toContain("needs the seccomp filter");
+    expect(c.err.join("")).not.toContain("loopback");
   });
 
   it("renders headers for a base and a host, with the options", async () => {
