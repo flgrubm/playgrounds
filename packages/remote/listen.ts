@@ -16,6 +16,11 @@ import { isLoopbackHost } from "./address.ts";
 import { type Remote, type RemoteOptions, serveEngines } from "./server.ts";
 
 export interface ListenOptions extends Omit<RemoteOptions, "audience"> {
+  /**
+   * The URL readers reach this remote at (`wss://run.example.org/`), when a
+   * proxy stands in front: a ticket's audience. Default: the listen address.
+   */
+  publicUrl?: string;
   /** The address to listen on (default `127.0.0.1`). */
   host?: string;
   /** The port (default 0: one the system picks). */
@@ -37,7 +42,7 @@ export interface Listening {
 
 export async function listen(options: ListenOptions): Promise<Listening> {
   const host = options.host ?? "127.0.0.1";
-  const { sandbox, fallback, ...remoteOptions } = options;
+  const { sandbox, fallback, publicUrl, ...remoteOptions } = options;
   if (sandbox.unsafe && !isLoopbackHost(host))
     throw new Error(
       `the ${sandbox.name} sandbox listens on loopback only, not on ${host}: it contains nothing`,
@@ -59,7 +64,7 @@ export async function listen(options: ListenOptions): Promise<Listening> {
       ...remoteOptions,
       sandbox,
       ...(token ? { token } : {}),
-      audience: url,
+      audience: publicUrl ?? url,
     });
   } catch (error) {
     server.close();
@@ -93,7 +98,7 @@ export async function listen(options: ListenOptions): Promise<Listening> {
       if (!token) throw new Error("this remote has no ticket secret");
       return signRemoteToken(token.secret, {
         ttlSeconds: ticketOptions.ttlSeconds ?? 60,
-        audience: url,
+        audience: publicUrl ?? url,
         ...(ticketOptions.subject === undefined ? {} : { subject: ticketOptions.subject }),
       });
     },

@@ -11,6 +11,7 @@
  * (`packages/protocol/remote.ts`); this file is the machine around them.
  */
 import { randomBytes } from "node:crypto";
+import { availableParallelism } from "node:os";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { type RawData, type WebSocket, WebSocketServer } from "ws";
@@ -36,6 +37,7 @@ import {
   isLoopbackHost,
   trustedList,
 } from "./address.ts";
+import { memoryBudget } from "./cgroup.ts";
 import { type Engine, loadEngines } from "./engines.ts";
 import type { Jail, JailExit, JailLimits, Limit, Sandbox } from "./sandbox.ts";
 
@@ -60,6 +62,13 @@ export interface RemoteLimits extends AdmissionLimits {
   framesPerSecond: number;
   /** Output bytes buffered for a slow page before the process is made to wait. */
   backlogBytes: number;
+  /** Output a second, sustained for `outputSeconds` in a row, ends a session (4507 `output`). */
+  outputPerSecond: number;
+  outputSeconds: number;
+  /** More than this in any one second ends a session at once (4507 `output`). */
+  outputBurstBytes: number;
+  /** How often a jail's CPU is read for the budget and the busy limit. */
+  monitorMs: number;
   /** The most an engine may ask of a jail. */
   caps: JailLimits;
   /** What a jail gets when its engine asks for nothing. */
@@ -92,6 +101,10 @@ export function defaultLimits(cpus: number, memoryBytes: number): RemoteLimits {
     pingMs: 25_000,
     framesPerSecond: 100,
     backlogBytes: 256 * 1024,
+    outputPerSecond: 1 * MiB,
+    outputSeconds: 5,
+    outputBurstBytes: 32 * MiB,
+    monitorMs: 5000,
     caps: {
       memoryMiB: 4096,
       cpuSeconds: 3600,
@@ -180,10 +193,23 @@ export async function serveEngines(options: RemoteOptions): Promise<Remote> {
     throw new Error(`the ${sandbox.name} sandbox needs a ticket secret (token.required)`);
   if (token && options.audience === undefined)
     throw new Error("token needs audience: the remote's own URL");
+  const base = defaultLimits(availableParallelism(), await memoryBudget());
   const limits: RemoteLimits = {
-    ...defaultLimits(1, 1024 * MiB),
+    ...base,
     ...options.limits,
+    // What an engine asks for and what it may ask for merge field by field.
+    caps: { ...base.caps, ...options.limits?.caps },
+    defaults: { ...base.defaults, ...options.limits?.defaults },
   };
+  // Jails are admitted so that their default memory fits the service's.
+  if (options.limits?.jails === undefined)
+    limits.jails = Math.max(
+      1,
+      Math.min(
+        2 * availableParallelism(),
+        Math.floor((await memoryBudget()) / (limits.defaults.memoryMiB * MiB)),
+      ),
+    );
   const engines = await loadEngines(options.engines);
   const trusted = options.trustedProxies ? trustedList(options.trustedProxies) : undefined;
   const source = options.source === false ? undefined : (options.source ?? SOURCE);
@@ -215,6 +241,9 @@ export async function serveEngines(options: RemoteOptions): Promise<Remote> {
     #idle: ReturnType<typeof setTimeout> | undefined;
     #pinger: ReturnType<typeof setInterval> | undefined;
     #poll: ReturnType<typeof setInterval> | undefined;
+    #monitor: ReturnType<typeof setInterval> | undefined;
+    #lastFrame = Date.now();
+    #outWindow = { start: 0, bytes: 0, over: 0 };
     #missed = 0;
     #firstMessage = false;
     #bytesUp = 0;
@@ -393,6 +422,7 @@ export async function serveEngines(options: RemoteOptions): Promise<Remote> {
       this.#jail = jail;
       if (this.#isClosed()) return void jail.kill();
       this.#attach(jail);
+      this.#watch(jail, jailLimits);
       const welcome: Welcome = {
         playgrounds: REMOTE_PROTOCOL,
         session: randomBytes(16).toString("hex"),
@@ -426,7 +456,10 @@ export async function serveEngines(options: RemoteOptions): Promise<Remote> {
         }
         for (const message of messages) {
           this.#firstMessage = true;
-          this.#bytesDown += Buffer.byteLength(message);
+          const size = Buffer.byteLength(message);
+          this.#bytesDown += size;
+          this.#lastFrame = Date.now();
+          if (this.#tooMuchOutput(size)) return this.#limit("output");
           this.#touch();
           this.#send(message);
         }
@@ -454,6 +487,45 @@ export async function serveEngines(options: RemoteOptions): Promise<Remote> {
         this.ws.ping();
       }, limits.pingMs);
       void jail.exited.then((exit) => this.#onExit(exit));
+    }
+
+    /** True once output has run over `outputPerSecond` for `outputSeconds` in a row. */
+    #tooMuchOutput(size: number): boolean {
+      const now = Date.now();
+      const w = this.#outWindow;
+      if (now - w.start >= 1000) {
+        w.over = now - w.start < 2000 && w.bytes > limits.outputPerSecond ? w.over + 1 : 0;
+        w.start = now;
+        w.bytes = 0;
+      }
+      w.bytes += size;
+      if (w.bytes > limits.outputBurstBytes) return true;
+      return w.over >= limits.outputSeconds - 1 && w.bytes > limits.outputPerSecond;
+    }
+
+    /** The CPU budget, and the busy limit: over half a CPU for `busyMs` with no frame sent. */
+    #watch(jail: Jail, jailLimits: JailLimits): void {
+      let previous = { at: Date.now(), cpuMs: 0 };
+      let busySince: number | undefined;
+      let reading = false;
+      this.#monitor = setInterval(async () => {
+        if (reading || this.#isClosed()) return;
+        reading = true;
+        try {
+          const { cpuMs } = await jail.usage();
+          const now = Date.now();
+          if (cpuMs > jailLimits.cpuSeconds * 1000) return this.#limit("cpu");
+          const busy = cpuMs - previous.cpuMs > 0.5 * (now - previous.at);
+          if (!busy || this.#lastFrame > previous.at) busySince = undefined;
+          else busySince ??= previous.at;
+          previous = { at: now, cpuMs };
+          if (busySince !== undefined && now - busySince >= jailLimits.busyMs) this.#limit("time");
+        } catch {
+          // the jail is going
+        } finally {
+          reading = false;
+        }
+      }, limits.monitorMs);
     }
 
     #onExit(exit: JailExit): undefined {
@@ -491,6 +563,7 @@ export async function serveEngines(options: RemoteOptions): Promise<Remote> {
       clearTimeout(this.#idle);
       clearInterval(this.#pinger);
       clearInterval(this.#poll);
+      clearInterval(this.#monitor);
       this.#releasePreauth?.();
       this.#entry?.release();
       const jail = this.#jail;

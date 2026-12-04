@@ -1,39 +1,57 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * `node packages/remote/cli.ts <engines-dir>… --origin <origin>… --unsafe-process
- * [--listen <host:port>]`: a remote over directories of engines
- * (`playgrounds engines`). Until the jail exists only the `unsafeProcess`
- * sandbox is built, so it listens on loopback, makes a ticket secret at start
- * and prints it once on stdout (`secret <hex>`), for a harness to read
- * (docs/plan.md D71). `playgrounds serve --engines` does the same beside a
- * built directory; this one needs no build package, for harnesses.
+ * `node packages/remote/cli.ts <engines-dir>… --sandbox bubblewrap|unsafe-process
+ * --origin <origin>… [--listen <host:port>]`: a remote over directories of
+ * engines (`playgrounds engines`), the process the NixOS module runs
+ * (docs/plan.md D71, docs/remote.md). `playgrounds serve --engines` does the
+ * same beside a built directory; this one needs no build package.
+ *
+ *   --sandbox bubblewrap   the jail: needs `--seccomp <file>` and a delegated
+ *                          cgroup; listens wherever `--listen` says
+ *   --sandbox unsafe-process   a plain process, for tests: loopback only, a
+ *                          ticket secret made at start and printed once on
+ *                          stdout (`secret <hex>`), a loopback `Host`
+ *   --bwrap <path>  --cgroup <dir>   the program, the cgroup for jails
+ *   --secret-file <file>   the ticket secret, hex; tickets are then required
+ *                          unless `--tickets optional`
+ *   --trusted-proxy <cidr>…   whose `X-Forwarded-For` is believed
+ *   --public-url <url>   where readers reach it (a ticket's audience)
+ *   --limits-file <file>   `RemoteLimits` as JSON (docs/remote.md)
  */
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { listen } from "./listen.ts";
-import { unsafeProcess } from "./sandbox.ts";
+import { readLimits, sandboxFromFlags } from "./sandboxes.ts";
 
 const USAGE =
-  "usage: cli.ts <engines-dir>… --unsafe-process [--origin <origin>]… [--listen <host:port>] [--secret-file <file>]";
+  "usage: cli.ts <engines-dir>… --sandbox bubblewrap|unsafe-process [--seccomp <file>] [--bwrap <path>] [--cgroup <dir>] [--origin <origin>]… [--listen <host:port>] [--secret-file <file>] [--tickets required|optional] [--trusted-proxy <cidr>]… [--public-url <url>] [--limits-file <file>]";
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
   options: {
+    sandbox: { type: "string" },
     "unsafe-process": { type: "boolean" },
+    seccomp: { type: "string" },
+    bwrap: { type: "string" },
+    cgroup: { type: "string" },
     origin: { type: "string", multiple: true },
     listen: { type: "string" },
     "secret-file": { type: "string" },
+    tickets: { type: "string" },
+    "trusted-proxy": { type: "string", multiple: true },
+    "public-url": { type: "string" },
+    "limits-file": { type: "string" },
   },
 });
-if (positionals.length === 0 || !values["unsafe-process"]) {
-  console.error(
-    `${USAGE}\nno jail is built yet: the only sandbox is --unsafe-process, which listens on loopback only`,
-  );
-  process.exit(2);
-}
+const sandboxName = values.sandbox ?? (values["unsafe-process"] ? "unsafe-process" : undefined);
 const at = (values.listen ?? "127.0.0.1:0").match(/^(.*):(\d+)$/);
-if (!at) {
+if (
+  positionals.length === 0 ||
+  !sandboxName ||
+  !at ||
+  (values.tickets !== undefined && values.tickets !== "required" && values.tickets !== "optional")
+) {
   console.error(USAGE);
   process.exit(2);
 }
@@ -41,13 +59,22 @@ try {
   const secret = values["secret-file"]
     ? new Uint8Array(Buffer.from((await readFile(values["secret-file"], "utf8")).trim(), "hex"))
     : undefined;
+  if (values.tickets !== undefined && !secret) throw new Error("--tickets needs --secret-file");
   const listening = await listen({
     engines: positionals,
     origins: values.origin ?? [],
-    sandbox: unsafeProcess(),
+    sandbox: sandboxFromFlags({
+      sandbox: sandboxName,
+      seccomp: values.seccomp,
+      bwrap: values.bwrap,
+      cgroup: values.cgroup,
+    }),
     host: (at[1] as string).replace(/^\[(.*)\]$/, "$1"),
     port: Number(at[2]),
-    ...(secret ? { token: { secret, required: true } } : {}),
+    ...(secret ? { token: { secret, required: values.tickets !== "optional" } } : {}),
+    ...(values["public-url"] ? { publicUrl: values["public-url"] } : {}),
+    ...(values["trusted-proxy"] ? { trustedProxies: values["trusted-proxy"] } : {}),
+    ...(values["limits-file"] ? { limits: await readLimits(values["limits-file"]) } : {}),
     log: (event) => console.error(JSON.stringify(event)),
   });
   console.log(`listening ${listening.url}`);

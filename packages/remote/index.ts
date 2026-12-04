@@ -7,8 +7,11 @@
  */
 export * from "./address.ts";
 export * from "./admission.ts";
+export * from "./bubblewrap.ts";
+export * from "./cgroup.ts";
 export * from "./engines.ts";
 export * from "./listen.ts";
 export * from "./sandbox.ts";
+export * from "./sandboxes.ts";
 export * from "./server.ts";
 export * from "./testing.ts";

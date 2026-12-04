@@ -642,3 +642,83 @@ describe("setup", () => {
     expect((await open.closed).code).toBe(1001);
   });
 });
+
+describe("the limits the supervisor enforces from outside", () => {
+  const hello = async (remote: { ticket(): Promise<string> }, worker: string) =>
+    JSON.stringify({
+      playgrounds: REMOTE_PROTOCOL,
+      package: "native",
+      build: nativeBuild,
+      worker,
+      token: await remote.ticket(),
+    });
+
+  /** A remote whose sandbox reports the CPU time `cpu(ms since start)` gives. */
+  async function limited(cpu: (ms: number) => number, limits: object) {
+    const base = unsafeProcess();
+    const remote = await listen({
+      engines: [engines],
+      origins: [],
+      limits: { monitorMs: 40, ...limits },
+      sandbox: {
+        ...base,
+        spawn: async (spec, jailLimits) => {
+          const started = Date.now();
+          const jail = await base.spawn(spec, jailLimits);
+          return {
+            ...jail,
+            usage: async () => ({ cpuMs: cpu(Date.now() - started), memoryBytes: 0 }),
+          };
+        },
+      },
+    });
+    const client = new Client(remote.url);
+    await client.opened();
+    client.send(await hello(remote, "silent"));
+    return { remote, client };
+  }
+
+  it("ends a jail that burns a CPU for busyMs without a frame (4507 time)", async () => {
+    const { remote, client } = await limited((ms) => ms, { defaults: { busyMs: 300 } });
+    expect(await client.closed).toEqual({ code: 4507, reason: "time" });
+    await remote.close();
+  }, 15_000);
+
+  it("leaves alone a jail that is idle", async () => {
+    const { remote, client } = await limited(() => 0, { defaults: { busyMs: 200 } });
+    await client.frame(0);
+    await new Promise((r) => setTimeout(r, 800));
+    expect(client.ws.readyState).toBe(client.ws.OPEN);
+    client.ws.close();
+    await client.closed;
+    await remote.close();
+  }, 15_000);
+
+  it("ends a session over its CPU budget (4507 cpu)", async () => {
+    const { remote, client } = await limited((ms) => ms * 100, { defaults: { cpuSeconds: 1 } });
+    expect(await client.closed).toEqual({ code: 4507, reason: "cpu" });
+    await remote.close();
+  }, 15_000);
+
+  it("ends a session whose output stays over the rate (4507 output)", async () => {
+    const remote = await listen({
+      engines: [engines],
+      origins: [],
+      limits: { outputPerSecond: 1000, outputSeconds: 2 },
+      sandbox: unsafeProcess(),
+    });
+    const client = new Client(remote.url);
+    await client.opened();
+    client.send(await hello(remote, "stdio"));
+    await client.frame(0);
+    // The fixture answers each request: ask often, but under the frame rate.
+    const asking = setInterval(() => {
+      if (client.ws.readyState === client.ws.OPEN)
+        client.send(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "test/pid", params: {} }));
+    }, 12);
+    const closed = await client.closed;
+    clearInterval(asking);
+    await remote.close();
+    expect(closed).toEqual({ code: 4507, reason: "output" });
+  }, 20_000);
+});

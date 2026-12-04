@@ -2,8 +2,9 @@
 /**
  * What the supervisor runs a worker in. A `Sandbox` starts one process per
  * session and gives its pipes; the supervisor owns the rest (framing,
- * limits, the socket). Only `unsafeProcess` exists in this phase: a plain
- * child process, for tests and builds (docs/plan.md D71).
+ * limits, the socket). `bubblewrap` (./bubblewrap.ts) is the jail;
+ * `unsafeProcess` is a plain child process, for tests and builds
+ * (docs/plan.md D71).
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
