@@ -1,6 +1,6 @@
-// The browser tests (tests/*.spec.ts): the core, the sandbox frame and test
-// packages in Chromium, Firefox and WebKit, from nixpkgs (modules/
-// playwright.nix). Two servers serve what tests/prepare.ts built: one with
+// The browser tests: tests/*.spec.ts on the echo fixture and test packages (the
+// core, the sandbox frame, the elements), tests/languages/ on built-in languages,
+// in Chromium, Firefox and WebKit from nixpkgs (modules/playwright.nix). Two servers serve what tests/prepare.ts built: one with
 // the full headers, one with none, since the frame must be contained on a
 // host that sends no headers (docs/plan.md D6). A third serves the consuming
 // site (modules/dev/consumer.nix) when E2E_CONSUMER names it (D35), a fourth the

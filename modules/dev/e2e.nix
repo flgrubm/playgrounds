@@ -1,4 +1,5 @@
-# The browser tests (tests/*.spec.ts) in Chromium, Firefox and WebKit from
+# The browser tests (tests/*.spec.ts on the echo fixture and test packages,
+# tests/languages/ on built-in languages) in Chromium, Firefox and WebKit from
 # nixpkgs (playwright.nix):
 #
 #   checks.e2e         tests/prepare.ts builds the frames, the test packages,

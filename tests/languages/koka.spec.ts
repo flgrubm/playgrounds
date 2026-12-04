@@ -1,4 +1,4 @@
-import { FULL, hasPackage } from "./sites.ts";
+import { FULL, hasPackage } from "../sites.ts";
 import { expect, test } from "@playwright/test";
 
 const SITE = FULL;

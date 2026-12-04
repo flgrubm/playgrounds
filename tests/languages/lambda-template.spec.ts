@@ -7,7 +7,7 @@
  * `e2e` check sets. Without one, its test is skipped.
  */
 import { expect, test } from "@playwright/test";
-import { FULL, hasPackage } from "./sites.ts";
+import { FULL, hasPackage } from "../sites.ts";
 
 const CODE = "id = \\x. x;\ntwo = \\f. \\x. f (f x);\ntwo id";
 

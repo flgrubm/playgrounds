@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { FULL, hasPackage } from "./sites.ts";
+import { FULL, hasPackage } from "../sites.ts";
 
 const have = (id: string) => hasPackage(id);
 

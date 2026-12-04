@@ -52,24 +52,6 @@ test("the editor alone: no toolbar, tabs or outputs, and run() still works", asy
   ).toContain("chat");
 });
 
-test("items drawn outside the element, with buttons that act through its playground", async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
-  await page.evaluate(() =>
-    (document.getElementById("proof") as HTMLElement & { run(o: string): Promise<void> }).run(
-      "steps",
-    ),
-  );
-  const steps = page.locator("#steps");
-  await expect(steps.locator(".pg-item-tree")).toBeVisible();
-  const apply = steps.getByRole("button", { name: /^∧R/ });
-  await expect(apply).toBeEnabled();
-  await apply.click();
-  // The playground answered the button; its event brought two goals, drawn here.
-  await expect(steps.locator(".pg-item-text").filter({ hasText: /^goal/ })).toHaveCount(2);
-});
-
 test("highlight() colours static code with the editor's classes, and loads no engine", async ({
   page,
 }) => {

@@ -7,7 +7,7 @@
  * is 16 px there (smaller text makes iOS zoom in on focus).
  */
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { FULL, hasPackage } from "./sites.ts";
+import { FULL, hasPackage } from "../sites.ts";
 
 test.skip(
   !hasPackage("lambda-template"),

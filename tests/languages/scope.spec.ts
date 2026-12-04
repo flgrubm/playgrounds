@@ -4,7 +4,9 @@
  * another scope have an engine of their own.
  */
 import { expect, test } from "@playwright/test";
-import { FULL } from "./sites.ts";
+import { FULL, hasPackage } from "../sites.ts";
+
+test.skip(!hasPackage("javascript"), "the javascript package is not in the e2e directory");
 
 test("a scope's engine is its own: what one block leaves is seen in its scope only", async ({
   page,

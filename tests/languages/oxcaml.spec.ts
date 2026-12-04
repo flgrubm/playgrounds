@@ -6,7 +6,7 @@
  * compile, the JavaScript toplevel does the same. Skipped where the package was not built in (PLAYGROUND_PACKAGES).
  */
 import { expect, type Page, test } from "@playwright/test";
-import { FULL, NONE } from "./sites.ts";
+import { FULL, NONE } from "../sites.ts";
 
 const SITES = {
   "full headers": FULL,

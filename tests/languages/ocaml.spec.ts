@@ -5,7 +5,7 @@
  * fail, the JavaScript toplevel does the same in the frame that allows eval.
  * Skipped where the package was not built in (PLAYGROUND_PACKAGES).
  */
-import { FULL, NONE } from "./sites.ts";
+import { FULL, NONE } from "../sites.ts";
 import { expect, type Page, test } from "@playwright/test";
 
 const SITES = {

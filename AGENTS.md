@@ -179,7 +179,7 @@ language missing from README or the guide.
 | `packages/conformance/` | the conformance kit and its echo fixture; `world-host` (`worker world`) and `remote-host` (a worker through a remote) |
 | `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks; `languages/logic/` holds the five logic packages |
 | `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/` |
-| `tests/` | the Playwright specs, their harness page, test packages, and `consumer/` (an Astro site that installs the npm package) |
+| `tests/` | the Playwright specs on the echo fixture and test packages, their harness page, and `consumer/` (an Astro site that installs the npm package); `tests/languages/` the specs of built-in languages |
 | `schemas/` | JSON Schemas generated from `packages/protocol` |
 | `docs/` | `plan.md`, `protocol.md`, `guide.md` (adding a language), `elements.md` and `styling.md` (generated), `migrating.md`, `hosts.md` (serving a built directory), `remote.md` (engines on a server), `logo/` (the marks) |
 | `site/` | the repository's own site, an Astro site on the npm package (D36) |

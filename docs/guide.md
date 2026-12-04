@@ -408,11 +408,11 @@ A built-in language touches these files, besides its own:
 | `modules/languages/<id>.nix` | a header comment; `packages.<id>`, `checks.<id>-conformance` and `checks.<id>-examples` (`lib.checkLanguage`) and any other check; `flake.engines.<id>` (`pkgs: args: package`, with `id`, `name` and `aliases`: `lib.mkEngine`), which `playgrounds.languages.<id>` calls |
 | `modules/dev/playgrounds.nix` | the package in `packages.playgrounds`, and `<id>.enable` in `checks.flake-module` |
 | `modules/dev/site.nix` | the site's languages, and the list `checks.site` looks for |
-| `modules/dev/e2e.nix`, `tests/<id>.spec.ts` | the package for Playwright, and a spec: run, hover and an error in three browsers |
+| `modules/dev/e2e.nix`, `tests/languages/<id>.spec.ts` | the package for Playwright, and a spec: run, hover and an error in three browsers |
 | `docs/plan.md` | a decision: the route, what works and what does not, sizes, and why |
 | `README.md`, `AGENTS.md`, `package.json` | the languages table (sizes in brotli), the status, the description |
 
-`check` builds and tests all of it; `e2e tests/<id>.spec.ts` runs the browsers.
+`check` builds and tests all of it; `e2e tests/languages/<id>.spec.ts` runs the browsers.
 
 ## Checking a site's cells and exercises
 
