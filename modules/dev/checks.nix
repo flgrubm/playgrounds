@@ -11,6 +11,10 @@
 #   reuse       reuse lint: REUSE 3.3 compliance (REUSE.toml, LICENSES/)
 #   license-headers   the SPDX header of the permissive set (MIT OR Apache-2.0)
 #               and of the 0BSD set on every source file of each
+#   language-inputs   a package from `lib.mkLanguage' (the echo fixture, the two
+#               templates) and `packages.npm-workers' depend on no framework file
+#               but the protocol layer, the worker library and the builder
+#               (D77): evaluation and a read of derivation files, no build
 #   remote-license   the AGPL's SPDX header on every file of packages/remote,
 #               and its LICENSE
 #
@@ -21,6 +25,10 @@
 # own (modules/templates/<id>.nix). The languages' checks, D1's among them (no
 # language name in the core, the frame or the remote), are in the languages
 # repository (docs/plan.md D72).
+{ config, ... }:
+let
+  flakeLib = config.flake.lib;
+in
 {
   perSystem =
     {
@@ -118,6 +126,17 @@
           grep -qF "tokens:begin" ${../../docs/styling.md} || { echo "docs/styling.md: no token table"; fail=1; }
           [ $fail = 0 ] && touch $out
         '';
+
+        # The protocol layer, the worker library and the builder are all a
+        # language package depends on of this repository (D77): so a change to
+        # the UI leaves the languages' derivations, and their binary-cache
+        # entries, as they were.
+        language-inputs = flakeLib.checkLanguageInputs pkgs [
+          config.packages.echo
+          config.packages.lambda-template
+          config.packages.lambda-template-rust
+          config.packages.npm-workers
+        ];
 
         # REUSE 3.3 compliance of the tracked files (docs/plan.md D73).
         reuse = pkgs.runCommand "check-reuse" { nativeBuildInputs = [ pkgs.reuse ]; } ''

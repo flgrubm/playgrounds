@@ -27,6 +27,14 @@
 #       its hosted workers running through `packages.remote-world`, with the
 #       closure a jail may read (`passthru.closure`).
 #
+#   lib.checkLanguageInputs pkgs [ package… ]
+#       A derivation that fails if one of the packages (or anything they are
+#       built from) depends on a file of this framework outside the protocol
+#       layer, the worker library and the builder (D77): a change to the core's
+#       UI, the element, Solid or the stylesheet must leave a language
+#       package's derivation, and so its binary-cache entry, as it was.
+#       Evaluation and a read of derivation files; nothing is built.
+#
 #   lib.checkExercises pkgs { package, src, output ? "check", mode ? "tests" }
 #       A derivation that runs a site's cells and exercises under `src' on
 #       `package' in every worker variant and fails if one does not behave
@@ -63,6 +71,39 @@ let
     fileset = lib.fileset.difference (lib.fileset.unions toolsFiles) withoutTests;
   };
 
+  # The files that `entries' import, themselves included, read from their
+  # relative imports (`from "./x.ts"', `import("./x.ts")', `import "./x.ts"'):
+  # a list that cannot rot, since it is the imports. A comment that quotes an
+  # import counts as one (the closure errs wide). Bare specifiers are not
+  # followed: the builder imports no npm package (checks.language-inputs).
+  importClosure =
+    entries:
+    let
+      importsOf =
+        file:
+        let
+          found = builtins.filter builtins.isList (
+            builtins.split ''(from|import)[[:space:]]*\(?[[:space:]]*"(\.[^"]*)"'' (builtins.readFile file)
+          );
+          resolved = map (m: dirOf file + "/${builtins.elemAt m 1}") found;
+        in
+        builtins.filter builtins.pathExists resolved;
+    in
+    map (x: x.key) (
+      builtins.genericClosure {
+        startSet = map (key: { inherit key; }) entries;
+        operator = x: map (key: { inherit key; }) (importsOf x.key);
+      }
+    );
+
+  # What `lib.mkLanguage' runs (D77): the builder and what it imports, which is
+  # the protocol layer. A change to the core, the frame, the element or the
+  # stylesheet leaves every package it makes (and its binary-cache entry) as it was.
+  builder = lib.fileset.toSource {
+    root = ../.;
+    fileset = lib.fileset.unions (importClosure [ ../packages/build/assemble.ts ]);
+  };
+
   # `tools', and the remote (AGPL-3.0-or-later) with the worker library its
   # fixtures use: only what a hosted check starts. It runs the `playgrounds`
   # command, which imports the headers and the server of a built directory.
@@ -97,7 +138,7 @@ let
       ''
         cp -r ${src} $out
         chmod -R u+w $out
-        node ${tools}/packages/build/assemble.ts $out $sourceJsonPath
+        node ${builder}/packages/build/assemble.ts $out $sourceJsonPath
       '';
 
   checkLanguage =
@@ -170,6 +211,31 @@ let
       ''
     );
 
+  # What a language package may depend on (D77): the protocol layer and the
+  # worker library (`packages.npm-workers', the workers' node_modules), the
+  # builder `mkLanguage' runs and the workers' npm package's script.
+  languageInputs = [
+    "packages/protocol/"
+    "packages/worker/"
+    "packages/build/assemble.ts"
+    "packages/build/npm-workers.ts"
+  ];
+
+  checkLanguageInputs =
+    pkgs: packages:
+    pkgs.runCommand "check-language-inputs"
+      {
+        nativeBuildInputs = [ pkgs.nodejs_24 ];
+        # The derivation files, not their outputs: nothing is built.
+        DRVS = lib.concatMapStringsSep " " (p: builtins.unsafeDiscardOutputDependency p.drvPath) packages;
+        allowed = builtins.toJSON languageInputs;
+        passAsFile = [ "allowed" ];
+      }
+      ''
+        node ${./language-inputs.ts} $allowedPath
+        touch $out
+      '';
+
   checkExercises =
     pkgs:
     {
@@ -202,6 +268,7 @@ in
       checkLanguage
       checkLanguageRemote
       mkRemoteEngines
+      checkLanguageInputs
       checkExercises
       ;
   };
