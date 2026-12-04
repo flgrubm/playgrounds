@@ -58,9 +58,10 @@ describe("bubblewrapArgs", () => {
 
 describe.skipIf(!seccomp || !existsSync("/sys/fs/cgroup"))("the jail", () => {
   const node = process.execPath;
-  const closure = execFileSync("nix-store", ["-qR", node], { encoding: "utf8" })
-    .split("\n")
-    .filter(Boolean);
+  // The suite's body runs even when it is skipped: ask only where it will be used.
+  const closure = seccomp
+    ? execFileSync("nix-store", ["-qR", node], { encoding: "utf8" }).split("\n").filter(Boolean)
+    : [];
   const sandbox = bubblewrap({ seccomp: seccomp as string, pollMs: 100 });
 
   const start = async (
