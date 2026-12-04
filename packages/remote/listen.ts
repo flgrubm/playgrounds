@@ -4,10 +4,12 @@
  * goes to `handleUpgrade` and whose `GET <path>info` goes to `handle`. With a
  * sandbox that contains nothing (`unsafe`) it listens on loopback only and
  * makes its own ticket secret, so that only a holder of the secret may start
- * a worker (docs/plan.md D71).
+ * a worker. Requests the remote does not answer go to `fallback`, so that
+ * a built directory can be served beside the engines (`playgrounds serve
+ * --engines`, docs/plan.md D71).
  */
 import { randomBytes } from "node:crypto";
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { signRemoteToken } from "../protocol/index.ts";
 import { isLoopbackHost } from "./address.ts";
@@ -18,6 +20,8 @@ export interface ListenOptions extends Omit<RemoteOptions, "audience"> {
   host?: string;
   /** The port (default 0: one the system picks). */
   port?: number;
+  /** Answers every HTTP request that is not the remote's own (default: 404). */
+  fallback?: (request: IncomingMessage, response: ServerResponse) => void;
 }
 
 export interface Listening {
@@ -33,7 +37,7 @@ export interface Listening {
 
 export async function listen(options: ListenOptions): Promise<Listening> {
   const host = options.host ?? "127.0.0.1";
-  const { sandbox } = options;
+  const { sandbox, fallback, ...remoteOptions } = options;
   if (sandbox.unsafe && !isLoopbackHost(host))
     throw new Error(
       `the ${sandbox.name} sandbox listens on loopback only, not on ${host}: it contains nothing`,
@@ -51,7 +55,12 @@ export async function listen(options: ListenOptions): Promise<Listening> {
   const url = `ws://${host.includes(":") ? `[${host}]` : host}:${port}${options.path ?? "/"}`;
   let remote: Remote;
   try {
-    remote = await serveEngines({ ...options, ...(token ? { token } : {}), audience: url });
+    remote = await serveEngines({
+      ...remoteOptions,
+      sandbox,
+      ...(token ? { token } : {}),
+      audience: url,
+    });
   } catch (error) {
     server.close();
     throw error;
@@ -69,7 +78,8 @@ export async function listen(options: ListenOptions): Promise<Listening> {
       }),
     );
     if (!answer) {
-      response.writeHead(404).end();
+      if (fallback) fallback(request, response);
+      else response.writeHead(404).end();
       return;
     }
     response.writeHead(answer.status, Object.fromEntries(answer.headers));

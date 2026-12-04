@@ -548,6 +548,22 @@ describe("the sandbox that contains nothing", () => {
     ).rejects.toThrow(/loopback only/);
   });
 
+  it("hands the requests that are not the remote's to a fallback", async () => {
+    const beside = await listen({
+      engines: [engines],
+      origins: [],
+      sandbox: unsafeProcess(),
+      fallback: (_request, response) => response.writeHead(200).end("a page"),
+    });
+    try {
+      const http = `http${beside.url.slice(2)}`;
+      expect(await (await fetch(`${http}page.html`)).text()).toBe("a page");
+      expect((await fetch(`${http}info`)).headers.get("content-type")).toBe("application/json");
+    } finally {
+      await beside.close();
+    }
+  });
+
   it("is refused without a ticket secret", async () => {
     await expect(
       serveEngines({ engines: [engines], origins: [], sandbox: unsafeProcess() }),

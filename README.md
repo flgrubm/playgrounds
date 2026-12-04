@@ -271,6 +271,18 @@ lint         # Biome and TypeScript
 check        # every check, the gate before a commit
 ```
 
+To try a site with engines on a remote, build a package, write its engines directory and serve both
+from the repository (the engine server is AGPL-3.0-or-later and not in the `playgrounds` npm
+package; `unsafe-process` contains nothing, so it listens on loopback only):
+
+```bash
+playgrounds engines <package-dir> engines                    # a built language package
+playgrounds serve result --engines engines --sandbox unsafe-process --listen 127.0.0.1:8080
+```
+
+It serves the directory with its headers, answers the wire and `GET /info` on the same port, and
+prints a ticket secret once (`secret <hex>`). Without the directory it is the engine server alone.
+
 The flake has two locks: `flake.lock` (nixpkgs and flake-parts) and `nix/inputs/flake.lock`
 (every other input, the partition's). `nix flake update --flake ./nix/inputs` moves the
 second; `up` updates both and commits them. `checks.partition-pins` fails when the partition's

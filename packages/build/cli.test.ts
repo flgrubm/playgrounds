@@ -77,6 +77,35 @@ describe("the playgrounds command", () => {
     expect(await run(["exercises", pkg, pkg, "--mode", "both"], d.io)).toBe(2);
   });
 
+  it("refuses a serve whose engine options are incomplete or unsafe", async () => {
+    const refused = async (...args: string[]) => {
+      const c = capture();
+      expect(await run(["serve", ...args], c.io)).toBe(2);
+      return c.err.join("");
+    };
+    expect(await refused()).toContain("serve needs a directory or --engines");
+    expect(await refused("dir", "--origin", "https://a.example")).toContain("needs --engines");
+    expect(await refused("--engines", "e")).toContain("--sandbox unsafe-process");
+    expect(
+      await refused("--engines", "e", "--sandbox", "unsafe-process", "--listen", "0.0.0.0:8080"),
+    ).toContain("loopback only");
+    expect(
+      await refused("--engines", "e", "--sandbox", "unsafe-process", "--listen", "[::]:8080"),
+    ).toContain("loopback only");
+    expect(
+      await refused(
+        "--engines",
+        "e",
+        "--sandbox",
+        "unsafe-process",
+        "--listen",
+        "127.0.0.1:1",
+        "--port",
+        "2",
+      ),
+    ).toContain("exclude each other");
+  });
+
   it("renders headers for a base and a host, with the options", async () => {
     const dir = await echoDirectory();
     const a = capture();

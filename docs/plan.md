@@ -3032,7 +3032,7 @@ The part of the API overhaul that makes a playgrounds directory one thing a host
 - **Seams for the remote (D71), not implemented.** (1) The page policy and the renderers take extra
   `connect-src` as data (`pageAdditions({connectSrc})`, `DataOptions`). (2) `verifySite` is a list
   of checks, so a connect-src check joins it. (3) The `index.json` validator reserves `remote`
-  at the top level and per package. (4) `playgrounds serve` has the place for `--engines <dir>`.
+  at the top level and per package. (4) `playgrounds serve` has the place for `--engines <dir>` (built in D71).
 
 ### D70. The flake: a partition for the inputs, one engine vocabulary, sources without IFD (2026-12-04)
 The Nix half of the API overhaul (a project's lock, the engines' arguments, the vendoring
@@ -3184,8 +3184,9 @@ the plan) holds; the author answered the open questions on 2026-12-04.
   as 4404 `no-runtime` when it comes before a first message.
 - **The supervisor** (`packages/remote`): `serveEngines(options)` (async: it loads and hashes the
   engines) gives `handleUpgrade`, `handle(Request)` for `GET info`, `sessions`, `drain`, `close`.
-  `listen()` puts it on a port; `startEngineServer({ engines })` is for tests; `cli.ts` is a
-  command of its own for the integrator to fold into `playgrounds serve` later. It enforces the
+  `listen()` puts it on a port (its `fallback` answers the requests that are not the remote's);
+  `startEngineServer({ engines })` is for tests; `cli.ts` is the same remote as a command of its
+  own. It enforces the
   frame sizes (1 MiB up, 4 MiB down), 100 frames a second, the hello's 5 s, ping every 25 s with
   two missed pongs, 10 minutes idle, 30 minutes in all, back-pressure on a slow page, and
   admission: per client 8 hellos and 30 a minute, a queue of 16 for at most 20 s, pre-auth
@@ -3198,6 +3199,17 @@ the plan) holds; the author answered the open questions on 2026-12-04.
   that is not a loopback name; `serveEngines` refuses it without `token.required`; `listen`
   makes the secret, and the command prints it once (`secret <hex>`). The only sandbox the
   command offers is `--unsafe-process`.
+- **`playgrounds serve <dir> --engines <dir>…`** (2026-12-04) is the production shape of the
+  above: one port, with the upgrade and `GET /info` the remote's and every other request the
+  built directory's (D68's `serveDirectory`, through `listen`'s `fallback`); with no
+  directory it is the engine server alone. Flags: `--origin` (repeatable), `--listen
+  <host:port>` (default `127.0.0.1:<--port>`), `--secret-file`, and `--sandbox
+  unsafe-process`, which must be given: it is the only sandbox until the jail exists, and a
+  non-loopback `--listen` with it is refused before anything starts. The command loads
+  `packages/remote` by a computed specifier, as `check --engines` does, so the npm build
+  neither contains nor type-links the AGPL code; `--help` says so, and `--engines` from the
+  npm package fails naming the reason. `packages/remote/cli.ts` stays, for harnesses that
+  need a remote without the build package.
 - **The kit.** `checkPackage(dir, { remote })`: the remote's `remote.json` against the manifest,
   a bad hello (4400), an unknown build (4404), then checks 3 to 7 with every worker through the
   remote; a remote that closes a worker fails what waits for it at once, naming the close. "No

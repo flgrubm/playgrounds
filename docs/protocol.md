@@ -630,3 +630,11 @@ and `exp`. The ticket goes in the hello, never in a URL, and never in a close re
 worker's behaviour with every worker through the remote, after two refusals every remote
 owes: a hello that is not one (4400) and a build it does not hold (4404). `--engines <dir>`
 starts a remote of its own on loopback over an engines directory and does the same.
+
+`playgrounds serve [<dir>] --engines <dir> --sandbox unsafe-process [--origin <origin>]…
+[--listen <host:port>] [--secret-file <file>]` runs a remote over engines directories on one
+port: the upgrade and `GET /info` are the remote's, every other request is the built directory's
+(none without `<dir>`). Until a jail exists `unsafe-process` is the only sandbox, so any
+`--listen` beyond loopback is refused. The remote's code (`packages/remote`) is
+AGPL-3.0-or-later and not in the `playgrounds` npm package: `--engines` works from this
+repository only.

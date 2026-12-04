@@ -31,16 +31,25 @@
  *                      [--frame-ancestors <sources>] [--x-frame-options keep|detach]
  *       Checks a built site that holds the directory at `<base>`, as its host
  *       serves it (packages/build/verify.ts).
- *   playgrounds serve <dir> [--base <base>] [--port <n>] [--html-handling none|cloudflare]
- *                     [--precompressed]
+ *   playgrounds serve [<dir>] [--base <base>] [--port <n>] [--html-handling none|cloudflare]
+ *                     [--precompressed] [--engines <dir>… [--origin <origin>…]
+ *                     [--listen <host:port>] --sandbox unsafe-process [--secret-file <file>]]
  *       Serves a playgrounds directory with its headers (packages/serve).
+ *       `--engines` also runs the engine server of packages/remote, over
+ *       directories of engines (`playgrounds engines`), on the same port: the
+ *       wire upgrades and `GET /info` are its, everything else is the
+ *       directory's. With no `<dir>` it is the engine server alone. The only
+ *       sandbox built is `unsafe-process`, so `--listen` (default
+ *       `127.0.0.1:<--port>`) must be loopback. The ticket secret is made at
+ *       start and printed once as `secret <hex>`, or read from `--secret-file`.
+ *       packages/remote is AGPL-3.0-or-later and not in the npm package.
  *   playgrounds compose <package-dir> (--code <file> [--setup <file>] [--prelude <file>]
  *                                      | --exercise <dir> [--part template|solution]) [--json]
  *       The document a host sends the package: the hidden parts, the manifest's
  *       terminator, then the code, and the line where the code starts.
  */
 import { readFile } from "node:fs/promises";
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -81,32 +90,64 @@ const USAGE = `usage: playgrounds <command> …
   precompute <site-dir> <playgrounds-dir>
   headers <dir> --base <base> --for cloudflare|netlify|nginx|caddy [--frame-ancestors <sources>] [--x-frame-options keep|detach]
   verify <site-dir> --base <base> [--host cloudflare|netlify|nginx|caddy] [--frame-ancestors <sources>] [--x-frame-options keep|detach]
-  serve <dir> [--base <base>] [--port <n>] [--html-handling none|cloudflare] [--precompressed]
-  compose <package-dir> (--code <file> [--setup <file>] [--prelude <file>] | --exercise <dir> [--part template|solution]) [--json]`;
+  serve [<dir>] [--base <base>] [--port <n>] [--html-handling none|cloudflare] [--precompressed]
+        [--engines <dir>… [--origin <origin>…] [--listen <host:port>] --sandbox unsafe-process [--secret-file <file>]]
+  compose <package-dir> (--code <file> [--setup <file>] [--prelude <file>] | --exercise <dir> [--part template|solution]) [--json]
 
-/** What `check --engines` needs of the remote package; it is AGPL and not in the npm package. */
+--engines of serve runs the engine server of packages/remote beside <dir> (or alone, with no <dir>). It
+is AGPL-3.0-or-later and not in the npm package: from the npm package, --engines fails.`;
+
+/** What `check --engines` and `serve --engines` need of the remote package. */
 interface EngineServer {
   url: string;
   ticket(): Promise<string>;
   close(): Promise<void>;
 }
 
+/** The part of `packages/remote` that the engine server of `serve` uses. */
+interface Listening {
+  remote: { drain(ms: number): Promise<void> };
+  url: string;
+  secret: Uint8Array | undefined;
+  close(): Promise<void>;
+}
+
+interface RemoteModule {
+  startEngineServer(options: { engines: string[] }): Promise<EngineServer>;
+  listen(options: {
+    engines: string[];
+    origins: string[];
+    sandbox: unknown;
+    host: string;
+    port: number;
+    token?: { secret: Uint8Array; required: boolean };
+    fallback?: (request: IncomingMessage, response: ServerResponse) => void;
+    log(event: unknown): void;
+  }): Promise<Listening>;
+  unsafeProcess(): unknown;
+  isLoopbackHost(host: string): boolean;
+}
+
 /**
- * Starts a remote on loopback over `engines`, for the kit. The specifier is
- * computed so that the npm build (which leaves `packages/remote` out: it is
- * AGPL-3.0-or-later, the rest GPL) does not pull it in.
+ * `packages/remote`, which is AGPL-3.0-or-later while the rest is GPL, and so is
+ * not in the npm package. The specifier is computed so that the npm build, which
+ * leaves it out, does not pull it in.
  */
-async function startRemote(engines: string): Promise<EngineServer> {
+async function loadRemote(flag: string): Promise<RemoteModule> {
   const extension = import.meta.url.endsWith(".js") ? ".js" : ".ts";
-  const specifier = new URL(`../remote/testing${extension}`, import.meta.url).href;
-  let module: { startEngineServer(options: { engines: string[] }): Promise<EngineServer> };
+  const specifier = new URL(`../remote/index${extension}`, import.meta.url).href;
   try {
-    module = await import(specifier);
+    return (await import(specifier)) as RemoteModule;
   } catch {
     throw new Error(
-      "--engines needs packages/remote, which the npm package does not include: run it from the repository, or start a remote and use --remote",
+      `${flag} needs packages/remote, which the npm package does not include (it is AGPL-3.0-or-later): run it from the repository${flag === "--engines" ? ", or start a remote and use --remote" : ""}`,
     );
   }
+}
+
+/** Starts a remote on loopback over `engines`, for the kit. */
+async function startRemote(engines: string): Promise<EngineServer> {
+  const module = await loadRemote("--engines");
   return module.startEngineServer({ engines: [engines] });
 }
 
@@ -308,25 +349,80 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
             port: { type: "string" },
             "html-handling": { type: "string" },
             precompressed: { type: "boolean" },
+            engines: { type: "string", multiple: true },
+            origin: { type: "string", multiple: true },
+            listen: { type: "string" },
+            sandbox: { type: "string" },
+            "secret-file": { type: "string" },
           },
         });
         const [dir] = positionals;
-        if (!dir) return usage("serve needs a directory");
+        const engines = values.engines ?? [];
+        if (!dir && engines.length === 0) return usage("serve needs a directory or --engines");
         const handling = values["html-handling"] ?? "none";
         if (handling !== "none" && handling !== "cloudflare")
           return usage(`unknown --html-handling ${handling}`);
-        // The place for `--engines <dir>` later (D71): engines that run on this server.
-        const handler = toNodeHandler(
-          serveDirectory(dir, {
-            ...(values.base === undefined ? {} : { base: values.base }),
-            htmlHandling: handling,
-            ...(values.precompressed ? { precompressed: true } : {}),
-          }),
-        );
-        const server = createServer((request, response) => handler(request, response));
-        const port = Number(values.port ?? 8080);
-        await new Promise<void>((done) => server.listen(port, done));
-        io.out(`serving ${dir} on http://localhost:${port}${values.base ?? "/"}`);
+        const handler = dir
+          ? toNodeHandler(
+              serveDirectory(dir, {
+                ...(values.base === undefined ? {} : { base: values.base }),
+                htmlHandling: handling,
+                ...(values.precompressed ? { precompressed: true } : {}),
+              }),
+            )
+          : undefined;
+        if (engines.length === 0) {
+          for (const flag of ["origin", "listen", "sandbox", "secret-file"] as const)
+            if (values[flag] !== undefined) return usage(`--${flag} needs --engines`);
+          const server = createServer((request, response) => handler?.(request, response));
+          const port = Number(values.port ?? 8080);
+          await new Promise<void>((done) => server.listen(port, done));
+          io.out(`serving ${dir} on http://localhost:${port}${values.base ?? "/"}`);
+          return 0;
+        }
+        // The engine server (D71): `--listen` is the address of the whole server.
+        if (values.sandbox !== "unsafe-process")
+          return usage(
+            "--engines needs --sandbox unsafe-process: no jail is built yet, and that sandbox contains nothing",
+          );
+        if (values.listen !== undefined && values.port !== undefined)
+          return usage("--listen and --port exclude each other");
+        const at = (values.listen ?? `127.0.0.1:${values.port ?? 8080}`).match(/^(.*):(\d+)$/);
+        if (!at) return usage("--listen takes <host>:<port>");
+        const host = (at[1] as string).replace(/^\[(.*)\]$/, "$1");
+        const remote = await loadRemote("--engines");
+        if (!remote.isLoopbackHost(host))
+          return usage(
+            `--sandbox unsafe-process listens on loopback only, not on ${host}: it contains nothing`,
+          );
+        const secret = values["secret-file"]
+          ? new Uint8Array(
+              Buffer.from((await readFile(values["secret-file"], "utf8")).trim(), "hex"),
+            )
+          : undefined;
+        const listening = await remote.listen({
+          engines,
+          origins: values.origin ?? [],
+          sandbox: remote.unsafeProcess(),
+          host,
+          port: Number(at[2]),
+          ...(secret ? { token: { secret, required: true } } : {}),
+          ...(handler ? { fallback: handler } : {}),
+          log: (event) => console.error(JSON.stringify(event)),
+        });
+        if (dir) io.out(`serving ${dir} on http://${at[1]}:${at[2]}${values.base ?? "/"}`);
+        io.out(`listening ${listening.url}`);
+        // Printed once, and only when it was made here.
+        if (!secret && listening.secret)
+          io.out(`secret ${Buffer.from(listening.secret).toString("hex")}`);
+        const stop = () => {
+          void listening.remote
+            .drain(5000)
+            .then(() => listening.close())
+            .then(() => process.exit(0));
+        };
+        process.on("SIGTERM", stop);
+        process.on("SIGINT", stop);
         return 0;
       }
       case "compose": {

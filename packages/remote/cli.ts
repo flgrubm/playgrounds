@@ -6,8 +6,8 @@
  * (`playgrounds engines`). Until the jail exists only the `unsafeProcess`
  * sandbox is built, so it listens on loopback, makes a ticket secret at start
  * and prints it once on stdout (`secret <hex>`), for a harness to read
- * (docs/plan.md D71). It is its own command so that the `playgrounds serve`
- * command can take it in later.
+ * (docs/plan.md D71). `playgrounds serve --engines` does the same beside a
+ * built directory; this one needs no build package, for harnesses.
  */
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";

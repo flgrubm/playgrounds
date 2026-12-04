@@ -186,7 +186,8 @@ them.
 | `nix fmt` | format everything (a hook formats each edited file) |
 | `node packages/protocol/write-schemas.ts` | regenerate `schemas/` after a protocol change |
 | `playgrounds check <dir>` | check a built language package (also `exercises`, `precompute`, `compose`, `engines`, `worker world`, `headers`, `verify`, `serve`: `packages/build/cli.ts`); `--engines <dir>` or `--remote <url>` runs it through a remote |
-| `node packages/remote/cli.ts <engines-dir> --unsafe-process` | a remote on loopback, for tests (it prints its ticket secret once) |
+| `playgrounds serve [<dir>] --engines <dir> --sandbox unsafe-process` | the built directory with its headers and a remote's engines on one loopback port, or the remote alone with no `<dir>` (`--origin`, `--listen`; it prints its ticket secret once). The engine server is AGPL and not in the npm package |
+| `node packages/remote/cli.ts <engines-dir> --unsafe-process` | the same remote on its own, for harnesses |
 | `e2e [file]` | Playwright in three browsers; builds the language packages and the consumer site first (`PLAYGROUND_PACKAGES`, `E2E_CONSUMER` skip that) |
 | `nix build .#ocaml` | the built OCaml package (checks: `ocaml-conformance`, `ocaml-examples`, `ocaml-behaviour`) |
 | `python3 .claude/hooks/test_hooks.py` | test this repo's agent hooks |
