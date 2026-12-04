@@ -14,6 +14,8 @@
     "packages/headers",
     "packages/worker",
     "packages/astro",
+    "packages/serve",
+    "packages/build/index.ts",
     "packages/build/precompute.ts",
     "packages/build/cli.ts",
     "packages/conformance/kit.ts",

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assemble, type ManifestSource } from "./assemble.ts";
 import { run } from "./cli.ts";
+import { echoDirectory } from "./fixtures.ts";
 
 /** The echo package, with a terminator, and an exercise beside it. */
 async function setup() {
@@ -74,5 +75,56 @@ describe("the playgrounds command", () => {
     expect(c.err.join("")).toContain("unknown command frobnicate");
     const d = capture();
     expect(await run(["exercises", pkg, pkg, "--mode", "both"], d.io)).toBe(2);
+  });
+
+  it("renders headers for a base and a host, with the options", async () => {
+    const dir = await echoDirectory();
+    const a = capture();
+    expect(
+      await run(["headers", dir, "--base", "/chat/playgrounds", "--for", "cloudflare"], a.io),
+    ).toBe(0);
+    expect(a.out.join("")).toContain("/chat/playgrounds/frame/wasm/*\n  ! Content-Security-Policy");
+    expect(a.out.join("")).toContain("frame-ancestors 'self'");
+    expect(a.out.join("")).not.toContain("X-Frame-Options");
+    const b = capture();
+    await run(
+      [
+        "headers",
+        dir,
+        "--base",
+        "/p/",
+        "--for",
+        "nginx",
+        "--frame-ancestors",
+        "'self' https://example.org",
+        "--x-frame-options",
+        "detach",
+      ],
+      b.io,
+    );
+    expect(b.out.join("")).toContain("location ^~ /p/frame/wasm/");
+    expect(b.out.join("")).toContain("frame-ancestors 'self' https://example.org");
+    const c = capture();
+    expect(await run(["headers", dir, "--base", "/p/", "--for", "iis"], c.io)).toBe(2);
+    expect(await run(["headers", dir, "--base", "/p/"], capture().io)).toBe(2);
+  });
+
+  it("verifies a site, and fails with the findings", async () => {
+    const root = await mkdtemp(join(tmpdir(), "cli-site-"));
+    const dir = join(root, "playgrounds");
+    await mkdir(dir);
+    const built = await echoDirectory({ base: "/playgrounds/" });
+    await cp(built, dir, { recursive: true });
+    await writeFile(
+      join(root, "_headers"),
+      await readFile(join(dir, "headers", "_headers"), "utf8"),
+    );
+    const a = capture();
+    expect(await run(["verify", root, "--base", "/playgrounds/"], a.io)).toBe(0);
+    expect(a.out.join("")).toContain("checks passed");
+    await writeFile(join(root, "_headers"), "");
+    const b = capture();
+    expect(await run(["verify", root, "--base", "/playgrounds/"], b.io)).toBe(1);
+    expect(b.out.join("")).toContain("FAIL frame wasm");
   });
 });

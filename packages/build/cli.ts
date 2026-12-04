@@ -12,12 +12,24 @@
  *       The cells and exercises under `<dir>`, on the package.
  *   playgrounds precompute <site-dir> <playgrounds-dir>
  *       Fills each `<code-playground precompute>` of a built site.
+ *   playgrounds headers <dir> --base <base> --for cloudflare|netlify|nginx|caddy
+ *                       [--frame-ancestors <sources>] [--x-frame-options keep|detach]
+ *       The header file for a playgrounds directory served under `<base>`
+ *       (D68), from its `headers.json`, on the standard output.
+ *   playgrounds verify <site-dir> --base <base> [--host cloudflare|netlify|nginx|caddy]
+ *                      [--frame-ancestors <sources>] [--x-frame-options keep|detach]
+ *       Checks a built site that holds the directory at `<base>`, as its host
+ *       serves it (packages/build/verify.ts).
+ *   playgrounds serve <dir> [--base <base>] [--port <n>] [--html-handling none|cloudflare]
+ *                     [--precompressed]
+ *       Serves a playgrounds directory with its headers (packages/serve).
  *   playgrounds compose <package-dir> (--code <file> [--setup <file>] [--prelude <file>]
  *                                      | --exercise <dir> [--part template|solution]) [--json]
  *       The document a host sends the package: the hidden parts, the manifest's
  *       terminator, then the code, and the line where the code starts.
  */
 import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { checkExercises, discover, type ExerciseMode } from "../conformance/exercises.ts";
@@ -29,7 +41,17 @@ import {
   manifestSchema,
   validate,
 } from "../protocol/index.ts";
+import {
+  HOSTS,
+  type Host,
+  rulesFor,
+  type RenderOptions,
+  renderFor,
+  validateHeadersData,
+} from "../headers/index.ts";
+import { serveDirectory, toNodeHandler } from "../serve/index.ts";
 import { precomputeSite } from "./precompute.ts";
+import { verifySite } from "./verify.ts";
 
 export interface Io {
   out: (text: string) => void;
@@ -40,6 +62,9 @@ const USAGE = `usage: playgrounds <command> …
   check <package-dir> [options.json] [--update <examples-dir>]
   exercises <package-dir> <dir> [--output <id>] [--mode tests|gaps]
   precompute <site-dir> <playgrounds-dir>
+  headers <dir> --base <base> --for cloudflare|netlify|nginx|caddy [--frame-ancestors <sources>] [--x-frame-options keep|detach]
+  verify <site-dir> --base <base> [--host cloudflare|netlify|nginx|caddy] [--frame-ancestors <sources>] [--x-frame-options keep|detach]
+  serve <dir> [--base <base>] [--port <n>] [--html-handling none|cloudflare] [--precompressed]
   compose <package-dir> (--code <file> [--setup <file>] [--prelude <file>] | --exercise <dir> [--part template|solution]) [--json]`;
 
 async function manifestOf(dir: string): Promise<Manifest> {
@@ -49,6 +74,27 @@ async function manifestOf(dir: string): Promise<Manifest> {
   );
   if (!result.ok) throw new Error(`${dir}/manifest.json:\n${formatIssues(result.issues)}`);
   return result.value;
+}
+
+const RENDER_FLAGS = {
+  "frame-ancestors": { type: "string" },
+  "x-frame-options": { type: "string" },
+} as const;
+
+/** `--frame-ancestors` and `--x-frame-options` as render options, or the problem as a string. */
+function renderOptions(values: {
+  "frame-ancestors"?: string | undefined;
+  "x-frame-options"?: string | undefined;
+}): Omit<RenderOptions, "base"> | string {
+  const frameOptions = values["x-frame-options"];
+  if (frameOptions !== undefined && frameOptions !== "keep" && frameOptions !== "detach")
+    return `unknown --x-frame-options ${frameOptions}`;
+  return {
+    ...(values["frame-ancestors"] === undefined
+      ? {}
+      : { frameAncestors: values["frame-ancestors"] }),
+    ...(frameOptions === undefined ? {} : { xFrameOptions: frameOptions }),
+  };
 }
 
 const read = (path: string | undefined) =>
@@ -110,6 +156,73 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
           return usage("precompute needs a site and a playgrounds directory");
         const { pages, playgrounds: n } = await precomputeSite(site, { playgrounds });
         io.out(`precomputed ${n} playgrounds on ${pages} pages`);
+        return 0;
+      }
+      case "headers": {
+        const { positionals, values } = parseArgs({
+          args: rest,
+          allowPositionals: true,
+          options: { base: { type: "string" }, for: { type: "string" }, ...RENDER_FLAGS },
+        });
+        const [dir] = positionals;
+        if (!dir || !values.base || !values.for)
+          return usage("headers needs a directory, --base and --for");
+        const host = values.for as Host;
+        if (!HOSTS.includes(host)) return usage(`unknown host ${values.for}`);
+        const render = renderOptions(values);
+        if (typeof render === "string") return usage(render);
+        const data = validateHeadersData(
+          JSON.parse(await readFile(join(dir, "headers.json"), "utf8")),
+        );
+        io.out(renderFor(host, rulesFor(data, { base: values.base, ...render })).trimEnd());
+        return 0;
+      }
+      case "verify": {
+        const { positionals, values } = parseArgs({
+          args: rest,
+          allowPositionals: true,
+          options: { base: { type: "string" }, host: { type: "string" }, ...RENDER_FLAGS },
+        });
+        const [site] = positionals;
+        if (!site || !values.base) return usage("verify needs a site directory and --base");
+        const host = (values.host ?? "cloudflare") as Host;
+        if (!HOSTS.includes(host)) return usage(`unknown host ${host}`);
+        const render = renderOptions(values);
+        if (typeof render === "string") return usage(render);
+        const findings = await verifySite(site, { base: values.base, host, ...render });
+        io.out(report(findings));
+        const failed = findings.filter((f) => !f.ok).length;
+        io.out(failed === 0 ? `\n${findings.length} checks passed` : `\n${failed} checks failed`);
+        return failed === 0 ? 0 : 1;
+      }
+      case "serve": {
+        const { positionals, values } = parseArgs({
+          args: rest,
+          allowPositionals: true,
+          options: {
+            base: { type: "string" },
+            port: { type: "string" },
+            "html-handling": { type: "string" },
+            precompressed: { type: "boolean" },
+          },
+        });
+        const [dir] = positionals;
+        if (!dir) return usage("serve needs a directory");
+        const handling = values["html-handling"] ?? "none";
+        if (handling !== "none" && handling !== "cloudflare")
+          return usage(`unknown --html-handling ${handling}`);
+        // The place for `--engines <dir>` later (D71): engines that run on this server.
+        const handler = toNodeHandler(
+          serveDirectory(dir, {
+            ...(values.base === undefined ? {} : { base: values.base }),
+            htmlHandling: handling,
+            ...(values.precompressed ? { precompressed: true } : {}),
+          }),
+        );
+        const server = createServer((request, response) => handler(request, response));
+        const port = Number(values.port ?? 8080);
+        await new Promise<void>((done) => server.listen(port, done));
+        io.out(`serving ${dir} on http://localhost:${port}${values.base ?? "/"}`);
         return 0;
       }
       case "compose": {

@@ -58,6 +58,8 @@ const manifest = {
     "./solid": { solid: "./solid/index.js", default: "./solid/index.js" },
     "./solid/playground.css": "./solid/playground.css",
     "./headers": "./headers/index.js",
+    "./serve": "./serve/index.js",
+    "./build": "./build/index.js",
     "./astro": "./astro/index.js",
     "./precompute": "./build/precompute.js",
     "./exercises": "./conformance/exercises.js",
@@ -78,10 +80,12 @@ await writeFile(
 
 The framework of in-browser code playgrounds, for a site's own build: the Solid
 components (\`playgrounds/solid\`), the Astro integration (\`playgrounds/astro\`),
-headers as data (\`playgrounds/headers\`), outputs computed at build time
-(\`playgrounds/precompute\`), \`serve()\` for a language's worker written in
-TypeScript (\`playgrounds/worker\`), the core and the protocol, and the
-\`playgrounds\` command (\`check\`, \`exercises\`, \`precompute\`, \`compose\`). Built from
+headers as data (\`playgrounds/headers\`), a built directory's server
+(\`playgrounds/serve\`), the build and the site verifier (\`playgrounds/build\`),
+outputs computed at build time (\`playgrounds/precompute\`), \`serve()\` for a
+language's worker written in TypeScript (\`playgrounds/worker\`), the core and
+the protocol, and the \`playgrounds\` command (\`check\`, \`exercises\`,
+\`precompute\`, \`compose\`, \`headers\`, \`verify\`, \`serve\`). Built from
 https://github.com/flgrubm/playgrounds, whose README says how to use it ("In an npm build").
 `,
 );
