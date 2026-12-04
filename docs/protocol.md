@@ -64,14 +64,17 @@ added without a new version.
 |---|---|
 | `manifest` | `1` |
 | `id` | `[a-z][a-z0-9-]*`: the package's name, and what code fences say |
-| `name`, `version`, `description?`, `license` | for people; `license` is SPDX |
+| `name`, `version`, `description?`, `license` | for people; `license` is an SPDX expression, or `NOASSERTION` for a package that states none |
+| `languageId?` | what `textDocument/didOpen` says as `languageId`, and what the package's own `code` items may name; default `id`. A package published under another id stays the same language to its server. |
 | `aliases` | more code-fence labels (`ml` for OCaml) |
 | `extensions` | file extensions, with the dot |
 | `grammar` | `{ scopeName, path, embedded?, hash? }`: a TextMate grammar (§6). `hash` is its sha256 (hex), which `assemble` writes and the host checks before use. |
 | `editor?` | `{ comments?, brackets?, indentUnit?, wordChars?, module? }`. `wordChars` lists the characters a word has besides letters, digits and `_` (Koka's `-'?`, OCaml's `'`): completion filters by the word at the cursor. `module` is a CodeMirror `LanguageSupport` module that replaces the grammar inside the editor. |
+| `document?` | `{ terminator? }`: how the host builds the document (§4.2). `terminator` is text the host puts on a line of its own after a non-empty hidden setup and after a non-empty prelude (OCaml: `;;`). |
 | `workers` | one or more workers (§3) |
 | `outputs` | what the package can produce (§5): tabs the UI shows before activation |
-| `examples` | `{ name, path, expected?, status? }`. The conformance kit runs each and compares the text (text, ANSI and code items) of every output that runs on Run, in order, with `expected`, and each one's status with `status` (default `ok`; `error` for an example that shows an error). |
+| `retired?` | ids of outputs that are gone: a host that holds stored snapshots drops those of these outputs (§5.1, `replaces`) |
+| `examples` | `{ name, path, expected?, expectedOutputs?, status?, setup?, prelude?, tests? }`. The conformance kit runs each and compares the text (text, ANSI and code items) of every output that runs on Run, in order, with `expected`; each output's printed text (`itemsToText`, §5.3), whatever its triggers, with its file in `expectedOutputs` (`{ <output id>: path }`); and each Run output's status with `status` (default `ok`; `error` for an example that shows an error). `setup`, `prelude` and `tests` are the example's hidden parts, as a page gives its own: the kit composes the document as a host does (§4.2) and sends `firstLine` and the tests. |
 | `renderers?` | `{ kind, module, hash? }` for each kind of your own (§5.4); `hash` as for the grammar |
 
 ## 3. Workers
@@ -90,14 +93,19 @@ added without a new version.
 - **A variant** has these fields:
   - `runtime`: `wasm` or `js`.
   - `entry`: the worker script.
-  - `files`: everything the worker may read, the entry included.
+  - `files`: everything the worker may read, the entry included. A file with `lazy: true`
+    is fetched, checked and handed to the worker when it first asks for it, not at start (an
+    interface pack a compiler reads on demand). A host that does not know `lazy` loads it at
+    start; the worker sees no difference.
   - `module?`: a module worker, instead of classic. Chromium does not start a module
     worker from the frame's `blob:` URL (Firefox and WebKit do), so prefer a classic script:
     bundle to one file and load asynchronously; the world queues early messages.
   - `policy`:
     - `wasm` if it compiles WebAssembly;
     - `eval` if it also evaluates JavaScript at run time (a js_of_ocaml toplevel, a compiler
-      whose output is JavaScript).
+      whose output is JavaScript);
+    - `plain` if it does neither: plain JavaScript, in a frame that allows no WebAssembly and
+      no eval. A host that does not know `plain` refuses the manifest.
 
 ### 3.1 The worker's world
 
@@ -168,7 +176,24 @@ Each playground on a page is one document: `playground:///<id>/<name><extension>
 host sends `textDocument/didOpen`, `didChange` and `didClose` to every worker. Changes use
 full-document sync (`TextDocumentSyncKind.Full`) unless your `initialize` result asks for
 incremental. Many documents may be open at once: they are separate playgrounds, sharing
-your worker.
+your worker. `languageId` is the manifest's `languageId`, or else its `id`.
+
+**What the document holds.** The host this repository builds composes a playground's document
+from its parts, and the same function (`composeDocument` in `packages/protocol`, the
+`playgrounds compose` command) serves the editor, the build-time step, the conformance kit and
+the exercises harness, so their line numbers agree:
+
+```
+setup, a line break, [terminator, a line break],
+prelude, a line break, [terminator, a line break],
+the reader's code
+```
+
+Each hidden part is there only if it is not empty, and its terminator only if the manifest
+declares `document.terminator`. A trailing line break of a part is not significant. Without a
+terminator, a hidden definition and the reader's first expression can read as one phrase
+(OCaml: `let f x = x + 1` followed by `print_int 1` is one definition); with one, the language
+server and the run both see closed phrases. `firstLine` (§5.2) counts the terminator lines.
 
 ### 4.3 The router
 
@@ -215,10 +240,25 @@ restores.
 |---|---|
 | `id` | `[a-z][a-z0-9-]*`. By convention, `run` is the program's output and `check` is exercises' verdicts. |
 | `title` | the tab's label |
-| `triggers` | when the host asks for it: `run` (the Run button, which produces every output with this trigger, in order), `change` (after a pause in typing), `demand` (when the reader asks, such as a selection's tree) |
-| `needs?` | for `demand`: `selection` or `position`, which is then sent as `range` |
+| `triggers` | when the host asks for it; at least one. `run` (the Run button, which produces every output with this trigger, in order), `change` (after a pause in typing), `demand` (when the reader asks, such as a selection's tree). The table below says what each does. |
+| `needs?` | for `demand`: `selection` or `position`, which is then sent as `range`. A manifest with `needs` and no `demand` trigger is refused. |
 | `timeoutMs?` | the host's limit (§4.4) |
 | `kinds` | the item kinds it may produce |
+| `replaces?` | ids this output had before. A host that holds snapshots stored under one of them maps them to this output; ids the manifest lists as `retired` are dropped. Neither may be a declared id. |
+
+**What runs when.** An output is *live* when a tab shows it, a pane or a bound items element
+shows it, or the page's `live` setting names it (`all`: every `change` and `demand` output;
+default: those shown). Nothing is produced before the engine is ready, and no row below starts
+it.
+
+| Triggers | The host produces the output |
+|---|---|
+| `run` | on Run (the button, Ctrl/⌘+Enter, a command, `run()`): all such outputs, in the manifest's order. Never produced before: "Press Run". |
+| `change` | while live: 500 ms after the reader's edit (not the host's write), and once when it becomes live or the engine becomes ready while it is empty or stale. |
+| `demand` | once when it becomes live or the engine becomes ready while it is empty or stale; on its Refresh button; on `run(id)`. After an edit it turns stale and waits: it may be costly. |
+| `run` with `change` or `demand` | both rows. |
+
+Items from older code stay shown, marked stale, until replaced.
 
 An output may declare `run` and `change` both. Do it only when producing is bounded (nothing
 that can loop or run long), has no side effect a reader would mind, and answers well within the
@@ -254,8 +294,8 @@ result: { status: "ok" | "error"; items?: Item[] }
   - `tests` run after the document, for a `check` output.
 
   The host this repository builds puts a page's setup and prelude at the start of the
-  document instead (D49), so the language server sees them too: a package needs nothing for
-  them, and its line numbers include them, unless it reads `firstLine`.
+  document instead (§4.2, D49), so the language server sees them too: a package needs nothing
+  for them, and its line numbers include them, unless it reads `firstLine`.
 - **Status.** `status: "error"` means the program failed, through a compile error or an
   exception, and the items say how. A JSON-RPC error means the worker failed to produce at
   all.
@@ -332,6 +372,11 @@ An item's `source`, a mapping's `to` and a tree or graph node's `range` link the
 document: while the pointer is on that part of the output (or it has focus), the editor marks
 the range, and a click scrolls to it.
 
+Where the ranges of several mappings, tree nodes and graph nodes hold the same position,
+only the smallest links (a later one on a tie), in both directions: hovering the output marks
+the document, and a position in the document marks the output. A mapping or node never links
+for the ranges of its ancestors.
+
 The host validates every item, and treats every string as text, never as markup.
 
 | Kind | `data` | The host shows |
@@ -350,6 +395,26 @@ The host validates every item, and treats every string as text, never as markup.
 
 A `kind` attribute such as a node's `kind` is a class hook for styling (`pg-kind-<kind>`),
 not a colour. Colours are the host's.
+
+**How items print.** `itemsToText(items)` (`packages/protocol`, no DOM) is the one text form:
+what the conformance kit compares with `expectedOutputs`, and what a server may keep for
+search. The items' ops are applied first. Then:
+
+| Kind | Printed as |
+|---|---|
+| `text/plain` | its text, as given |
+| `text/x-ansi` | its text without escapes, as given |
+| code | its text as a block of its own: a line break ends it |
+| table | tab-separated rows, the columns first |
+| tree | one label a line, indented two spaces a level |
+| graph | `a -> b label` for each edge (the nodes' labels, or ids), then the nodes no edge touches |
+| verdicts | `ok name` and `FAIL name: message` |
+| diagnostics | `line:col severity: message`, from 1, severity `error`, `warning`, `info` or `hint` |
+| SVG, HTML, a kind of your own | nothing |
+
+Text and ANSI carry their own line breaks; every other form is whole lines. `itemsToMarkdown`
+(Markdown for a host's own document), `validateItems`, `validateSnapshot` and `toStorable` are
+in the same layer.
 
 ### 5.4 Renderers of your own
 
@@ -386,8 +451,14 @@ A TextMate grammar (JSON) with your `scopeName`. It colours everything:
 - VS Code, if you like.
 
 Use the conventional scope names (`keyword.control`, `entity.name.function`,
-`string.quoted`, `comment.line`, `constant.numeric`, …). The host maps scopes to its classes
-by prefix, so the conventional names get colours with no work.
+`variable.parameter.function`, `string.quoted`, `comment.line`, `constant.numeric`, …). The host
+maps scopes to its classes by prefix, so the conventional names get colours with no work.
+Parameters are `variable.parameter.function` (the shorter `variable.parameter` has no colour),
+operators `keyword.operator`.
+
+**Not `markup.*`.** A theme gives `markup.underline`, `markup.italic`, `markup.inserted` and the
+like the styles of prose: underline, italics, strings, diff colours. A scope list that borrows
+them to get a colour makes code look wrong. The conformance kit warns of every `markup.*` scope.
 
 **Regular expressions.** These must work under Shiki's JavaScript engine, which translates
 Oniguruma syntax to JavaScript's. The kit runs your grammar through it on your examples and
@@ -402,6 +473,14 @@ colours, if your server offers them.
   host ignores what it does not know.
 - **A breaking change** becomes version 2: `manifest: 2`, `experimental.playground.version:
   2` and methods under `playground/v2/`. A host may speak both.
+- **Added within version 1 (D67), each optional:** the `plain` policy (§3: a host that does not
+  know it refuses the manifest, as with an unknown `encoding`); `outputs[].replaces` and
+  `retired` (§5.1); `languageId`; `document.terminator` (§4.2); `examples[].expectedOutputs`
+  and the examples' `setup`, `prelude` and `tests`; `files[].lazy`. A host ignores what it
+  does not know, and an older host runs a package with them except for what they add: it
+  keeps no mapping of stored snapshots, sends no terminator and loads a lazy file at start. The
+  validator also refuses what it accepted by mistake: an output with no `triggers`, and `needs`
+  without `demand`.
 - **`parts` (§1) is such an addition.** A host that does not know it fetches the file's own
   path, which a package with parts does not have, and fails with `HTTP 404` for it. It never
   loads part of a file.

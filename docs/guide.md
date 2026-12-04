@@ -120,10 +120,26 @@ Before your entry runs, the frame's bootstrap gives the worker its world:
 
 A TextMate grammar colours your code everywhere: the editor before anything loads, static
 pages (Shiki), apps, and VS Code. Use the conventional scope names (`keyword.control`,
-`string.quoted`, `comment.line`, `entity.name.function`, `variable.parameter`).
+`keyword.operator`, `string.quoted`, `comment.line`, `entity.name.function`,
+`variable.parameter.function`). A parameter is `variable.parameter.function`: the host colours
+that, and not the shorter `variable.parameter`.
+
+**No `markup.*` scopes.** A theme gives `markup.underline`, `markup.italic` and `markup.inserted`
+the styles of prose (underline, italics, strings, diff colours). A grammar that borrows them to
+get a colour makes parameters look like strings in italics. The kit warns of every `markup.*`
+scope.
 
 Regular expressions must work under Shiki's JavaScript engine. The kit checks every rule and
 tokenizes every example.
+
+### Word characters
+
+`editor.wordChars` in the manifest lists the characters a word has besides letters, digits and
+`_`: Koka's `-'?`, OCaml's `'`. The word at the cursor, which completion filters by, and word
+motions (Ctrl+arrow, double click) then treat `foo-bar` or `x'` as one word. Without it,
+completing `foo-ba` offers nothing for `foo-bar`, because the word under the cursor is `ba`.
+Give only the characters an identifier really has: letters, digits, `_` and whitespace are not
+allowed. The kit's `wordCompletion` option checks it (below).
 
 ## 5. Build it with Nix
 
@@ -147,16 +163,43 @@ checks.my-language-playground = inputs.playgrounds.lib.checkLanguage pkgs
   };
 ```
 
-`checkLanguage` runs the conformance kit under Node.js. It checks:
-- the manifest, the files and the grammar;
+### The conformance kit
+
+`checkLanguage` runs the conformance kit under Node.js; `playgrounds check <package-dir>
+[options.json]` runs it on a built package, with the same options as JSON. It checks:
+- the manifest, the files and the grammar (a warning for each `markup.*` scope);
 - `initialize`;
-- diagnostics, hover and completion;
-- every output on every example, with the text of the outputs Run produces against its expected
-  text;
+- diagnostics, hover and completion, and with their options inlay hints, signature help,
+  definition and word completion;
+- every output on every example, once for each trigger it declares, with the example's hidden
+  parts composed as a host does; the text of the outputs Run produces against the example's
+  `expected` text, and each output's printed text against its `expectedOutputs` file;
 - with `invalid`, that each `change` output answers a document it cannot be produced from with
   status `error` and its reason (protocol §5.2);
 - cancellation;
 - that the worker requested nothing outside its files.
+
+| Option | Needs | Passes when |
+|---|---|---|
+| `diagnostic` | `text` | the server reports at least one diagnostic |
+| `invalid` | `text` | every `change` output answers it with `error` and items. Usually the same text as `diagnostic.text`: a document the package cannot parse. |
+| `hover` | `text`, `line`, `character`, `contains` | the hover's **plain text** (fences removed) contains `contains` |
+| `completion` | `text`, `line`, `character`, `label` | the completion list has an item `label` |
+| `inlayHints` | `text`, `range?`, `contains` | a hint's label contains `contains` |
+| `signatureHelp` | `text`, `line`, `character`, `contains` | a signature's label contains `contains` |
+| `definition` | `text`, `line`, `character`, `target?` | the server gives a place, starting at `target` (`{ line, character? }`) if given |
+| `wordCompletion` | `text`, `line`, `character`, `label` | the manifest has `editor.wordChars`, `label` has one of them, and completion offers `label` |
+
+An example in the manifest takes `expected` (the text of what Run prints), `expectedOutputs`
+(`{ <output id>: path }`, the output's text in the form `itemsToText` prints, protocol §5.3; for
+an output of any trigger), `status`, and the hidden parts `setup`, `prelude` and `tests`. The
+kit composes the document (`composeDocument`), sends `firstLine`, and passes the tests in
+`context`, so an example with a hidden setup is checked as a page would run it.
+
+`playgrounds check <package-dir> --update <examples-dir>` writes the files it would compare
+(`expected`, `expectedOutputs`) into `<examples-dir>`, named relative to their example's
+directory, instead of comparing them. Review the diff, then commit. In a flake, run it from an app
+(`nix run .#<id>-expected`), never as a check.
 
 ## 6. Put it on a site
 
@@ -275,15 +318,34 @@ checks.cells = inputs.playgrounds.lib.checkExercises pkgs {
 ```
 
 Under `src`, a file with one of the package's extensions is a **cell**: every output that runs
-on Run must answer `ok` with no error or warning item. A directory holding `template.<ext>`,
-`solution.<ext>` and `tests.<ext>`, and optionally `setup.<ext>` and `prelude.<ext>`, is an
-**exercise**: the template must compile and fail every verdict of the `check` output, the
-solution must pass every one. Setup and prelude go at the start of the document, as the host
-does (D49); the tests are a `context` file of role `tests`.
+on Run must answer `ok` with no error or warning item. A directory holding `template.<ext>` and
+`solution.<ext>`, and optionally `setup.<ext>`, `prelude.<ext>` and `tests.<ext>`, is an
+**exercise**. The `mode` says what is checked, and is never guessed from a file that is
+missing:
 
-Without Nix: `node packages/conformance/exercises.ts <package-dir> <dir>`, or
-`playgrounds/exercises` from the npm package. It names each failing cell or exercise and why,
-and exits 1.
+- `mode = "tests"` (the default): a `tests` file is required. The template must compile and fail
+  every verdict of the `output` (default `check`), the solution must pass every one. The tests
+  are a `context` file of role `tests`.
+- `mode = "gaps"`: no tests file. The template must run (its Run outputs answer `ok`, even with
+  warnings), and the solution must run clean, as a cell does.
+
+```nix
+checks.gaps = inputs.playgrounds.lib.checkExercises pkgs {
+  package = config.packages.ocaml;
+  src = ./gap-exercises;
+  mode = "gaps";      # output = "verdicts" names another output for the tests
+};
+```
+
+Setup and prelude go at the start of the document as the host composes it (`composeDocument`,
+protocol §4.2): each closed by the manifest's `document.terminator`, if it has one, and the
+request carries `firstLine`, the line where the code starts. `playgrounds compose <package-dir>
+--exercise <dir> [--part solution]` prints that document, so a failing exercise can be run by
+hand.
+
+Without Nix: `playgrounds exercises <package-dir> <dir> [--output <id>] [--mode tests|gaps]`
+(or `node packages/conformance/exercises.ts …`, and `playgrounds/exercises` from the npm
+package). It names each failing cell or exercise and why, and exits 1.
 
 For the OCaml package, `lib.ocamlCheck pkgs` is the Check library as the findlib package
 `playground-check` (module `Check`), so native runs of the same tests use the same API.
@@ -292,6 +354,9 @@ For the OCaml package, `lib.ocamlCheck pkgs` is the Check library as the findlib
 
 - [ ] Every worker is one classic script and loads its files through the world.
 - [ ] `initialize` answers the manifest's outputs exactly.
+- [ ] An output declares at least one trigger, and `needs` only with `demand`.
+- [ ] A language whose phrases end with a token (OCaml's `;;`) declares it as
+      `document.terminator`, so a hidden setup is a closed phrase.
 - [ ] Each `run` starts fresh; a runaway program is the host's timeout, not a hang of the
       editor (put the language server in a worker of its own if runs can be long).
 - [ ] A worker that runs a program in steps (a toplevel's phrases, a check's properties)

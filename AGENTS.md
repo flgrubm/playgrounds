@@ -82,6 +82,9 @@ with or without a framework; Solid and Astro get integrations of their own.
   `highlight()`, `<code-playground-items>`, `itemsToMarkdown()`, `el.stop()` (D65); the
   language server's answers without a visible editor, `highlightRanges()`, typing and focus
   from the host, tooltip tokens (D66).
+- Done: the pure-data layer in `packages/protocol` (items, snapshots and their validators, Markdown,
+  ANSI, `composeDocument`), the kit's and the exercises' additions (`mode = "gaps"`), the
+  `playgrounds` command, and OCaml's and OxCaml's `document.terminator` (D67, first part).
 - Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules
@@ -127,13 +130,13 @@ language missing from README or the guide.
 | Path | What |
 |---|---|
 | `flake.nix`, `modules/` | the Nix flake, one concern per module (dendritic); `modules/languages/` builds each language package |
-| `packages/protocol/` | the manifest, JSON-RPC and `playground/*`: types and validators |
+| `packages/protocol/` | the manifest, JSON-RPC and `playground/*`: types and validators; the pure-data layer (items, snapshots, Markdown, ANSI, `composeDocument`) |
 | `packages/core/` | the framework-free host: engine, frame host, client, router, editor, highlighting, registry |
 | `packages/frame/` | the sandbox frame and the worker's world |
 | `packages/solid/` | the Solid front end: `createPlayground()`, `<Playground>`, item components, `playground.css` |
 | `packages/element/` | `<code-playground>`, the Solid UI as a custom element |
 | `packages/worker/` | `serve()`, for workers written in TypeScript |
-| `packages/build/` | `assemble` (a package's manifest), `site` (a playgrounds directory), `npm` (the npm package) |
+| `packages/build/` | `assemble` (a package's manifest), `site` (a playgrounds directory), `npm` (the npm package), `precompute`, `cli` (the `playgrounds` command) |
 | `packages/headers/` | headers as data, rendered for `_headers`, nginx and Caddy |
 | `packages/conformance/` | the conformance kit and its echo fixture |
 | `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks; `languages/logic/` holds the five logic packages |
@@ -156,7 +159,7 @@ them.
 | `check` | every flake check: the gate before a commit |
 | `nix fmt` | format everything (a hook formats each edited file) |
 | `node packages/protocol/write-schemas.ts` | regenerate `schemas/` after a protocol change |
-| `node packages/conformance/cli.ts <dir>` | check a built language package |
+| `playgrounds check <dir>` | check a built language package (also `exercises`, `precompute`, `compose`: `packages/build/cli.ts`) |
 | `e2e [file]` | Playwright in three browsers; builds the language packages and the consumer site first (`PLAYGROUND_PACKAGES`, `E2E_CONSUMER` skip that) |
 | `nix build .#ocaml` | the built OCaml package (checks: `ocaml-conformance`, `ocaml-examples`, `ocaml-behaviour`) |
 | `python3 .claude/hooks/test_hooks.py` | test this repo's agent hooks |

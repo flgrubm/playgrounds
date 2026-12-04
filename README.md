@@ -203,14 +203,18 @@ Read `docs/guide.md`, then copy a template: `templates/typescript/` or `template
 λ-calculus, a complete package each). The guide names the built-in package on each route (C
 by Emscripten, Rust by wasm-bindgen, GHC, JavaScript, OCaml) and what a built-in language
 touches in this repository.
-`docs/protocol.md` is the full protocol. Check a package with the conformance kit:
+`docs/protocol.md` is the full protocol. Check a package with the conformance kit, with the
+`playgrounds` command (the dev shell has it; the npm package installs it as a bin):
 
 ```bash
-node packages/conformance/cli.ts path/to/package
+playgrounds check path/to/package [options.json]
 ```
 
 A site's own cells and exercises are checked against a built package with
-`lib.checkExercises` (`docs/guide.md`, "Checking a site's cells and exercises").
+`lib.checkExercises` or `playgrounds exercises <package> <dir> [--mode gaps]` (`docs/guide.md`,
+"Checking a site's cells and exercises"). `playgrounds compose` prints the document a host sends
+for a playground's hidden parts, and `playgrounds precompute` fills a built site's
+`<code-playground precompute>` elements.
 
 ## Development
 

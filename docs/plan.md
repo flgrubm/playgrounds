@@ -2322,7 +2322,7 @@ The author's wish: a playground can carry hidden code (libraries to import, a ru
 example's definitions) that does not crowd the editor, shown on request.
 
 - **Where it goes:** at the start of the document the package sees,
-  `setup + "\n" + prelude + "\n" + code` (`core/prefix.ts`). So the language server sees what
+  `setup + "\n" + prelude + "\n" + code` (`packages/protocol/prefix.ts`, with a terminator line after each part when the manifest says so, D67). So the language server sees what
   it defines, and diagnostics, hover and completion work in every package without a change;
   a run runs it first, for the same reason. Why not the protocol's `context` files: they
   reach runs only, so the editor marked what a prelude defines as unbound.
@@ -2844,7 +2844,7 @@ and the outputs as the chat's own tabs.
   `playground-items` gives them, each checked as `seed` checks), drawn as an output pane
   draws them. With `for` and `output`, its buttons act through that playground, whose events
   bring the new items, and its parts link to the editor; without, the buttons are off.
-- **`itemsToMarkdown(items)`,** in `core/markdown.ts` and the element's module: a readable
+- **`itemsToMarkdown(items)`,** in `packages/protocol/markdown.ts` and the element's module: a readable
   copy, the same in every host. One way only: Markdown loses graphs' layout, buttons, refs and
   links, so a host stores the items as JSON, which `seed` and the items element take back.
 - **`el.stop()`** (`createPlayground().stop()`): stops the engine now if no other playground
@@ -2888,6 +2888,86 @@ editor: the code is the chat's own text, and the language runs in a hidden eleme
   elements (one subtree) made them look up its id in that detached subtree, which threw;
   a detached pane now binds to nothing.
 
+### D67. The next version's API: the protocol layer, the kit, exercises, composition (2026-12-04)
+The first part of an API overhaul (the specification is a design with amendments the author
+accepted: items, snapshots, hidden parts and the kit; the front end, the built directory and Nix
+follow as their own decisions). Everything here is additive within protocol version 1.
+
+- **A pure-data layer in `packages/protocol`,** with no DOM and no import beyond the package:
+  `items.ts` (`applyItems`, `releasedRefs`, `streamedItems`, `validateItems`, `itemsToText`),
+  `markdown.ts` (`itemsToMarkdown`), `ansi.ts` (`parseAnsi`), `prefix.ts` (`prefixLayout`,
+  `withPrefix`, `composeDocument`, `documentHash`) and `snapshot.ts` (`CodeRange`, `RangeInput`,
+  `OutputSnapshot`, `RunInfo`, `ItemsDetail`, `RunResult`, `Fallback`, `PlaygroundError`,
+  `validateSnapshot`, `toStorable`). `core/items.ts`, `markdown.ts`, `ansi.ts` and `prefix.ts` are
+  one-line re-exports until the front end imports from `packages/protocol`. Tests moved with the
+  code. Why: a server or a package author links this layer without a browser; it is also the
+  unit a later licence decision can cut (the author's, asked once at the end).
+- **Snapshots.** `validateSnapshot(value)` gives `{ ok, snapshot?, errors: { path, message }[] }`:
+  `ok` means nothing was wrong; when only items are, `snapshot` holds the rest with those items
+  dropped (a page may draw it); when the envelope is wrong there is none. `toStorable` copies the
+  known fields only. A snapshot carries `documentHash`, the hash of the composed document (setup,
+  prelude and code), so a changed hidden part marks outputs stale; stale means its `documentHash`
+  differs from the playground's, or, when absent, its `code` does. `documentHash` is cyrb53 (53
+  bits, 14 hex digits): synchronous, the same in every runtime, not cryptographic (it detects
+  change, not tampering), where `crypto.subtle` is asynchronous and absent outside secure contexts.
+- **Errors.** `PlaygroundError` (`code`, `url?`, `output?`, `step?`, `ms?`, `probes?`; `toJSON()`)
+  lives in the layer, so a server can read an error a host stored.
+- **`composeDocument({ setup, prelude, code }, manifest)`** gives `{ text, firstLine, codeStart }`.
+  A hidden part's last line break is dropped and one written; each non-empty part is followed by
+  the terminator on a line of its own, if the manifest declares one. `prefixLayout` counts the
+  terminator lines in `setupLines` and `preludeLines`, so the editor's hidden and folded blocks
+  cover them and `firstLine` follows. The editor (through `Prefix.terminator`), the build-time
+  step (`precomputePage` hands its compute function the parts, and the package's manifest
+  composes them), the kit and the exercises harness all call it.
+- **Protocol additions:** `policy: "plain"`; `outputs[].replaces` and the manifest's `retired`
+  (neither may name a declared output); `languageId` (what `didOpen` says, in the host, the kit,
+  the harness and the build step); `document.terminator` (1 to 16 characters, one line);
+  `examples[].expectedOutputs` (`{ output: path }`), `.setup`, `.prelude`, `.tests`;
+  `files[].lazy`. Refused now: an output with no `triggers`, and `needs` without a `demand`
+  trigger (both are cross-field rules, so `schemas/` cannot say them; the prose does).
+  `Policy` has `plain`; the frame build keeps its two frames until the plain frame lands.
+- **Kit.** New options `inlayHints`, `signatureHelp`, `definition` (`target` is the first
+  place's `{ line, character? }`), `wordCompletion` (the manifest needs `editor.wordChars` and
+  the label one of them). `hover.contains` is matched against the hover's plain text (strings,
+  Markdown and marked strings' `value`, code fences removed). Each output is produced once per
+  declared trigger (the check is named `<output> (<trigger>) on <example>` when it has several).
+  An example's hidden parts are composed, `firstLine` and the tests sent. `expectedOutputs` is
+  compared with `itemsToText` of the answer to the output's *first* trigger; `expected` keeps its
+  meaning (the text kinds of the Run outputs, in order). `markup.*` scopes in the grammar are a
+  warning (`ok`, with a message), never a failure. The capability's outputs are compared with the
+  manifest's without `replaces`, which only the manifest carries. A `position` demand output still
+  gets the whole text as its range, as before; the host's own range for it is the front end's.
+  `update: <dir>` writes the files it would compare, named relative to their example's directory
+  (the path itself if outside it), and does not require them to exist.
+- **`itemsToText`** is the documented printer (protocol §5.3): text and ANSI as given, code as a
+  block, tables as tab-separated rows with the columns first, trees indented two spaces, graphs as
+  `a -> b label`, verdicts as `ok name` and `FAIL name: message`, diagnostics as `line:col
+  severity: message` from 1; images, HTML and custom kinds print nothing. `itemsToMarkdown`
+  stays a separate printer: Markdown has to escape, fence and nest, which the text form must not.
+- **Exercises.** `checkExercises(dir, src, { checkOutput, mode })`, `mode` `tests` (default; a
+  tests file is required, said when missing) or `gaps` (the template must run, even with
+  warnings; the solution must run clean, as a cell does). The harness composes with
+  `composeDocument` and sends `firstLine`. Nix: `checkExercises pkgs { package; src; output ?
+  "check"; mode ? "tests"; }`; the script takes `--output` and `--mode`.
+- **`playgrounds` command** (`packages/build/cli.ts`; a bin of the npm package, a command of the dev
+  shell): `check` (`--update <dir>`), `exercises`, `precompute`, `compose` (flags or an exercise
+  directory). It calls the functions Nix wraps. The scripts at `packages/conformance/cli.ts` and
+  `exercises.ts` stay, since Nix runs them.
+- **OCaml and OxCaml:** `document.terminator = ";;"`. Without it, a hidden definition ending in an
+  expression takes the reader's next top-level expression as an argument (`let add a b = a + b`
+  then `()` is one phrase), and a template that must fail can pass or fail for the wrong reason.
+  `checks.ocaml-exercises-catch` has a fixture of exactly that (`fixtures/exercises/hidden-definition`):
+  with the terminator the harness reports the template as passing its checks. Verified against the
+  built package both ways. The grammar's `markup.*` scopes are gone from both (OxCaml's is
+  generated from OCaml's): parameters are `variable.parameter.function`, record fields
+  `variable.other.member`, `let`, `module` and `class` `storage.type`, and `=`, `:`, `*`, `->`
+  and the other operators `keyword.operator`, where they were stacks of borrowed scopes (string
+  and regexp colours, italics, underline). Function names stay in the grammar's italics and bold
+  (`emphasis`, `strong`), which are not markup.
+- **Docs:** protocol §2 to §7 (the fields, "what runs when" in §5.1, the document in §4.2,
+  "innermost wins" and "how items print" in §5.3, no `markup.*` in §6), the guide (the kit's
+  options, `editor.wordChars`, exercise modes, `invalid.text`), README and AGENTS.md.
+
 ## 4. Repository layout
 
 ```
@@ -2895,12 +2975,14 @@ flake.nix                 inputs only
 modules/                  dendritic: one concern per file; languages/<id>.nix with helpers
                           under languages/_<id>/
 packages/
-  protocol/               types and validators: manifest, JSON-RPC, playground/* methods
+  protocol/               types and validators (manifest, JSON-RPC, playground/* methods) and the
+                          pure-data layer: items, snapshots, Markdown, ANSI, composeDocument (D67)
   core/                   the framework-free host: engine, frame host, client, router,
-                          editor, highlighting, registry, items, storage, graph layout
+                          editor, highlighting, registry, storage, graph layout
   frame/                  the frame documents, the worker's bootstrap and world
   worker/                 serve(), for workers written in TypeScript
-  build/                  assemble (a manifest) and site (a playgrounds directory)
+  build/                  assemble (a manifest), site (a playgrounds directory), precompute,
+                          and cli (the `playgrounds` command)
   headers/                headers as data, rendered for _headers, nginx and Caddy
   solid/                  createPlayground, <Playground>, item components, playground.css
   element/                <code-playground>

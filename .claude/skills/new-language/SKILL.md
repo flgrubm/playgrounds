@@ -55,7 +55,8 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
 ## 4. Build and check
 
 1. Add `lib.mkLanguage` and `lib.checkLanguage` to the project's flake (`docs/guide.md` §5).
-2. Run the check until it passes: `nix build .#checks.<system>.<name>`.
+2. Run the check until it passes: `nix build .#checks.<system>.<name>`. On a built package,
+   `playgrounds check <dir>` runs the same kit and names each failure.
 3. Fix what it reports; never weaken the check.
 
 ## 5. Try it in a page
