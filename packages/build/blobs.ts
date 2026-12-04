@@ -2,11 +2,12 @@
  * A package of a built directory as the conformance kit's host runs it
  * (docs/plan.md D68): a directory with the worker files at their own paths,
  * since a module worker imports its siblings by relative URL. The built
- * directory keeps them in `blobs/`, so this links each from there (a copy
- * where a link is not possible) beside a copy of the package's other files.
+ * directory keeps them in `blobs/`, so this copies each from there beside a
+ * copy of the package's other files, all writable (the directory may be in the
+ * Nix store, whose files are read-only; a link would keep that).
  * The build-time step uses it (./precompute.ts).
  */
-import { copyFile, cp, link, mkdir, readFile } from "node:fs/promises";
+import { chmod, copyFile, cp, mkdir, readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { blobName, formatIssues, manifestSchema, validate } from "../protocol/index.ts";
 import { pieces } from "./site.ts";
@@ -28,6 +29,17 @@ export async function materialize(
     const blob = join(playgrounds, "blobs", blobName(piece.hash, piece.file));
     const destination = join(target, piece.path);
     await mkdir(dirname(destination), { recursive: true });
-    await link(blob, destination).catch(() => copyFile(blob, destination));
+    await copyFile(blob, destination);
+  }
+  await writable(target);
+}
+
+/** Makes a directory tree writable by its owner, so that it can be changed and removed. */
+async function writable(dir: string): Promise<void> {
+  await chmod(dir, 0o755);
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) await writable(path);
+    else await chmod(path, 0o644);
   }
 }
