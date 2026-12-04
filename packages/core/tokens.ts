@@ -134,6 +134,8 @@ export const TOKENS: Token[] = [
     doc: "Parameters.",
   },
   { name: "token-function", light: "#8250df", dark: "#d2a8ff", hue: "purple", doc: "Functions." },
+  { name: "token-type", light: "#8250df", dark: "#d2a8ff", hue: "purple", doc: "Types." },
+  { name: "token-variable", light: "inherit", doc: "Variables: the text colour." },
   { name: "token-punctuation", light: "inherit", doc: "Punctuation: the text colour." },
   { name: "token-link", light: "#0969da", dark: "#58a6ff", hue: "blue", doc: "Links." },
   { name: "token-inserted", light: "#116329", dark: "#7ee787", hue: "green", doc: "Insertions." },

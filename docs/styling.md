@@ -65,6 +65,8 @@ token (`--pg-error`) changes only that.
 | `--pg-token-constant` | `--pg-blue` |  | Constants. |
 | `--pg-token-parameter` | `--pg-orange` |  | Parameters. |
 | `--pg-token-function` | `--pg-purple` |  | Functions. |
+| `--pg-token-type` | `--pg-purple` |  | Types. |
+| `--pg-token-variable` | `inherit` |  | Variables: the text colour. |
 | `--pg-token-punctuation` | `inherit` |  | Punctuation: the text colour. |
 | `--pg-token-link` | `--pg-blue` |  | Links. |
 | `--pg-token-inserted` | `--pg-green` |  | Insertions. |

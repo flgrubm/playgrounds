@@ -263,11 +263,10 @@ function prefixExtension(layout: PrefixLayout): Extension {
 
 type GrammarState = ReturnType<Highlighter["tokenizeLine"]>["state"];
 
-/** One Lezer tag per role, so that CodeMirror's highlighter gives the same classes as `toHtml`. */
-const TAGS = Object.fromEntries(ROLES.map((role) => [`pg-t-${role}`, Tag.define()])) as Record<
-  string,
-  Tag
->;
+/** One Lezer tag per role and font style, so that CodeMirror's highlighter gives the same classes as `toHtml`. */
+const TAGS = Object.fromEntries(
+  [...ROLES, "italic", "bold", "underline"].map((role) => [`pg-t-${role}`, Tag.define()]),
+) as Record<string, Tag>;
 
 interface LineState {
   /** The grammar's state at the start of the current line. */
@@ -292,8 +291,8 @@ export function textmate(highlighter: Highlighter, language: string): Extension 
       const token = s.tokens.find((t) => t.from <= stream.pos && t.to > stream.pos);
       stream.pos = token ? token.to : stream.string.length;
       if (stream.eol()) s.state = s.after;
-      const role = token?.classes.split(" ").find((c) => c in TAGS);
-      return role ?? null;
+      const classes = token?.classes.split(" ").filter((c) => c in TAGS) ?? [];
+      return classes.length > 0 ? classes.join(" ") : null;
     },
     blankLine(s) {
       s.state = highlighter.tokenizeLine(language, "", s.state).state;
@@ -365,8 +364,11 @@ export const EDITOR_CSS = `
 :host .cm-editor .cm-diagnostic-info, :host .cm-editor .cm-diagnostic-hint {
   border-left-color: ${v("info")}; }
 ${ROLES.map((r) => `.pg-t-${r} { color: ${v(`token-${r}`)}; }`).join("\n")}
-.pg-t-type { color: var(--pg-token-type, ${v("token-function")}); }
-.pg-t-variable { color: var(--pg-token-variable, inherit); }
+.pg-t-italic { font-style: italic; }
+.pg-t-bold { font-weight: 700; }
+.pg-t-underline { text-decoration: underline; }
+.pg-t-type { color: ${v("token-type")}; }
+.pg-t-variable { color: ${v("token-variable")}; }
 `;
 
 let sheet: CSSStyleSheet | undefined;
@@ -441,7 +443,12 @@ function serverFeatures(disable: ReadonlySet<EditorFeature>): Extension[] {
   return [
     disable.has("completion") ? [] : serverCompletion(),
     disable.has("hover") ? [] : hoverTooltips(),
-    keymap.of([...formatKeymap, ...renameKeymap, ...jumpToDefinitionKeymap, ...findReferencesKeymap]),
+    keymap.of([
+      ...formatKeymap,
+      ...renameKeymap,
+      ...jumpToDefinitionKeymap,
+      ...findReferencesKeymap,
+    ]),
     disable.has("signature-help") ? [] : signatureHelp(),
     disable.has("semantic-tokens") ? [] : semanticTokensExtension,
     disable.has("inlay-hints") ? [] : inlayHintsExtension,

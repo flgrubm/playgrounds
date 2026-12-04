@@ -50,6 +50,8 @@
   --pgd-token-constant: var(--pg-blue, var(--pgd-blue));
   --pgd-token-parameter: var(--pg-orange, var(--pgd-orange));
   --pgd-token-function: var(--pg-purple, var(--pgd-purple));
+  --pgd-token-type: var(--pg-purple, var(--pgd-purple));
+  --pgd-token-variable: inherit;
   --pgd-token-punctuation: inherit;
   --pgd-token-link: var(--pg-blue, var(--pgd-blue));
   --pgd-token-inserted: var(--pg-green, var(--pgd-green));
@@ -339,8 +341,29 @@
 .pg-t-link {
   color: var(--pg-token-link, var(--pgd-token-link));
 }
+.pg-t-punctuation {
+  color: var(--pg-token-punctuation, var(--pgd-token-punctuation));
+}
+.pg-t-inserted {
+  color: var(--pg-token-inserted, var(--pgd-token-inserted));
+}
+.pg-t-deleted {
+  color: var(--pg-token-deleted, var(--pgd-token-deleted));
+}
+.pg-t-changed {
+  color: var(--pg-token-changed, var(--pgd-token-changed));
+}
+.pg-t-type {
+  color: var(--pg-token-type, var(--pgd-token-type));
+}
+.pg-t-variable {
+  color: var(--pg-token-variable, var(--pgd-token-variable));
+}
 .pg-t-italic {
   font-style: italic;
+}
+.pg-t-underline {
+  text-decoration: underline;
 }
 .pg-t-bold {
   font-weight: 700;

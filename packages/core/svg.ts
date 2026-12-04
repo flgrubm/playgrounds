@@ -44,13 +44,14 @@ export function themeSvg(
  */
 export function tokenAt(element: Element, name: string): string {
   const style = getComputedStyle(element);
-  const raw = (
-    style.getPropertyValue(`--pg-${name}`).trim() || style.getPropertyValue(`--pgd-${name}`).trim()
-  );
+  const raw =
+    style.getPropertyValue(`--pg-${name}`).trim() || style.getPropertyValue(`--pgd-${name}`).trim();
   if (!raw.includes("light-dark(")) return raw;
   const probe = element.ownerDocument.createElement("span");
   probe.style.color = `var(--pg-${name}, var(--pgd-${name}))`;
-  element.append(probe);
+  // Beside the element, not in it: an `<img>` renders no children, so a probe in one has no style.
+  const parent: ParentNode = element.parentNode ?? element;
+  parent.append(probe);
   const color = getComputedStyle(probe).color;
   probe.remove();
   return color || raw;
