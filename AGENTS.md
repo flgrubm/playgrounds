@@ -115,7 +115,7 @@ with or without a framework; Solid and Astro get integrations of their own.
   `docs/elements.md` and a Custom Elements Manifest; `checks.element-size`, `checks.npm`;
   one release of the old names. Not done: workers by role, lazy files and queries without a
   view (D69 lists them).
-- Next: nothing planned; fix-ups as consuming sites report them.
+- Next: the split into two repositories (D72), then the page's side of the remote (S2).
 
 ## Hard rules
 

@@ -3444,6 +3444,48 @@ the plan) holds; the author answered the open questions on 2026-12-04.
 (`freedesktop.org/software/systemd/man/latest/systemd.resource-control.html`: `Delegate=`,
 `DelegateSubgroup=`); the NixOS manual's chapter on tests (`nixos.org/manual/nixos/unstable`).
 
+### D72. The name code-playgrounds, and two repositories (2026-12-04)
+
+The author decided the name and the split. The GitHub repository is
+`playgroundkit/code-playgrounds` (organisation `playgroundkit`); the previous address
+redirects to it.
+
+**The name.** The project is `code-playgrounds`. Why: the name says what the thing is, matches
+the `<code-playground>` element, and is free on npm and GitHub.
+
+- **Renamed:** the npm package, unscoped (`code-playgrounds`, not a scope), and every entry
+  under it (`code-playgrounds/core`, `/element`, `/element/define`, `/highlight`, `/items`,
+  `/solid`, `/solid/playground.css`, `/headers`, `/serve`, `/build`, `/astro`, `/precompute`,
+  `/exercises`, `/worker`, `/testing`, `/protocol`; the list is in `packages/build/npm.ts`);
+  the root package's name; the project's name in prose; the addresses
+  (`playgroundkit/code-playgrounds`). No package named `playgrounds` was ever published, so
+  there is no shim; `docs/migrating.md` has the row.
+- **Kept, on purpose:** these are interfaces a site or a flake already uses, and renaming
+  them buys nothing. Do not "fix" them.
+  - the `playgrounds` command (the npm `bin`, `packages/build/cli.ts`);
+  - the Nix names: `packages.playgrounds`, `perSystem.playgrounds`, `lib.mkPlaygrounds`,
+    `services.playgrounds-remote`, `checks.playgrounds-*`, the dev shell's `playgrounds`
+    command, the flake-module keys (`playgrounds/flakeModules.default`);
+  - `index.json`'s `"playgrounds": 2` key, the directories inside a built directory (`/playgrounds/`
+    as the default base), the remote wire's `playgrounds: 1` handshake field and its subprotocol
+    `playgrounds-remote.1`;
+  - the `--pg-*` custom properties, the element names (`<code-playground>`,
+    `<code-playground-output>`, `<code-playground-items>`), the `playground-*` events and the
+    protocol's `playground/*` methods;
+  - the link directory `.playgrounds` that a site's lock uses for the npm package (a
+    git-ignored build input, `file:.playgrounds`) and the consuming flake's input name
+    `playgrounds`, which a site chooses.
+
+**The split (decided, not built).** Two repositories in the organisation `playgroundkit`:
+
+- `code-playgrounds`: the framework. Packages, the frame, the element, the Nix library and
+  modules, the conformance kit, the templates and test packages, the docs.
+- `languages`: every ready-made language package, its Nix module and checks, and the demo
+  site. It starts fresh, with one first commit that names the framework commit it was split
+  from. A language may also live in its own upstream project.
+
+It is built as the next step; this decision will say when.
+
 ## 4. Repository layout
 
 ```
