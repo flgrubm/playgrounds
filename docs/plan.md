@@ -1,4 +1,4 @@
-# playgrounds: the plan
+# code-playgrounds: the plan
 
 In-browser code playgrounds as a general framework. Five languages are built on it: OCaml,
 OxCaml, Koka, Effekt and Haskell. Any custom language plugs in through the same interface.

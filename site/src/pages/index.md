@@ -1,9 +1,9 @@
 ---
 layout: ../layouts/Page.astro
-title: Playgrounds
+title: code-playgrounds
 ---
 
-# Playgrounds
+# code-playgrounds
 
 Code playgrounds for any web page: an editor with diagnostics, hover and completion, a Run
 button, and typed outputs. Every program runs in your browser, in a sandbox that reaches

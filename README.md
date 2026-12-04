@@ -1,6 +1,6 @@
 <img src="docs/logo/code-playgrounds.svg" alt="" width="96" align="right">
 
-# playgrounds
+# code-playgrounds
 
 Code playgrounds that run in the reader's browser: an editor with language-server support,
 a Run button, and outputs such as the program's output, an intermediate form, a tree or a

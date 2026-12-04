@@ -1,12 +1,12 @@
 ---
 name: new-language
-description: Makes a programming language playable in the browser with the playgrounds framework (an editor with diagnostics, hover and completion, a Run button, and other outputs, sandboxed). Use when asked to add a playground, a browser editor or an in-browser runner for a language, from this repository or from the language's own project.
+description: Makes a programming language playable in the browser with the code-playgrounds framework (an editor with diagnostics, hover and completion, a Run button, and other outputs, sandboxed). Use when asked to add a playground, a browser editor or an in-browser runner for a language, from this repository or from the language's own project.
 ---
 
 # Make a language playable
 
 Follow these steps in order. The protocol is `docs/protocol.md` and the route is
-`docs/guide.md` in the playgrounds repository (`github.com/playgroundkit/code-playgrounds`); read both
+`docs/guide.md` in the code-playgrounds repository (`github.com/playgroundkit/code-playgrounds`); read both
 first. Working in another project? Copy this skill into its `.claude/skills/`.
 
 ## 1. Find the route
@@ -61,7 +61,7 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
 
 ## 5. Try it in a page
 
-1. Add the package to a site with `playgrounds.languages.<id>.package`. In the playgrounds repository,
+1. Add the package to a site with `playgrounds.languages.<id>.package`. In the code-playgrounds repository,
    wire it in as `docs/guide.md` ("In this repository") lists: `packages.playgrounds`, the
    site, the e2e packages and a spec, the docs.
 2. Open a page with `<code-playground language="<id>">`. Run, hover, and introduce an

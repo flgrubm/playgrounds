@@ -10,7 +10,7 @@
 # revisions of the root's. Update with `nix flake update --flake ./nix/inputs',
 # and the root with `nix flake update'.
 {
-  description = "Inputs of the partition `full' of playgrounds";
+  description = "Inputs of the partition `full' of code-playgrounds";
 
   inputs = {
     # The project-hosted channel tarball, as in the root.

@@ -8,7 +8,7 @@ Block comments like this one are stripped before an agent sees the file. -->
 
 ## What this is
 
-In-browser code playgrounds as a framework. A **language package** (a manifest, a TextMate
+**code-playgrounds** is in-browser code playgrounds as a framework. A **language package** (a manifest, a TextMate
 grammar, and workers speaking LSP plus `playground/*` methods) runs in a sandboxed frame on
 the reader's page. Built on it: OCaml, OxCaml, Koka, Effekt and Haskell (GHC), then
 JavaScript, TypeScript, Python, Lua, Prolog, Scheme, Rocq, Agda, Rust, Gleam, SQL, Standard

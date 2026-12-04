@@ -1,4 +1,4 @@
-# playgrounds: in-browser code playgrounds as a framework (language packages,
+# code-playgrounds: in-browser code playgrounds as a framework (language packages,
 # a sandboxed engine frame, a framework-free core, a Solid UI and a
 # <code-playground> element) and the languages built on it. docs/plan.md has
 # the architecture and its decisions.
