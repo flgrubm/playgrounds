@@ -14,7 +14,7 @@
 #       it (renamePackage). An argument `build' does not take is an error.
 #
 # Every `engines.<id> pkgs { id ? ; name ? ; aliases ? ; libraries ? ; sources ? ; … }'
-# of modules/languages takes the identity arguments; `libraries' (a
+# of the languages repository takes the identity arguments; `libraries' (a
 # package set's packages, the ones the language's tools link) and `sources'
 # (the site's own code, by name) where the language has them.
 { lib, ... }:

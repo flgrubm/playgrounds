@@ -1,5 +1,0 @@
-; A run: its setup, the document and its checks.
-
-(library
- (name program)
- (libraries session check))

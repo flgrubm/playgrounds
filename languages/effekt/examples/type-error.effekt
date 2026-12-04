@@ -1,4 +1,0 @@
-def main() = {
-  val n: Int = "one"
-  println(n)
-}

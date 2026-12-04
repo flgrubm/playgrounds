@@ -1,7 +1,8 @@
 # Playgrounds for a site, and the flake module other flakes use to get them
-# (docs/plan.md D17, D19, D70). A root module: it needs nixpkgs and
-# flake-parts only; a built-in language's engine is read from the partition
-# (`engines'), when a site enables one.
+# (docs/plan.md D17, D19, D70, D72). A root module: it needs nixpkgs and
+# flake-parts only. The framework builds no language of its own: the engines
+# a site names come from `playgrounds.engines', which a language
+# repository's flake module fills (the languages repository's does).
 #
 #   lib.mkPlaygrounds pkgs { packages, base ? null, precompress ? false }
 #       A directory with no base in it (D68): the frame documents, the
@@ -20,18 +21,17 @@
 #   lib.checkSite pkgs { site, base, host ? "cloudflare" }
 #       A derivation that fails unless a site that holds the directory at
 #       `base' serves it as `host' would (packages/build/verify.ts).
-#   engines.<id> pkgs { id ? ; name ? ; aliases ? ; libraries ? ; sources ? ; … }
-#       How a built-in language's package is made with arguments (modules/
-#       languages/<id>.nix, partitioned). `playgroundEngines' is its old
-#       name, and `lib.mk<Lang>Engine' the old functions: both stay for one
-#       release.
 #   flakeModules.default
 #       For dendritic consumers, per system:
+#         playgrounds.engines.<id> = pkgs: { id ? ; name ? ; aliases ? ; libraries ? ; sources ? ; … }: package;
 #         playgrounds.languages.<name> = { engine ? <name>; package ? ; enable ? ; …args };
-#       `engine' names a built-in engine (several of one engine may differ in
-#       their `libraries' and `id'; the id is the attribute's name unless
-#       `id' says otherwise); `package' is a package from `lib.mkLanguage' or
-#       a language project's flake. A language is on when `enable', `engine'
+#       `engines' is a registry that other modules fill: the languages
+#       repository's flake module sets every language it builds, and a project
+#       may add its own (`lib.mkEngine' makes one from a package function).
+#       `engine' names an entry (several of one engine may differ in their
+#       `libraries' and `id'; the id is the attribute's name unless `id'
+#       says otherwise); `package' is a package from `lib.mkLanguage' or a
+#       language project's flake. A language is on when `enable', `engine'
 #       or `package' is set. The engines' collection arguments merge across
 #       modules: `libraries', `modules', `sources' (lists concatenate,
 #       attribute sets join by name), `packages' and `extensions' (lists; a
@@ -47,7 +47,6 @@
 #       null); `playgrounds.languagePackages' is each language's package,
 #       read only.
 {
-  config,
   inputs,
   lib,
   withSystem,
@@ -140,24 +139,6 @@ let
 
   self = inputs.self;
 
-  # The old `lib.mk<Lang>Engine' names, which now call the engines.
-  oldEngineNames = {
-    mkOcamlEngine = "ocaml";
-    mkOxcamlEngine = "oxcaml";
-    mkKokaEngine = "koka";
-    mkEffektEngine = "effekt";
-    mkAgdaEngine = "agda";
-    mkHaskellEngine = "haskell";
-    mkGleamEngine = "gleam";
-    mkRustEngine = "rust";
-    mkTypstEngine = "typst";
-    mkLogicEngine = "logic";
-    mkLinearLogicEngine = "linear-logic";
-    mkModalLogicEngine = "modal-logic";
-    mkLambdaEngine = "lambda";
-    mkCalculusEngine = "calculus";
-  };
-
   # What a consumer's flake imports. A `key' so that a language project's
   # module (lib.mkLanguageModule) may import it beside the site's own import.
   flakeModule = {
@@ -172,7 +153,6 @@ let
         {
           config,
           pkgs,
-          system,
           ...
         }:
         let
@@ -203,14 +183,10 @@ let
             in
             if l.package != null then
               if given == { } then l.package else self.lib.renamePackage pkgs l.package ({ id = attr; } // given)
-            else if self.engines ? ${engineName} then
-              self.engines.${engineName} pkgs args
-            else if args == { } && self.packages.${system} ? ${engineName} then
-              self.packages.${system}.${engineName}
+            else if cfg.engines ? ${engineName} then
+              cfg.engines.${engineName} pkgs args
             else
-              throw "playgrounds: no built-in language ${engineName}${
-                lib.optionalString (args != { }) " that takes arguments"
-              }";
+              throw "playgrounds: no engine ${engineName} in playgrounds.engines (a language repository's flake module adds its engines)";
           languagePackages = lib.mapAttrs packageOf enabled // cfg.custom;
           # Collections that several modules may add to.
           collection = lib.types.nullOr (
@@ -227,6 +203,11 @@ let
         in
         {
           options.playgrounds = {
+            engines = lib.mkOption {
+              type = lib.types.lazyAttrsOf lib.types.raw;
+              default = { };
+              description = "Engines by id, `pkgs: args: package`, that `languages.<name>.engine` names. A language repository's flake module sets them.";
+            };
             base = lib.mkOption {
               type = lib.types.nullOr lib.types.str;
               default = null;
@@ -268,7 +249,7 @@ let
                       engine = lib.mkOption {
                         type = lib.types.nullOr lib.types.str;
                         default = null;
-                        description = "The built-in engine to build it with, when its name is not the attribute's.";
+                        description = "The entry of `engines` to build it with, when its name is not the attribute's.";
                       };
                       package = lib.mkOption {
                         type = lib.types.nullOr lib.types.package;
@@ -290,9 +271,9 @@ let
                         default = null;
                         description = "Other names that select it (they replace the engine's own).";
                       };
-                      libraries = collectionOption "Libraries to build in (OCaml: a list; OxCaml: by name; Haskell, Agda: a list or a function of the package set).";
-                      sources = collectionOption "The site's own code, by name: a file or a directory (OCaml, OxCaml, Koka, Effekt, Haskell).";
-                      modules = collectionOption "The old name of `sources` (Agda: a list of libraries; Koka, Effekt: by name).";
+                      libraries = collectionOption "Libraries to build in, as the engine takes them: a list, names, or a function of a package set.";
+                      sources = collectionOption "The site's own code, by name: a file or a directory, for an engine that takes it.";
+                      modules = collectionOption "The old name of `sources`, for an engine that took it.";
                       packages = lib.mkOption {
                         type = lib.types.nullOr (
                           lib.types.coercedTo (lib.types.functionTo (lib.types.listOf lib.types.raw)) (
@@ -300,19 +281,19 @@ let
                           ) (lib.types.listOf lib.types.raw)
                         );
                         default = null;
-                        description = "The old name of `libraries` (Haskell): names, packages, or a function of `pkgs.haskellPackages`.";
+                        description = "The old name of `libraries` for a Haskell engine: names, packages, or a function of `pkgs.haskellPackages`.";
                       };
                       extensions = lib.mkOption {
                         type = list;
                         default = null;
-                        description = "Language extensions on by default (Haskell).";
+                        description = "Language extensions on by default, for an engine that takes them.";
                       };
                     };
                   }
                 )
               );
               default = { };
-              description = "Languages, by name: built-in engines with their arguments, or packages.";
+              description = "Languages, by name: engines with their arguments, or packages.";
             };
             custom = lib.mkOption {
               type = lib.types.attrsOf lib.types.package;
@@ -349,22 +330,10 @@ in
 {
   imports = [ inputs.flake-parts.flakeModules.flakeModules ];
 
-  options.flake.engines = lib.mkOption {
-    type = lib.types.lazyAttrsOf lib.types.raw;
-    default = { };
-    description = "Per language id, `pkgs: args: package`: its package built with arguments. Partitioned (flake.nix).";
-  };
-
   config.flake = {
     lib = {
       inherit mkPlaygrounds checkPlaygrounds checkSite;
-    }
-    // lib.mapAttrs (
-      _: id: pkgs: args:
-      self.engines.${id} pkgs args
-    ) oldEngineNames;
+    };
     flakeModules.default = flakeModule;
-    # The old name of `engines'.
-    playgroundEngines = config.flake.engines;
   };
 }

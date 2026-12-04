@@ -77,13 +77,11 @@
           "dist-*/**"
           ".astro/**"
           ".cache/**"
-          "languages/*/vendor/**"
           "playwright-report/**"
           "test-results/**"
           "package-lock.json"
           "schemas/**"
           "tests/consumer/.playgrounds/**"
-          "site/.playgrounds/**"
           "packages/conformance/fixtures/**"
           "tests/packages/**"
         ];

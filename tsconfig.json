@@ -22,13 +22,6 @@
     "jsx": "preserve",
     "jsxImportSource": "@solidjs/web"
   },
-  "include": ["packages", "languages", "tests", "*.ts"],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "result",
-    "**/vendor",
-    "languages/typescript/examples",
-    "tests/consumer"
-  ]
+  "include": ["packages", "tests", "*.ts"],
+  "exclude": ["node_modules", "dist", "result", "**/vendor", "tests/consumer"]
 }

@@ -1,23 +1,24 @@
-# code-playgrounds: in-browser code playgrounds as a framework (language packages,
-# a sandboxed engine frame, a framework-free core, a Solid UI and a
-# <code-playground> element) and the languages built on it. docs/plan.md has
-# the architecture and its decisions.
+# code-playgrounds: in-browser code playgrounds as a framework (language
+# packages, a sandboxed engine frame, a framework-free core, a Solid UI and a
+# <code-playground> element). The ready-made languages are the repository
+# playgroundkit/languages (docs/plan.md D72). docs/plan.md has the
+# architecture and its decisions.
 #
 # A flake in the dendritic pattern (flake-parts): every .nix file under
 # modules/ is a flake-parts module and implements one concern (a path segment
 # starting with `_' is skipped: helpers a module imports by hand).
 #
 # Two parts (D70). The modules directly in modules/ need only nixpkgs and
-# flake-parts: `lib', `flakeModules.default', the frame, the element, the npm
-# package. A project that uses this flake to make a language, or to build a
-# site, therefore locks those two inputs and nothing else. The rest is the
-# partition `full': modules/languages (each language's package and engine)
-# and modules/dev (dev shell, formatter, checks), with the inputs of
-# nix/inputs/flake.nix and that directory's own lock. `packages', `checks',
-# `devShells', `apps', `formatter' and `engines' come from it; the root's
-# `lib' and module read `engines' when a built-in language is enabled.
+# flake-parts: `lib', `flakeModules.default', `nixosModules.default', the
+# frame, the element, the npm package. A project that uses this flake to make
+# a language, or to build a site, therefore locks those two inputs and nothing
+# else. The rest is the partition `full': modules/templates (the λ-calculus in
+# TypeScript and Rust, the templates for new languages) and modules/dev (dev
+# shell, formatter, checks), with the inputs of nix/inputs/flake.nix and that
+# directory's own lock. `packages', `checks', `devShells', `apps' and
+# `formatter' come from it.
 {
-  description = "In-browser code playgrounds: a framework for language packages, and OCaml, OxCaml, Koka, Effekt and Haskell on it";
+  description = "In-browser code playgrounds: a framework for language packages (a sandboxed frame, a core, a Solid UI and a custom element)";
 
   inputs = {
     # The project-hosted channel tarball, not `github:nixos/nixpkgs/...': the
@@ -55,7 +56,7 @@
 
       partitions.full = {
         extraInputsFlake = ./nix/inputs;
-        module.imports = modulesIn ./modules/languages ++ modulesIn ./modules/dev;
+        module.imports = modulesIn ./modules/templates ++ modulesIn ./modules/dev;
       };
 
       partitionedAttrs = lib.genAttrs [
@@ -64,7 +65,6 @@
         "devShells"
         "apps"
         "formatter"
-        "engines"
       ] (_: "full");
     };
 }

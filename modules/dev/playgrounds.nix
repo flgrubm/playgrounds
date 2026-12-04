@@ -1,16 +1,16 @@
-# This flake's own playgrounds directory, and the checks of what the root
-# modules offer other flakes (modules/playgrounds.nix, consumer-lib.nix,
-# engine-lib.nix; docs/plan.md D17, D19, D70).
+# Checks of what the root modules offer other flakes (modules/playgrounds.nix,
+# consumer-lib.nix, engine-lib.nix; docs/plan.md D17, D19, D70, D72), on the
+# echo fixture and the templates: the framework has no language of its own.
 #
 #   packages.echo           the conformance kit's echo language, as a demo
-#   packages.playgrounds    this flake's own, with every language it builds
-#   checks.playgrounds      it assembles, and index.json lists each package
+#   checks.playgrounds      a directory of echo and the TypeScript template
+#                           assembles, and index.json lists each package
 #   checks.playgrounds-nested   echo under a nested base, precompressed
-#   checks.flake-module     a consumer flake that enables the same languages
-#                           through flakeModules.default gets the same packages,
-#                           locks only nixpkgs and flake-parts (the root's two
-#                           inputs: the languages' inputs are the partition's),
-#                           and `engine', `id' and `aliases' name languages
+#   checks.flake-module     a consumer flake that enables languages through
+#                           flakeModules.default and `playgrounds.engines'
+#                           gets the same packages, locks only nixpkgs and
+#                           flake-parts (the root's two inputs), and `engine',
+#                           `id' and `aliases' name languages
 #   checks.flake-module-merge   two modules' engine arguments merge
 #   checks.rename-package   a renamed package keeps its files and its
 #                           `languageId', and has the new id and aliases
@@ -39,38 +39,18 @@ in
       ...
     }:
     let
-      # Every language this flake builds, the demo included; not the templates.
-      languages = [
-        "echo"
-        "ocaml"
-        "oxcaml"
-        "koka"
-        "javascript"
-        "typescript"
-        "effekt"
-        "rust"
-        "gleam"
-        "agda"
-        "logic"
-        "linear-logic"
-        "modal-logic"
-        "lambda"
-        "calculus"
-        "python"
-        "lua"
-        "rocq"
-        "haskell"
-        "sql"
-        "sml"
-        "typst"
-        "prolog"
-        "scheme"
-      ];
       echoDir = ../../packages/conformance/fixtures/echo;
       echo = self.lib.mkLanguage pkgs {
         id = "echo";
         src = echoDir;
         source = lib.importJSON (echoDir + "/source.json");
+      };
+
+      # Engines for the consumer checks: the registry a language repository
+      # fills, here with the fixture and the template.
+      engines = {
+        echo = self.lib.mkEngine "echo" (_: _: echo);
+        lambda = self.lib.mkEngine "lambda" (_: _: config.packages.lambda-template);
       };
 
       # A consumer flake of this one: its own inputs are those of the root.
@@ -91,27 +71,37 @@ in
             systems = [ system ];
             imports = [ self.flakeModules.default ] ++ modules;
             perSystem._module.args.pkgs = pkgs;
+            perSystem.playgrounds = { inherit engines; };
           };
 
       # What the root's lock holds: a consumer that makes nixpkgs and
       # flake-parts follow adds only this flake's node to its own.
       rootNodes = lib.attrNames (removeAttrs rootLock.nodes [ "root" ]);
+
+      directory = self.lib.mkPlaygrounds pkgs {
+        packages = [
+          echo
+          config.packages.lambda-template
+        ];
+      };
     in
     {
       packages.echo = echo;
-      packages.playgrounds = self.lib.mkPlaygrounds pkgs {
-        packages = map (id: config.packages.${id}) languages;
-      };
 
-      checks.playgrounds = self.lib.checkPlaygrounds pkgs config.packages.playgrounds;
+      checks.playgrounds = self.lib.checkPlaygrounds pkgs directory;
 
       checks.flake-module =
         let
           site = consumer [
             {
-              perSystem.playgrounds.languages = lib.genAttrs languages (_: {
-                enable = true;
-              });
+              perSystem.playgrounds.languages = {
+                echo.enable = true;
+                lambda-template = {
+                  engine = "lambda";
+                  id = "lambda-template";
+                  name = "λ-calculus (template)";
+                };
+              };
             }
           ];
           # A consumer's lock: its root, this flake's node (`playgrounds') and
@@ -127,10 +117,8 @@ in
           lib.attrNames rootLock.nodes.root.inputs == expectedNodes
         ) "the root flake has inputs beyond nixpkgs and flake-parts";
         pkgs.runCommand "check-flake-module" { nativeBuildInputs = [ pkgs.jq ]; } ''
-          sorted() { jq -S '.packages | sort_by(.id)' "$1/index.json"; }
-          diff <(sorted ${
-            site.allSystems.${system}.packages.playgrounds
-          }) <(sorted ${config.packages.playgrounds})
+          ids() { jq -S '[.packages[].id] | sort' "$1/index.json"; }
+          diff <(ids ${site.allSystems.${system}.packages.playgrounds}) <(ids ${directory})
           touch $out
         '';
 
@@ -141,20 +129,19 @@ in
           site = consumer [
             {
               perSystem.playgrounds.languages = {
-                ocaml.enable = true;
-                ocaml-optics = {
-                  engine = "ocaml";
-                  aliases = [ "optics" ];
+                echo.enable = true;
+                echo-two = {
+                  engine = "echo";
+                  aliases = [ "e2" ];
                 };
-                py = {
-                  engine = "python";
-                  name = "Python 3";
+                shout = {
+                  engine = "echo";
+                  name = "Shout";
                 };
                 theirs = {
                   package = echo;
                   id = "theirs";
                 };
-                echo.package = echo;
               };
             }
           ];
@@ -163,20 +150,29 @@ in
         assert lib.assertMsg (
           lib.attrNames made == [
             "echo"
-            "ocaml"
-            "ocaml-optics"
-            "py"
+            "echo-two"
+            "shout"
             "theirs"
           ]
         ) "languages: ${toString (lib.attrNames made)}";
-        assert lib.assertMsg (made.ocaml.name == "playground-ocaml") "ocaml: ${made.ocaml.name}";
+        assert lib.assertMsg (made.echo.name == "playground-echo") "echo: ${made.echo.name}";
         assert lib.assertMsg (
-          made.ocaml-optics.name == "playground-ocaml-optics"
-        ) "ocaml-optics: ${made.ocaml-optics.name}";
-        assert lib.assertMsg (made.py.name == "playground-py") "py: ${made.py.name}";
+          made.echo-two.name == "playground-echo-two"
+        ) "echo-two: ${made.echo-two.name}";
+        assert lib.assertMsg (made.shout.name == "playground-shout") "shout: ${made.shout.name}";
         assert lib.assertMsg (made.theirs.name == "playground-theirs") "theirs: ${made.theirs.name}";
-        assert lib.assertMsg (made.echo == echo) "echo is the package itself";
         pkgs.runCommand "check-flake-module-names" { } "touch $out";
+
+      # A language the registry does not know is an error that names the engine.
+      checks.flake-module-unknown =
+        let
+          site = consumer [ { perSystem.playgrounds.languages.nope.enable = true; } ];
+          tried = builtins.tryEval (
+            builtins.deepSeq site.allSystems.${system}.playgrounds.languagePackages true
+          );
+        in
+        assert lib.assertMsg (!tried.success) "an unknown engine built a package";
+        pkgs.runCommand "check-flake-module-unknown" { } "touch $out";
 
       # Two modules add to one engine's collections: their values merge.
       checks.flake-module-merge =
@@ -184,37 +180,37 @@ in
           site = consumer [
             {
               perSystem.playgrounds.languages = {
-                ocaml.libraries = [ "a" ];
-                koka.modules.x = "x.kk";
-                haskell.packages = [ "lens" ];
+                echo.libraries = [ "a" ];
+                echo.sources.x = "x.txt";
+                echo.packages = [ "lens" ];
               };
             }
             {
               perSystem.playgrounds.languages = {
-                ocaml.libraries = [ "b" ];
-                koka.modules.y = "y.kk";
-                haskell.packages = _: [ "optics" ];
-                haskell.language = "GHC2021";
+                echo.libraries = [ "b" ];
+                echo.sources.y = "y.txt";
+                echo.packages = _: [ "optics" ];
+                echo.language = "GHC2021";
               };
             }
           ];
           merged = site.allSystems.${system}.playgrounds.languages;
           got = {
-            ocaml = lib.sort lib.lessThan merged.ocaml.libraries;
-            koka = merged.koka.modules;
-            haskell = lib.sort lib.lessThan merged.haskell.packages;
-            inherit (merged.haskell) language;
+            libraries = lib.sort lib.lessThan merged.echo.libraries;
+            inherit (merged.echo) sources;
+            packages = lib.sort lib.lessThan merged.echo.packages;
+            inherit (merged.echo) language;
           };
           want = {
-            ocaml = [
+            libraries = [
               "a"
               "b"
             ];
-            koka = {
-              x = "x.kk";
-              y = "y.kk";
+            sources = {
+              x = "x.txt";
+              y = "y.txt";
             };
-            haskell = [
+            packages = [
               "lens"
               "optics"
             ];
@@ -303,23 +299,6 @@ in
 
       checks.all-systems-eval =
         let
-          # OxCaml's opam packages are solved by opam-nix, which imports the
-          # solver's output from a derivation: evaluating that for a system
-          # that cannot build here fails, whatever this repository does. The
-          # OxCaml package and what holds every language are left out; every
-          # other output, Gleam's and ty's crates included, is read as a
-          # derivation path alone.
-          opamBound =
-            name:
-            lib.hasInfix "oxcaml" name
-            || lib.elem name [
-              "e2e-packages"
-              "e2e"
-              "playgrounds"
-              "flake-module"
-              "site"
-              "playgrounds-site"
-            ];
           systems = lib.attrNames self.packages;
           paths = lib.concatMap (
             s:
@@ -328,7 +307,7 @@ in
                 output:
                 lib.mapAttrsToList (_: drv: drv.drvPath) (
                   # Not itself: its text would hold its own path.
-                  lib.filterAttrs (n: _: n != "all-systems-eval" && !opamBound n) (self.${output}.${s} or { })
+                  lib.filterAttrs (n: _: n != "all-systems-eval") (self.${output}.${s} or { })
                 )
               )
               [

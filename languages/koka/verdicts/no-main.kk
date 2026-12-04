@@ -1,2 +1,0 @@
-fun hello()
-  println("hi")

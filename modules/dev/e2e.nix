@@ -1,19 +1,19 @@
-# The browser tests (tests/*.spec.ts on the echo fixture and test packages,
-# tests/languages/ on built-in languages) in Chromium, Firefox and WebKit from
-# nixpkgs (playwright.nix):
+# The browser tests (tests/*.spec.ts, on the echo fixture, the test packages
+# and the λ-calculus templates) in Chromium, Firefox and WebKit from nixpkgs
+# (playwright.nix):
 #
 #   checks.e2e         tests/prepare.ts builds the frames, the test packages,
-#                      the built language packages and the harness page;
+#                      the built template packages and the harness page;
 #                      Playwright serves them twice (full headers, none) and
 #                      checks that a package runs contained, that a hostile
-#                      one cannot get out, the editor, and each language
-#                      package that is built in.
+#                      one cannot get out, the editor, the elements, and each
+#                      template package.
 #   packages.e2e-packages
-#                      The built language packages the tests use, one
+#                      The built template packages the tests use, one
 #                      directory each (PLAYGROUND_PACKAGES for prepare.ts).
 #
 # The dev shell's `e2e' runs the same against .cache/e2e; it builds the
-# language packages first (a minute, once), unless PLAYGROUND_PACKAGES is set.
+# template packages first (a minute, once), unless PLAYGROUND_PACKAGES is set.
 {
   perSystem =
     {
@@ -39,7 +39,7 @@
         LIBGL_ALWAYS_SOFTWARE = "1";
       };
 
-      # The built language packages the specs of each language need.
+      # The built packages the specs of the templates need.
       e2ePackages = pkgs.linkFarm "e2e-packages" (
         map
           (name: {
@@ -47,31 +47,8 @@
             path = config.packages.${name};
           })
           [
-            "ocaml"
-            "oxcaml"
-            "koka"
             "lambda-template"
             "lambda-template-rust"
-            "javascript"
-            "typescript"
-            "sql"
-            "effekt"
-            "python"
-            "lua"
-            "prolog"
-            "rust"
-            "gleam"
-            "typst"
-            "rocq"
-            "haskell"
-            "agda"
-            "sml"
-            "logic"
-            "linear-logic"
-            "modal-logic"
-            "lambda"
-            "calculus"
-            "scheme"
           ]
       );
     in
@@ -100,7 +77,6 @@
         env = playwrightEnv // {
           PLAYGROUND_PACKAGES = config.packages.e2e-packages;
           E2E_CONSUMER = config.packages.consumer-site;
-          E2E_DOCS = config.packages.site;
         };
       };
 
@@ -115,8 +91,6 @@
             export PLAYGROUND_PACKAGES
             : "''${E2E_CONSUMER:=$(nix build --no-link --print-out-paths ".#consumer-site")}"
             export E2E_CONSUMER
-            : "''${E2E_DOCS:=$(nix build --no-link --print-out-paths ".#site")}"
-            export E2E_DOCS
             node tests/prepare.ts .cache/e2e && exec playwright test "$@"
           '';
         }

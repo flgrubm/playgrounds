@@ -1,3 +1,0 @@
-type _ Stdlib.Effect.t += Ask : int Effect.t
-val with_answer : int -> (unit -> 'a) -> 'a = <fun>
-total = 42

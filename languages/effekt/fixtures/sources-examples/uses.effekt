@@ -1,3 +1,0 @@
-import my/a
-
-def main() = println(double(21))

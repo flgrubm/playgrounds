@@ -1,4 +1,0 @@
-pass adds
-pass zero
-pass commutes
-fail fails

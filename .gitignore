@@ -29,7 +29,3 @@ __pycache__/
 /tests/consumer/node_modules/
 /tests/consumer/dist/
 /tests/consumer/.astro/
-/site/.playgrounds
-/site/node_modules/
-/site/dist/
-/site/.astro/

@@ -1,7 +1,7 @@
 /**
  * The worker's own part of server.js: start the WebAssembly module, then
  * hand it each message and post what it returns. Built after wasm-bindgen's
- * `lambda.js`, which defines `wasm_bindgen` (modules/languages/lambda-template-rust.nix).
+ * `lambda.js`, which defines `wasm_bindgen` (modules/templates/lambda-template-rust.nix).
  * One classic script: Chromium starts no module worker from the frame's
  * `blob:` URL.
  */

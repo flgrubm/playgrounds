@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto(`${FULL}/chat.html`);
   await page.evaluate(() => {
     window.chat = { events: [] };
-    for (const id of ["echo", "proof"])
+    for (const id of ["echo"])
       document.getElementById(id)?.addEventListener("playground-items", (e) => {
         const detail = (e as CustomEvent).detail as {
           output: string;
