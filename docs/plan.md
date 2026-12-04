@@ -1,7 +1,7 @@
 # code-playgrounds: the plan
 
-In-browser code playgrounds as a general framework. Five languages are built on it: OCaml,
-OxCaml, Koka, Effekt and Haskell. Any custom language plugs in through the same interface.
+In-browser code playgrounds as a general framework. Ready-made languages are built on it, in
+the repository `playgroundkit/languages` (D72). Any custom language plugs in through the same interface.
 This file records the architecture, each decision with its date and reason, the research
 behind it, and the open questions.
 
@@ -684,6 +684,9 @@ D7). Routes from research the same day:
 Build order after the five (§6): JavaScript and TypeScript, Python, Rocq, Agda, Rust.
 
 ### D22. The OCaml package (2026-11-30)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 Built as `languages/ocaml` and `modules/languages/ocaml.nix`; `lib.mkOcamlEngine pkgs {
 libraries; }` and `packages.ocaml` follow D19.
 
@@ -750,6 +753,9 @@ libraries; }` and `packages.ocaml` follow D19.
   does not compile and failing probes each fall back to the JavaScript toplevel.
 
 ### D23. The Koka package (2026-11-30)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/koka` and `modules/languages/koka.nix` (`packages.koka`, `lib.mkKokaEngine`).
 Built from a pinned commit of Koka's `dev` branch and GHC 9.12.4's WebAssembly backend
 (ghc-wasm-meta at the commit Koka's workflow pins).
@@ -796,6 +802,9 @@ Built from a pinned commit of Koka's `dev` branch and GHC 9.12.4's WebAssembly b
   engine builder.
 
 ### D24. The Effekt package (2026-11-30)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/effekt` and `modules/languages/effekt.nix` (`packages.effekt`, `lib.mkEffektEngine`).
 Effekt 0.82.0.
 
@@ -841,6 +850,9 @@ Effekt 0.82.0.
   import (`import my/lib`).
 
 ### D25. The OxCaml package (2026-11-30)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/oxcaml` and `modules/languages/oxcaml.nix`; `lib.mkOxcamlEngine pkgs { libraries; sources; }` and
 `packages.oxcaml` follow D19. It is the OCaml package (D22) built by OxCaml's compiler and tools.
 
@@ -945,6 +957,9 @@ Effekt 0.82.0.
   repeated (its session and harness are shared: `languages/ocaml/harness.ts`).
 
 ### D26. The Haskell package (2026-11-30, rebuilt on ghc-wasm-meta and extended 2026-12-01)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/haskell` and `modules/languages/haskell.nix` (`packages.haskell`,
 `lib.mkHaskellEngine pkgs { packages ? (hs: [ ]), language ? null, extensions ? [ ] }`): the
 route of D15, built.
@@ -1079,6 +1094,9 @@ route of D15, built.
   import path it came from only if its label differs.
 
 ### D27. The JavaScript and TypeScript packages (2026-11-30)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/typescript` and `modules/languages/typescript.nix`: `packages.javascript` and
 `packages.typescript` (ids `javascript`, alias `js`; `typescript`, alias `ts`) from one
 worker build. D21's route, with TypeScript 6.0.3's `lib/typescript.js` from its npm
@@ -1126,6 +1144,9 @@ notices beside it). No `@typescript/vfs`: the host is a page of code over `libs.
   and `tests/javascript.spec.ts`, `tests/typescript.spec.ts` in Chromium, Firefox and WebKit.
 
 ### D28. The Python package (2026-11-30)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/python` and `modules/languages/python.nix`: `packages.python` (id `python`,
 aliases `py`, `python3`, extensions `.py`, `.pyi`). D21's route, in two workers.
 
@@ -1151,6 +1172,9 @@ aliases `py`, `python3`, extensions `.py`, `.pyi`). D21's route, in two workers.
   cancellation) and `python-examples`; `tests/python.spec.ts` in three browsers.
 
 ### D29. The Rocq package (2026-11-30)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/rocq` and `modules/languages/rocq.nix`: `packages.rocq` (id `rocq`, aliases `coq`,
 `v`, extension `.v`). D21's route: coq-lsp's WebAssembly worker, with Rocq 9.1.0 and its
 Stdlib.
@@ -1231,6 +1255,9 @@ Stdlib.
   package being served from the same machine.
 
 ### D30. The Agda package (2026-11-30)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/agda` and `modules/languages/agda.nix` (`packages.agda`, `lib.mkAgdaEngine`).
 D21's route: Agda 2.8.0 built by GHC 9.10.3's WebAssembly backend, from the agda-wasm-dist
 release `v2.8.0-ghc9.10.3-r0` (MIT; `opt/agda-opt.wasm`, 31.5 MB against 104 MB unoptimised),
@@ -1286,6 +1313,9 @@ extended-const, which every browser with SIMD has).
   names, `tests/agda.spec.ts`.
 
 ### D31. The Rust package (2026-11-30)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/rust` and `modules/languages/rust.nix`: `packages.rust` (id `rust`, alias `rs`,
 extension `.rs`). Check only, as D21 says: diagnostics, hover, completion, and `expand`
 (the macro at the cursor, expanded). No Run: every rustc built for the browser needs
@@ -1410,6 +1440,9 @@ Answers O6. `packages.npm` is the npm package `code-playgrounds`, for sites that
   CSP leaves out Solid's hydration script, so the site lists its hash.
 
 ### D36. The repository's own site (2026-12-01)
+
+*The site now lives in `playgroundkit/languages` (D72), where its languages are; the framework keeps `tests/consumer` as its own consumer check.*
+
 `site/` and `modules/dev/site.nix`: `packages.site`, an Astro 7 site built the way a consuming one
 is (D35), from the npm package and the Astro integration. §6 step 7.
 
@@ -1429,6 +1462,9 @@ is (D35), from the npm package and the Astro integration. §6 step 7.
   Netlify); deploying it is the author's call.
 
 ### D37. The logic packages, from deduxit (2026-12-02)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/logic` and `modules/languages/logic.nix`: five packages from one build of
 [deduxit](https://github.com/deduxit/deduxit) (a Rust library and command line that decides
 whether a sequent is provable and shows the proof, or why there is none), as D27 builds
@@ -1786,6 +1822,9 @@ Five additions the author chose, after D39 and D40.
   it, as `::part(graph-save)`, which a site can restyle or hide.
 
 ### D42. The SQL package (2026-12-02)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/sql` and `modules/languages/sql.nix`: `packages.sql` (id `sql`, alias `sqlite`,
 extension `.sql`). SQLite 3.54.1 as WebAssembly, from sql.js 1.16.0 (MIT; SQLite is in the
 public domain, manifest licence `blessing`). Route: sql.js's browser build
@@ -1860,6 +1899,9 @@ evaluated. 1.17.0 is under 14 days old (`.npmrc`), hence 1.16.0.
   WebKit.
 
 ### D43. The Prolog package (2026-12-02)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/prolog` and `modules/languages/prolog.nix`: `packages.prolog` (id `prolog`, alias
 `swipl`, extensions `.pl`, `.pro`). Prolog is a language of queries, so Run answers them.
 - **Route: SWI-Prolog's own WebAssembly build,** the `swipl-wasm` npm package 8.3.1
@@ -1956,6 +1998,9 @@ evaluated. 1.17.0 is under 14 days old (`.npmrc`), hence 1.16.0.
   image; `use_module` of them reports an error. Revisit if swipl-wasm ships them.
 
 ### D44. The Gleam package (2026-12-02)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/gleam` and `modules/languages/gleam.nix`: `packages.gleam` (id `gleam`, extension
 `.gleam`). Gleam 1.19.2's own compiler in the browser, with `gleam_stdlib` 1.3.0. Outputs
 `run`, `javascript` and `erlang`; diagnostics, hover and completion in the editor.
@@ -2019,6 +2064,9 @@ evaluated. 1.17.0 is under 14 days old (`.npmrc`), hence 1.16.0.
   `tests/gleam.spec.ts` in three browsers.
 
 ### D45. The Lua package (2026-12-02)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/lua` and `modules/languages/lua.nix`: `packages.lua` (id `lua`, extension `.lua`).
 Lua's own C sources built to one WebAssembly module, in two workers.
 - **Lua 5.5, not 5.4.** The current release (5.5.0, December 2025), and nixpkgs has it
@@ -2077,6 +2125,9 @@ Lua's own C sources built to one WebAssembly module, in two workers.
   `tests/lua.spec.ts` in three browsers.
 
 ### D46. The Standard ML package (2026-12-02)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/sml` and `modules/languages/sml.nix`: `packages.sml` (id `sml`, alias `standard-ml`;
 extensions `.sml`, `.sig`). SOSML 1.6.11 (`@sosml/interpreter`, GPL-3.0, written in TypeScript,
 used in a course at Saarland University) interprets in plain JavaScript, so the policy is
@@ -2157,6 +2208,9 @@ dependency in `package.json`, since no npm script imports it. Its licence is shi
   (run, exception, type error, `types`, hover, completion).
 
 ### D47. The Typst package (2026-12-02)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/typst` and `modules/languages/typst.nix`: `packages.typst` (id `typst`, alias
 `typ`, extension `.typ`). Typst's own compiler, in the browser: Run (and every pause in
 typing) draws the document as SVG pages; the editor gets Typst's errors and warnings with
@@ -2223,6 +2277,9 @@ ranges, hover and completion from `typst-ide`; an outline lists the headings.
   `tests/typst.spec.ts` in three browsers.
 
 ### D48. The Scheme package (2026-12-02)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 `languages/scheme` and `modules/languages/scheme.nix`: `packages.scheme` (id `scheme`, aliases
 `r7rs`, `chibi`, extensions `.scm`, `.sld`). Chibi-Scheme, R7RS-small, built to WebAssembly.
 - **Route: Chibi-Scheme 0.12** (2026-03-18, the latest release; BSD-3-Clause), from its GitHub
@@ -2510,6 +2567,9 @@ may take longer in all. The host timed the whole request.
   notification that older hosts ignore).
 
 ### D58. Haskell: local packages, a Compile output, the compiler's version (2026-12-03)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 Asked for by a learning site that builds GHC programs with nixpkgs and quotes the compiler's
 words in its texts. Extends D26.
 
@@ -2553,6 +2613,9 @@ words in its texts. Extends D26.
   names another.
 
 ### D59. Koka: its version, fip diagnostics, a compile output, wrong JavaScript refused (2026-12-03)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 A learning site that compiles Koka natively (3.2.9, C backend), quotes the compiler's words
 and teaches `fip`/`fbip` asked for these.
 
@@ -2694,6 +2757,9 @@ reasonable ones.
   A compile output with the compiler's own text exists for Haskell (D58) and Koka (D59).
 
 ### D62. OCaml for a learning site (2026-12-03)
+
+*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+
 Asked for by a learning site that moves its OCaml cells and exercises onto the OCaml package.
 
 - **A time limit per phrase.** The toplevel announces each phrase before it runs (D57:
@@ -3476,7 +3542,7 @@ the `<code-playground>` element, and is free on npm and GitHub.
     git-ignored build input, `file:.playgrounds`) and the consuming flake's input name
     `playgrounds`, which a site chooses.
 
-**The split (decided, not built).** Two repositories in the organisation `playgroundkit`:
+**The split (built 2026-12-04).** Two repositories in the organisation `playgroundkit`:
 
 - `code-playgrounds`: the framework. Packages, the frame, the element, the Nix library and
   modules, the conformance kit, the templates and test packages, the docs.
@@ -3484,16 +3550,71 @@ the `<code-playground>` element, and is free on npm and GitHub.
   site. It starts fresh, with one first commit that names the framework commit it was split
   from. A language may also live in its own upstream project.
 
-It is built as the next step; this decision will say when.
+**The boundary.** The framework holds nothing that names a real language (D1 now holds for the
+whole repository).
+
+- **Stays:** `packages/*`, `modules/` (the library, the frame, the element, the npm package,
+  the remote) with `modules/templates/` (the two templates' packages) and `modules/dev/`,
+  `templates/`, `tests/` (specs of the sandbox, editor, element and host on the echo fixture,
+  the test packages and the templates), `tests/consumer`, `schemas/`, `docs/`.
+- **Moves to `languages`:** `languages/`, `modules/languages/`, `modules/ocaml-check.nix`,
+  `site/`, the specs of each language, the language lists in the docs, the language inputs
+  of `nix/inputs/`.
+
+**Choices.**
+
+- **The flake module takes a registry.** `perSystem.playgrounds.engines` is an attribute set
+  of `pkgs: args: package`, empty by default; `playgrounds.languages.<name>.engine` looks the
+  engine up there, and `package` needs no registry. `flake.engines` and the built-in names are
+  gone from the framework. Why: the module stays language-neutral, a site picks engines from
+  any flake, and the languages' module fills the registry
+  (`flakeModules.default` there imports the framework's and sets `playgrounds.engines`). The
+  options of `playgrounds.languages.<name>` are unchanged, so a site only changes its input.
+- **Language decisions stay in this plan.** Numbers are stable and the decisions explain the
+  framework's design as much as the packages; each language decision (D22 to D31, D37, D42 to
+  D48, D58, D59, D62) and D36 gains a line saying the package lives in `languages`. The
+  `languages` repository's `docs/plan.md` points back by number and records the decisions of
+  its own from now on. Why: one history of reasons, with no copy to drift.
+- **The npm package carries what the languages need.** `code-playgrounds/conformance`
+  (`packages/conformance/index.ts`) exports the engine, client, router and node-worker
+  helpers a language's checks drive; the languages import `code-playgrounds/*` as any site
+  does, installed through `lib.npmOverrides` and `file:.playgrounds` (D35). Why: no relative
+  path crosses the repositories.
+- **The languages' tests drive the framework's harness.** `packages.test-harness` (built by
+  `tests/pages/build.ts`, `modules/test-harness.nix`) is the harness page and its script; the
+  languages' `tests/prepare.ts` copies it beside `packages.playgrounds` and their specs call
+  `window.harness` and the framework's servers (`code-playgrounds/testing/serve.js`). Why: the
+  page and its API change with the framework and one copy is tested there.
+- **The framework's own tests use the echo fixture, the templates and the test packages.**
+  `e2e` builds `lambda-template` and `lambda-template-rust` (specs `lambda-template.spec.ts`
+  and `narrow.spec.ts`), scopes are tested with echo playgrounds (`scope.spec.ts`), and
+  `checks.playgrounds`, `flake-module*`, `rename-package`, `all-systems-eval` and
+  `partition-pins` use echo and `lambda-template` with a registry of their own.
+  `checks.consumer` builds `tests/consumer` on echo and the framework has no site: the site
+  check and the site's specs are the languages'. `docs-languages` and `module-sources` moved;
+  `remote-license` replaces `remote-sources` (the SPDX headers and the AGPL licence).
+- **The input lock is the framework's own.** `nix/inputs/` keeps `nixpkgs`, `flake-parts`,
+  `devshell`, `treefmt-nix`, `rust-overlay` and `crane` (the Rust template needs the last
+  two); the languages' inputs moved at the same revisions.
+- **The logo generator lives here.** `docs/logo/make.py` writes the three logos
+  (`code-playgrounds.svg`, `playgroundkit.svg`, `languages.svg`) with JetBrains Mono from
+  nixpkgs, run as a flake app.
+
+**What couples the two.** The `languages` flake input `code-playgrounds` (its lock names a
+revision of this repository); the `file:.playgrounds` link, an `npm install` of this
+repository's `packages.npm`; `packages.test-harness`; the exports `lib.*` (`mkLanguage`,
+`checkLanguage`, `mkEngine`, `mkPlaygrounds`, `checkSite`, `npmOverrides`, `mkNodeModules`,
+`renamePackage`); and `code-playgrounds/conformance`, `/testing`, `/worker`, `/protocol`,
+`/core`. A change to any of them in this repository needs the lock there moved.
 
 ## 4. Repository layout
 
 ```
 flake.nix                 two inputs: nixpkgs and flake-parts (D70)
 nix/inputs/               the partition's inputs and their lock (D70)
-modules/                  dendritic: one concern per file; the library, the frame, the element and
-                          the npm package; languages/<id>.nix with helpers under
-                          languages/_<id>/; dev/ holds the dev shell, formatter and checks
+modules/                  dendritic: one concern per file; the library, the frame, the element, the
+                          npm package and the test harness; templates/ the two templates'
+                          packages; dev/ holds the dev shell, formatter and checks
 packages/
   protocol/               types and validators (manifest, JSON-RPC, playground/* methods) and the
                           pure-data layer: items, snapshots, Markdown, ANSI, composeDocument (D67)
@@ -3513,23 +3634,22 @@ packages/
   testing/                code-playgrounds/testing: a test server and a handle on a playground (D69)
   astro/                  the Astro integration and its remark plugin
   conformance/            the conformance kit and its echo fixture
-languages/<id>/           each built-in package's sources; languages/logic/ holds five (D37)
 templates/typescript/     the λ-calculus on serve(): the template for a server in TypeScript
                           (package `lambda-template`)
 templates/rust/           the same in Rust: the template for a server built to WebAssembly
                           (package `lambda-template-rust`)
 tests/consumer/           an Astro site that installs the npm package, as a consumer would
-site/                     the repository's own site (D36)
 schemas/                  JSON Schemas generated from packages/protocol
-tests/                    Playwright specs, their harness page and test packages; languages/ the
-                          specs of built-in languages
+tests/                    Playwright specs, their harness page and test packages
 docs/                     plan.md, protocol.md, guide.md (adding a language), elements.md and
                           styling.md (generated), migrating.md, hosts.md, remote.md, logo/
+                          (the logos and make.py, which writes them)
 private/                  notes about the projects that use this one (git-ignored)
 ```
 
-Templates in OCaml or Haskell are not planned:
-`languages/ocaml` and `languages/koka` show those toolchains' glue.
+Every ready-made language, and the repository's site, are in `playgroundkit/languages` (D72);
+`languages/ocaml` and `languages/koka` there show OCaml's and Koka's glue. Templates in OCaml
+or Haskell are not planned.
 
 ## 5. The Astro integration
 
@@ -3583,6 +3703,7 @@ package. It appends its rules to the output's `_headers` instead of `public/_hea
 13. **The API overhaul:** the pure-data layer (D67), the built directory and serving (D68), the
     front end on one model (D69), the flake's partition (D70). Done 2026-12-04; D69's workers by
     role, lazy files and queries without a view are not built.
+14. **The split** into `code-playgrounds` and `languages` (D72). Done 2026-12-04.
 
 ## 7. Notes for the projects that use this one
 

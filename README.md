@@ -4,12 +4,17 @@
 
 Code playgrounds that run in the reader's browser: an editor with language-server support,
 a Run button, and outputs such as the program's output, an intermediate form, a tree or a
-graph. Any language can plug in through one interface. OCaml, OxCaml, Koka, Effekt, Haskell
-and others are built on it, and the logics of [deduxit](https://github.com/deduxit/deduxit)
-(classical, intuitionistic, linear and modal logic, λ-terms, natural deduction).
+graph. Any language can plug in through one interface.
 
-**Status:** the protocol, the sandbox, the editor, the `<code-playground>` element and every
-language below work, tested in Chromium, Firefox and WebKit (`docs/plan.md` §6).
+**Status:** the protocol, the sandbox, the editor and the `<code-playground>` element work,
+tested in Chromium, Firefox and WebKit (`docs/plan.md` §6).
+
+**Languages.** This repository is the framework and holds no real language. The ready-made
+ones (OCaml, OxCaml, Koka, Effekt, Haskell, Python, Rust, Rocq, Agda, SQL, Typst, the logics
+of deduxit and more) are in
+[`playgroundkit/languages`](https://github.com/playgroundkit/languages), built on this
+framework, with the flake module that puts them on a site (`docs/plan.md` D72,
+`docs/migrating.md`).
 
 ## How it works
 
@@ -25,51 +30,6 @@ language below work, tested in Chromium, Firefox and WebKit (`docs/plan.md` §6)
   an Astro integration; response headers for Cloudflare, Netlify, nginx and Caddy
   (docs/hosts.md).
 
-## Languages
-
-| Language | Runs on | Editor | State |
-|---|---|---|---|
-| OCaml | wasm_of_ocaml toplevel (js_of_ocaml fallback), with Check and QCheck | Merlin | built (`nix build .#ocaml`: toplevel 1.9 MB (1.0 MB for the fallback) and Merlin 3.0 MB, 4.9 MB in all, 4.0 MB for the fallback) |
-| OxCaml | wasm_of_ocaml toplevel (js_of_ocaml fallback), from OxCaml's opam repository | Merlin, with modes | built (`nix build .#oxcaml`: 6.7 MB, 5.4 MB for the fallback) |
-| Koka | Koka 3.3.0 (`dev` commit `2d0d6f4`; the compiler on GHC's WebAssembly backend, run as JavaScript; a `compile` output with the compiler's own messages; `fip`/`fbip` warnings; Run refuses programs the JavaScript backend miscompiles, D59) | Koka's language server, rebuilt to need no SharedArrayBuffer | built (`nix build .#koka`: 5.6 MB) |
-| JavaScript, TypeScript | TypeScript 6.0.3's `transpileModule`, then the program imported from a `blob:` URL | TypeScript's language service | built (`nix build .#typescript`, `.#javascript`: 1.2 MB each) |
-| Effekt | Effekt's compiler (Scala.js) | Effekt's language server | built (`nix build .#effekt`: 0.5 MB) |
-| Python | Pyodide 314.0.8 (CPython 3.14), the standard library | ty, Astral's type checker, built to WebAssembly | built (`nix build .#python`: 12 MB) |
-| Lua | Lua 5.5 built to WebAssembly (Emscripten, standalone) | Lua's own parser for diagnostics; hover and completion of the standard library; bytecode listing | built (`nix build .#lua`: 0.14 MB) |
-| Prolog | SWI-Prolog 10.1 on WebAssembly (swipl-wasm 8.3.1): every `?- Goal.` answered as a table, a proof tree on demand, clpfd and tabling | the same system loads the program: syntax errors, singletons, unknown procedures, hover and completion | built (`nix build .#prolog`: 1.8 MB) |
-| Rust | none: check only (every browser rustc needs threads) | rust-analyzer built to WebAssembly, over the standard library's sources; a macro expanded at the cursor | built (`nix build .#rust`: 4.5 MB) |
-| Standard ML | SOSML 1.6.11, an interpreter in JavaScript: each declaration's bindings as a toplevel prints them | SOSML's elaboration: errors, types on hover, completion of the Basis library and the program's names | built (`nix build .#sml`: 0.08 MB) |
-| Gleam | Gleam 1.19.2's own compiler built to WebAssembly, to JavaScript, which runs with `gleam_stdlib` 1.3.0 | the compiler's errors and warnings with their places; hover with types and documentation; completion of a module's members; the generated JavaScript and Erlang | built (`nix build .#gleam`: 1.0 MB) |
-| Typst | Typst 0.15.1's compiler, built to WebAssembly; each page as SVG | errors and warnings with ranges, hover and completion from Typst's IDE library, the headings as an outline | built (`nix build .#typst`: 7.5 MB, with fonts for text, code and formulas) |
-| Rocq | coq-lsp 0.2.4's WebAssembly build (Rocq 9.1, Stdlib) | the same, with the goals at the cursor | built (`nix build .#rocq`: 39 MB) |
-| Haskell | GHC 9.14 on its WebAssembly backend, in the bytecode interpreter | diagnostics, hover (types) and completion (names in scope, with types) from GHC; Hackage packages such as lens and optics, with Template Haskell, and local cabal packages; a Compile output with GHC's own messages | built (`nix build .#haskell`: 53 MB; 64 MB with lens and optics) |
-| Agda | Agda 2.8.0 on GHC's WebAssembly backend, one run per request, with part of the standard library | goals, types and diagnostics from Agda itself | built (`nix build .#agda`: 29 MB) |
-| SQL | SQLite 3.54.1 as WebAssembly (sql.js), a script run in a fresh in-memory database, each query's result a table | SQLite's own parser, with the schema the script builds for hover and completion | built (`nix build .#sql`: 0.33 MB) |
-| Logic | deduxit's ordinary-logic suite (Rust, WebAssembly): classical, intuitionistic and minimal, propositional and first-order; proofs as trees and step by step, countermodels, truth tables, tableaux | deduxit's parse errors; hover and completion for connectives and fragments | built (`nix build .#logic`: 2.1 MB) |
-| Linear logic | deduxit's linear suite: classical, intuitionistic, affine, Mix, cyclic, Lambek; proofs, proof nets, λ-terms | the same | built (`nix build .#linear-logic`: 2.1 MB) |
-| Modal logic | deduxit's modal suite, K to S5: derivations and Kripke countermodels | the same | built (`nix build .#modal-logic`: 2.1 MB) |
-| λ-calculus | deduxit's lambda suite: untyped, simply typed and System F terms, reduction, typing derivations, the terms of a type | deduxit's parse and type errors | built (`nix build .#lambda`: 2.1 MB) |
-| Calculi | deduxit's calculi given as rule files: natural deduction as trees and Fitch proofs, LK, LJ, LM, LL | deduxit's parse errors | built (`nix build .#calculus`: 2.1 MB) |
-| Scheme | Chibi-Scheme 0.12 (R7RS-small and its libraries) built to WebAssembly; a macro expanded at the cursor | read errors and unbound names without running the program, hover and completion for R7RS | built (`nix build .#scheme`: 0.6 MB) |
-
-The OCaml package is built from `languages/ocaml` by `modules/languages/ocaml.nix`. Every
-built-in language has an engine, `engines.<id> pkgs { … }`, that takes `id`, `name` and
-`aliases` (the package under another name, which gives a site several engines of one language,
-docs/guide.md §6) and, where the language has them, `libraries` and `sources`:
-`engines.ocaml pkgs { libraries = [ … ]; sources = { mine = ./mine; }; }` adds findlib libraries
-and a dune library of the site's own to its toplevel and to Merlin;
-`engines.haskell pkgs { libraries = hs: [ hs.lens ]; sources = { mine = ./mine; }; }` adds Hackage
-packages (at nixpkgs' versions) and local cabal packages to the Haskell package, whose native
-compiler of the same version, with the page's flags and file name, is `passthru.native`;
-`engines.koka pkgs { sources = { my = ./my; }; }` and `engines.effekt` add modules by name, a
-file or a directory each. The logic packages take a default fragment
-(`engines.logic pkgs { fragment = "intuitionistic"; }`, likewise `linear-logic`, `modal-logic`,
-`lambda`, `calculus`), which a cell overrides with a line `% fragment: minimal` (docs/plan.md
-D37). The old names, `lib.mkOcamlEngine` and the like, still work for one release.
-
-Sizes are what a reader downloads from a host that compresses scripts, WebAssembly and JSON
-(brotli); data files are gzip, stored that way (docs/plan.md D19).
-
 ## Using it on a site
 
 In a flake built with flake-parts, import the module and choose languages:
@@ -78,18 +38,19 @@ In a flake built with flake-parts, import the module and choose languages:
 {
   imports = [ inputs.playgrounds.flakeModules.default ];
   perSystem.playgrounds = {
-    languages.ocaml.enable = true;
-    # Another engine of the same language, with a library of the site's own:
-    languages.ocaml-optics = {
-      engine = "ocaml";
-      aliases = [ "optics" ];
-      libraries = [ config.packages.optics ];
-    };
-    # A language from another project:
+    # A language from any flake: a package from `lib.mkLanguage`.
     languages.my-language.package = inputs'.my-language.packages.default;
+    # An engine of a flake of ready-made languages, which fills `engines`
+    # (`playgroundkit/languages` does):
+    engines = inputs'.languages.engines;
+    languages.ocaml.enable = true;
   };
 }
 ```
+
+`engines` is a registry of `pkgs: args: package`, empty by default; `languages.<name>.engine`
+(by default the name itself) picks one, with its arguments (`id`, `name`, `aliases` and
+whatever the engine takes). `package` needs no registry.
 
 `packages.playgrounds` is then a directory to serve under any path, and `checks.playgrounds`
 checks it. It contains `index.json`, the files of every package as `blobs/<sha256>.<ext>`, the
@@ -112,11 +73,9 @@ headers serve them. docs/hosts.md has each host's recipe. Your pages' CSP needs 
 `inputs.playgrounds.lib.mkPlaygrounds pkgs { packages = [ … ]; }`.
 
 The flake keeps a consumer's lock small: its own inputs are `nixpkgs` and `flake-parts`, so a
-site that follows both locks one more node, `playgrounds`. The languages' inputs (OxCaml's opam
-repositories, Rust's toolchains, GHC's WebAssembly backend, and so on) belong to a partition
-with a lock of its own (`nix/inputs/`), which Nix reads only when a built-in language is
-built, and which moves without touching the site's lock. A site that only makes a language
-(`lib.mkLanguage`) or builds the directory from packages never reads it.
+site that follows both locks one more node, `playgrounds`. The inputs of development (the
+formatter, the Rust toolchain for the template) belong to a partition with a lock of its own
+(`nix/inputs/`), which Nix reads only for this repository's own checks and dev shell.
 
 For a site's own npm build (an Astro site, say), `lib.npmOverrides pkgs` and
 `lib.mkNodeModules pkgs { npmRoot = ./.; }` give `node_modules` that install this flake's npm
@@ -127,8 +86,8 @@ On a page:
 
 ```html
 <script type="module" src="/playgrounds/element/define.js"></script>
-<code-playground language="ocaml">
-  let () = print_endline "Hello"
+<code-playground language="my-language">
+  print("Hello")
 </code-playground>
 ```
 
@@ -172,7 +131,8 @@ in a child `<template data-prelude>` (folded, shown on request) or `<template da
 marked `prelude` or `setup` before a playground fence does the same.
 
 An exercise adds hidden tests in `<template data-tests>`: the package's `check` output runs
-them after the reader's code and shows a verdict for each. In OCaml:
+them after the reader's code and shows a verdict for each. In OCaml (a package of
+`playgroundkit/languages`):
 
 ```html
 <code-playground language="ocaml" share="double" storage="local" start="edit">
@@ -207,7 +167,8 @@ follow what is linked through `playground-link` (D52).
 `/protocol`; `code-playgrounds/headers`; `code-playgrounds/serve` (`serveDirectory`, a built
 directory with its headers); `code-playgrounds/build` (`assembleSite`, `verifySite`),
 `/precompute` and `/exercises`; `code-playgrounds/worker` (`serve()`, for a language's worker);
-`code-playgrounds/testing` (a server and a handle for browser tests, docs/guide.md). It also
+`code-playgrounds/testing` (a server and a handle for browser tests, docs/guide.md);
+`code-playgrounds/conformance` (the engine, client and router a language's own checks drive). It also
 installs the `playgrounds` command as a bin. A site built with nixpkgs' `importNpmLock`
 installs it from the store:
 
@@ -231,13 +192,13 @@ installs it from the store:
    ```
 
 3. In Astro, add `playgrounds({ dir, base: "/playgrounds/" })` from `code-playgrounds/astro`, with
-   `dir` the built playgrounds directory. Fences such as ` ```ocaml playground ` become
+   `dir` the built playgrounds directory. Fences such as ` ```my-language playground ` become
    playgrounds, with Sätteri (Astro 7's default) or the unified processor. In a Solid island
    (Solid 2: `solid-js`, `@solidjs/web` and `@astrojs/solid-js` 8):
-   `<Playground client:visible language="ocaml" code="…" />`. Its `base` prop sets where
+   `<Playground client:visible language="my-language" code="…" />`. Its `base` prop sets where
    the playgrounds are (default `/playgrounds/`). The props that make the playground
    (language, code, files) are read once.
-4. Add `precompute` to a fence (` ```ocaml playground precompute `), or `precompute: "all"` to
+4. Add `precompute` to a fence (` ```my-language playground precompute `), or `precompute: "all"` to
    the integration's options, and its outputs are computed when the site builds: readers see
    them before any engine downloads. Other static sites run
    `node packages/build/precompute.ts <site> <playgrounds>` on `<code-playground precompute>`
@@ -251,9 +212,9 @@ checks the built site (`verify`, an error by default).
 ## Adding a language
 
 Read `docs/guide.md`, then copy a template: `templates/typescript/` or `templates/rust/` (the
-λ-calculus, a complete package each). The guide names the built-in package on each route (C
-by Emscripten, Rust by wasm-bindgen, GHC, JavaScript, OCaml) and what a built-in language
-touches in this repository.
+λ-calculus, a complete package each). The guide names the ready-made package on each route (C
+by Emscripten, Rust by wasm-bindgen, GHC, JavaScript, OCaml), all in
+[`playgroundkit/languages`](https://github.com/playgroundkit/languages).
 `docs/protocol.md` is the full protocol. Check a package with the conformance kit, with the
 `playgrounds` command (the dev shell has it; the npm package installs it as a bin):
 
@@ -302,9 +263,6 @@ The flake has two locks: `flake.lock` (nixpkgs and flake-parts) and `nix/inputs/
 (every other input, the partition's). `nix flake update --flake ./nix/inputs` moves the
 second; `up` updates both and commits them. `checks.partition-pins` fails when the partition's
 nixpkgs or flake-parts is not the root's revision.
-
-`nix build .#site` builds this repository's own site (`site/`): every language's examples as
-playgrounds, the guide and the protocol, a static directory with its `_headers`.
 
 Version control is Jujutsu. `docs/plan.md` records the architecture and its decisions;
 `AGENTS.md` is for coding agents.

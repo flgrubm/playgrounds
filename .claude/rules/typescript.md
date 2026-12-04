@@ -1,7 +1,6 @@
 ---
 paths:
   - "packages/**"
-  - "languages/**"
   - "tests/**"
   - "*.ts"
 ---

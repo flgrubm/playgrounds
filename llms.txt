@@ -2,8 +2,9 @@
 
 > In-browser code playgrounds as a framework: language packages (a manifest, a TextMate
 > grammar, workers speaking LSP plus `playground/*` methods) run sandboxed in the reader's
-> browser. OCaml, OxCaml, Koka, Effekt, Haskell and more, and the logics of deduxit, are
-> built on it. A page uses them through the `<code-playground>` element or the Solid front end.
+> browser. A page uses them through the `<code-playground>` element or the Solid front end. The
+> ready-made languages (OCaml, OxCaml, Koka, Haskell, Python and more) are in
+> [playgroundkit/languages](https://github.com/playgroundkit/languages).
 
 To put playgrounds on a site, read the elements' reference and the hosts' notes. To make a
 language playable, read the guide, then check the package with the conformance kit. To work

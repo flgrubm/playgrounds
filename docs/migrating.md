@@ -28,3 +28,22 @@ Removed without a replacement of the same name:
 What a page does before the element's code has loaded is unchanged in kind: attributes and
 properties work at once, `run()` and the like return a promise that waits, and `mark()`,
 `seed()` and `stop()` run when the code arrives. [elements.md](elements.md) lists every member.
+
+## The languages moved to their own repository
+
+Every ready-made language, `packages.site` and the demo site are in
+[`playgroundkit/languages`](https://github.com/playgroundkit/languages). This repository is the
+framework and holds no real language. A flake that used a language from here changes its input:
+
+| Before | Now |
+|---|---|
+| `inputs.playgrounds.url = "github:playgroundkit/code-playgrounds"`, used for its languages | `github:playgroundkit/languages`, whose `flakeModules.default` imports the framework's module and fills its registry; the framework is its input `code-playgrounds` |
+| `packages.<lang>` (`.#ocaml`, `.#haskell`, …) | the same names in `languages` |
+| `engines.<id>` (`inputs.playgrounds.engines.ocaml pkgs { … }`) | `inputs.languages.engines.<id>`, with the same arguments |
+| `lib.ocamlCheck`, `lib.mk<Lang>Engine` (`mkOcamlEngine`, …) | the same names on `languages`' `lib`; `mk<Lang>Engine` is `engines.<lang>` and still works for one release |
+| the flake module's built-in engines, `playgrounds.languages.<id>.enable` of a language | the same option, once `languages`' module is imported; with only this repository's module, `playgrounds.engines` is empty and a language needs `package` or an engine registered there |
+| `packages.site` (the repository's site) | `packages.site` in `languages` |
+
+A site that only makes a language (`lib.mkLanguage`, `lib.checkLanguage`) or builds the
+directory from packages (`lib.mkPlaygrounds`) needs no change. A language's checks that drive
+the engine import `code-playgrounds/conformance`.

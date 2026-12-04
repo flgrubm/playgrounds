@@ -17,8 +17,9 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
    docs and releases; never rely on memory.
 2. Find what can answer the editor: the language's own server built the same way, or its
    checker behind a small LSP layer.
-3. Find the built-in package on the nearest route (`docs/guide.md` §1, the table of routes)
-   and read it beside the template: its build, its workers, its decision in `docs/plan.md`.
+3. Find the ready-made package on the nearest route in `playgroundkit/languages` (its
+   `docs/guide.md` has the table of routes) and read it beside the template: its build, its
+   workers, its decision in this repository's `docs/plan.md`.
 4. List what the readers should see besides Run (an intermediate form, a desugaring, a
    tree, a graph, goals). Each becomes an output with a trigger: `run`, `change` or `demand`. A `change` output
    answers `error` with its reason when the text cannot be produced from (protocol §5.2).
@@ -35,10 +36,10 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
      the template's paths (`docs/guide.md` §2).
    - `templates/rust/` for a server in Rust, and the pattern for any language that compiles
      to WebAssembly. Replace `src/lambda.rs`; keep `src/server.rs` (JSON-RPC by hand) and
-     `glue.js`. Copy `modules/languages/lambda-template-rust.nix` for the build.
-   - `languages/logic/` is a larger example of the first: a server in TypeScript on an existing
-     library built to WebAssembly (deduxit), with sessions behind `ref` and `actions`, and
-     one build for five packages that differ by `config.json`.
+     `glue.js`. Copy `modules/templates/lambda-template-rust.nix` for the build.
+   - `languages/logic/` in `playgroundkit/languages` is a larger example of the first: a
+     server in TypeScript on an existing library built to WebAssembly (deduxit), with sessions
+     behind `ref` and `actions`, and one build for five packages that differ by `config.json`.
 2. For a server in another language, write `handle(message)` in that language and a few
    lines of JavaScript glue (`docs/guide.md` §2).
 3. Bundle each worker into one classic script.
@@ -61,9 +62,9 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
 
 ## 5. Try it in a page
 
-1. Add the package to a site with `playgrounds.languages.<id>.package`. In the code-playgrounds repository,
-   wire it in as `docs/guide.md` ("In this repository") lists: `packages.playgrounds`, the
-   site, the e2e packages and a spec, the docs.
+1. Add the package to a site with `playgrounds.languages.<id>.package`. In `playgroundkit/languages`,
+   wire it in as that repository's `docs/guide.md` ("In this repository") lists: the module,
+   `packages.playgrounds`, the site, the e2e packages and a spec, the docs.
 2. Open a page with `<code-playground language="<id>">`. Run, hover, and introduce an
    error. Try Chromium, Firefox and WebKit. A language's own project tests it in a browser with
    `code-playgrounds/testing` (docs/guide.md, "Browser tests of your package").

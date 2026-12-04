@@ -8,12 +8,11 @@ Two complete examples, the same λ-calculus with five outputs. Copy one to start
 
 | Template | Server | Build |
 |---|---|---|
-| `templates/typescript/` | about 500 lines of TypeScript on `serve()` | `modules/languages/lambda-template.nix` |
-| `templates/rust/` | about 900 lines of Rust and 20 of JavaScript, JSON-RPC by hand, with `cargo test` | `modules/languages/lambda-template-rust.nix` |
+| `templates/typescript/` | about 500 lines of TypeScript on `serve()` | `modules/templates/lambda-template.nix` |
+| `templates/rust/` | about 900 lines of Rust and 20 of JavaScript, JSON-RPC by hand, with `cargo test` | `modules/templates/lambda-template-rust.nix` |
 
-`languages/logic/` is a larger server of the TypeScript kind: one script on a Rust library built to
-WebAssembly, with proofs built step by step through `playground/action`, serving five packages
-that differ by `config.json` (`docs/plan.md` D37).
+The ready-made languages, in `playgroundkit/languages`, are larger examples; its `docs/guide.md`
+lists them by route.
 
 ## What you build
 
@@ -46,20 +45,8 @@ say) needs a variant without it to fall back to (protocol §3).
   instead take messages from a function your glue calls, as Koka's does
   (`docs/plan.md` D7).
 
-A built-in package on the same route as yours is the best example after the templates. Each
-is `languages/<id>/` and `modules/languages/<id>.nix`, with its decision in `docs/plan.md`.
-
-| Route | Packages |
-|---|---|
-| A server in TypeScript on a C program built by Emscripten | `lua`, `scheme`, `sql` (sql.js), `prolog` (swipl-wasm), `python`'s runner (Pyodide) |
-| A server in TypeScript on a Rust crate built by wasm-bindgen | `logic` (deduxit), `gleam` (the compiler), `rust` (rust-analyzer), `python`'s editor (ty) |
-| A server in TypeScript on GHC's WebAssembly backend | `haskell`, `agda`, `koka` |
-| A server in TypeScript on a compiler or interpreter in JavaScript | `typescript`, `effekt` (Scala.js), `sml` (SOSML) |
-| A server in Rust, JSON-RPC by hand, as `templates/rust` | `typst` |
-| A toplevel built by wasm_of_ocaml, with a js_of_ocaml variant to fall back to, under a TypeScript server; Merlin by js_of_ocaml | `ocaml`, `oxcaml` |
-| An existing worker behind an adapter | `rocq` (coq-lsp) |
-
-Most put the language server and the runner in two workers, so a long run never holds the
+A ready-made package on the same route as yours, in `playgroundkit/languages`, is the best
+example after the templates (its guide lists them by route). Most put the language server and the runner in two workers, so a long run never holds the
 editor.
 
 ## 2. Speak the protocol
@@ -103,8 +90,8 @@ self.addEventListener("message", (e) => instance.handle(e.data));
 - Rust: `templates/rust`. `Worker::handle(&mut self, message: &str) -> Vec<String>`
   returns the messages to post, so the server has no I/O and `cargo test` drives it;
   `glue.js` posts them.
-- OCaml: `Js_of_ocaml.Js.export`, or the toplevel's own glue (`languages/ocaml`).
-- Haskell: `foreign export javascript "handle"` with GHC's JSFFI (`languages/haskell`).
+- OCaml: `Js_of_ocaml.Js.export`, or the toplevel's own glue (`languages/ocaml` in `playgroundkit/languages`).
+- Haskell: `foreign export javascript "handle"` with GHC's JSFFI (`languages/haskell` there).
 
 ## 3. Your files
 
@@ -144,7 +131,7 @@ allowed. The kit's `wordCompletion` option checks it (below).
 ## 5. Build it with Nix
 
 Build the workers as your project builds anything: `templates/typescript/build.ts` bundles
-the server into one classic script with Vite; `modules/languages/lambda-template-rust.nix`
+the server into one classic script with Vite; `modules/templates/lambda-template-rust.nix`
 builds the Rust template with crane and rust-overlay (inputs your flake then needs too).
 Then, in your project's flake, with this repository as an input `playgrounds`:
 
@@ -255,7 +242,7 @@ perSystem = { pkgs, ... }: {
 ```
 
 `package` is a package, `pkgs: package` or `{ <system> = package; }`. A module that adds
-a library to a built-in engine sets `playgrounds.languages.ocaml.libraries` itself, from
+a library to an engine of `playgroundkit/languages` sets `playgrounds.languages.ocaml.libraries` itself, from
 `withSystem` (the project's own, so the exported module reaches the project's packages from
 the site's flake):
 
@@ -280,75 +267,21 @@ imports = [
 perSystem.playgrounds.languages.ocaml = { enable = true; libraries = [ /* the site's own */ ]; };
 ```
 
-### Two engines of one built-in language
+### Engines
 
-A site that needs two sets of libraries (say, a lesson on optics and one on parsers) builds
-two packages from the same engine, each under its own id, name and aliases:
+An **engine** is `pkgs: args: package`: the function that builds a package from arguments such as
+`id`, `name`, `aliases`, `libraries` and `sources`. A flake that offers languages exports its
+engines (`lib.mkEngine` makes one) and sets the registry of the module,
+`perSystem.playgrounds.engines`, which is empty by default; `playgrounds.languages.<name>` then
+builds `engine` (by default the name) from the registry with the arguments given. Several
+packages from one engine, each under its own id, name and aliases, are several attributes of
+`languages` with the same `engine`. Contributions to one language from several modules merge: a
+list concatenates and an attribute set joins by name (two modules that set the same name, or the
+same argument that is not a collection, are an error). `lib.renamePackage pkgs package { id;
+name ? …; aliases ? [ ]; }` renames any package: it links the files and writes a new manifest,
+whose `languageId` keeps the id the language server knows the language by.
 
-```nix
-perSystem = { config, pkgs, ... }: {
-  playgrounds.languages = {
-    ocaml-optics = {
-      engine = "ocaml";                    # the id is the attribute's name
-      name = "OCaml with optics";
-      aliases = [ "optics" ];
-      libraries = [ config.packages.optics ]; # the site's own library
-    };
-    ocaml-parsers = {
-      engine = "ocaml";
-      aliases = [ "parsers" ];
-      libraries = [ pkgs.ocamlPackages.angstrom ];
-    };
-  };
-};
-```
-
-Without the module: `inputs.playgrounds.engines.ocaml pkgs { id = "ocaml-optics"; … }`. Every
-engine takes `id`, `name` and `aliases`: for the languages that have no arguments of their own
-(Python, SQL, Prolog, Rocq, Lua, Standard ML, Scheme, JavaScript, TypeScript) that is all they
-take. `lib.renamePackage pkgs package { id; name ? …; aliases ? [ ]; }` does the same to any
-package: it links the files and writes a new manifest, whose `languageId` keeps the id the
-language server knows the language by.
-
-```html
-<code-playground language="optics">…</code-playground>
-<code-playground language="parsers">…</code-playground>
-```
-
-Each package has its own toplevel, interfaces for Merlin and downloads: a program that uses
-the other's library is an error there ("Unbound module"). Ids and aliases are unique on a
-site: OCaml's `aliases` defaults to `[ "ml" ]`, so give each package its own, or `[ ]`.
-`checks.ocaml-engines` builds two such packages and tests this.
-
-Contributions merge: an engine's `libraries`, `modules` and `sources` concatenate (lists) or
-join by name (attribute sets); `packages` and `extensions` concatenate. Two modules that both
-set one name, or both set an argument that is not a collection (such as Haskell's
-`language`), are an error.
-
-### The site's own code
-
-`sources` names code of the site's own, by name, for the languages that import it:
-
-| Engine | `sources` |
-|---|---|
-| OCaml, OxCaml | `{ mine = ./mine; }`: a dune library (a `dune` file with `(library (name mine))`), linked into the toplevel and visible to Merlin |
-| Koka, Effekt | a file is the module of that name (`{ "my/lib" = ./lib.kk; }`); a directory's modules are named by their paths below it (`{ my = ./my; }` gives `my/a` from `./my/a.kk`), the root module being `./my.kk` beside it |
-| Haskell | `{ mine = ./mine; }`: a cabal package, `mine.cabal` at the directory's root (or `{ src = ./mine; dependencies = [ … ]; }`) |
-
-Koka compiles every module of `sources` with the standard library when the package is built.
-`onReject = "fail"` (the default) stops the build at a module the compiler rejects and names
-it; `"skip"` leaves the module out, names it in the build log, and compiles the rest again
-(a module that imports a skipped one is skipped too). Koka's compiler on this build differs
-from a native one: it targets JavaScript only, so a module that needs a C or JVM library
-(`std/os/*`) fails, and a run refuses a program whose generated JavaScript has the compiler's
-known self tail call bug (docs/plan.md D59).
-
-### Native checks of a Haskell package
-
-The Haskell package's `passthru.native = { ghc; flags; fileName; }` is what a site's own
-check needs to compile as the page does: the native GHC of the page's version, the `-X`
-flags (the default language and extensions) and the name GHC's messages give the document
-(`fileName`, "Main.hs" unless the engine says otherwise).
+`playgroundkit/languages` is such a flake, with its engines and what each takes.
 
 ### A site's own npm build
 
@@ -398,21 +331,15 @@ and `requests()` is what the page fetched since the last call (for a test that t
 fetches nothing). The handle calls the element's public members only (docs/elements.md), so a
 test written with it survives changes inside the framework.
 
-## In this repository
+## In your own repository
 
-A built-in language touches these files, besides its own:
-
-| File | What it gets |
-|---|---|
-| `languages/<id>/` | workers, grammar, examples, `source.json`, unit tests beside the code; a vendored file's licence beside it |
-| `modules/languages/<id>.nix` | a header comment; `packages.<id>`, `checks.<id>-conformance` and `checks.<id>-examples` (`lib.checkLanguage`) and any other check; `flake.engines.<id>` (`pkgs: args: package`, with `id`, `name` and `aliases`: `lib.mkEngine`), which `playgrounds.languages.<id>` calls |
-| `modules/dev/playgrounds.nix` | the package in `packages.playgrounds`, and `<id>.enable` in `checks.flake-module` |
-| `modules/dev/site.nix` | the site's languages, and the list `checks.site` looks for |
-| `modules/dev/e2e.nix`, `tests/languages/<id>.spec.ts` | the package for Playwright, and a spec: run, hover and an error in three browsers |
-| `docs/plan.md` | a decision: the route, what works and what does not, sizes, and why |
-| `README.md`, `AGENTS.md`, `package.json` | the languages table (sizes in brotli), the status, the description |
-
-`check` builds and tests all of it; `e2e tests/languages/<id>.spec.ts` runs the browsers.
+A language of your own lives in your project: its workers, grammar and examples, a flake
+that builds the package with `lib.mkLanguage` and checks it with `lib.checkLanguage` (§5), and a
+flake module a site imports (§6). The ready-made languages are the example, in
+`playgroundkit/languages`: its guide says what each one touches. The framework offers what a
+language's own checks need as `code-playgrounds/conformance` (the engine, client, router and
+node-worker helpers the kit uses), the `playgrounds` command, and `code-playgrounds/testing` for
+the browser (below).
 
 ## Checking a site's cells and exercises
 
@@ -421,7 +348,7 @@ behave, in each worker variant of the built package, under Node:
 
 ```nix
 checks.cells = inputs.playgrounds.lib.checkExercises pkgs {
-  package = config.packages.ocaml; # a built language package
+  package = config.packages.my-language; # a built language package
   src = ./cells;
 };
 ```
@@ -440,7 +367,7 @@ missing:
 
 ```nix
 checks.gaps = inputs.playgrounds.lib.checkExercises pkgs {
-  package = config.packages.ocaml;
+  package = config.packages.my-language;
   src = ./gap-exercises;
   mode = "gaps";      # output = "verdicts" names another output for the tests
 };
@@ -455,9 +382,6 @@ hand.
 Without Nix: `playgrounds exercises <package-dir> <dir> [--output <id>] [--mode tests|gaps]`
 (or `node packages/conformance/exercises.ts …`, and `code-playgrounds/exercises` from the npm
 package). It names each failing cell or exercise and why, and exits 1.
-
-For the OCaml package, `lib.ocamlCheck pkgs` is the Check library as the findlib package
-`playground-check` (module `Check`), so native runs of the same tests use the same API.
 
 ## Checklist
 

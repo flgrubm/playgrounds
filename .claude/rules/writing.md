@@ -32,11 +32,11 @@ A change to one of these updates every place that lists it. `rg` finds the rest.
 
 | What changed | Where it is listed |
 |---|---|
-| A language added, renamed or dropped | README's languages table, `docs/guide.md`'s table of routes (both checked by `checks.docs`), AGENTS.md's status, `docs/plan.md` §6, `package.json`'s description and keywords |
+| A template added or renamed | `docs/guide.md` (the table of templates), AGENTS.md's layout, `docs/plan.md` §4, the `new-language` skill |
 | The element's or the Solid API | README ("Using it on a site"), its decision in `docs/plan.md`, AGENTS.md's status |
 | The protocol | `docs/protocol.md`, `docs/guide.md`, `packages/protocol`, `schemas/`, the templates, the `new-language` skill |
 | The npm package's exports | README ("In an npm build"), `docs/plan.md` D35, the README that `packages/build/npm.ts` writes |
-| How a language is built or wired in | `docs/guide.md` ("In this repository"), `.claude/rules/nix.md`, the `new-language` skill |
+| What `playgroundkit/languages` depends on (D72's list) | its `flake.lock` (moved after the push), `docs/plan.md` D72, `docs/migrating.md` |
 | A flake input, or where one is declared | `flake.nix` or `nix/inputs/flake.nix` (the header comments), README ("Development"), AGENTS.md (layout), `.claude/rules/nix.md` |
 | Commands, layout, tools | AGENTS.md's tables, README ("Development"), `modules/dev/devshell.nix`'s menu |
 - **Public.** This repository is public. A file or commit message may name the author's other
