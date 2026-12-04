@@ -12,7 +12,7 @@
 #                           flake-parts (the root's two inputs), and `engine',
 #                           `id' and `aliases' name languages
 #   checks.flake-module-merge   two modules' engine arguments merge
-#   checks.rename-package   a renamed package keeps its files and its
+#   checks.rename-package   a renamed package keeps its files (copies) and its
 #                           `languageId', and has the new id and aliases
 #   checks.partition-pins   the partition's nixpkgs and flake-parts are the
 #                           root's revisions (nix/inputs/flake.lock)
@@ -276,10 +276,11 @@ in
           dir=${renamed}
           jq -e '.id == "echo-two" and .name == "Echo two" and .aliases == ["e2"] and .languageId == "echo"' \
             "$dir/manifest.json"
-          # The files are the original's, linked; only the manifest is new.
+          # The files are the original's, copied (a link would reference it, D74);
+          # only the manifest is new.
           [ ! -L "$dir/manifest.json" ]
           cmp "$dir/server.js" ${echo}/server.js
-          [ -L "$dir/server.js" ]
+          [ ! -L "$dir/server.js" ]
           touch $out
         '';
 
