@@ -3334,6 +3334,9 @@ of crates, the Haskell and Koka engines).
 - **The dev shell.** `up` updates both locks. The shell no longer leaves a `node_modules`
   that is not a link into the store, and clears its own store paths
   (`checks.devshell-node-modules`).
+- **What a derivation reads.** Each derivation's sources are a fileset of what it reads, so
+  an edit elsewhere rebuilds nothing; for a language package that is held by
+  `checks.language-inputs` (D77).
 - **Tests of the flake.** `checks.flake-module` (a project that imports the flake module and
   the checks it adds), `flake-module-names`, `flake-module-merge`, `playgrounds-nested`,
   `rename-package`, `module-sources` (sources by file and by directory, on fixtures in
@@ -3592,8 +3595,9 @@ whole repository).
 - **The npm package carries what the languages need.** `code-playgrounds/conformance`
   (`packages/conformance/index.ts`) exports the engine, client, router and node-worker
   helpers a language's checks drive; the languages import `code-playgrounds/*` as any site
-  does, installed through `lib.npmOverrides` and `file:.playgrounds` (D35). Why: no relative
-  path crosses the repositories.
+  does, installed through `lib.npmOverrides` and `file:.playgrounds` (D35); a language's
+  workers are built with `lib.npmWorkersOverrides` (D77). Why: no relative path crosses the
+  repositories.
 - **The languages' tests drive the framework's harness.** `packages.test-harness` (built by
   `tests/pages/build.ts`, `modules/test-harness.nix`) is the harness page and its script; the
   languages' `tests/prepare.ts` copies it beside `packages.playgrounds` and their specs call
@@ -3623,9 +3627,9 @@ whole repository).
 
 **What couples the two.** The `languages` flake input `code-playgrounds` (its lock names a
 revision of this repository); the `file:.playgrounds` link, an `npm install` of this
-repository's `packages.npm`; `packages.test-harness`; the exports `lib.*` (`mkLanguage`,
-`checkLanguage`, `mkEngine`, `mkPlaygrounds`, `checkSite`, `npmOverrides`, `mkNodeModules`,
-`renamePackage`, `rustRemapFlags`); and `code-playgrounds/conformance`, `/testing`, `/worker`, `/protocol`,
+repository's `packages.npm` (and `packages.npm-workers`, D77); `packages.test-harness`; the exports `lib.*` (`mkLanguage`,
+`checkLanguage`, `checkLanguageInputs`, `mkEngine`, `mkPlaygrounds`, `checkSite`, `npmOverrides`,
+`npmWorkersOverrides`, `mkNodeModules`, `renamePackage`, `rustRemapFlags`); and `code-playgrounds/conformance`, `/testing`, `/worker`, `/protocol`,
 `/core`. A change to any of them in this repository needs the lock there moved.
 
 ### D73. Licences by part (2026-12-04)
@@ -3713,6 +3717,9 @@ toolchains and `node_modules` for a 352 MiB directory.
 - **Rule for a language's build.** A Vite build sets `resolve.preserveSymlinks`; a Rust build
   sets `CARGO_BUILD_RUSTFLAGS` from `lib.rustRemapFlags`; a derivation that makes a package
   directory sets `allowedReferences = [ ]`. `docs/guide.md` §5 says so.
+- **Its derivation is stable too (D77).** A package built from the same inputs keeps its
+  derivation, so its cache entry (`languages` L7) survives a framework change to anything but the
+  protocol layer.
 
 ### D75. A mode for hosts that send no headers (2026-12-04)
 
@@ -3813,9 +3820,58 @@ and slick by default, and a site can restyle all of it. The look and the hooks a
   an auto-sized flex or grid item collapse); a page sets it on the element, and a container
   query then reaches `::part()` rules (`tests/styles.spec.ts`).
 - **Not changed:** class names, the markup's structure, language packages (the built `lua`
-  package is byte-identical with and without this change; a language's derivation path still
-  moves with any change to the framework's sources, because its node modules install the
-  framework's npm package), the security baseline.
+  package is byte-identical with and without this change, and since D77 its derivation is too),
+  the security baseline.
+
+### D77. A language package depends on the protocol layer and nothing else (2026-12-04)
+
+Every language package's derivation changed with any file under `packages/`, a stylesheet
+included, although the built package was byte-identical (checked for `lua`). Each framework
+bump then rebuilt every language's workers and pushed all of them to the binary cache again
+(D70, D74; `languages` L6, L7). Two things carried the framework into a language's derivation.
+
+- **The workers' npm package.** A language's `-workers` derivation runs in a `node_modules`
+  that installs the whole `code-playgrounds` package, though workers import only
+  `code-playgrounds/worker` and `/protocol`. `packages.npm-workers` is the same package name
+  with `protocol/` and `worker/` only: `tsc -p tsconfig.npm-workers.json` over those two
+  directories, finished by `packages/build/npm-workers.ts` (its own `package.json`,
+  MIT OR Apache-2.0, its two licence texts). Its JavaScript is the full package's, byte for
+  byte; its declaration files list the same members in another order (the type checker's order
+  depends on the files in the program), which no language's output carries. Its
+  `package.json` says `sideEffects: false`, as the full one does for these files: without it
+  the bundler keeps unused modules and a language's bundle grows. `lib.npmWorkersOverrides pkgs`
+  is `lib.npmOverrides` for it. A project builds two `node_modules` from one lock: the whole
+  package for its checks, tests, site and dev shell, the workers' for the builds that make part
+  of a package (the languages' `npmTask` takes `full = true` for the first). The lock is not
+  edited: it names the whole package, and the install reads the replacement's files only.
+  Chosen over a parameter of `packages.npm`: the two have different sources, scripts and
+  manifests, so they share nothing but a name. Why not the second one only: the conformance
+  kit, `playgrounds` and the site need the rest.
+- **The builder's sources.** `lib.mkLanguage` ran `assemble.ts` from a copy of `packages/core`,
+  `build`, `protocol`, the frame's world and the conformance kit, which the builder does not
+  import. The copy is now `importClosure [ assemble.ts ]` (`modules/language-lib.nix`): the
+  files reached through relative imports, read from the sources at evaluation, so the list is
+  the imports and cannot rot (the builder reaches `packages/build/assemble.ts` and the 15 files
+  of `packages/protocol`). A comment that quotes an import counts as one: the closure errs
+  wide. Bare specifiers are not followed; the builder imports no npm package. The kit's own
+  copy (`checkLanguage`, a check, not a package) is unchanged.
+- **Held by a check.** `lib.checkLanguageInputs pkgs [ package… ]` reads the derivation files
+  of the packages and everything they name, down to the source trees copied at evaluation,
+  and fails if a copy of this repository among them holds a file under `packages/` other than
+  `protocol/`, `worker/`, `build/assemble.ts` and `build/npm-workers.ts`. Nothing is built.
+  `checks.language-inputs` runs it on the echo fixture, both templates and `packages.npm-workers`;
+  the `languages` repository runs it on every package it builds. A tree is a copy of this
+  repository when it holds `packages/protocol/index.ts`.
+- **What still moves a language.** The protocol layer, `packages/worker`, the builder,
+  `package.json`, `package-lock.json` and `tsconfig.json` (the compiler and the node modules
+  come from the lock: a dependency update rebuilds the workers' package and with it every
+  language's workers; narrowing the lock needs a `node_modules` of `typescript` and
+  `@types/node` alone, which is open) and the licence texts in the workers' package.
+- **Verified** with throwaway changes to `packages/solid/playground.css`, every file in
+  `packages/element` and `packages/core/index.ts`: of the 88 packages of the `languages` flake
+  only `playgrounds`, `site`, `test-harness` and the whole `node-modules` change derivation;
+  every language package keeps its derivation path. `lua`, `lambda-template` and
+  `lambda-template-rust` are byte-identical (`diff -r`) with and without D77.
 
 ## 4. Repository layout
 

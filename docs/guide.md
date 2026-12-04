@@ -305,7 +305,12 @@ where `npmRoot` holds the site's `package.json` and `package-lock.json`. `lib.np
 pkgs` is `{ packageSourceOverrides; env; }` for nixpkgs' `importNpmLock`, if the site builds
 `node_modules` itself: it replaces the lock's `node_modules/code-playgrounds` by `packages.npm`,
 installed as a copy (`npm_config_install_links`; a link into the store would find no
-`node_modules` for the package's own imports). To refresh the lock, link `nix build
+`node_modules` for the package's own imports). `lib.npmWorkersOverrides pkgs` is the same with `packages.npm-workers`, the package holding only
+`code-playgrounds/protocol` and `/worker`: build the `node_modules` that bundles a language's
+workers with it and a framework change to the UI leaves the language's derivation, and its
+binary-cache entry, as it was (docs/plan.md D77; the lock still names the whole package).
+`lib.checkLanguageInputs pkgs [ package… ]` is the check that a package reaches no other framework
+file. To refresh the lock, link `nix build
 .#npm` to `.playgrounds` and run `npm install` (the lock only). The link is a build input,
 not source: put `.playgrounds` in the ignore lists of the site's linters, formatters and
 version control (Biome: `"!!.playgrounds"` in `files.includes`; `tsconfig.json`:

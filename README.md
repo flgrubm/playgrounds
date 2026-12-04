@@ -84,7 +84,8 @@ formatter, the Rust toolchain for the template) belong to a partition with a loc
 For a site's own npm build (an Astro site, say), `lib.npmOverrides pkgs` and
 `lib.mkNodeModules pkgs { npmRoot = ./.; }` give `node_modules` that install this flake's npm
 package (`packages.npm`) from the store, as `file:.playgrounds` in the site's lock
-(docs/guide.md §6).
+(docs/guide.md §6). `lib.npmWorkersOverrides pkgs` does the same with `packages.npm-workers`, the
+package with `/protocol` and `/worker` only, for the builds that make a language's workers.
 
 On a page:
 
@@ -274,6 +275,14 @@ The flake has two locks: `flake.lock` (nixpkgs and flake-parts) and `nix/inputs/
 (every other input, the partition's). `nix flake update --flake ./nix/inputs` moves the
 second; `up` updates both and commits them. `checks.partition-pins` fails when the partition's
 nixpkgs or flake-parts is not the root's revision.
+
+A language package depends on this repository's protocol layer (`packages/protocol`,
+`packages/worker`) and the builder, and on nothing else: a change to the element, the Solid
+components or the stylesheet leaves its derivation, and its entry in a binary cache, as it was.
+A language's workers are built in a `node_modules` that holds only `code-playgrounds/protocol`
+and `/worker` (`packages.npm-workers`, `lib.npmWorkersOverrides`); `lib.checkLanguageInputs`
+fails a build that reaches further, and `checks.language-inputs` runs it on the templates
+(docs/plan.md D77).
 
 Version control is Jujutsu. `docs/plan.md` records the architecture and its decisions;
 `AGENTS.md` is for coding agents.

@@ -47,6 +47,9 @@ Done (decisions in `docs/plan.md`, by number):
 - Engines on a remote the site operates (D71): the wire, `stdioEndpoint()`, `packages/remote`
   (AGPL-3.0-or-later), the jail, `nixosModules.default`, `checks.remote-vm`. Not built: the
   page's side (S2), native engines (S4).
+- A language package depends on the protocol layer and nothing else of this repository
+  (D77): `packages.npm-workers`, the builder's import closure, `lib.checkLanguageInputs`,
+  `checks.language-inputs`.
 - A native default look and every part restylable (D76): tokens for every value, a `part` per
   element, the default in the cascade layer `code-playgrounds`, `addStyleSheet()`,
   `setDefaultStyles()` and `unstyled`.
@@ -124,7 +127,7 @@ depends on (D72 lists it) needs that repository's lock moved.
 | `packages/testing/` | `code-playgrounds/testing`: a test server for a built directory and a handle on a playground, for browser tests from any project |
 | `packages/worker/` | `serve()` and `stdioEndpoint()`, for workers written in TypeScript. MIT OR Apache-2.0 (D73) |
 | `packages/remote/` | the remote's supervisor: the wire on Node with `ws`, admission, limits, the jail (`bubblewrap.ts`, `cgroup.ts`, `jail/seccomp-gen.c`), `unsafeProcess`; `vm/` is the VM check's own tools. AGPL-3.0-or-later (D71) |
-| `packages/build/` | `assemble` (a package's manifest), `site` (a playgrounds directory), `verify` (a built site), `npm` (the npm package), `precompute`, `engines` (an engines directory), `cli` (the `playgrounds` command) |
+| `packages/build/` | `assemble` (a package's manifest; with `packages/protocol`, all a language package depends on, D77), `site` (a playgrounds directory), `verify` (a built site), `npm` and `npm-workers` (the npm package, and its protocol-and-worker part), `precompute`, `engines` (an engines directory), `cli` (the `playgrounds` command) |
 | `packages/headers/` | headers as data (`headers.json`), rendered for `_headers`, nginx and Caddy (`none`: a host with no headers, D75) |
 | `packages/serve/` | `serveDirectory`: a built directory served with its headers (D68) |
 | `packages/conformance/` | the conformance kit and its echo fixture; `world-host` (`worker world`) and `remote-host` (a worker through a remote) |
