@@ -1,8 +1,9 @@
 /*
  * The playground's default look (docs/plan.md D11, D76), in the cascade layer
- * `code-playgrounds`: any rule a page adds outside a layer wins, whatever its
- * specificity. It is native to the page: the page's font and text colour, with
- * lines and tints mixed from the text colour, so it fits a white, a tinted and a
+ * `code-playgrounds` (but for the containment rules at the end of the file):
+ * any rule a page adds outside a layer wins, whatever its specificity. It is
+ * native to the page: the page's font and text colour, with lines and tints
+ * mixed from the text colour, so it fits a white, a tinted and a
  * dark page alike. Set any --pg-* custom property on .pg or on an ancestor (the
  * element itself included) to restyle it. This file never sets --pg-*: every
  * rule reads `var(--pg-x, var(--pgd-x))`, the defaults being --pgd-*, for light
@@ -668,4 +669,27 @@
     outline: 2px solid var(--pg-accent, var(--pgd-accent));
     outline-offset: 2px;
   }
+}
+
+/*
+ * Containment, outside the layer (docs/plan.md D76). Static code and items sit
+ * in the page's own DOM beside the page's rules, and an unlayered rule of the
+ * page (a reset's `pre { white-space: pre }`) beats everything in a layer: the
+ * code would push the page sideways. These few rules are unlayered, so no rule
+ * of the page loses to them by layer, and each weighs one class, so a reset's
+ * element selector loses to them, and a page's own class rule wins when it
+ * comes later. They set what keeps the page from scrolling sideways and nothing
+ * about the look. A wide graph is left out: it is meant to be wider than its
+ * box (`.pg-graph-wide`).
+ */
+.pg {
+  min-width: 0;
+  max-width: 100%;
+  overflow: clip;
+}
+.pg-static,
+.pg-item:where(:not(.pg-item-graph)) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
 }

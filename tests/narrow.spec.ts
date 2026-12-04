@@ -7,12 +7,10 @@
  * is 16 px there (smaller text makes iOS zoom in on focus).
  */
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { FULL, hasPackage } from "./sites.ts";
+import { FULL, hasPackage, SITE } from "./sites.ts";
 
-test.skip(
-  !hasPackage("lambda-template"),
-  "the λ-calculus template package is not in the e2e directory (PLAYGROUND_PACKAGES)",
-);
+const NO_LAMBDA =
+  "the λ-calculus template package is not in the e2e directory (PLAYGROUND_PACKAGES)";
 test.use({ viewport: { width: 320, height: 640 } });
 
 const overflow = (page: Page) =>
@@ -27,6 +25,7 @@ const lines = (control: Locator) =>
   });
 
 test("fits a 320 px screen before and after a run, with every output open", async ({ page }) => {
+  test.skip(!hasPackage("lambda-template"), NO_LAMBDA);
   await page.goto(`${FULL}/narrow.html`);
   const echo = page.locator("#echo");
   const lambda = page.locator("#lambda");
@@ -69,6 +68,7 @@ test.describe("with a coarse pointer", () => {
   test.use({ hasTouch: true });
   test("controls are 44 px tall and code is 16 px", async ({ page, browserName }) => {
     test.skip(browserName === "firefox", "Playwright's Firefox does not emulate touch");
+    test.skip(!hasPackage("lambda-template"), NO_LAMBDA);
     await page.goto(`${FULL}/narrow.html`);
     await expect(page.locator("#echo .pg-run")).toBeVisible();
     expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
@@ -79,4 +79,44 @@ test.describe("with a coarse pointer", () => {
       .evaluate((e) => Number.parseFloat(getComputedStyle(e).fontSize));
     expect(size).toBeGreaterThanOrEqual(16);
   });
+});
+
+/**
+ * A page's reset sets `pre { white-space: pre; overflow: visible }` outside any layer,
+ * which beats the default look's layer (D76). The static code (the copy a build writes
+ * beside the element, and Solid's before the editor loads) still scrolls inside its own box.
+ */
+test.describe("on a page with a reset", () => {
+  for (const scripts of [true, false]) {
+    test.describe(scripts ? "with scripts" : "without scripts", () => {
+      test.use({ javaScriptEnabled: scripts });
+
+      test("the element's static code does not push the page sideways", async ({ page }) => {
+        await page.goto(`${FULL}/reset.html`);
+        const code = page.locator("code-playground pre.pg-static");
+        if (scripts) await expect(page.locator("#echo .pg-run")).toBeVisible();
+        else {
+          await expect(code).toBeVisible();
+          // The reset is in force; the code scrolls in its own box.
+          expect(
+            await code.evaluate((e) => getComputedStyle(e.firstElementChild ?? e).whiteSpace),
+          ).toBe("pre");
+          expect(await code.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+        }
+        expect(await overflow(page)).toBe(0);
+      });
+
+      test("Solid's static code does not push the page sideways", async ({ page }) => {
+        test.skip(!process.env["E2E_CONSUMER"], "no consuming site (E2E_CONSUMER)");
+        await page.goto(`${SITE}/reset/`);
+        if (scripts) await expect(page.locator(".pg-run")).toBeVisible();
+        else await expect(page.locator("pre.pg-static")).toBeVisible();
+        expect(await overflow(page)).toBe(0);
+        if (scripts) {
+          await page.locator(".cm-content").click();
+          expect(await overflow(page)).toBe(0);
+        }
+      });
+    });
+  }
 });

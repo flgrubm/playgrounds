@@ -166,6 +166,32 @@ await writeFile(
   ].join("\n"),
 );
 
+// A page with a reset: unlayered rules that beat the default look's layer (D76). The
+// static code a build writes beside the element sits in the page's own DOM.
+await writeFile(
+  join(out, "reset.css"),
+  "pre,\ncode {\n  white-space: pre;\n  overflow: visible;\n}\n",
+);
+await writeFile(
+  join(out, "reset.html"),
+  [
+    "<!doctype html>",
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
+    "<title>Playgrounds on a page with a reset</title>",
+    '<link rel="stylesheet" href="/element/playground.css">',
+    '<link rel="stylesheet" href="/reset.css">',
+    '<script type="module" src="/element/define.js"></script></head>',
+    "<body><main>",
+    '<code-playground id="echo" language="echo" base="/">',
+    `<pre class="pg-static"><code>echo "${"unbroken".repeat(30)}"</code></pre>`,
+    "</code-playground>",
+    "</main></body>",
+    "</html>",
+    "",
+  ].join("\n"),
+);
+
 // Outputs that link to the document (D39).
 await writeFile(
   join(out, "links.html"),

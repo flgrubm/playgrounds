@@ -3802,6 +3802,19 @@ and slick by default, and a site can restyle all of it. The look and the hooks a
   rule wins without specificity. CodeMirror's base theme is not in a layer and cannot be put in
   one, so the editor rules that must beat it are unlayered at its own specificity
   (`.cm-editor .cm-x`), ordered after it; a page's added sheet comes later still.
+  **Containment is outside the layer.** Static code (Solid's `pre.pg-static`, the copy a build
+  writes beside `<code-playground>`) and items sit in the page's own DOM, and an unlayered rule of
+  the page beats a layer whatever its specificity: a reset's `pre { white-space: pre }` made the
+  code push a 320px page sideways. `.pg` (`min-width: 0`, `max-width: 100%`, `overflow: clip`),
+  `.pg-static` and `.pg-item` (`min-width: 0`, `max-width: 100%`, `overflow-x: auto`; not the
+  graph, which may be wider than its box) are therefore repeated unlayered at the end of
+  `playground.css`, with one class each: nothing of the page loses to them by layer, a reset's
+  element selector (`pre`, `div`) loses to them, and a page's own class rule wins when it comes
+  later (the item rule's `:not()` sits in `:where()` to weigh one class). Chosen over
+  `!important` (the page could not undo it on purpose) and over setting them from script
+  (the code is shown with scripts off). Only what keeps the page from scrolling sideways is
+  there; `white-space`, colour and spacing stay layered. `tests/narrow.spec.ts` loads a reset page
+  at 320px, with scripts on and off, for the element and for Solid.
 - **A whole stylesheet.** `addStyleSheet(sheet: CSSStyleSheet | string): () => void` and
   `setDefaultStyles(on: boolean)`, in `packages/core/styles.ts`, exported by
   `code-playgrounds/element`, `/solid` and `/core`; the `unstyled` attribute (and property) on each

@@ -1,0 +1,34 @@
+---
+import { Playground } from "code-playgrounds/solid";
+import "code-playgrounds/solid/playground.css";
+const wide = `echo "${"unbroken".repeat(30)}"`;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A Solid island on a page with a reset</title>
+  </head>
+  <body>
+    <main>
+      <Playground client:load language="echo" code={wide} />
+    </main>
+    <style is:global>
+      /* A reset: unlayered rules that beat every default in `@layer code-playgrounds`. */
+      pre,
+      code {
+        white-space: pre;
+        overflow: visible;
+      }
+      div {
+        min-width: auto;
+        max-width: none;
+        overflow: visible;
+      }
+      main {
+        display: flex;
+      }
+    </style>
+  </body>
+</html>
