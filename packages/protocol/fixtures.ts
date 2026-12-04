@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /** A valid manifest and output declarations, for this package's tests and the core's. */
 import type { Manifest } from "./manifest.ts";
 

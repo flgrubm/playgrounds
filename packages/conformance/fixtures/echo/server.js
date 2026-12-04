@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: 0BSD
 // A language package's worker written by hand, as one in another language
 // would be: plain JSON-RPC over postMessage, no library. The "echo"
 // language prints its document back; a line starting with "!" is an error.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: 0BSD
 /**
  * The λ-calculus's server: LSP for the editor and five outputs, on
  * `packages/worker`'s `serve()`. Bundled into one classic worker script by

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * `index.json` of a built playgrounds directory, version 2 (docs/plan.md
  * D68): all a host needs to find a package, its frame and its files. Every

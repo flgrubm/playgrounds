@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * An output's items as the host shows them (docs/protocol.md §5.3): an item
  * appends, unless it names an `id` already shown with `op: "replace"` (it

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: 0BSD
 /**
  * The worker's own part of server.js: start the WebAssembly module, then
  * hand it each message and post what it returns. Built after wasm-bindgen's

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 import { describe, expect, it } from "vitest";
 import { parseAnsi } from "./ansi.ts";
 import { applyItems, releasedRefs } from "./items.ts";

@@ -61,5 +61,61 @@
         "organizeImports": "on"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["packages/protocol/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["react", "react/**", "react-dom", "react-dom/**"],
+                    "message": "Never React here: Solid only, in packages/solid and packages/element."
+                  },
+                  {
+                    "group": ["../**", "code-playgrounds", "code-playgrounds/**"],
+                    "message": "The protocol layer is MIT OR Apache-2.0 and imports nothing from another package of this repository (docs/plan.md D73)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/worker/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["react", "react/**", "react-dom", "react-dom/**"],
+                    "message": "Never React here: Solid only, in packages/solid and packages/element."
+                  },
+                  {
+                    "group": [
+                      "../**",
+                      "!../protocol",
+                      "!../protocol/**",
+                      "code-playgrounds",
+                      "code-playgrounds/**"
+                    ],
+                    "message": "The worker library is MIT OR Apache-2.0 and imports only packages/protocol from this repository (docs/plan.md D73)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

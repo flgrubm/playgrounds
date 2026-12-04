@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * JSON-RPC 2.0 as LSP uses it, the one connection between the page and a
  * language package's workers (docs/plan.md D3): one message per

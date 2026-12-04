@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * Outputs: the `playground/*` methods on a package's JSON-RPC connection,
  * beside LSP (docs/plan.md D4, approved by the author 2026-11-30).

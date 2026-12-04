@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: 0BSD
 //! The λ-calculus as a language package's worker, in Rust: `Worker::handle`
 //! takes one JSON-RPC message and returns the messages to post. `server.js`,
 //! the worker's script, does the posting. wasm-bindgen builds the glue

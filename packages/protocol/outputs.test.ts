@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 import { describe, expect, it } from "vitest";
 import { checkItem, defaultTimeout, produceParams } from "./outputs.ts";
 import { is } from "./schema.ts";

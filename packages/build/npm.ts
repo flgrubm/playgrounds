@@ -1,7 +1,7 @@
 /**
  * Finishes the npm package `code-playgrounds` (docs/plan.md D35) in a directory
  * that `tsc -p tsconfig.npm.json` filled with the compiled framework: writes
- * its package.json, and copies the stylesheet, the licence and a README.
+ * its package.json, and copies the stylesheet, the licence texts and a README.
  *
  *   node packages/build/npm.ts <dir>
  *
@@ -11,7 +11,7 @@
  * peer dependencies; the rest are dependencies. Versions are this
  * repository's, as ranges.
  */
-import { copyFile, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const [dir] = process.argv.slice(2);
@@ -24,10 +24,14 @@ const repo = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as {
   version: string;
   description: string;
   keywords: string[];
-  license: string;
   repository: unknown;
   dependencies: Record<string, string>;
 };
+
+// The package holds the framework (GPL) and the protocol layer, `protocol/` and
+// `worker/` (MIT OR Apache-2.0), each file with its own SPDX header (docs/plan.md
+// D73). `packages/remote` (AGPL) is not in it.
+const license = "GPL-3.0-or-later AND (MIT OR Apache-2.0)";
 
 const shared = (name: string) =>
   name === "solid-js" ||
@@ -47,7 +51,7 @@ const manifest = {
   version: repo.version,
   description: repo.description,
   keywords: repo.keywords,
-  license: repo.license,
+  license,
   repository: repo.repository,
   type: "module",
   customElements: "./element/custom-elements.json",
@@ -85,6 +89,9 @@ await copyFile(
   join(dir, "element", "custom-elements.json"),
 );
 await copyFile(join(root, "LICENSE"), join(dir, "LICENSE"));
+await mkdir(join(dir, "LICENSES"), { recursive: true });
+for (const id of ["GPL-3.0-or-later", "MIT", "Apache-2.0"])
+  await copyFile(join(root, "LICENSES", `${id}.txt`), join(dir, "LICENSES", `${id}.txt`));
 await writeFile(
   join(dir, "README.md"),
   `# code-playgrounds
@@ -102,5 +109,11 @@ for a language's worker written in TypeScript) and \`code-playgrounds/testing\`.
 \`playgrounds\` command (\`check\`, \`exercises\`, \`precompute\`, \`compose\`, \`headers\`,
 \`verify\`, \`serve\`) is its bin. Built from
 https://github.com/playgroundkit/code-playgrounds, whose README says how to use it ("In an npm build").
+
+## Licence
+
+\`protocol/\` and \`worker/\` (\`code-playgrounds/protocol\`, \`code-playgrounds/worker\`) are
+MIT OR Apache-2.0: a worker or a server may link them whatever its own licence. The rest is
+GPL-3.0-or-later. Each file's SPDX header says which; the texts are in \`LICENSES/\`.
 `,
 );

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * A language package's manifest, version 1 (docs/plan.md D2, approved by the
  * author 2026-11-30). `mkLanguage` writes it: the package's author writes

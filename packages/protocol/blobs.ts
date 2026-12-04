@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * Where a built directory stores a package's worker files (docs/plan.md
  * D68): `blobs/<sha256>.<extension>`, from the hash the manifest lists. A

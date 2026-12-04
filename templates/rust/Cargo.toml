@@ -1,8 +1,9 @@
+# SPDX-License-Identifier: 0BSD
 [package]
 name = "lambda"
 version = "1.0.0"
 edition = "2024"
-license = "GPL-3.0-or-later"
+license = "0BSD"
 publish = false
 
 [lib]

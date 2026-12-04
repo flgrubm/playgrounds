@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * The protocol between a host and a language package (docs/plan.md D2–D4):
  * the manifest, JSON-RPC, and the `playground/*` output methods, as

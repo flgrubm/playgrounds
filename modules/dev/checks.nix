@@ -8,6 +8,9 @@
 #   lint        biome lint, from biome.json
 #   deadnix     no unused nix bindings or arguments
 #   docs        docs/elements.md has a section per element, docs/styling.md its table
+#   reuse       reuse lint: REUSE 3.3 compliance (REUSE.toml, LICENSES/)
+#   license-headers   the SPDX header of the permissive set (MIT OR Apache-2.0)
+#               and of the 0BSD set on every source file of each
 #   remote-license   the AGPL's SPDX header on every file of packages/remote,
 #               and its LICENSE
 #
@@ -116,6 +119,51 @@
           [ $fail = 0 ] && touch $out
         '';
 
+        # REUSE 3.3 compliance of the tracked files (docs/plan.md D73).
+        reuse = pkgs.runCommand "check-reuse" { nativeBuildInputs = [ pkgs.reuse ]; } ''
+          cd ${
+            lib.fileset.toSource {
+              root = ../../.;
+              fileset = ../../.;
+            }
+          }
+          reuse lint
+          touch $out
+        '';
+
+        # The permissive set and the 0BSD set carry their licence in a header
+        # (docs/plan.md D73). The mapping of the other files is REUSE.toml's.
+        license-headers =
+          let
+            sources = lib.fileset.toSource {
+              root = ../../.;
+              fileset = lib.fileset.unions [
+                ../../packages/protocol
+                ../../packages/worker
+                ../../packages/conformance/fixtures/echo
+                ../../templates
+              ];
+            };
+          in
+          pkgs.runCommand "check-license-headers" { } ''
+            cd ${sources}
+            fail=0
+            # REUSE-IgnoreStart
+            for f in $(find packages/protocol packages/worker -name '*.ts'); do
+              head -n 1 "$f" | grep -qx '// SPDX-License-Identifier: MIT OR Apache-2.0' \
+                || { echo "$f: no MIT OR Apache-2.0 header"; fail=1; }
+            done
+            for f in $(find packages/conformance/fixtures/echo templates \
+                \( -name '*.ts' -o -name '*.js' -o -name '*.rs' \) -not -path '*/target/*'); do
+              head -n 1 "$f" | grep -qx '// SPDX-License-Identifier: 0BSD' \
+                || { echo "$f: no 0BSD header"; fail=1; }
+            done
+            head -n 1 templates/rust/Cargo.toml | grep -qx '# SPDX-License-Identifier: 0BSD' \
+              || { echo "templates/rust/Cargo.toml: no 0BSD header"; fail=1; }
+            # REUSE-IgnoreEnd
+            [ $fail = 0 ] && touch $out
+          '';
+
         # The AGPL's own marks on `packages/remote` (docs/plan.md D71).
         remote-license =
           let
@@ -127,10 +175,12 @@
           pkgs.runCommand "check-remote-license" { } ''
             cd ${sources}
             fail=0
+            # REUSE-IgnoreStart
             for f in $(find packages/remote -name '*.ts'); do
-              head -2 "$f" | grep -qx '// SPDX-License-Identifier: AGPL-3.0-or-later' \
+              head -n 2 "$f" | grep -qx '// SPDX-License-Identifier: AGPL-3.0-or-later' \
                 || { echo "$f: no SPDX header"; fail=1; }
             done
+            # REUSE-IgnoreEnd
             grep -q 'GNU AFFERO GENERAL PUBLIC LICENSE' packages/remote/LICENSE \
               || { echo "packages/remote/LICENSE is not the AGPL"; fail=1; }
             [ $fail = 0 ] && touch $out

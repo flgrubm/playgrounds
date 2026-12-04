@@ -86,7 +86,7 @@
       "expected": "examples/world.out"
     }
   ],
-  "license": "MIT",
+  "license": "0BSD",
   "renderers": [
     {
       "kind": "application/vnd.echo.shout+json",

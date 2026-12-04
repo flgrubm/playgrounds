@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: 0BSD
 //! The λ-calculus's server: LSP for the editor and five outputs, by hand
 //! (docs/protocol.md §3–§5). `Server::handle` takes one JSON-RPC message
 //! and returns the messages to send, in order: no I/O, so `cargo test`

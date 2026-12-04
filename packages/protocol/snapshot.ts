@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * The data a host and a page exchange about outputs, with no DOM and no
  * runtime beyond JavaScript (docs/plan.md D67): positions in the reader's

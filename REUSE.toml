@@ -1,0 +1,42 @@
+version = 1
+
+# Licences by part (REUSE 3.3; docs/plan.md D73). A source file of the
+# permissive set or of the 0BSD set also says so in an SPDX header; the entries
+# here cover the files that cannot carry one (JSON, data, lock files, images,
+# generated files) and the default. `reuse lint` is the `reuse` flake check.
+# Nothing in this repository is vendored.
+
+# The default: the framework.
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 The code-playgrounds contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# The remote: AGPL. Its source files say so in a header too.
+[[annotations]]
+path = "packages/remote/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 The code-playgrounds contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# The protocol layer and its JSON Schemas.
+[[annotations]]
+path = [
+  "packages/protocol/**",
+  "packages/worker/**",
+  "schemas/**",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 The code-playgrounds contributors"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
+
+# The templates and the echo fixture: made to be copied.
+[[annotations]]
+path = [
+  "templates/**",
+  "packages/conformance/fixtures/echo/**",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 The code-playgrounds contributors"
+SPDX-License-Identifier = "0BSD"

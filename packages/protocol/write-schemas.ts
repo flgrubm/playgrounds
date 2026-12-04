@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * Writes the protocol's JSON Schema documents to `schemas/` at the
  * repository's root: `node packages/protocol/write-schemas.ts`, after a

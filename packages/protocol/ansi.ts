@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * Text with ANSI SGR escapes (`text/x-ansi`) as runs of text and classes,
  * never inline styles: `pg-ansi-fg-1` (red) … `pg-ansi-fg-15`, `pg-ansi-bg-*`,

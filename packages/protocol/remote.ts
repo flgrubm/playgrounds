@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * The wire between a host and a remote, the machine a site operates to run
  * engines (docs/plan.md D71, docs/protocol.md §8): pure data and checks, no

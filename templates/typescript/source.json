@@ -81,5 +81,5 @@
     },
     { "name": "A syntax error", "path": "examples/error.lam", "status": "error" }
   ],
-  "license": "GPL-3.0-or-later"
+  "license": "0BSD AND (MIT OR Apache-2.0)"
 }

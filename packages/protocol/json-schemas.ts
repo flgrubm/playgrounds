@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * The protocol's JSON Schema documents, written to `schemas/` by
  * `write-schemas.ts`; a unit test holds the committed files equal to these.

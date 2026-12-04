@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * A language package's worker, written in TypeScript: the JSON-RPC loop,
  * the open documents, cancellation and streaming, so that a server is its

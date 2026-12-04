@@ -19,6 +19,7 @@
         ../tsconfig.npm.json
         ../tsconfig.npm-element.json
         ../LICENSE
+        ../LICENSES
       ];
       build = ''
         tsc -p tsconfig.npm.json --outDir dist

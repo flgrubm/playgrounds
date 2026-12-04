@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: 0BSD
 /**
  * Bundles the server into one classic worker script, `<out>/server.js`
  * (Chromium starts no module worker from the sandbox frame's blob: URL),

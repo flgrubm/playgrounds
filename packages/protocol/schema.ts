@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * A small schema library: each schema validates untrusted data, gives its
  * TypeScript type by inference, and writes itself as JSON Schema (draft

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * Document text under LSP's content changes: what a server and the host
  * both keep (docs/protocol.md §4.2). Positions count UTF-16 code units,

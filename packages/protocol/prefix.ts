@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * A playground's document (docs/plan.md D49, D67): the text the language
  * package sees is the hidden setup, the prelude, then the reader's code, so

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * An output's items as Markdown (docs/plan.md D65): a readable copy for a
  * host that keeps a document of its own (a chat's message, a note), the same

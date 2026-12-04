@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * LSP's base protocol framing (`Content-Length: <bytes>\r\n\r\n<body>`), the
  * way a worker on a remote speaks JSON-RPC on stdin and stdout
