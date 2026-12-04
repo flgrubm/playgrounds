@@ -171,7 +171,7 @@ language missing from README or the guide.
 | `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/` |
 | `tests/` | the Playwright specs, their harness page, test packages, and `consumer/` (an Astro site that installs the npm package) |
 | `schemas/` | JSON Schemas generated from `packages/protocol` |
-| `docs/` | `plan.md`, `protocol.md`, `guide.md` (adding a language) |
+| `docs/` | `plan.md`, `protocol.md`, `guide.md` (adding a language), `hosts.md` (serving a built directory), `remote.md` (engines on a server), `logo/` (the marks) |
 | `site/` | the repository's own site, an Astro site on the npm package (D36) |
 | `templates/typescript/`, `templates/rust/` | the λ-calculus: complete packages (`lambda-template`, `lambda-template-rust`), the templates for new languages |
 

@@ -1,3 +1,5 @@
+<img src="docs/logo/code-playgrounds.svg" alt="" width="96" align="right">
+
 # playgrounds
 
 Code playgrounds that run in the reader's browser: an editor with language-server support,
