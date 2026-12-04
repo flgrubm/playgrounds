@@ -369,6 +369,35 @@ not source: put `.playgrounds` in the ignore lists of the site's linters, format
 version control (Biome: `"!!.playgrounds"` in `files.includes`; `tsconfig.json`:
 `"exclude": [".playgrounds"]`).
 
+## Browser tests of your package
+
+`playgrounds/testing` (from the npm package) runs a built directory in a real browser, from any
+project: it reads nothing but the directory it serves. The directory is what `packages.playgrounds`
+builds (or `assemble` and `site`, docs/hosts.md) plus a page with the element.
+
+```ts
+// playwright.config.ts: serve the built directory, with the strict headers (or `none`, `site`)
+webServer: { command: "node node_modules/playgrounds/testing/serve.js dist 4310 full", url: "http://127.0.0.1:4310/index.json" },
+```
+
+```ts
+import { playground } from "playgrounds/testing";
+
+test("runs", async ({ page }) => {
+  await page.goto("http://127.0.0.1:4310/index.html");
+  const p = playground(page); // the page's first <code-playground>; or playground(page, "#id")
+  await p.ready();
+  await p.setCode('print("hi")');
+  expect((await p.run("run")).status).toBe("ok");
+  expect((await p.diagnostics()).length).toBe(0);
+});
+```
+
+`startTestServer({ dir, mode })` does the same from a test's own setup and returns the URL,
+and `requests()` is what the page fetched since the last call (for a test that the sandbox
+fetches nothing). The handle calls the element's public members only (docs/elements.md), so a
+test written with it survives changes inside the framework.
+
 ## In this repository
 
 A built-in language touches these files, besides its own:

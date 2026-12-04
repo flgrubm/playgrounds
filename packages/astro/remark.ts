@@ -137,7 +137,7 @@ export function playgroundHtml(
   const code = block.value ?? "";
   return (
     (script
-      ? `<script type="module" src="${attribute(`${base}element/code-playground.js`)}"></script>\n`
+      ? `<script type="module" src="${attribute(`${base}element/define.js`)}"></script>\n`
       : "") +
     `<code-playground language="${attribute(language.id)}" base="${attribute(base)}"` +
     `${label ? ` label="${attribute(label)}"` : ""}` +

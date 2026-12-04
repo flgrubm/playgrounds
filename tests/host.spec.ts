@@ -213,7 +213,6 @@ test("run() and change-triggered outputs report items; remote changes trigger no
       (await events(page, "a", "playground-items")).some(
         (e) =>
           e.detail["output"] === "lines" && e.detail["final"] && e.detail["code"] === 'echo "run"!',
-
       ),
     )
     .toBe(true);
@@ -286,9 +285,7 @@ test("seeded outputs show before and after loading, inert, with no event", async
   await expect(output).not.toContainText("stored after");
 });
 
-test("reset, shareLink, outputs and output() read and reset an element", async ({
-  page,
-}) => {
+test("reset, shareLink, outputs and output() read and reset an element", async ({ page }) => {
   await page.goto(`${FULL}/host.html`);
   await make(page, [{ id: "a", code: 'echo "m"' }]);
   await expect(page.locator("#a .cm-content")).toHaveText('echo "m"');
@@ -380,4 +377,36 @@ test("runs under a nested base, from a precompressed directory", async ({ page }
   await expect(el.locator(".pg-output")).toContainText('echo "nested"');
   const response = await page.request.get(`${FULL}/chat/playgrounds/index.json.br`);
   expect(response.ok()).toBe(true);
+});
+
+test("the old names work for one release and warn once (docs/migrating.md)", async ({ page }) => {
+  const warnings: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "warning") warnings.push(m.text());
+  });
+  await page.goto(`${FULL}/host.html`);
+  await page.evaluate(() => {
+    for (const id of ["a", "b"]) {
+      const el = document.createElement("code-playground");
+      el.id = id;
+      el.setAttribute("language", "echo");
+      el.setAttribute("base", "/");
+      el.setAttribute("outputs", "none");
+      el.setAttribute("storage", "browser");
+      el.textContent = 'echo "old"';
+      document.querySelector("main")?.append(el);
+    }
+  });
+  const a = page.locator("#a");
+  await expect(a.locator(".pg-run")).toBeVisible();
+  // `outputs="none"` is `tabs="none"`: no tabs.
+  await expect(a.locator(".pg-tab")).toHaveCount(0);
+  await a.evaluate(async (el) => {
+    await (el as unknown as { run(o: string, a: unknown): Promise<unknown> }).run("run", {
+      who: "old",
+    });
+  });
+  expect(warnings.filter((w) => /outputs/.test(w))).toHaveLength(1);
+  expect(warnings.filter((w) => /storage/.test(w))).toHaveLength(1);
+  expect(warnings.filter((w) => /run\(output, args\)/.test(w))).toHaveLength(1);
 });

@@ -56,10 +56,10 @@ with or without a framework; Solid and Astro get integrations of their own.
   remote changes, seeded outputs; precompressed files; merging engine arguments (D38).
 - Done: outputs linked to the document (mappings, sources, node ranges), graph edges kept in
   view and self-loops drawn, SVG items in the page's colours (D39).
-- Done: outputs as panes a site places and styles (`<code-playground-output>`, `outputs`,
+- Done: outputs as panes a site places and styles (`<code-playground-output>`, `tabs`,
   `<PlaygroundOutput>`, D40).
 - Done: outputs computed at build time (`precompute`), diagnostics and node links both ways,
-  element methods (`reset`, `shareLink`, `items`, `status`), graphs downloadable as SVG (D41).
+  element methods (`reset`, `shareLink`, `output(id)`), graphs downloadable as SVG (D41).
 - Done: a setup and a prelude before the reader's code, seen by the language server, folded
   and read-only in the editor, out of the code a page reads (D49).
 - Done: a watchdog that restarts workers which leave an editor request unanswered (D50), and
@@ -106,6 +106,15 @@ with or without a framework; Solid and Astro get integrations of their own.
   `nixosModules.default` (`services.playgrounds-remote`, engines from any flake),
   `docs/remote.md`, and `checks.remote-vm` (needs `kvm`), which refuses every escape through nginx
   on the echo fixture and a hostile test package.
+- Done, the front end of the API overhaul (D69): a framework-free `Playground` model
+  (`playgrounds/core`) with snapshots and staleness by document hash; three elements
+  (`<code-playground>`, `-output`, `-items`) as shells that load their code with the first
+  instance (`define.js`, `playgrounds/element`, `/highlight`, `/items`); a catalog apart from
+  the engines; design tokens generated from one list, `light-dark()` and hues
+  (`docs/styling.md`); Solid on the model; `playgrounds/testing`; the reference
+  `docs/elements.md` and a Custom Elements Manifest; `checks.element-size`, `checks.npm`;
+  one release of the old names. Not done: workers by role, lazy files and queries without a
+  view (D69 lists them).
 - Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules
@@ -160,7 +169,8 @@ language missing from README or the guide.
 | `packages/core/` | the framework-free host: engine, frame host, client, router, editor, highlighting, registry |
 | `packages/frame/` | the sandbox frame and the worker's world |
 | `packages/solid/` | the Solid front end: `createPlayground()`, `<Playground>`, item components, `playground.css` |
-| `packages/element/` | `<code-playground>`, the Solid UI as a custom element |
+| `packages/element/` | the three custom elements as shells (`specs.ts`, `shell.ts`) and their implementations, `api.ts` (the documented API: `docs/elements.md`, `custom-elements.json`), the entries and their size budget |
+| `packages/testing/` | `playgrounds/testing`: a test server for a built directory and a handle on a playground, for browser tests from any project |
 | `packages/worker/` | `serve()` and `stdioEndpoint()`, for workers written in TypeScript |
 | `packages/remote/` | the remote's supervisor: the wire on Node with `ws`, admission, limits, the jail (`bubblewrap.ts`, `cgroup.ts`, `jail/seccomp-gen.c`), `unsafeProcess`; `vm/` is the VM check's own tools. AGPL-3.0-or-later (D71) |
 | `packages/build/` | `assemble` (a package's manifest), `site` (a playgrounds directory), `verify` (a built site), `npm` (the npm package), `precompute`, `engines` (an engines directory), `cli` (the `playgrounds` command) |
@@ -171,7 +181,7 @@ language missing from README or the guide.
 | `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/` |
 | `tests/` | the Playwright specs, their harness page, test packages, and `consumer/` (an Astro site that installs the npm package) |
 | `schemas/` | JSON Schemas generated from `packages/protocol` |
-| `docs/` | `plan.md`, `protocol.md`, `guide.md` (adding a language), `hosts.md` (serving a built directory), `remote.md` (engines on a server), `logo/` (the marks) |
+| `docs/` | `plan.md`, `protocol.md`, `guide.md` (adding a language), `elements.md` and `styling.md` (generated), `migrating.md`, `hosts.md` (serving a built directory), `remote.md` (engines on a server), `logo/` (the marks) |
 | `site/` | the repository's own site, an Astro site on the npm package (D36) |
 | `templates/typescript/`, `templates/rust/` | the λ-calculus: complete packages (`lambda-template`, `lambda-template-rust`), the templates for new languages |
 

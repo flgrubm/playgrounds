@@ -73,7 +73,7 @@ describe("the remark plugin", () => {
     const [first, second, plain, unknown] = tree.children as { type: string; value: string }[];
     expect(first?.type).toBe("html");
     expect(first?.value).toContain(
-      '<script type="module" src="/playgrounds/element/code-playground.js"></script>',
+      '<script type="module" src="/playgrounds/element/define.js"></script>',
     );
     expect(first?.value).toContain('<code-playground language="echo" base="/playgrounds/">');
     expect(first?.value).toContain('<span class="pg-t-keyword">echo</span>');

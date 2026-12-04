@@ -126,16 +126,22 @@ package (`packages.npm`) from the store, as `file:.playgrounds` in the site's lo
 On a page:
 
 ```html
-<script type="module" src="/playgrounds/element/code-playground.js"></script>
+<script type="module" src="/playgrounds/element/define.js"></script>
 <code-playground language="ocaml">
   let () = print_endline "Hello"
 </code-playground>
 ```
 
+`define.js` defines the three elements and loads each one's code with its first instance; an
+element answers before then. Every attribute, property, method, event and state is in
+[docs/elements.md](docs/elements.md), the look in [docs/styling.md](docs/styling.md).
+`playgrounds/element` exports the classes without defining them, for a page with its own tag
+names, and `playgrounds/core` is the model without any element (`createPlayground()`).
+
 A page that draws its own controls and outputs (a chat, say) uses `chrome="none"`, the editor
 alone, with `run()`, `stop()` and the events; `<code-playground-items for="p1" output="run">`
 draws the items it keeps, buttons included; `itemsToMarkdown(items)` gives a readable copy.
-`highlight(language, code)` from the element's module colours static code as the editor does
+`highlight(language, code)` from `playgrounds/highlight` colours static code as the editor does
 (link `element/playground.css` and put it in a `.pg-code` element), and `--pg-line-height`,
 `--pg-editor-padding-block`, `--pg-editor-padding-inline`, `--pg-editor-bg`,
 `--pg-editor-border` and `--pg-editor-gutters` make the editor sit where a static block was
@@ -143,7 +149,7 @@ draws the items it keeps, buttons included; `itemsToMarkdown(items)` gives a rea
 own editor. An element that is never shown still answers from its language server
 (`el.diagnostics()`, `el.hover(position)`, `el.inlayHints()`, the `playground-diagnostics`
 event); `el.insertText(text)` and `el.focus({ at: "end" })` type and focus as the reader
-would, waiting for the editor (`playground-ready`); `--pg-tooltip-bg`, `-fg`, `-border`,
+would, waiting for the editor (`state.editor` is `ready`); `--pg-tooltip-bg`, `-fg`, `-border`,
 `-font` and `-radius` style its tooltips (D66).
 
 Playgrounds of one language share an engine, which runs all their code and keeps what it
@@ -154,9 +160,10 @@ after its last playground leaves the page.
 It fits any width down to 320 px and is sized for touch. Add `keymap="vim"` for Vim's key
 bindings, `readonly`, `label` (the editor's accessible name), `start="edit"` or
 `start="focus"` to start the language server on the reader's first edit or focus, not only on
-Run, or `storage="browser"` (IndexedDB) or `storage="local"` (localStorage) with an `id` to
-keep the reader's edits in this browser; the `id` also names the element in share links.
-Restyle it with `--pg-*` custom properties and `::part()`. In the editor, Escape then Tab
+Run, or `storage="indexeddb"` or `storage="local"` (localStorage) to keep the reader's edits
+in this browser (`storage-key` names them; by default the page and the `share` name); `share`
+also names the element in share links. Restyle it with `--pg-*` custom properties and
+`::part()`; colours follow the page's `color-scheme` (docs/styling.md). In the editor, Escape then Tab
 leaves it, and Ctrl/⌘+I reads the type at the cursor.
 
 Hidden code before the reader's, such as imports or a running example's definitions, goes
@@ -168,7 +175,7 @@ An exercise adds hidden tests in `<template data-tests>`: the package's `check` 
 them after the reader's code and shows a verdict for each. In OCaml:
 
 ```html
-<code-playground language="ocaml" id="double" storage="local" start="edit">
+<code-playground language="ocaml" share="double" storage="local" start="edit">
   <template data-setup>let square x = x * x</template>
   <template data-tests>let () = Check.equal "double 2" ~expected:4 (fun () -> double 2)</template>
   let double x = (* your code *) 0
@@ -179,7 +186,7 @@ In Solid, the same are `<Playground setup="…" prelude="…" context={[{ name: 
 role: "tests" }]}>`. `lib.checkExercises` checks a site's own exercises in its build
 (docs/guide.md).
 
-Outputs can live anywhere on the page, each styled on its own: `outputs="none"` (or a list of
+Outputs can live anywhere on the page, each styled on its own: `tabs="none"` (or a list of
 ids) on `<code-playground>` limits its tabs, and `<code-playground-output for="p1"
 output="run" controls>` shows one output where it is placed (docs/plan.md D40).
 
@@ -188,14 +195,16 @@ A host that keeps code and outputs in a shared document listens for `playground-
 (which, as the Run button, produces every output that runs on Run, D56) or sets `code`
 (docs/plan.md D38). A page can start the language server on a reader's action
 without running anything (`activate()`, D54), pass a run its own parameters
-(`run(output, args)`), keep ranges marked in the editor and every output (`mark(ranges)`), and
+(`run(output, { args })`), keep ranges marked in the editor and every output (`mark(ranges)`), and
 follow what is linked through `playground-link` (D52).
 
 ### In an npm build (Solid, Astro)
 
 `packages.npm` is the npm package `playgrounds`: `playgrounds/solid` (`<Playground>`, a
 headless `createPlayground()`, `playground.css`), `playgrounds/astro` (the integration),
-`playgrounds/headers`, `playgrounds/serve` (`serveDirectory`, a built directory with its
+`playgrounds/element` and `playgrounds/element/define`, `playgrounds/highlight`,
+`playgrounds/items`, `playgrounds/testing` (a server and a handle for browser tests,
+docs/guide.md), `playgrounds/headers`, `playgrounds/serve` (`serveDirectory`, a built directory with its
 headers), `playgrounds/build` (`assembleSite`, `verifySite`), `playgrounds/worker` (`serve()`,
 for a language's worker), the core and the protocol, and the `playgrounds` command. A site built with nixpkgs' `importNpmLock`
 installs it from the store:

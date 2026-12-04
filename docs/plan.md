@@ -3172,6 +3172,27 @@ left a choice. Sections are added as the layers land.
 - A `light-dark()` custom property stays unresolved, so drawn SVG items and renderer frames read
   a colour through a probe's computed `color` (`tokenAt`, `core/svg.ts`).
 
+**Reference, testing and old names** (layers 6 and 7).
+- `element/api.ts` is the documented API as data; `docs/elements.md` and
+  `element/custom-elements.json` (shipped as `customElements` in the npm package) are generated
+  from it (`node packages/element/api.ts --write`). `api.test.ts` holds the names equal to what
+  `specs.ts` implements and both files equal to the generation. `checks.docs` covers the element
+  and styling documents; the languages' table is `checks.docs-languages`.
+- `checks.npm` runs publint and are-the-types-wrong (esm-only) over the built package; the
+  element entries got declarations from a second `tsc` pass (`tsconfig.npm-element.json`).
+- `playgrounds/testing` (`packages/testing`): `startTestServer` (the old `tests/server.ts`: header
+  modes, request log) and `playground(page)`, a handle that calls the elements' public members
+  (`ready`, `run`, `output`, `setCode`, `diagnostics`, events). It reads only the directory it
+  serves, so a language's own repository tests with it (docs/guide.md). The e2e harness starts
+  its servers from it.
+- The old names (`outputs`, `storage="browser"`, `seed(output, items)`, `run(output, args)`,
+  `code-playground.js`) work for one release and warn once; `docs/migrating.md` lists them and
+  what was removed.
+- The editor now keeps italic, bold and underline, and the stylesheet has a rule for each token
+  class (bug 9). Bugs 5 to 8 and 10 to 12 of the specification were fixed where the model and the
+  elements were rewritten and are not audited one by one; renderer frames are not re-themed when
+  `color-scheme` changes.
+
 ### D70. The flake: a partition for the inputs, one engine vocabulary, sources without IFD (2026-12-04)
 The Nix half of the API overhaul (a project's lock, the engines' arguments, the vendoring
 of crates, the Haskell and Koka engines).

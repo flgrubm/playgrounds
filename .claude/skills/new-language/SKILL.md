@@ -65,7 +65,8 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
    wire it in as `docs/guide.md` ("In this repository") lists: `packages.playgrounds`, the
    site, the e2e packages and a spec, the docs.
 2. Open a page with `<code-playground language="<id>">`. Run, hover, and introduce an
-   error. Try Chromium, Firefox and WebKit.
+   error. Try Chromium, Firefox and WebKit. A language's own project tests it in a browser with
+   `playgrounds/testing` (docs/guide.md, "Browser tests of your package").
 
 ## 6. Report
 
