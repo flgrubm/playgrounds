@@ -11,6 +11,8 @@ export interface NodeWorker {
   channel: Channel;
   /** Resolves once the entry has run; rejects if it threw (the variant is unavailable). */
   ready: Promise<void>;
+  /** Resolves when the worker ended: it called `close()`, or its thread exited. */
+  exited: Promise<void>;
   /** What the worker tried to reach outside its files. */
   refused: string[];
   /** Strings that were not posted as strings (dropped, as the frame drops them). */
@@ -41,6 +43,10 @@ export function startNodeWorker(dir: string, variant: Variant): NodeWorker {
   const listeners = new Listeners();
   const refused: string[] = [];
   const state = { dropped: 0 };
+  let ended: () => void = () => {};
+  const exited = new Promise<void>((resolve) => {
+    ended = resolve;
+  });
   const ready = new Promise<void>((resolve, reject) => {
     worker.on("message", (data: { type: string; message?: unknown; what?: string }) => {
       switch (data.type) {
@@ -54,13 +60,19 @@ export function startNodeWorker(dir: string, variant: Variant): NodeWorker {
         case "ready":
           resolve();
           break;
+        case "closed":
+          ended();
+          break;
         case "unavailable":
           reject(new Error(String(data.message)));
           break;
       }
     });
     worker.on("error", reject);
-    worker.on("exit", (code) => reject(new Error(`the worker exited (${code})`)));
+    worker.on("exit", (code) => {
+      ended();
+      reject(new Error(`the worker exited (${code})`));
+    });
   });
   ready.catch(() => {});
   return {
@@ -70,6 +82,7 @@ export function startNodeWorker(dir: string, variant: Variant): NodeWorker {
       unsubscribe: listeners.delete,
     },
     ready,
+    exited,
     refused,
     get dropped() {
       return state.dropped;

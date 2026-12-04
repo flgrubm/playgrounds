@@ -38,6 +38,8 @@ import { Router } from "../core/router.ts";
 import {
   applyItems,
   checkItem,
+  checkRemoteSpec,
+  CloseCodes,
   composeDocument,
   ErrorCodes,
   formatIssues,
@@ -48,13 +50,23 @@ import {
   METHODS,
   type OutputDecl,
   type ProduceResult,
+  REMOTE_PROTOCOL,
+  remoteSpecSchema,
+  sha256Hex,
   streamedItems,
   type Trigger,
   type Variant,
   validate,
 } from "../protocol/index.ts";
 import { type Finding, hasProbe, report } from "./findings.ts";
-import { startNodeWorker } from "./node-host.ts";
+import { type NodeWorker, startNodeWorker } from "./node-host.ts";
+import {
+  describeClose,
+  probeClose,
+  type RemoteTarget,
+  type RemoteWorker,
+  startRemoteWorker,
+} from "./remote-host.ts";
 
 export { type Finding, hasProbe, report };
 
@@ -109,6 +121,23 @@ export interface KitOptions {
   invalid?: { text: string };
   /** Per-request patience, ms; a package's own timeouts apply on top. */
   patienceMs?: number;
+  /**
+   * Run every worker through a remote (docs/protocol.md §8) instead of in a
+   * local world: the remote chooses what runs. `playgrounds check --remote`
+   * and `--engines` set it.
+   */
+  remote?: RemoteOptions;
+}
+
+export interface RemoteOptions {
+  /** The remote's URL (`ws://127.0.0.1:1234/`). */
+  url: string;
+  /** A fresh ticket for each connection, if the remote requires one. */
+  token?: () => Promise<string>;
+  /** Node's own by default. */
+  WebSocket?: typeof WebSocket;
+  /** A directory of `<id>.<build>/` holding the remote's `remote.json`: checked against the manifest. */
+  engines?: string;
 }
 
 type Position = { line: number; character: number };
@@ -306,34 +335,124 @@ export async function checkPackage(dir: string, options: KitOptions = {}): Promi
     note("grammar", false, String(error));
   }
 
+  if (options.remote) {
+    await checkRemote(dir, manifest, options, options.remote, note);
+    return findings;
+  }
+
+  // A worker with no browser variant runs on a remote only: `--engines` or `--remote` checks it.
+  const remoteOnly = manifest.workers.filter((w) => w.variants.length === 0).map((w) => w.id);
+  if (remoteOnly.length > 0) {
+    note(
+      "variants",
+      true,
+      `skipped: worker ${remoteOnly.join(", ")} has no browser variant; check it through a remote (--engines or --remote)`,
+    );
+    return findings;
+  }
+
   // 3–7, for each variant: variant i of every worker (the last one if a worker has fewer).
   const count = Math.max(...manifest.workers.map((w) => w.variants.length));
   for (let i = 0; i < count; i++) {
-    const chosen = manifest.workers.map((w) => ({
+    const variants = manifest.workers.map((w) => ({
       worker: w,
       variant: w.variants[Math.min(i, w.variants.length - 1)] as Variant,
     }));
-    const label = chosen.map((c) => `${c.worker.id}:${c.variant.runtime}`).join("+");
-    const missing = chosen.flatMap((c) => (c.variant.probes ?? []).filter((p) => !hasProbe(p)));
+    const label = variants.map((c) => `${c.worker.id}:${c.variant.runtime}`).join("+");
+    const missing = variants.flatMap((c) => (c.variant.probes ?? []).filter((p) => !hasProbe(p)));
     if (missing.length > 0) {
       note(`variant ${label}`, true, `skipped: this Node.js lacks ${missing.join(", ")}`);
       continue;
     }
+    const chosen = variants.map((c) => ({
+      worker: c.worker,
+      start: () => startNodeWorker(dir, c.variant),
+    }));
     await checkVariant(dir, manifest, chosen, label, options, note);
   }
   return findings;
 }
 
+/**
+ * Every worker through a remote, as a page would run it (docs/protocol.md §8):
+ * the remote's own spec (if its directory is given) against the manifest, the
+ * remote's refusals, then checks 3–7.
+ */
+async function checkRemote(
+  dir: string,
+  manifest: Manifest,
+  options: KitOptions,
+  remote: RemoteOptions,
+  note: (check: string, ok: boolean, message?: string) => void,
+): Promise<void> {
+  const build = await sha256Hex(await readFile(join(dir, "manifest.json")));
+  const target: RemoteTarget = {
+    url: remote.url,
+    ...(remote.token ? { token: remote.token } : {}),
+    ...(remote.WebSocket ? { WebSocket: remote.WebSocket } : {}),
+  };
+  if (remote.engines !== undefined) {
+    try {
+      const spec = validate(
+        remoteSpecSchema,
+        JSON.parse(
+          await readFile(join(remote.engines, `${manifest.id}.${build}`, "remote.json"), "utf8"),
+        ),
+      );
+      if (!spec.ok) note("remote.json", false, formatIssues(spec.issues));
+      else {
+        const problems = await checkRemoteSpec(manifest, build, spec.value);
+        note("remote.json", problems.length === 0, problems.join("; ") || undefined);
+      }
+    } catch (error) {
+      note("remote.json", false, String(error));
+    }
+  }
+  // The refusals a remote owes every client.
+  const expectClose = (
+    check: string,
+    code: number,
+    got: { code: number; reason: string } | undefined,
+  ) =>
+    note(
+      check,
+      got?.code === code,
+      got?.code === code
+        ? undefined
+        : `expected ${code}, got ${got ? describeClose(got.code, got.reason) : "no close"}`,
+    );
+  expectClose("remote: a bad hello", CloseCodes.badHello, await probeClose(target, "not a hello"));
+  expectClose(
+    "remote: an unknown build",
+    CloseCodes.notFound,
+    await probeClose(
+      target,
+      JSON.stringify({
+        playgrounds: REMOTE_PROTOCOL,
+        package: manifest.id,
+        worker: manifest.workers[0]?.id,
+        build: "0".repeat(64),
+        ...(target.token ? { token: await target.token() } : {}),
+      }),
+    ),
+  );
+  const chosen = manifest.workers.map((w) => ({
+    worker: w,
+    start: () => startRemoteWorker(target, { package: manifest.id, build, worker: w.id }),
+  }));
+  await checkVariant(dir, manifest, chosen, "remote", options, note);
+}
+
 async function checkVariant(
   dir: string,
   manifest: Manifest,
-  chosen: { worker: Manifest["workers"][number]; variant: Variant }[],
+  chosen: { worker: Manifest["workers"][number]; start: () => NodeWorker }[],
   label: string,
   options: KitOptions,
   note: (check: string, ok: boolean, message?: string) => void,
 ): Promise<void> {
   const patience = options.patienceMs ?? 60_000;
-  const started = chosen.map((c) => ({ ...c, node: startNodeWorker(dir, c.variant) }));
+  const started = chosen.map((c) => ({ ...c, node: c.start() }));
   const at = (check: string) => `${label}: ${check}`;
   try {
     try {
@@ -347,6 +466,16 @@ async function checkVariant(
       started.map((s) => ({ id: s.worker.id, serves: s.worker.serves, channel: s.node.channel })),
     );
     const client = new Client(router);
+    // A remote that closes a worker fails what waits for it, at once and with its reason.
+    for (const s of started)
+      if ("closedWith" in s.node)
+        void s.node.exited.then(() => {
+          const ended = (s.node as RemoteWorker).closedWith();
+          if (ended)
+            client.close(
+              `worker ${s.worker.id}: the remote ${describeClose(ended.code, ended.reason)}`,
+            );
+        });
     const malformed: string[] = [];
     client.onMalformed = (r) => malformed.push(r);
     router.onMalformed = (w, r) => malformed.push(`${w}: ${r}`);
@@ -806,11 +935,26 @@ async function checkVariant(
 
     // 7. Containment, and what was said wrong.
     const refused = started.flatMap((s) => s.node.refused);
+    const viaRemote = started.every((s) => "closedWith" in s.node);
     note(
       at("no requests"),
       refused.length === 0,
-      refused.length === 0 ? undefined : `tried ${refused.join(", ")}`,
+      refused.length === 0
+        ? viaRemote
+          ? "not observable through a remote: its world refuses them as in a local run"
+          : undefined
+        : `tried ${refused.join(", ")}`,
     );
+    // Over a remote, a worker the remote ended on its own is a failure.
+    for (const s of started) {
+      const ended = "closedWith" in s.node ? (s.node as RemoteWorker).closedWith() : undefined;
+      if (ended)
+        note(
+          at(`worker ${s.worker.id}`),
+          false,
+          `the remote ${describeClose(ended.code, ended.reason)}`,
+        );
+    }
     const dropped = started.reduce((n, s) => n + s.node.dropped, 0);
     note(
       at("messages"),

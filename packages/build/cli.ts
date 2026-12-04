@@ -10,6 +10,17 @@
  *       the manifest names are written into `<examples-dir>`, not compared.
  *   playgrounds exercises <package-dir> <dir> [--output <id>] [--mode tests|gaps]
  *       The cells and exercises under `<dir>`, on the package.
+ *       `--remote <url>` runs every worker through a running remote instead
+ *       (`--secret-file <file>`: its ticket secret, hex); `--engines <dir>`
+ *       starts a remote of its own on loopback over a directory of engines
+ *       (`playgrounds engines`) and runs them through it (docs/plan.md D71).
+ *   playgrounds engines <package-dir> <engines-dir> [--node <path>] [--cli <path>]
+ *       Writes `<engines-dir>/<id>.<build>/`: the package and its `remote.json`,
+ *       what a remote serves. A hosted worker runs `worker world` through
+ *       `--node` and `--cli` (default: this process's).
+ *   playgrounds worker world <package-dir> <worker>
+ *       The worker's browser variant under Node, JSON-RPC with LSP framing on
+ *       stdin and stdout: what a remote starts for a hosted worker.
  *   playgrounds precompute <site-dir> <playgrounds-dir>
  *       Fills each `<code-playground precompute>` of a built site.
  *   playgrounds headers <dir> --base <base> --for cloudflare|netlify|nginx|caddy
@@ -31,14 +42,17 @@
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { checkExercises, discover, type ExerciseMode } from "../conformance/exercises.ts";
 import { checkPackage, type KitOptions, report } from "../conformance/kit.ts";
+import { runWorld } from "../conformance/world-host.ts";
 import {
   composeDocument,
   formatIssues,
   type Manifest,
   manifestSchema,
+  signRemoteToken,
   validate,
 } from "../protocol/index.ts";
 import {
@@ -50,6 +64,7 @@ import {
   validateHeadersData,
 } from "../headers/index.ts";
 import { serveDirectory, toNodeHandler } from "../serve/index.ts";
+import { writeEngine } from "./engines.ts";
 import { precomputeSite } from "./precompute.ts";
 import { verifySite } from "./verify.ts";
 
@@ -59,13 +74,41 @@ export interface Io {
 }
 
 const USAGE = `usage: playgrounds <command> …
-  check <package-dir> [options.json] [--update <examples-dir>]
+  check <package-dir> [options.json] [--update <examples-dir>] [--remote <url> [--secret-file <file>] | --engines <dir>]
+  engines <package-dir> <engines-dir> [--node <path>] [--cli <path>]
+  worker world <package-dir> <worker>
   exercises <package-dir> <dir> [--output <id>] [--mode tests|gaps]
   precompute <site-dir> <playgrounds-dir>
   headers <dir> --base <base> --for cloudflare|netlify|nginx|caddy [--frame-ancestors <sources>] [--x-frame-options keep|detach]
   verify <site-dir> --base <base> [--host cloudflare|netlify|nginx|caddy] [--frame-ancestors <sources>] [--x-frame-options keep|detach]
   serve <dir> [--base <base>] [--port <n>] [--html-handling none|cloudflare] [--precompressed]
   compose <package-dir> (--code <file> [--setup <file>] [--prelude <file>] | --exercise <dir> [--part template|solution]) [--json]`;
+
+/** What `check --engines` needs of the remote package; it is AGPL and not in the npm package. */
+interface EngineServer {
+  url: string;
+  ticket(): Promise<string>;
+  close(): Promise<void>;
+}
+
+/**
+ * Starts a remote on loopback over `engines`, for the kit. The specifier is
+ * computed so that the npm build (which leaves `packages/remote` out: it is
+ * AGPL-3.0-or-later, the rest GPL) does not pull it in.
+ */
+async function startRemote(engines: string): Promise<EngineServer> {
+  const extension = import.meta.url.endsWith(".js") ? ".js" : ".ts";
+  const specifier = new URL(`../remote/testing${extension}`, import.meta.url).href;
+  let module: { startEngineServer(options: { engines: string[] }): Promise<EngineServer> };
+  try {
+    module = await import(specifier);
+  } catch {
+    throw new Error(
+      "--engines needs packages/remote, which the npm package does not include: run it from the repository, or start a remote and use --remote",
+    );
+  }
+  return module.startEngineServer({ engines: [engines] });
+}
 
 async function manifestOf(dir: string): Promise<Manifest> {
   const result = validate(
@@ -113,19 +156,80 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
         const { positionals, values } = parseArgs({
           args: rest,
           allowPositionals: true,
-          options: { update: { type: "string" } },
+          options: {
+            update: { type: "string" },
+            remote: { type: "string" },
+            "secret-file": { type: "string" },
+            engines: { type: "string" },
+          },
         });
         const [dir, optionsFile] = positionals;
         if (!dir) return usage("check needs a package directory");
+        if (values.remote !== undefined && values.engines !== undefined)
+          return usage("--remote and --engines exclude each other");
         const options = optionsFile
           ? (JSON.parse(await readFile(optionsFile, "utf8")) as KitOptions)
           : {};
-        const findings = await checkPackage(dir, {
-          ...options,
-          ...(values.update === undefined ? {} : { update: values.update }),
+        let server: EngineServer | undefined;
+        try {
+          let remote: KitOptions["remote"];
+          if (values.remote !== undefined) {
+            const url = values.remote;
+            const secret = values["secret-file"]
+              ? Buffer.from((await read(values["secret-file"])) as string, "hex")
+              : undefined;
+            remote = {
+              url,
+              ...(secret
+                ? {
+                    token: () =>
+                      signRemoteToken(new Uint8Array(secret), { ttlSeconds: 60, audience: url }),
+                  }
+                : {}),
+            };
+          } else if (values.engines !== undefined) {
+            server = await startRemote(values.engines);
+            remote = {
+              url: server.url,
+              token: () => (server as EngineServer).ticket(),
+              engines: values.engines,
+            };
+          }
+          const findings = await checkPackage(dir, {
+            ...options,
+            ...(values.update === undefined ? {} : { update: values.update }),
+            ...(remote ? { remote } : {}),
+          });
+          io.out(report(findings));
+          return findings.every((f) => f.ok) ? 0 : 1;
+        } finally {
+          await server?.close();
+        }
+      }
+      case "engines": {
+        const { positionals, values } = parseArgs({
+          args: rest,
+          allowPositionals: true,
+          options: { node: { type: "string" }, cli: { type: "string" } },
         });
-        io.out(report(findings));
-        return findings.every((f) => f.ok) ? 0 : 1;
+        const [dir, engines] = positionals;
+        if (!dir || !engines)
+          return usage("engines needs a package directory and an engines directory");
+        const made = await writeEngine(dir, engines, {
+          hosted: [values.node ?? process.execPath, values.cli ?? fileURLToPath(import.meta.url)],
+        });
+        io.out(`${made.dir}`);
+        return 0;
+      }
+      case "worker": {
+        const [kind, dir, worker] = rest;
+        if (kind !== "world") return usage(`unknown worker command ${kind ?? ""}`.trim());
+        if (!dir || !worker) return usage("worker world needs a package directory and a worker");
+        return runWorld(dir, worker, {
+          stdin: process.stdin,
+          stdout: process.stdout,
+          stderr: process.stderr,
+        });
       }
       case "exercises": {
         const { positionals, values } = parseArgs({

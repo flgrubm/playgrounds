@@ -1,0 +1,71 @@
+/**
+ * The directory a remote serves for a package (docs/plan.md D71,
+ * docs/protocol.md §8.2): `<engines>/<id>.<build>/` holds the package's files
+ * and a `remote.json` that says how each worker runs there. `build` is the
+ * sha256 of the package's `manifest.json`.
+ *
+ * A worker with browser variants runs hosted: its command is `playgrounds
+ * worker world` on the directory. A worker that declares `remote` in the
+ * manifest brings its own entry, whose hash the manifest lists; `assemble`
+ * and the loader both check it.
+ */
+import { chmod, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  checkRemoteSpec,
+  formatIssues,
+  manifestSchema,
+  type RemoteSpec,
+  type RemoteWorker,
+  remoteSpecSchema,
+  sha256Hex,
+  validate,
+} from "../protocol/index.ts";
+
+export interface EngineOptions {
+  /** The argv that runs `playgrounds`: `[node, cli]`. A hosted worker's command starts with it. */
+  hosted: string[];
+  /** Store paths a hosted worker's jail may read (a later sandbox binds them). */
+  closure?: string[];
+  /** The entries of workers that declare `remote`, by worker id. */
+  native?: Record<string, RemoteWorker>;
+}
+
+/** Writes the engine of the package in `packageDir` under `enginesDir`; where, and its build. */
+export async function writeEngine(
+  packageDir: string,
+  enginesDir: string,
+  options: EngineOptions,
+): Promise<{ dir: string; id: string; build: string }> {
+  const bytes = await readFile(join(packageDir, "manifest.json"));
+  const manifest = validate(manifestSchema, JSON.parse(bytes.toString("utf8")));
+  if (!manifest.ok)
+    throw new Error(`${packageDir}/manifest.json:\n${formatIssues(manifest.issues)}`);
+  const build = await sha256Hex(bytes);
+  const { id } = manifest.value;
+  const workers: Record<string, RemoteWorker> = {};
+  for (const worker of manifest.value.workers) {
+    const native = options.native?.[worker.id];
+    if (worker.remote) {
+      if (!native) throw new Error(`worker ${worker.id} declares remote: it needs an entry`);
+      workers[worker.id] = native;
+    } else
+      workers[worker.id] = {
+        command: [...options.hosted, "worker", "world", "{engine}", worker.id],
+        closure: options.closure ?? [],
+      };
+  }
+  const spec: RemoteSpec = { remote: 1, id, build, workers };
+  const checked = validate(remoteSpecSchema, spec);
+  if (!checked.ok) throw new Error(`remote.json:\n${formatIssues(checked.issues)}`);
+  const problems = await checkRemoteSpec(manifest.value, build, spec);
+  if (problems.length > 0) throw new Error(`remote.json:\n${problems.join("\n")}`);
+  const dir = join(enginesDir, `${id}.${build}`);
+  await mkdir(enginesDir, { recursive: true });
+  await rm(dir, { recursive: true, force: true });
+  await cp(packageDir, dir, { recursive: true, dereference: true });
+  // A package from a read-only store keeps its modes through the copy.
+  await chmod(dir, 0o755);
+  await writeFile(join(dir, "remote.json"), `${JSON.stringify(spec, null, 2)}\n`);
+  return { dir, id, build };
+}

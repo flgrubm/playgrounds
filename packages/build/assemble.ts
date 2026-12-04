@@ -28,7 +28,10 @@ import {
   formatIssues,
   type Manifest,
   manifestSchema,
+  remoteWorkerSchema,
+  sha256Hex,
   validate,
+  workerBuild,
 } from "../protocol/index.ts";
 
 type SourceVariant = Omit<Manifest["workers"][number]["variants"][number], "files"> & {
@@ -173,8 +176,37 @@ export async function assemble(dir: string, source: ManifestSource): Promise<Man
   };
   const result = validate(manifestSchema, manifest);
   if (!result.ok) throw new Error(`the manifest is not valid:\n${formatIssues(result.issues)}`);
-  await writeFile(join(dir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  const bytes = `${JSON.stringify(manifest, null, 2)}\n`;
+  await writeFile(join(dir, "manifest.json"), bytes);
+  await checkRemoteFile(dir, result.value, bytes);
   return result.value;
+}
+
+/**
+ * A `remote.json` beside the sources holds the entries of the workers that
+ * declare `remote`: each must hash to the `remote.build` the manifest lists,
+ * and a `build` it carries must be the manifest's own hash (docs/plan.md D71).
+ * The file is not required: a package of hosted workers has none.
+ */
+async function checkRemoteFile(dir: string, manifest: Manifest, manifestBytes: string) {
+  let raw: { build?: unknown; workers?: Record<string, unknown> };
+  try {
+    raw = JSON.parse(await readFile(join(dir, "remote.json"), "utf8"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw new Error(`remote.json: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const problems: string[] = [];
+  if (raw.build !== undefined && raw.build !== (await sha256Hex(manifestBytes)))
+    problems.push("its build is not the sha256 of manifest.json");
+  for (const worker of manifest.workers) {
+    if (!worker.remote) continue;
+    const entry = validate(remoteWorkerSchema, raw.workers?.[worker.id]);
+    if (!entry.ok) problems.push(`worker ${worker.id}: ${formatIssues(entry.issues)}`);
+    else if ((await workerBuild(entry.value)) !== worker.remote.build)
+      problems.push(`worker ${worker.id}: remote.build differs from the sha256 of its entry`);
+  }
+  if (problems.length > 0) throw new Error(`remote.json:\n${problems.join("\n")}`);
 }
 
 /** `node packages/build/assemble.ts <dir> <source.json>`: for the Nix build. */

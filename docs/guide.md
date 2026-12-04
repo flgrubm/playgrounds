@@ -169,7 +169,10 @@ To offer the package to other flakes as a module, see "From your project's flake
 ### The conformance kit
 
 `checkLanguage` runs the conformance kit under Node.js; `playgrounds check <package-dir>
-[options.json]` runs it on a built package, with the same options as JSON. It checks:
+[options.json]` runs it on a built package, with the same options as JSON. `lib.checkLanguageRemote`
+and `playgrounds check <package-dir> --engines <dir>` run the same checks with every worker hosted
+by a remote (`docs/protocol.md` §8); `--remote <url>` does it against a remote that is running.
+It checks:
 - the manifest, the files and the grammar (a warning for each `markup.*` scope);
 - `initialize`;
 - diagnostics, hover and completion, and with their options inlay hints, signature help,
