@@ -3463,7 +3463,9 @@ packages/
   headers/                headers as data, rendered for _headers, nginx and Caddy
   serve/                  serveDirectory: a built directory served with its headers (D68)
   solid/                  createPlayground, <Playground>, item components, playground.css
-  element/                <code-playground>
+  element/                <code-playground>, -output and -items: shells that load their code with
+                          the first instance; the API as data (D69)
+  testing/                playgrounds/testing: a test server and a handle on a playground (D69)
   astro/                  the Astro integration and its remark plugin
   conformance/            the conformance kit and its echo fixture
 languages/<id>/           each built-in package's sources; languages/logic/ holds five (D37)
@@ -3474,8 +3476,10 @@ templates/rust/           the same in Rust: the template for a server built to W
 tests/consumer/           an Astro site that installs the npm package, as a consumer would
 site/                     the repository's own site (D36)
 schemas/                  JSON Schemas generated from packages/protocol
-tests/                    Playwright specs, their harness page and test packages
-docs/                     plan.md, protocol.md, guide.md (adding a language)
+tests/                    Playwright specs, their harness page and test packages; languages/ the
+                          specs of built-in languages
+docs/                     plan.md, protocol.md, guide.md (adding a language), elements.md and
+                          styling.md (generated), migrating.md, hosts.md, remote.md, logo/
 private/                  notes about the projects that use this one (git-ignored)
 ```
 
@@ -3531,6 +3535,9 @@ package. It appends its rules to the output's `_headers` instead of `public/_hea
     given as rule files. Done 2026-12-02 (D37).
 12. **Engines on a remote** (D71): the wire and hosted workers (S1) done 2026-12-04; the jail (S3)
     2026-12-04; the page, native engines and the rest follow.
+13. **The API overhaul:** the pure-data layer (D67), the built directory and serving (D68), the
+    front end on one model (D69), the flake's partition (D70). Done 2026-12-04; D69's workers by
+    role, lazy files and queries without a view are not built.
 
 ## 7. Notes for the projects that use this one
 

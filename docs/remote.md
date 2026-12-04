@@ -5,6 +5,9 @@ language package's workers when the reader's browser cannot. The wire is `docs/p
 §8; this is the machine's side. The language packages come from anywhere: a flake of their
 own, a directory built by `playgrounds engines`. Nothing here names a language.
 
+**Not built yet: the page's side** (D71, S2), which connects a playground on a page to a
+remote. Today a remote serves the conformance kit (`playgrounds check <dir> --remote <url>`).
+
 ## What you are taking on
 
 A remote runs code a stranger typed, on your machine. The jail makes that safe by stacking

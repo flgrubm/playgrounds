@@ -319,7 +319,7 @@ result: { status: "ok" | "error"; items?: Item[] }
 ```
 
 - **`args`**, when present, are the page's parameters for this run, passed through as the page
-  gave them (`el.run(output, args)`): read what your outputs understand, ignore the rest.
+  gave them (`el.run(output, { args })`): read what your outputs understand, ignore the rest.
 - **`firstLine`**, when present, is the line of the document (counted from 0) where the
   reader's code starts, after a hidden setup and prelude the host put before it (see below).
   Absent means 0. A package whose own messages carry line numbers (a compiler's, an
