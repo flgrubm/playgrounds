@@ -1419,7 +1419,7 @@ Answers O6. `packages.npm` is the npm package `code-playgrounds`, for sites that
 - **Peers and dependencies.** What a page must hold once (Solid, CodeMirror, Lezer) is a peer
   dependency; the rest (Shiki, dagre, codemirror-vim) are dependencies. Ranges from this
   repository's exact versions.
-- **From the store, by importNpmLock.** The site locks `"playgrounds": "file:.playgrounds"`
+- **From the store, by importNpmLock.** The site locks `"code-playgrounds": "file:.playgrounds"`
   with npm's `install-links=true`, so the package is a copy with its dependencies at the top
   of `node_modules`, each fetched by its hash; `packageSourceOverrides` puts the store path in
   place of the `file:` entry. Why not a link: Node and Vite resolve a link to its store path,
