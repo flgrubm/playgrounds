@@ -94,13 +94,19 @@ test("the editor's geometry follows the page's tokens", async ({ page }) => {
 
 test("the editor alone has no frame: as tall as its lines", async ({ page }) => {
   const echo = page.locator("#echo");
+  await expect(echo.locator(".cm-content")).toBeVisible();
   await echo.evaluate((e) => {
     for (const token of ["--pg-editor-padding-block", "--pg-editor-gutters"])
       (e as HTMLElement).style.setProperty(token, token.endsWith("gutters") ? "none" : "0px");
   });
-  const outer = await echo.evaluate((e) => e.getBoundingClientRect().height);
-  const lines = await echo.locator(".cm-content").evaluate((e) => e.getBoundingClientRect().height);
-  expect(outer).toBeCloseTo(lines, 0);
+  const height = (e: Element) => e.getBoundingClientRect().height;
+  await expect
+    .poll(async () => {
+      const outer = await echo.evaluate(height);
+      const lines = await echo.locator(".cm-content").evaluate(height);
+      return Math.abs(outer - lines);
+    })
+    .toBeLessThan(0.5);
 });
 
 test("stop() ends the engine now, and the next run starts it again", async ({ page }) => {
