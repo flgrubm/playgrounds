@@ -12,6 +12,7 @@
     "packages/core",
     "packages/solid",
     "packages/headers",
+    "packages/worker",
     "packages/astro",
     "packages/build/precompute.ts",
     "packages/conformance/exercises.ts",
