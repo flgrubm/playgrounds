@@ -3155,7 +3155,11 @@ left a choice. Sections are added as the layers land.
   engine (bug 4). Registries of one base share one catalog. `hold(id)` and `holders(name)` count
   by id. `core/config.ts` holds `configure({ base })` and `defaultBase()` alone, so that setting
   the base loads nothing: the base is what `configure` said, else the directory beside a built
-  element (the build defines `__PLAYGROUNDS_BUILT__`), else `/playgrounds/`.
+  element (the build defines `__PLAYGROUNDS_BUILT__`), else `/playgrounds/`. The directory
+  above the module is `new URL("../", here)` with `here = import.meta.url` in a variable
+  (2026-12-04): written as the literal `new URL("../", import.meta.url)`, a site's Vite reads
+  an asset reference and warns "doesn't exist at build time" (seen building `tests/consumer`);
+  the variable form is resolved at runtime, as intended, with no warning.
 - **The frame's three failures** (A17): the handshake waits 10 s (3 s of grace after `load`),
   then `diagnoseSandbox(url)` fetches the frame document once and names the cause:
   `frame-blocked`, `frame-headers` (its policy lacks `sandbox` or `frame-ancestors`, or the

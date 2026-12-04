@@ -18,7 +18,17 @@ export function configure(options: { base?: string | URL }): void {
 /** The default base: configured, else beside the built element, else `/playgrounds/`. */
 export function defaultBase(): string {
   if (configured !== undefined) return configured;
-  if (typeof __PLAYGROUNDS_BUILT__ !== "undefined" && __PLAYGROUNDS_BUILT__)
-    return new URL("../", import.meta.url).href;
+  if (typeof __PLAYGROUNDS_BUILT__ !== "undefined" && __PLAYGROUNDS_BUILT__) return builtBase();
   return "/playgrounds/";
+}
+
+/**
+ * The directory above this module, as a URL. Written with `import.meta.url` in a
+ * variable, not as `new URL("../", import.meta.url)`: a bundler reads that literal
+ * form as a reference to an asset at build time, and warns that the "file" does
+ * not exist. This one is resolved at runtime, as intended.
+ */
+function builtBase(): string {
+  const here = import.meta.url;
+  return new URL("../", here).href;
 }
