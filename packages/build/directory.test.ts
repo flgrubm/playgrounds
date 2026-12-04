@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { validateHeadersData } from "../headers/index.ts";
 import { blobName, type DirectoryIndex, type Manifest, validateIndex } from "../protocol/index.ts";
 import { echoDirectory, echoPackage, fakeFrames } from "./fixtures.ts";
+import { materialize } from "./blobs.ts";
 import { assembleSite } from "./site.ts";
 
 const read = (path: string) => readFile(path, "utf8");
@@ -76,5 +77,26 @@ describe("a playgrounds directory", () => {
     await assembleSite({ out, frames: await fakeFrames(), packages: [one, two] });
     const blobs = await readdir(join(out, "blobs"));
     expect(blobs).toHaveLength(2);
+  });
+});
+
+describe("materialize", () => {
+  it("unpacks a read-only directory (the Nix store's) into writable files", async () => {
+    const dir = await echoDirectory();
+    const index = validateIndex(JSON.parse(await read(join(dir, "index.json"))));
+    const walk = async (d: string, mode: number): Promise<void> => {
+      for (const e of await readdir(d, { withFileTypes: true }))
+        if (e.isDirectory()) await walk(join(d, e.name), mode);
+        else await chmod(join(d, e.name), mode & 0o666);
+      await chmod(d, mode);
+    };
+    await walk(dir, 0o555);
+    const target = join(await mkdtemp(join(tmpdir(), "pg-mat-")), "unpacked");
+    try {
+      await materialize(dir, index.packages[0]?.path ?? "", target);
+      expect((await stat(join(target, "manifest.json"))).mode & 0o200).toBe(0o200);
+    } finally {
+      await walk(dir, 0o755);
+    }
   });
 });

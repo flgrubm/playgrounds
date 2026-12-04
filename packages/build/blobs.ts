@@ -20,6 +20,7 @@ export async function materialize(
 ): Promise<void> {
   const source = join(playgrounds, path);
   await cp(source, target, { recursive: true, dereference: true });
+  await writable(target);
   const result = validate(
     manifestSchema,
     JSON.parse(await readFile(join(source, "manifest.json"), "utf8")),
@@ -30,8 +31,8 @@ export async function materialize(
     const destination = join(target, piece.path);
     await mkdir(dirname(destination), { recursive: true });
     await copyFile(blob, destination);
+    await chmod(destination, 0o644);
   }
-  await writable(target);
 }
 
 /** Makes a directory tree writable by its owner, so that it can be changed and removed. */
