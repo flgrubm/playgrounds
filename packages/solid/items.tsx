@@ -127,12 +127,12 @@ type Data<K extends KnownKind> = KindData<K>;
 const dataOf = <K extends KnownKind>(item: Item, _kind: K) => item.data as KindData<K>;
 
 export function TextItem(props: { text: string }) {
-  return <pre class="pg-item pg-item-text">{props.text}</pre>;
+  return <pre class="pg-item pg-item-text" part="item-text">{props.text}</pre>;
 }
 
 export function AnsiItem(props: { data: Data<"text/x-ansi"> }) {
   return (
-    <pre class={["pg-item", "pg-item-ansi", `pg-${props.data.stream}`]}>
+    <pre class={["pg-item", "pg-item-ansi", `pg-${props.data.stream}`]} part="item-ansi">
       <For each={parseAnsi(props.data.text)}>
         {(run) => (run.classes ? <span class={run.classes}>{run.text}</span> : run.text)}
       </For>
@@ -158,7 +158,7 @@ export function CodeItem(props: {
     return l ? l.highlighter.toHtml(l.grammar, text) : escapeHtml(text);
   });
   return (
-    <pre class="pg-item pg-item-code">
+    <pre class="pg-item pg-item-code" part="item-code">
       <Loading fallback={<code>{props.data.text}</code>}>
         <Highlighted html={html()} data={props.data} linker={props.linker} />
       </Loading>
@@ -258,7 +258,7 @@ function Highlighted(props: {
 /** A tree; a node with a `range` links to that part of the document. */
 export function TreeItem(props: { data: Tree; linker?: Linker | undefined }) {
   return (
-    <ul class="pg-item pg-item-tree">
+    <ul class="pg-item pg-item-tree" part="item-tree">
       <TreeNode node={props.data} linker={props.linker} />
     </ul>
   );
@@ -294,7 +294,7 @@ function TreeNode(props: { node: Tree; linker?: Linker | undefined }) {
 
 export function TableItem(props: { data: Data<"application/vnd.playground.table+json"> }) {
   return (
-    <table class="pg-item pg-item-table">
+    <table class="pg-item pg-item-table" part="item-table">
       <thead>
         <tr>
           <For each={props.data.columns}>{(c) => <th scope="col">{c}</th>}</For>
@@ -324,7 +324,7 @@ function place(at: { line: number; character: number }, linker: Linker | undefin
 /** Diagnostics, each linked to its range of the document. */
 export function DiagnosticsItem(props: { data: Diagnostic[]; linker?: Linker | undefined }) {
   return (
-    <ul class="pg-item pg-item-diagnostics">
+    <ul class="pg-item pg-item-diagnostics" part="item-diagnostics">
       <For each={props.data}>
         {(d) => (
           <li
@@ -342,7 +342,7 @@ export function DiagnosticsItem(props: { data: Diagnostic[]; linker?: Linker | u
 
 export function VerdictsItem(props: { data: Data<"application/vnd.playground.verdicts+json"> }) {
   return (
-    <ul class="pg-item pg-item-verdicts">
+    <ul class="pg-item pg-item-verdicts" part="item-verdicts">
       <For each={props.data}>
         {(v) => (
           <li class={v.ok ? "pg-ok" : "pg-fail"}>
@@ -396,7 +396,7 @@ export function SvgItem(props: { svg: string }) {
       observer.disconnect();
     };
   });
-  return <img class="pg-item pg-item-svg" ref={img} alt="" />;
+  return <img class="pg-item pg-item-svg" part="item-svg" ref={img} alt="" />;
 }
 
 /**
@@ -436,6 +436,7 @@ export function GraphItem(props: {
       </button>
       <div
         class={["pg-item", "pg-graph", { "pg-graph-wide": wide() }]}
+        part="item-graph"
         ref={widthOf(setSpace)}
       >
         <svg
@@ -526,7 +527,7 @@ export function CustomItem(props: {
   });
   let container!: HTMLDivElement;
   return (
-    <div class="pg-item pg-item-custom" ref={container}>
+    <div class="pg-item pg-item-custom" part="item-custom" ref={container}>
       <Loading>
         <Show
           when={module()}
@@ -663,6 +664,7 @@ export function ItemView(props: {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the handlers only mark the document; focus within does the same for the keyboard.
     <div
+      part="item"
       class={[
         "pg-item-frame",
         {
@@ -725,12 +727,13 @@ export function ItemView(props: {
         </Match>
       </Switch>
       <Show when={i().actions?.length}>
-        <div class="pg-actions">
+        <div class="pg-actions" part="actions">
           <For each={i().actions}>
             {(a) => (
               <button
                 type="button"
                 class="pg-action"
+                part="action"
                 disabled={!props.onAction}
                 onClick={() => props.onAction?.(a.id, a.args)}
               >

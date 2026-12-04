@@ -23,6 +23,7 @@ export type {
   StorageOption,
 } from "../core/playground.ts";
 export * from "./items.tsx";
+export { addStyleSheet, setDefaultStyles } from "../core/styles.ts";
 export { linkerFor } from "./linker.ts";
 export { PlaygroundItems, type PlaygroundItemsProps } from "./PlaygroundItems.tsx";
 export {

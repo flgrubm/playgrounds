@@ -104,7 +104,7 @@ export function PlaygroundItems(props: PlaygroundItemsProps) {
   });
   const output = () => props.output ?? content().snapshot?.output;
   return (
-    <div class={["pg", "pg-items", { "pg-bare": props.chrome === "none" }, props.class]} part="items">
+    <div class={["pg", "pg-items", { "pg-bare": props.chrome === "none" }, props.class]} part="root items">
       <For each={content().items}>
         {(item) => {
           // One function per item: a new one at every read would redraw it.

@@ -272,6 +272,7 @@ export function Playground(props: PlaygroundProps) {
   return (
     <div
       class={["pg", { "pg-bare": props.chrome === "none" }, props.class]}
+      part="root"
       data-language={props.language ?? pg.language?.id}
     >
       <span class="pg-sr" role="status">
