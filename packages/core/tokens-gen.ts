@@ -8,7 +8,7 @@
 import { ALL, defaultOf } from "./tokens.ts";
 
 /** The declarations of every default, for `.pg` and `.pg-code`. */
-export function defaultsCss(indent = "  "): string {
+export function defaultsCss(indent = "    "): string {
   return ALL.map((t) => `${indent}--pgd-${t.name}: ${defaultOf(t)};`).join("\n");
 }
 
@@ -20,15 +20,24 @@ export function withDefaults(css: string): string {
   const from = css.indexOf(BEGIN);
   const to = css.indexOf(END);
   if (from < 0 || to < from) throw new Error("playground.css: no tokens markers");
-  return `${css.slice(0, from)}${BEGIN}\n${defaultsCss()}\n  ${css.slice(to)}`;
+  return `${css.slice(0, from)}${BEGIN}\n${defaultsCss()}\n    ${css.slice(to)}`;
+}
+
+/**
+ * Whether two stylesheets are the same but for the line breaks the formatter
+ * puts inside a long value.
+ */
+export function sameCss(a: string, b: string): boolean {
+  const flat = (css: string) => css.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")");
+  return flat(a) === flat(b);
 }
 
 /** The table of tokens for `docs/styling.md`. */
 export function referenceTable(): string {
   const rows = ALL.map(
     (t) =>
-      `| \`--pg-${t.name}\` | ${t.hue ? `\`--pg-${t.hue}\`` : `\`${t.light}\``} | ${
-        t.dark === undefined || t.hue ? "" : `\`${t.dark}\``
+      `| \`--pg-${t.name}\` | ${t.from ? `\`--pg-${t.from}\`` : `\`${t.light}\``} | ${
+        t.dark === undefined || t.from ? "" : `\`${t.dark}\``
       } | ${t.doc} |`,
   );
   return `| Token | Light, or derived from | Dark | For |\n|---|---|---|---|\n${rows.join("\n")}`;
@@ -54,7 +63,7 @@ if (import.meta.main) {
     const path = join(root, file);
     const next = make(readFileSync(path, "utf8"));
     if (process.argv.includes("--write")) writeFileSync(path, next);
-    else if (next !== readFileSync(path, "utf8")) {
+    else if (!sameCss(next, readFileSync(path, "utf8"))) {
       console.error(`${file} is not what tokens.ts generates: run it with --write`);
       process.exitCode = 1;
     }

@@ -1,0 +1,116 @@
+/**
+ * Stylesheets a page adds to the shadow roots of its playgrounds (docs/plan.md
+ * D76). Constructed stylesheets only: no `<style>` element and no `style`
+ * attribute, so a strict page policy is not involved.
+ *
+ * Every shadow root a playground makes (an element's, and the editor's inside
+ * it, also when the Solid front end draws the rest in the page) is given, in
+ * this order: the sheet the code needs (`required`), the default look
+ * (`defaults`, unless dropped), then the page's sheets in the order they were
+ * added. A sheet added later reaches roots that exist already.
+ *
+ * The state is kept under a global symbol, so that two copies of this module
+ * on a page (an element bundle and a Solid app, say) share it.
+ */
+
+/** What a root adopts besides the page's sheets. */
+export interface RootSheets {
+  /** What function needs: hidden text for screen readers, the editor's layout. */
+  required: CSSStyleSheet;
+  /** The default look. */
+  defaults: CSSStyleSheet;
+  /** True for a root whose default look is dropped (the `unstyled` attribute). */
+  unstyled?: () => boolean;
+}
+
+interface State {
+  added: CSSStyleSheet[];
+  defaults: boolean;
+  roots: Set<WeakRef<ShadowRoot>>;
+  plans: WeakMap<ShadowRoot, RootSheets>;
+  /** What each root adopted last, so a later call replaces exactly that. */
+  applied: WeakMap<ShadowRoot, CSSStyleSheet[]>;
+}
+
+const KEY = Symbol.for("code-playgrounds.styles");
+
+function state(): State {
+  const g = globalThis as unknown as Record<symbol, State | undefined>;
+  g[KEY] ??= {
+    added: [],
+    defaults: true,
+    roots: new Set(),
+    plans: new WeakMap(),
+    applied: new WeakMap(),
+  };
+  return g[KEY];
+}
+
+/** A constructed stylesheet from CSS text. */
+export function sheetOf(css: string): CSSStyleSheet {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(css);
+  return sheet;
+}
+
+function apply(root: ShadowRoot): void {
+  const s = state();
+  const plan = s.plans.get(root);
+  if (!plan) return;
+  const before = new Set(s.applied.get(root));
+  const ours = [
+    plan.required,
+    ...(s.defaults && !plan.unstyled?.() ? [plan.defaults] : []),
+    ...s.added,
+  ];
+  // Sheets that are not ours (CodeMirror's) stay where they are, ahead of ours.
+  root.adoptedStyleSheets = [...root.adoptedStyleSheets.filter((x) => !before.has(x)), ...ours];
+  s.applied.set(root, ours);
+}
+
+/** Gives a shadow root its sheets and keeps them current as the page adds more. */
+export function adoptStyles(root: ShadowRoot, sheets: RootSheets): void {
+  const s = state();
+  const known = s.plans.has(root);
+  s.plans.set(root, sheets);
+  if (!known) s.roots.add(new WeakRef(root));
+  apply(root);
+}
+
+/** Re-applies the sheets to every root: after an `unstyled` attribute changed. */
+export function refreshStyles(): void {
+  const s = state();
+  for (const ref of s.roots) {
+    const root = ref.deref();
+    if (root) apply(root);
+    else s.roots.delete(ref);
+  }
+}
+
+/**
+ * Adds a stylesheet to every playground's shadow roots, present and future,
+ * after the default look, so that its rules win at equal specificity. A
+ * string is made into a constructed stylesheet. Returns a function that
+ * removes it.
+ */
+export function addStyleSheet(sheet: CSSStyleSheet | string): () => void {
+  const s = state();
+  const added = typeof sheet === "string" ? sheetOf(sheet) : sheet;
+  s.added.push(added);
+  refreshStyles();
+  return () => {
+    const at = s.added.indexOf(added);
+    if (at < 0) return;
+    s.added.splice(at, 1);
+    refreshStyles();
+  };
+}
+
+/**
+ * Turns the default look off (`false`) or back on, for every playground. What
+ * function needs stays. An `unstyled` attribute does the same for one element.
+ */
+export function setDefaultStyles(on: boolean): void {
+  state().defaults = on;
+  refreshStyles();
+}

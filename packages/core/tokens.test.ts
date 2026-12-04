@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { fallback, TOKENS } from "./tokens.ts";
-import { withDefaults, withReference } from "./tokens-gen.ts";
+import { sameCss, withDefaults, withReference } from "./tokens-gen.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 const read = (file: string) => readFileSync(join(root, file), "utf8");
@@ -10,7 +10,7 @@ const read = (file: string) => readFileSync(join(root, file), "utf8");
 describe("tokens", () => {
   test("playground.css holds the generated defaults", () => {
     const css = read("packages/solid/playground.css");
-    expect(withDefaults(css)).toBe(css);
+    expect(sameCss(withDefaults(css), css)).toBe(true);
   });
 
   test("docs/styling.md holds the generated table", () => {
@@ -27,7 +27,9 @@ describe("tokens", () => {
   });
 
   test("a fallback chain ends in the plain value", () => {
-    expect(fallback("bg")).toBe("var(--pg-bg, var(--pgd-bg, light-dark(#ffffff, #0d1117)))");
+    expect(fallback("surface")).toBe(
+      "var(--pg-surface, var(--pgd-surface, light-dark(#ffffff, #1e2127)))",
+    );
     expect(fallback("unknown")).toBe("var(--pg-unknown, var(--pgd-unknown, inherit))");
   });
 });

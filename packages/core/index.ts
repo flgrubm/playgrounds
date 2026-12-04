@@ -29,6 +29,7 @@ export {
 } from "./playground.ts";
 export { type Language, Registry, registry } from "./registry.ts";
 export { diagnoseSandbox, type Launcher } from "./sandbox.ts";
+export { addStyleSheet, setDefaultStyles } from "./styles.ts";
 export {
   browserStorage,
   decodeProgram,

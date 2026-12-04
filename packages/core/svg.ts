@@ -38,15 +38,15 @@ export function themeSvg(
 
 /**
  * The value of design token `name` (without `--pg-`) at `element`: the page's
- * `--pg-<name>`, else the default `--pgd-<name>`. A `light-dark()` default stays
- * unresolved in a custom property, so a colour is read back through a probe's
- * computed `color`.
+ * `--pg-<name>`, else the default `--pgd-<name>`. A `light-dark()` or
+ * `color-mix()` default, or `currentColor`, stays unresolved in a custom
+ * property, so a colour is read back through a probe's computed `color`.
  */
 export function tokenAt(element: Element, name: string): string {
   const style = getComputedStyle(element);
   const raw =
     style.getPropertyValue(`--pg-${name}`).trim() || style.getPropertyValue(`--pgd-${name}`).trim();
-  if (!raw.includes("light-dark(")) return raw;
+  if (!/light-dark\(|color-mix\(|currentcolor/i.test(raw)) return raw;
   const probe = element.ownerDocument.createElement("span");
   probe.style.color = `var(--pg-${name}, var(--pgd-${name}))`;
   // Beside the element, not in it: an `<img>` renders no children, so a probe in one has no style.
