@@ -22,17 +22,17 @@ describe("the registry", () => {
     expect(calls).toEqual(["/pg/index.json", "/pg/index.json"]);
   });
 
-  it("asks again for the frame documents after a failed fetch", async () => {
+  it("asks again for the index, with the frame documents, after a failed fetch", async () => {
     let failing = true;
     vi.stubGlobal("fetch", async () =>
       failing
         ? new Response("", { status: 500 })
-        : Response.json({ render: { path: "frame/render.html" } }),
+        : Response.json({ packages: [], frames: { render: "frame/render/abc.html" } }),
     );
     const registry = new Registry("https://example.test/pg/");
     await expect(registry.rendererFrame()).rejects.toThrow(/HTTP 500/);
     failing = false;
-    expect(await registry.rendererFrame()).toBe("https://example.test/pg/frame/render.html");
+    expect(await registry.rendererFrame()).toBe("https://example.test/pg/frame/render/abc.html");
   });
 
   it("loads a grammar whose sha256 the manifest gives, and refuses one that differs (D51)", async () => {
@@ -76,12 +76,11 @@ const hash = createHash("sha256").update(grammar).digest("hex");
 const serve = (served: string) =>
   vi.stubGlobal("fetch", async (url: URL) => {
     if (url.pathname.endsWith("index.json"))
-      return Response.json({ packages: [{ id: "toy", aliases: [], path: "toy" }] });
-    if (url.pathname.endsWith("frames.json"))
       return Response.json({
-        wasm: { path: "w.html" },
-        eval: { path: "e.html" },
-        render: { path: "r.html" },
+        playgrounds: 2,
+        packages: [{ id: "toy", aliases: [], path: "toy" }],
+        frames: { wasm: "w.html", eval: "e.html", plain: "p.html", render: "r.html" },
+        blobs: "blobs/",
       });
     if (url.pathname.endsWith("g.json")) return new Response(served);
     return Response.json({

@@ -11,13 +11,20 @@
  *
  * Layout under `base` (what the flake's `packages.playgrounds` builds):
  *
- *   frames.json                 the frame documents (packages/frame/build.ts)
- *   frame/…                     the frame documents
- *   index.json                  { packages: [{ id, aliases, path }] }
+ *   index.json                  version 2 (packages/build/site.ts, D68): the packages,
+ *                               the frame documents' paths, the blobs' directory
+ *   frame/<policy>/<hash>.html  the frame documents
+ *   blobs/<sha256>.<ext>        each package's worker files
  *   <path>/manifest.json        each package, at the path the index names
  */
 import type { LSPClient } from "@codemirror/lsp-client";
-import { formatIssues, type Manifest, manifestSchema, validate } from "../protocol/index.ts";
+import {
+  formatIssues,
+  type Manifest,
+  manifestSchema,
+  type Policy,
+  validate,
+} from "../protocol/index.ts";
 import { Engine } from "./engine.ts";
 import { checkHash } from "./hash.ts";
 import { type Grammar, Highlighter } from "./highlight.ts";
@@ -42,7 +49,15 @@ export interface Language {
   client(): Promise<LSPClient>;
 }
 
-type Frames = Record<"wasm" | "eval" | "render", { path: string }>;
+/** The frame documents' paths, relative to `index.json`. */
+type Frames = Record<Policy | "render", string>;
+
+interface Index {
+  packages: IndexEntry[];
+  frames: Frames;
+  /** The stored files' directory, relative to `index.json`. */
+  blobs?: string;
+}
 
 export interface RegistryOptions {
   /** How long an engine nobody holds lives on, in ms (default 30 s): a redraw that re-attaches keeps it. */
@@ -52,8 +67,7 @@ export interface RegistryOptions {
 export class Registry {
   readonly #baseInput: string | URL;
   #base: URL | undefined;
-  #index: Promise<IndexEntry[]> | undefined;
-  #frames: Promise<Frames> | undefined;
+  #index: Promise<Index> | undefined;
   readonly #languages = new Map<string, Promise<Language>>();
   readonly #renderers = new Map<string, Promise<Blob>>();
   /** Holders per language name, and the timer that drops a language nobody holds. */
@@ -124,20 +138,20 @@ export class Registry {
     return response.json();
   }
 
-  /** `frames.json`, fetched once; a failed fetch is tried again at the next use. */
-  #framesOf(): Promise<Frames> {
-    this.#frames ??= (this.#json(new URL("frames.json", this.base)) as Promise<Frames>).catch(
+  /** `index.json`, fetched once; a failed fetch is tried again at the next use. */
+  #indexOf(): Promise<Index> {
+    this.#index ??= (this.#json(new URL("index.json", this.base)) as Promise<Index>).catch(
       (error: unknown) => {
-        this.#frames = undefined;
+        this.#index = undefined;
         throw error;
       },
     );
-    return this.#frames;
+    return this.#index;
   }
 
   /** The renderer frame document's URL (D13). */
   async rendererFrame(): Promise<string> {
-    return new URL((await this.#framesOf()).render.path, this.base).href;
+    return new URL((await this.#indexOf()).frames.render, this.base).href;
   }
 
   /**
@@ -163,14 +177,8 @@ export class Registry {
   }
 
   /** The packages this base offers. */
-  index(): Promise<IndexEntry[]> {
-    this.#index ??= this.#json(new URL("index.json", this.base))
-      .then((data) => (data as { packages: IndexEntry[] }).packages)
-      .catch((error: unknown) => {
-        this.#index = undefined;
-        throw error;
-      });
-    return this.#index;
+  async index(): Promise<IndexEntry[]> {
+    return (await this.#indexOf()).packages;
   }
 
   /** The package for an id or alias (a code fence's label), or undefined. */
@@ -198,11 +206,12 @@ export class Registry {
     if (!result.ok) throw new Error(`${entry.id}: ${formatIssues(result.issues)}`);
     const manifest = result.value;
     const grammar = await this.#grammar(manifest, base);
-    const frames = await this.#framesOf();
+    const { frames, blobs } = await this.#indexOf();
     const engine = new Engine({
       manifest,
       base,
-      launch: (policy) => openFrame(new URL(frames[policy].path, this.base).href),
+      ...(blobs === undefined ? {} : { blobs: new URL(blobs, this.base) }),
+      launch: (policy) => openFrame(new URL(frames[policy], this.base).href),
     });
     let client: Promise<LSPClient> | undefined;
     return {

@@ -6,6 +6,8 @@
  * `schemas/` the same as JSON Schema.
  */
 export * from "./ansi.ts";
+export * from "./blobs.ts";
+export * from "./directory.ts";
 export * from "./items.ts";
 export * from "./jsonrpc.ts";
 export * from "./manifest.ts";

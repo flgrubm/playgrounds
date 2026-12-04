@@ -14,9 +14,11 @@
  *
  *   node packages/build/precompute.ts <site-dir> <playgrounds-dir>
  */
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startNodeWorker, type NodeWorker } from "../conformance/node-host.ts";
+import { materialize } from "./blobs.ts";
 import { dedent } from "../core/dedent.ts";
 import { Router } from "../core/router.ts";
 import { Client } from "../core/rpc.ts";
@@ -301,11 +303,26 @@ export class Precomputer {
   readonly #options: Required<PrecomputeOptions>;
   #index: Promise<Entry[]> | undefined;
   readonly #sessions = new Map<string, Promise<Session>>();
+  /** Packages unpacked from `blobs/` for the workers (D68), removed by `close`. */
+  readonly #unpacked: string[] = [];
   /** Results by language and code: a block twice on a site is run once. */
   readonly #done = new Map<string, Promise<Outputs | undefined>>();
 
   constructor(options: PrecomputeOptions) {
     this.#options = { timeoutMs: 60_000, warn: (m) => console.warn(m), ...options };
+  }
+
+  /** The package's directory with its worker files in place: the package's own, or unpacked from `blobs/`. */
+  async #directory(entry: Entry): Promise<string> {
+    const { playgrounds } = this.#options;
+    const index = JSON.parse(await readFile(join(playgrounds, "index.json"), "utf8")) as {
+      blobs?: string;
+    };
+    if (index.blobs === undefined) return join(playgrounds, entry.path);
+    const target = await mkdtemp(join(tmpdir(), "playgrounds-package-"));
+    this.#unpacked.push(target);
+    await materialize(playgrounds, entry.path, target);
+    return target;
   }
 
   async #entry(language: string): Promise<Entry | undefined> {
@@ -338,7 +355,7 @@ export class Precomputer {
     }
     let session = this.#sessions.get(entry.id);
     if (!session) {
-      session = Session.start(join(this.#options.playgrounds, entry.path), timeoutMs);
+      session = this.#directory(entry).then((dir) => Session.start(dir, timeoutMs));
       this.#sessions.set(entry.id, session);
     }
     try {
@@ -358,6 +375,7 @@ export class Precomputer {
     const sessions = [...this.#sessions.values()];
     this.#sessions.clear();
     await Promise.all(sessions.map((s) => s.then((x) => x.close()).catch(() => {})));
+    for (const dir of this.#unpacked.splice(0)) await rm(dir, { recursive: true, force: true });
   }
 }
 

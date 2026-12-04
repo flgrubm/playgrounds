@@ -23,6 +23,7 @@
  *   before `produce`, so the worker has the text the reader sees.
  */
 import {
+  blobName,
   checkItem,
   defaultTimeout,
   ErrorCodes,
@@ -37,6 +38,7 @@ import {
   type ActionParams,
   type ProduceParams,
   parseMessage,
+  type Policy,
   type ProduceResult,
   type Trigger,
   type Variant,
@@ -62,8 +64,13 @@ export interface EngineOptions {
   manifest: Manifest;
   /** The package's directory: file paths are relative to it. */
   base: URL;
+  /**
+   * The directory of stored files (`blobs/` of a built directory, D68): a
+   * file is fetched as `blobName(hash, path)` there. Without it, from `base`.
+   */
+  blobs?: URL;
   /** Opens a sandbox for a policy (`openFrame` with that policy's frame document). */
-  launch(policy: "wasm" | "eval"): Promise<Launcher>;
+  launch(policy: Policy): Promise<Launcher>;
   fetch?: (url: URL) => Promise<Response>;
   /** Which of these probes fail here (default: `missingProbes`). */
   missing?: (probes: readonly string[]) => readonly string[];
@@ -93,7 +100,7 @@ export class Engine {
   #variant: number;
   #fallback: string | undefined;
   #launcher: Launcher | undefined;
-  #launcherPolicy: "wasm" | "eval" | undefined;
+  #launcherPolicy: Policy | undefined;
   #launched: Launched[] = [];
   #router: Router | undefined;
   #client: Client | undefined;
@@ -222,7 +229,10 @@ export class Engine {
             ];
             const buffers = await Promise.all(
               pieces.map(async (piece) => {
-                const response = await doFetch(new URL(piece.path, this.#options.base));
+                const url = this.#options.blobs
+                  ? new URL(blobName(piece.hash, file.path), this.#options.blobs)
+                  : new URL(piece.path, this.#options.base);
+                const response = await doFetch(url);
                 if (!response.ok) throw new Error(`${piece.path}: HTTP ${response.status}`);
                 const part = await response.arrayBuffer();
                 const hash = await sha256(part);
@@ -256,7 +266,12 @@ export class Engine {
 
   async #start(files: Record<string, Blob>[]): Promise<void> {
     const variants = this.#variantsAt(this.#variant);
-    const policy = variants.some((v) => v.policy === "eval") ? "eval" : "wasm";
+    // The most a variant may do: eval, else WebAssembly, else neither.
+    const policy: Policy = variants.some((v) => v.policy === "eval")
+      ? "eval"
+      : variants.every((v) => v.policy === "plain")
+        ? "plain"
+        : "wasm";
     if (this.#launcher && this.#launcherPolicy !== policy) this.#closeLauncher();
     if (!this.#launcher) {
       this.#launcher = await this.#options.launch(policy);

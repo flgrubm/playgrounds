@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { ErrorCodes, type Item, type Manifest } from "../protocol/index.ts";
+import { ErrorCodes, type Item, type Manifest, type Policy } from "../protocol/index.ts";
 import { type Server, serve } from "../worker/index.ts";
 import { pair } from "./channel.ts";
 import { applyChanges } from "../protocol/text.ts";
@@ -89,7 +89,7 @@ function launcher(server: () => Server, unavailable: string[] = [], failStarts: 
       close: () => log.push(`close ${policy}`),
     };
   };
-  return { log, launch: async (policy: "wasm" | "eval") => make(policy) };
+  return { log, launch: async (policy: Policy) => make(policy) };
 }
 
 const fetchFiles = async (url: URL) => {
@@ -227,6 +227,49 @@ describe("engine", () => {
       const engine = new Engine({ manifest: m, base, launch, fetch: serve(), missing: () => [] });
       await expect(engine.activate()).resolves.toBeUndefined();
     });
+  });
+
+  describe("a built directory (D68)", () => {
+    it("fetches each file as blobs/<hash>.<ext>, not from the package's directory", async () => {
+      const { launch } = launcher(() => ({ name: "toy" }));
+      const urls: string[] = [];
+      const engine = new Engine({
+        manifest: manifest(),
+        base: new URL("https://packages.invalid/packages/toy.0123/"),
+        blobs: new URL("https://packages.invalid/blobs/"),
+        launch,
+        fetch: async (url) => {
+          urls.push(url.href);
+          return new Response("wasm");
+        },
+        missing: () => [],
+      });
+      await engine.activate();
+      expect(urls).toEqual([`https://packages.invalid/blobs/${hex("wasm")}.js`]);
+    });
+
+    it.each(["plain", "wasm", "eval"] as const)(
+      "opens the %s frame for a %s variant",
+      async (policy) => {
+        const opened: Policy[] = [];
+        const { launch } = launcher(() => ({ name: "toy" }));
+        const m = manifest();
+        const variant = m.workers[0]?.variants[0];
+        if (variant) variant.policy = policy;
+        const engine = new Engine({
+          manifest: m,
+          base,
+          launch: async (p) => {
+            opened.push(p);
+            return launch(p);
+          },
+          fetch: fetchFiles,
+          missing: () => [],
+        });
+        await engine.activate();
+        expect(opened).toEqual([policy]);
+      },
+    );
   });
 
   describe("an encoded file", () => {

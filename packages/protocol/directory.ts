@@ -1,0 +1,80 @@
+/**
+ * `index.json` of a built playgrounds directory, version 2 (docs/plan.md
+ * D68): all a host needs to find a package, its frame and its files. Every
+ * URL in it is relative to `index.json` itself, so the build has no base.
+ *
+ * `remote` (the whole directory) and a package's `remote` mode are reserved
+ * for engines that run on a server the site operates (D71): a validator
+ * accepts and ignores them, so a directory built for that still loads here.
+ */
+import {
+  array,
+  formatIssues,
+  type Infer,
+  literal,
+  number,
+  object,
+  oneOf,
+  optional,
+  string,
+  unknown,
+  validate,
+} from "./schema.ts";
+
+export const indexPackage = object({
+  id: string({ minLength: 1 }),
+  name: string({ minLength: 1 }),
+  aliases: array(string()),
+  /** The package's directory (manifest, grammar, renderers, examples). */
+  path: string({ minLength: 1 }),
+  license: string({ minLength: 1 }),
+  outputs: array(
+    object({
+      id: string({ minLength: 1 }),
+      title: string(),
+      triggers: array(string()),
+    }),
+  ),
+  /** What a reader downloads, per way the engine may run, in the order it tries them. */
+  variants: array(
+    object({
+      runtime: oneOf(["wasm", "js"] as const),
+      probes: array(string()),
+      /** The compressed size of every file of the variant. */
+      bytes: number({ integer: true, minimum: 0 }),
+      /** The part of it fetched before the first Run: the files not marked `lazy`. */
+      runBytes: number({ integer: true, minimum: 0 }),
+    }),
+  ),
+  /** Reserved (D71): where the engine may run besides the page. */
+  remote: optional(oneOf(["fallback", "prefer", "only"] as const)),
+});
+
+export const directoryIndex = object({
+  playgrounds: literal(2),
+  version: optional(string()),
+  /** The directory of every worker file and part, `blobs/<sha256>.<ext>`. */
+  blobs: string({ minLength: 1 }),
+  packages: array(indexPackage),
+  /** The frame documents, by policy; `render` draws renderers' output. */
+  frames: object({
+    wasm: string({ minLength: 1 }),
+    eval: string({ minLength: 1 }),
+    plain: string({ minLength: 1 }),
+    render: string({ minLength: 1 }),
+  }),
+  /** Present when header files were rendered for a base. */
+  headers: optional(object({ base: string({ minLength: 1 }) })),
+  /** Reserved (D71). */
+  remote: optional(unknown()),
+});
+
+export type IndexPackage = Infer<typeof indexPackage>;
+export type DirectoryIndex = Infer<typeof directoryIndex>;
+
+/** An `index.json`'s content, or an error saying what is wrong. */
+export function validateIndex(value: unknown): DirectoryIndex {
+  const result = validate(directoryIndex, value);
+  if (!result.ok) throw new Error(`index.json: ${formatIssues(result.issues)}`);
+  return result.value;
+}
