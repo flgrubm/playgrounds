@@ -1,67 +1,98 @@
 /**
- * Headers as data (docs/plan.md D17): what each group of paths under the
- * playgrounds' base needs, rendered for the hosts people use. One model,
- * several renderers, so every host gets the same policy.
+ * Headers as data (docs/plan.md D17, D68): what each group of paths in a
+ * playgrounds directory needs, as `headers.json` in the directory, and
+ * rendered for the hosts people use once the site's base is known. One
+ * model, several renderers, so every host gets the same policy.
  *
- *   rules(options)          the header rules for `base`
- *   pageAdditions()         what a page with playgrounds adds to its own CSP
- *   toHeadersFile(rules)    Cloudflare (Pages and Workers static assets) and Netlify `_headers`
- *   toNginx(rules)          `location` blocks
- *   toCaddy(rules)          a `header` block per path
- *   mergeCsp(policy, adds)  a page's CSP with the additions merged in
+ *   headersData(options)     the rules, relative to the directory (`headers.json`)
+ *   validateHeadersData(v)   a `headers.json`, checked
+ *   rulesFor(data, options)  the rules under a base, with the frames' `frame-ancestors`
+ *   pageAdditions(options)   what a page with playgrounds adds to its own CSP
+ *   toHeadersFile(rules)     Cloudflare (Pages and Workers static assets) and Netlify `_headers`
+ *   toNginx(rules)           `location` blocks
+ *   toCaddy(rules)           a `header` block per path
+ *   mergeCsp(policy, adds)   a page's CSP with the additions merged in
  *
  * The frame documents need their own CSP: the page's would block their
  * inline script and WebAssembly. So their rule detaches the site's CSP
  * where the host supports it (`_headers`' `! Content-Security-Policy`).
  * Every rule also detaches Cross-Origin-Resource-Policy before setting it,
- * so that a host that joins rules sends one valid value (see `rules`).
- * `X-Frame-Options` is left alone: `frame-ancestors` overrides it in every
- * browser, and some hosts refuse to let a site change it (D18).
+ * so that a host that joins rules sends one valid value (see `headersData`).
+ * `X-Frame-Options` is left alone by default (`xFrameOptions: "keep"`):
+ * `frame-ancestors` overrides it in every browser, and some hosts refuse to
+ * let a site change it (D18). `"detach"` removes it from the frames.
+ *
+ * A directory per frame policy (`frame/<policy>/<hash>.html`) means one
+ * rule ending in `*` covers its documents with and without `.html`, whatever
+ * a host's HTML handling does to the path: no twin rules.
  *
  * With `precompressed`, the nginx and Caddy renderers also serve each file's
  * brotli sibling `<file>.br` (packages/build/site.ts) to a browser that
  * accepts it. `_headers` hosts compress by themselves and ignore it.
  */
-
-export interface Frame {
-  /** Its path under `base`, as frames.json says (`frame/wasm.<hash>.html`). */
-  path: string;
-  /** Its policy for the header, without `frame-ancestors`. */
-  header: string;
-}
+import {
+  array,
+  boolean,
+  formatIssues,
+  literal,
+  object,
+  optional,
+  record,
+  string,
+  validate,
+} from "../protocol/schema.ts";
 
 export interface Rule {
-  /** A path pattern: exact, or ending in `*`. */
+  /** A path pattern: exact, or ending in `*`. In `headers.json` relative to the directory. */
   pattern: string;
   /** Headers to detach (`_headers`' `!`) before setting. */
   detach: string[];
   set: Record<string, string>;
   /** Serve `<file>.br` where it exists (nginx and Caddy). */
   precompressed?: boolean;
+  /**
+   * A frame document's rule: its `Content-Security-Policy` lacks `frame-ancestors`,
+   * which `rulesFor` adds for the site, and `X-Frame-Options` may be detached.
+   */
+  frame?: boolean;
 }
 
-export interface Options {
-  /** Where the playgrounds are served, with slashes at both ends: `/playgrounds/`. */
-  base: string;
-  /** frames.json's entries. */
-  frames: Frame[];
-  /** Who may frame the frame documents (default `'self'`). */
-  frameAncestors?: string;
+/** `headers.json`. */
+export interface HeadersData {
+  headers: 1;
+  rules: Rule[];
+  /** Sources a page with playgrounds needs in its own policy, by directive. */
+  page: Record<string, string[]>;
+}
+
+export interface DataOptions {
+  /** The frame documents' policies without `frame-ancestors`, by policy name. */
+  frames: Record<string, { header: string }>;
   /** The directory has brotli siblings (`site.ts --precompress`). */
   precompressed?: boolean;
+  /** Further `connect-src` sources a page needs (a server the site operates). */
+  connectSrc?: string[];
+}
+
+export interface RenderOptions {
+  /** Where the playgrounds are served, with slashes at both ends: `/playgrounds/`. */
+  base: string;
+  /** Who may frame the frame documents (default `'self'`). */
+  frameAncestors?: string;
+  /** `detach` also removes `X-Frame-Options` from the frame documents (default `keep`, D18). */
+  xFrameOptions?: "keep" | "detach";
 }
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const REVALIDATE = "public, max-age=0, must-revalidate";
 
-function normalise(base: string): string {
+export function normaliseBase(base: string): string {
   const withLeading = base.startsWith("/") ? base : `/${base}`;
   return withLeading.endsWith("/") ? withLeading : `${withLeading}/`;
 }
 
-export function rules(options: Options): Rule[] {
-  const base = normalise(options.base);
-  const ancestors = options.frameAncestors ?? "'self'";
+/** The rules of a playgrounds directory, relative to it. */
+export function headersData(options: DataOptions): HeadersData {
   const common = {
     "X-Content-Type-Options": "nosniff",
     "Cross-Origin-Resource-Policy": "same-origin",
@@ -74,29 +105,78 @@ export function rules(options: Options): Rule[] {
   // refuse a rule that detaches it.
   const detach = ["Cross-Origin-Resource-Policy"];
   const list: Rule[] = [
-    ...options.frames.map((frame) => ({
-      pattern: `${base}${frame.path}`,
+    ...Object.entries(options.frames).map(([policy, frame]) => ({
+      pattern: `frame/${policy}/*`,
       detach: ["Content-Security-Policy", ...detach],
       set: {
         ...common,
-        "Content-Security-Policy": `${frame.header}; frame-ancestors ${ancestors}`,
+        "Content-Security-Policy": frame.header,
         "Cache-Control": IMMUTABLE,
       },
+      frame: true,
     })),
-    // Package directories are named by their content (`<id>.<hash>/`).
-    { pattern: `${base}packages/*`, detach, set: { ...common, "Cache-Control": IMMUTABLE } },
-    { pattern: `${base}index.json`, detach, set: { ...common, "Cache-Control": REVALIDATE } },
-    { pattern: `${base}frames.json`, detach, set: { ...common, "Cache-Control": REVALIDATE } },
-    { pattern: `${base}element/*`, detach, set: { ...common, "Cache-Control": REVALIDATE } },
+    // Content-addressed: a blob's name is its hash; a package directory's, its manifest's.
+    { pattern: "blobs/*", detach, set: { ...common, "Cache-Control": IMMUTABLE } },
+    { pattern: "packages/*", detach, set: { ...common, "Cache-Control": IMMUTABLE } },
+    { pattern: "index.json", detach, set: { ...common, "Cache-Control": REVALIDATE } },
+    { pattern: "element/*", detach, set: { ...common, "Cache-Control": REVALIDATE } },
   ];
-  return options.precompressed ? list.map((rule) => ({ ...rule, precompressed: true })) : list;
+  return {
+    headers: 1,
+    rules: options.precompressed ? list.map((rule) => ({ ...rule, precompressed: true })) : list,
+    page: pageAdditions(options.connectSrc === undefined ? {} : { connectSrc: options.connectSrc }),
+  };
 }
 
-/** The sources a page with playgrounds adds to its own CSP (same origin as the page). */
-export function pageAdditions(): Record<string, string[]> {
+const ruleSchema = object({
+  pattern: string({ minLength: 1 }),
+  detach: array(string({ minLength: 1 })),
+  set: record(string()),
+  precompressed: optional(boolean()),
+  frame: optional(boolean()),
+});
+const dataSchema = object({
+  headers: literal(1),
+  rules: array(ruleSchema),
+  page: record(array(string({ minLength: 1 }))),
+});
+
+/** A `headers.json`'s content, or an error saying what is wrong. */
+export function validateHeadersData(value: unknown): HeadersData {
+  const result = validate(dataSchema, value);
+  if (!result.ok) throw new Error(`headers.json: ${formatIssues(result.issues)}`);
+  return result.value as HeadersData;
+}
+
+/** The rules under a base: patterns absolute, frames with their `frame-ancestors`. */
+export function rulesFor(data: HeadersData, options: RenderOptions): Rule[] {
+  const base = normaliseBase(options.base);
+  const ancestors = options.frameAncestors ?? "'self'";
+  return data.rules.map(({ frame, ...r }) => ({
+    ...r,
+    pattern: `${base}${r.pattern}`,
+    ...(frame
+      ? {
+          detach: [...r.detach, ...(options.xFrameOptions === "detach" ? ["X-Frame-Options"] : [])],
+          set: {
+            ...r.set,
+            "Content-Security-Policy": `${r.set["Content-Security-Policy"]}; frame-ancestors ${ancestors}`,
+          },
+        }
+      : {}),
+  }));
+}
+
+export interface PageOptions {
+  /** Further `connect-src` sources: a server the site operates, as `https://run.example.org`. */
+  connectSrc?: string[];
+}
+
+/** The sources a page with playgrounds adds to its own CSP (same origin as the page, and the given ones). */
+export function pageAdditions(options: PageOptions = {}): Record<string, string[]> {
   return {
     "frame-src": ["'self'"],
-    "connect-src": ["'self'"],
+    "connect-src": ["'self'", ...(options.connectSrc ?? [])],
     "script-src": ["'self'"],
     "img-src": ["blob:"],
   };
@@ -120,23 +200,16 @@ export function mergeCsp(policy: string, additions: Record<string, string[]>): s
 
 /**
  * Cloudflare's and Netlify's `_headers`: a pattern, then its headers indented.
- *
- * Both hosts serve an HTML file at its path without `.html` and redirect the
- * `.html` request there (Cloudflare's `html_handling`, Netlify's pretty URLs),
- * and match `_headers` against the path they serve. So a rule for an exact
- * `.html` path is written for that path too, else the frame document gets the
- * site's own policy (`frame-ancestors 'none'`) and cannot load.
+ * Both hosts match it against the path they serve, which for an HTML file
+ * is the path without `.html`; the frames' patterns end in `*`, so both forms
+ * match.
  */
 export function toHeadersFile(list: Rule[]): string {
   const lines: string[] = [];
-  const write = (pattern: string, rule: Rule) => {
-    lines.push(pattern);
+  for (const rule of list) {
+    lines.push(rule.pattern);
     for (const name of rule.detach) lines.push(`  ! ${name}`);
     for (const [name, value] of Object.entries(rule.set)) lines.push(`  ${name}: ${value}`);
-  };
-  for (const rule of list) {
-    write(rule.pattern, rule);
-    if (rule.pattern.endsWith(".html")) write(rule.pattern.slice(0, -".html".length), rule);
   }
   for (const line of lines)
     if (line.length > 2000)
@@ -182,11 +255,32 @@ export function toCaddy(list: Rule[]): string {
   return list
     .map((rule, i) => {
       const lines = Object.entries(rule.set).map(([name, value]) => `\t>${name} ${quote(value)}`);
+      // The one detach written: Caddy cannot defer a deletion (`->Name` reads as
+      // a header named `>Name`), so it runs in its handler's order, not last.
+      const detachFrameOptions = rule.detach.includes("X-Frame-Options")
+        ? `\nheader @playgrounds${i} -X-Frame-Options`
+        : "";
       const serve = rule.precompressed
         ? `\nfile_server @playgrounds${i} {\n\tprecompressed br\n}`
         : "";
-      return `@playgrounds${i} path ${rule.pattern}\nheader @playgrounds${i} {\n${lines.join("\n")}\n}${serve}`;
+      return `@playgrounds${i} path ${rule.pattern}\nheader @playgrounds${i} {\n${lines.join("\n")}\n}${detachFrameOptions}${serve}`;
     })
     .join("\n\n")
     .concat("\n");
+}
+
+export const HOSTS = ["cloudflare", "netlify", "nginx", "caddy"] as const;
+export type Host = (typeof HOSTS)[number];
+
+/** The rules as one host's file: `_headers` for Cloudflare and Netlify, `nginx.conf`, a `Caddyfile`. */
+export function renderFor(host: Host, list: Rule[]): string {
+  switch (host) {
+    case "cloudflare":
+    case "netlify":
+      return toHeadersFile(list);
+    case "nginx":
+      return toNginx(list);
+    case "caddy":
+      return toCaddy(list);
+  }
 }

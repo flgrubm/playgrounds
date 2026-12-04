@@ -1,23 +1,29 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { mergeCsp, pageAdditions, rules, toCaddy, toHeadersFile, toNginx } from "./index.ts";
+import {
+  headersData,
+  mergeCsp,
+  pageAdditions,
+  rulesFor,
+  toCaddy,
+  toHeadersFile,
+  toNginx,
+  validateHeadersData,
+} from "./index.ts";
 
-const fixture = rules({
-  base: "/playgrounds",
-  frames: [
-    {
-      path: "frame/wasm.0123456789ab.html",
-      header:
-        "default-src 'none'; script-src 'sha256-AAAA' blob: 'wasm-unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts",
-    },
-    {
-      path: "frame/eval.ba9876543210.html",
-      header:
-        "default-src 'none'; script-src 'sha256-AAAA' blob: 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts",
-    },
-  ],
-});
+const frames = {
+  wasm: {
+    header:
+      "default-src 'none'; script-src 'sha256-AAAA' blob: 'wasm-unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts",
+  },
+  eval: {
+    header:
+      "default-src 'none'; script-src 'sha256-AAAA' blob: 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts",
+  },
+};
+const data = headersData({ frames });
+const fixture = rulesFor(data, { base: "/playgrounds" });
 
 /** The renderers' output against golden files; UPDATE_GOLDEN=1 rewrites them. */
 const golden = (name: string, text: string) => {
@@ -27,14 +33,31 @@ const golden = (name: string, text: string) => {
 };
 
 describe("headers", () => {
-  it("give each frame its own policy, framed only by its site", () => {
-    const frame = fixture[0];
-    expect(frame?.detach).toEqual(["Content-Security-Policy", "Cross-Origin-Resource-Policy"]);
-    expect(frame?.set["Content-Security-Policy"]).toMatch(/; frame-ancestors 'self'$/);
-    expect(frame?.set["Content-Security-Policy"]).toContain("sandbox allow-scripts");
+  it("give each frame policy one rule over its directory, framed only by its site", () => {
+    const [wasm, evaluates] = fixture;
+    expect(wasm?.pattern).toBe("/playgrounds/frame/wasm/*");
+    expect(evaluates?.pattern).toBe("/playgrounds/frame/eval/*");
+    expect(wasm?.detach).toEqual(["Content-Security-Policy", "Cross-Origin-Resource-Policy"]);
+    expect(wasm?.set["Content-Security-Policy"]).toMatch(/; frame-ancestors 'self'$/);
+    expect(wasm?.set["Content-Security-Policy"]).toContain("sandbox allow-scripts");
     expect(
       fixture.some((r) => "X-Frame-Options" in r.set || r.detach.includes("X-Frame-Options")),
     ).toBe(false);
+  });
+
+  it("take frame-ancestors and X-Frame-Options at render time", () => {
+    const [frame] = rulesFor(data, {
+      base: "/",
+      frameAncestors: "'self' https://example.org",
+      xFrameOptions: "detach",
+    });
+    expect(frame?.set["Content-Security-Policy"]).toMatch(
+      /; frame-ancestors 'self' https:\/\/example\.org$/,
+    );
+    expect(frame?.detach).toContain("X-Frame-Options");
+    // Other rules never touch it.
+    const others = rulesFor(data, { base: "/", xFrameOptions: "detach" }).slice(2);
+    expect(others.some((r) => r.detach.includes("X-Frame-Options"))).toBe(false);
   });
 
   it("detach CORP before setting it, and never X-Content-Type-Options", () => {
@@ -47,16 +70,6 @@ describe("headers", () => {
     }
   });
 
-  it("give a frame its policy at its path without .html too, where hosts serve it", () => {
-    const file = toHeadersFile(fixture);
-    for (const frame of fixture.filter((r) => r.pattern.endsWith(".html"))) {
-      const bare = frame.pattern.slice(0, -".html".length);
-      const block = file.split(`${bare}\n`)[1]?.split(/\n(?=\/)/)[0] ?? "";
-      expect(block).toContain("! Content-Security-Policy");
-      expect(block).toContain("frame-ancestors 'self'");
-    }
-  });
-
   it("render the same rules for Cloudflare and Netlify, nginx and Caddy", () => {
     golden("_headers", toHeadersFile(fixture));
     golden("nginx.conf", toNginx(fixture));
@@ -64,22 +77,45 @@ describe("headers", () => {
   });
 
   it("serve brotli siblings from nginx and Caddy when precompressed, under a nested base", () => {
-    const options = {
+    const nested = rulesFor(headersData({ frames, precompressed: true }), {
       base: "/chat/playgrounds/",
-      frames: [{ path: "frame/wasm.0123456789ab.html", header: "default-src 'none'" }],
-    };
-    const nested = rules({ ...options, precompressed: true });
+    });
     expect(nested.map((r) => r.pattern)).toEqual([
-      "/chat/playgrounds/frame/wasm.0123456789ab.html",
+      "/chat/playgrounds/frame/wasm/*",
+      "/chat/playgrounds/frame/eval/*",
+      "/chat/playgrounds/blobs/*",
       "/chat/playgrounds/packages/*",
       "/chat/playgrounds/index.json",
-      "/chat/playgrounds/frames.json",
       "/chat/playgrounds/element/*",
     ]);
     // `_headers` hosts compress by themselves: the same file as without.
-    expect(toHeadersFile(nested)).toBe(toHeadersFile(rules(options)));
+    expect(toHeadersFile(nested)).toBe(
+      toHeadersFile(rulesFor(data, { base: "/chat/playgrounds/" })),
+    );
     golden("nginx-precompressed.conf", toNginx(nested));
     golden("Caddyfile-precompressed", toCaddy(nested));
+  });
+
+  it("write X-Frame-Options detaches where a host can", () => {
+    const rendered = rulesFor(data, { base: "/p/", xFrameOptions: "detach" });
+    expect(toHeadersFile(rendered)).toContain("  ! X-Frame-Options");
+    expect(toCaddy(rendered)).toContain("header @playgrounds0 -X-Frame-Options");
+    expect(toCaddy(rendered)).not.toContain("header @playgrounds2 -X-Frame-Options");
+  });
+
+  it("keep headers.json valid, and refuse one that is not", () => {
+    expect(validateHeadersData(JSON.parse(JSON.stringify(data)))).toEqual(data);
+    expect(() => validateHeadersData({ headers: 2 })).toThrow(/headers\.json/);
+  });
+
+  it("take further connect-src sources as data", () => {
+    expect(pageAdditions({ connectSrc: ["https://run.example.org"] })["connect-src"]).toEqual([
+      "'self'",
+      "https://run.example.org",
+    ]);
+    expect(headersData({ frames, connectSrc: ["https://run.example.org"] }).page).toEqual(
+      pageAdditions({ connectSrc: ["https://run.example.org"] }),
+    );
   });
 
   it("merge a page's additions into its own policy", () => {

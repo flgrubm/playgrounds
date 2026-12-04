@@ -1,4 +1,4 @@
-@playgrounds0 path /playgrounds/frame/wasm.0123456789ab.html
+@playgrounds0 path /playgrounds/frame/wasm/*
 header @playgrounds0 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"
@@ -6,7 +6,7 @@ header @playgrounds0 {
 	>Cache-Control "public, max-age=31536000, immutable"
 }
 
-@playgrounds1 path /playgrounds/frame/eval.ba9876543210.html
+@playgrounds1 path /playgrounds/frame/eval/*
 header @playgrounds1 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"
@@ -14,21 +14,21 @@ header @playgrounds1 {
 	>Cache-Control "public, max-age=31536000, immutable"
 }
 
-@playgrounds2 path /playgrounds/packages/*
+@playgrounds2 path /playgrounds/blobs/*
 header @playgrounds2 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"
 	>Cache-Control "public, max-age=31536000, immutable"
 }
 
-@playgrounds3 path /playgrounds/index.json
+@playgrounds3 path /playgrounds/packages/*
 header @playgrounds3 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"
-	>Cache-Control "public, max-age=0, must-revalidate"
+	>Cache-Control "public, max-age=31536000, immutable"
 }
 
-@playgrounds4 path /playgrounds/frames.json
+@playgrounds4 path /playgrounds/index.json
 header @playgrounds4 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"

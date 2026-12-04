@@ -1,30 +1,21 @@
-/playgrounds/frame/wasm.0123456789ab.html
+/playgrounds/frame/wasm/*
   ! Content-Security-Policy
   ! Cross-Origin-Resource-Policy
   X-Content-Type-Options: nosniff
   Cross-Origin-Resource-Policy: same-origin
   Content-Security-Policy: default-src 'none'; script-src 'sha256-AAAA' blob: 'wasm-unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'
   Cache-Control: public, max-age=31536000, immutable
-/playgrounds/frame/wasm.0123456789ab
-  ! Content-Security-Policy
-  ! Cross-Origin-Resource-Policy
-  X-Content-Type-Options: nosniff
-  Cross-Origin-Resource-Policy: same-origin
-  Content-Security-Policy: default-src 'none'; script-src 'sha256-AAAA' blob: 'wasm-unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'
-  Cache-Control: public, max-age=31536000, immutable
-/playgrounds/frame/eval.ba9876543210.html
+/playgrounds/frame/eval/*
   ! Content-Security-Policy
   ! Cross-Origin-Resource-Policy
   X-Content-Type-Options: nosniff
   Cross-Origin-Resource-Policy: same-origin
   Content-Security-Policy: default-src 'none'; script-src 'sha256-AAAA' blob: 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'
   Cache-Control: public, max-age=31536000, immutable
-/playgrounds/frame/eval.ba9876543210
-  ! Content-Security-Policy
+/playgrounds/blobs/*
   ! Cross-Origin-Resource-Policy
   X-Content-Type-Options: nosniff
   Cross-Origin-Resource-Policy: same-origin
-  Content-Security-Policy: default-src 'none'; script-src 'sha256-AAAA' blob: 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'
   Cache-Control: public, max-age=31536000, immutable
 /playgrounds/packages/*
   ! Cross-Origin-Resource-Policy
@@ -32,11 +23,6 @@
   Cross-Origin-Resource-Policy: same-origin
   Cache-Control: public, max-age=31536000, immutable
 /playgrounds/index.json
-  ! Cross-Origin-Resource-Policy
-  X-Content-Type-Options: nosniff
-  Cross-Origin-Resource-Policy: same-origin
-  Cache-Control: public, max-age=0, must-revalidate
-/playgrounds/frames.json
   ! Cross-Origin-Resource-Policy
   X-Content-Type-Options: nosniff
   Cross-Origin-Resource-Policy: same-origin
