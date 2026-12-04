@@ -3,7 +3,7 @@
 // its package's examples; no island, so no inline script. The strict policy
 // is a header (public/_headers); the integration appends the frames' rules.
 import { defineConfig } from "astro/config";
-import playgrounds from "playgrounds/astro";
+import playgrounds from "code-playgrounds/astro";
 
 const dir = process.env["PLAYGROUNDS_DIR"];
 if (!dir) throw new Error("PLAYGROUNDS_DIR: the built playgrounds directory");

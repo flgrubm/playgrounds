@@ -29,7 +29,7 @@ each with its own examples on [Languages](/languages/). Rust is checked, not run
 
 - **Any page:** the `<code-playground>` element, from a flake module that builds the
   languages you choose and the response headers your host needs.
-- **Astro and Solid:** the npm package `playgrounds`. In Markdown, a fenced block labelled
+- **Astro and Solid:** the npm package `code-playgrounds`. In Markdown, a fenced block labelled
   `<language> playground` becomes a playground; this site is built that way.
 - **Your own language:** a package of workers that speak LSP and a few methods of their own.
   See [Add a language](/guide/) and the [Protocol](/protocol/).

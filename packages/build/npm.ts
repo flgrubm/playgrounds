@@ -1,5 +1,5 @@
 /**
- * Finishes the npm package `playgrounds` (docs/plan.md D35) in a directory
+ * Finishes the npm package `code-playgrounds` (docs/plan.md D35) in a directory
  * that `tsc -p tsconfig.npm.json` filled with the compiled framework: writes
  * its package.json, and copies the stylesheet, the licence and a README.
  *
@@ -43,7 +43,7 @@ const pick = (keep: (name: string) => boolean) =>
   );
 
 const manifest = {
-  name: "playgrounds",
+  name: "code-playgrounds",
   version: repo.version,
   description: repo.description,
   keywords: repo.keywords,
@@ -86,17 +86,19 @@ await copyFile(
 await copyFile(join(root, "LICENSE"), join(dir, "LICENSE"));
 await writeFile(
   join(dir, "README.md"),
-  `# playgrounds
+  `# code-playgrounds
 
-The framework of in-browser code playgrounds, for a site's own build: the Solid
-components (\`playgrounds/solid\`), the elements (\`playgrounds/element\`,
-\`playgrounds/element/define\`), \`playgrounds/highlight\` and \`playgrounds/items\`, the Astro integration (\`playgrounds/astro\`),
-headers as data (\`playgrounds/headers\`), a built directory's server
-(\`playgrounds/serve\`), the build and the site verifier (\`playgrounds/build\`),
-outputs computed at build time (\`playgrounds/precompute\`), \`serve()\` for a
-language's worker written in TypeScript (\`playgrounds/worker\`), the core and
-the protocol, and the \`playgrounds\` command (\`check\`, \`exercises\`,
-\`precompute\`, \`compose\`, \`headers\`, \`verify\`, \`serve\`). Built from
+The framework of in-browser code playgrounds, for a site's own build. Exports:
+\`code-playgrounds/solid\` (components) and \`/solid/playground.css\`,
+\`code-playgrounds/element\` and \`/element/define\`, \`code-playgrounds/highlight\`,
+\`code-playgrounds/items\`, \`code-playgrounds/core\`, \`code-playgrounds/protocol\`,
+\`code-playgrounds/astro\` (the Astro integration), \`code-playgrounds/headers\` (headers as
+data), \`code-playgrounds/serve\` (a built directory's server), \`code-playgrounds/build\`
+(the build and the site verifier), \`code-playgrounds/precompute\` (outputs computed at build
+time), \`code-playgrounds/exercises\`, \`code-playgrounds/worker\` (\`serve()\` for a
+language's worker written in TypeScript) and \`code-playgrounds/testing\`. The
+\`playgrounds\` command (\`check\`, \`exercises\`, \`precompute\`, \`compose\`, \`headers\`,
+\`verify\`, \`serve\`) is its bin. Built from
 https://github.com/flgrubm/playgrounds, whose README says how to use it ("In an npm build").
 `,
 );

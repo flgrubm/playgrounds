@@ -342,13 +342,13 @@ fallback" with the reason.
   | OxCaml | OCaml's, plus modes, unboxed types and their keywords |
 
 ### D10. The core and its front ends (2026-11-30)
-- **`@playgrounds/core`**: framework-free TypeScript.
+- **`@code-playgrounds/core`**: framework-free TypeScript.
   - Manifests, probes and activation; the engine registry; the frame host.
   - The JSON-RPC client, router and restarts; the editor; the output renderers; storage;
     headers as data.
   - State is exposed as small observable stores, so it stays framework-free.
   - Built by Nix into one ES module, plus the frame documents.
-- **`@playgrounds/solid`**: Solid 2 components (D55) (`<Playground>`, `<Editor>`, `<Outputs>`,
+- **`@code-playgrounds/solid`**: Solid 2 components (D55) (`<Playground>`, `<Editor>`, `<Outputs>`,
   one per item kind) and a headless `createPlayground()` returning signals.
   - Shipped as **source** with `solid-js` and `@solidjs/web` peer dependencies, so a Solid
     site uses its own Solid and builds its own panes.
@@ -1372,12 +1372,15 @@ browsers (`tests/narrow.spec.ts`, on a page with a viewport meta).
   (`min-width: 0`).
 
 ### D35. The npm package, for a site's own build (2026-12-01)
-Answers O6. `packages.npm` is the npm package `playgrounds`, for sites that build with npm
+Answers O6. `packages.npm` is the npm package `code-playgrounds`, for sites that build with npm
 (Solid, Astro) rather than load the element.
 
-- **One package, subpath exports:** `playgrounds/solid`, `playgrounds/solid/playground.css`,
-  `playgrounds/astro`, `playgrounds/headers`, `playgrounds/protocol`, `playgrounds/core/*`.
-  `playgrounds/worker` added 2026-12-04: `serve()` for a language's worker in TypeScript, so a
+- **One package, subpath exports:** `code-playgrounds/solid`, `code-playgrounds/solid/playground.css`,
+  `code-playgrounds/astro`, `code-playgrounds/headers`, `code-playgrounds/protocol`,
+  `code-playgrounds/core`, and (added later) `/element`, `/element/define`, `/highlight`,
+  `/items`, `/serve`, `/build`, `/precompute`, `/exercises`, `/worker` and `/testing`; the
+  list is in `packages/build/npm.ts`. `code-playgrounds/worker`: `serve()` for a language's
+  worker in TypeScript, so a
   project outside this repository can build one from the template (`docs/guide.md` §2).
   `tsc -p tsconfig.npm.json` compiles `packages/` to JavaScript with types; the Solid
   components stay JSX under the `solid` export condition, for the site's Solid plugin to
@@ -1764,7 +1767,7 @@ Five additions the author chose, after D39 and D40.
     marked elements; `"all"` marks every fence; `false` skips it); a fence marks itself with
     `precompute` in its meta. Any other static site runs
     `node packages/build/precompute.ts <site> <playgrounds>`, or imports
-    `playgrounds/precompute` from the npm package.
+    `code-playgrounds/precompute` from the npm package.
   - Why after the build, on HTML: Sätteri's plugins are synchronous, a package's workers are
     not; an HTML pass serves both processors, hand-written elements and sites without Astro.
     A template's content is not part of the element's `textContent`, so the code is unchanged,
@@ -2639,8 +2642,8 @@ every solution passes, in the reader's toplevel, both variants.
   document by `withPrefix` (D49); the tests are a `context` file of role `tests`.
 - **Nix:** `lib.checkExercises pkgs { package; src; }` (`modules/language-lib.nix`, beside
   `checkLanguage`). It is a `lib` function, not an option of `flakeModules.default`, which
-  carries no `lib` functions. The npm package exports `playgrounds/exercises`, as it does
-  `playgrounds/precompute` (D35), since both use the kit's Node host.
+  carries no `lib` functions. The npm package exports `code-playgrounds/exercises`, as it does
+  `code-playgrounds/precompute` (D35), since both use the kit's Node host.
 - **Tested** by `checks.ocaml-exercises` (a cell and an exercise whose template fails and
   solution passes, in `languages/ocaml/fixtures/exercises/ok`), `checks.ocaml-exercises-catch`
   (the harness must fail, naming the template, on an exercise whose template passes), and
@@ -2995,7 +2998,7 @@ The part of the API overhaul that makes a playgrounds directory one thing a host
   policies and the renderer frame. `X-Frame-Options` is kept by default (D18) or detached
   (`--x-frame-options detach`); `--frame-ancestors` sets the frames' ancestors. Caddy cannot defer
   a deletion, so its detach is a plain `-X-Frame-Options` before the site's own header.
-- **`playgrounds/serve`** (`packages/serve`): `serveDirectory(dir, {base, htmlHandling,
+- **`code-playgrounds/serve`** (`packages/serve`): `serveDirectory(dir, {base, htmlHandling,
   precompressed})`, a fetch-style handler returning `undefined` for what it does not hold;
   `toNodeHandler()`. It applies the same rules as the files, so what a test sees is what a host
   serves. `htmlHandling: "cloudflare"` serves `x.html` at `x` and redirects `x.html` (308).
@@ -3180,7 +3183,7 @@ left a choice. Sections are added as the layers land.
   and styling documents; the languages' table is `checks.docs-languages`.
 - `checks.npm` runs publint and are-the-types-wrong (esm-only) over the built package; the
   element entries got declarations from a second `tsc` pass (`tsconfig.npm-element.json`).
-- `playgrounds/testing` (`packages/testing`): `startTestServer` (the old `tests/server.ts`: header
+- `code-playgrounds/testing` (`packages/testing`): `startTestServer` (the old `tests/server.ts`: header
   modes, request log) and `playground(page)`, a handle that calls the elements' public members
   (`ready`, `run`, `output`, `setCode`, `diagnostics`, events). It reads only the directory it
   serves, so a language's own repository tests with it (docs/guide.md). The e2e harness starts
@@ -3465,7 +3468,7 @@ packages/
   solid/                  createPlayground, <Playground>, item components, playground.css
   element/                <code-playground>, -output and -items: shells that load their code with
                           the first instance; the API as data (D69)
-  testing/                playgrounds/testing: a test server and a handle on a playground (D69)
+  testing/                code-playgrounds/testing: a test server and a handle on a playground (D69)
   astro/                  the Astro integration and its remark plugin
   conformance/            the conformance kit and its echo fixture
 languages/<id>/           each built-in package's sources; languages/logic/ holds five (D37)
@@ -3488,7 +3491,7 @@ Templates in OCaml or Haskell are not planned:
 
 ## 5. The Astro integration
 
-`playgrounds/astro`:
+`code-playgrounds/astro`:
 - copies `packages.playgrounds` into the build under `base`;
 - appends the header rules to the output's `_headers` (or writes nginx's or Caddy's file),
   rendered for the site's URL base;

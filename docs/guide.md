@@ -79,8 +79,8 @@ by a grammar), `tree`, `graph`, `table`, `diagnostics`, `verdicts`, `image/svg+x
 host draws them in the page's style. Prefer them to a renderer of your own.
 
 **In TypeScript**, `serve()` does all of this: you write the handlers
-(`templates/typescript/src/server.ts`). Import it from `playgrounds/worker`, and the protocol's
-types from `playgrounds/protocol`: the npm package, installed as the README's "In an npm
+(`templates/typescript/src/server.ts`). Import it from `code-playgrounds/worker`, and the protocol's
+types from `code-playgrounds/protocol`: the npm package, installed as the README's "In an npm
 build" says. In this repository they are `packages/worker` and `packages/protocol`, which the
 templates import by path.
 
@@ -353,7 +353,7 @@ flags (the default language and extensions) and the name GHC's messages give the
 ### A site's own npm build
 
 A site built with npm (Astro, say) installs the framework's npm package from the store:
-`"playgrounds": "file:.playgrounds"` in its `package.json`, and in the flake
+`"code-playgrounds": "file:.playgrounds"` in its `package.json`, and in the flake
 
 ```nix
 nodeModules = inputs.playgrounds.lib.mkNodeModules pkgs { npmRoot = ./.; };
@@ -361,7 +361,7 @@ nodeModules = inputs.playgrounds.lib.mkNodeModules pkgs { npmRoot = ./.; };
 
 where `npmRoot` holds the site's `package.json` and `package-lock.json`. `lib.npmOverrides
 pkgs` is `{ packageSourceOverrides; env; }` for nixpkgs' `importNpmLock`, if the site builds
-`node_modules` itself: it replaces the lock's `node_modules/playgrounds` by `packages.npm`,
+`node_modules` itself: it replaces the lock's `node_modules/code-playgrounds` by `packages.npm`,
 installed as a copy (`npm_config_install_links`; a link into the store would find no
 `node_modules` for the package's own imports). To refresh the lock, link `nix build
 .#npm` to `.playgrounds` and run `npm install` (the lock only). The link is a build input,
@@ -371,17 +371,17 @@ version control (Biome: `"!!.playgrounds"` in `files.includes`; `tsconfig.json`:
 
 ## Browser tests of your package
 
-`playgrounds/testing` (from the npm package) runs a built directory in a real browser, from any
+`code-playgrounds/testing` (from the npm package) runs a built directory in a real browser, from any
 project: it reads nothing but the directory it serves. The directory is what `packages.playgrounds`
 builds (or `assemble` and `site`, docs/hosts.md) plus a page with the element.
 
 ```ts
 // playwright.config.ts: serve the built directory, with the strict headers (or `none`, `site`)
-webServer: { command: "node node_modules/playgrounds/testing/serve.js dist 4310 full", url: "http://127.0.0.1:4310/index.json" },
+webServer: { command: "node node_modules/code-playgrounds/testing/serve.js dist 4310 full", url: "http://127.0.0.1:4310/index.json" },
 ```
 
 ```ts
-import { playground } from "playgrounds/testing";
+import { playground } from "code-playgrounds/testing";
 
 test("runs", async ({ page }) => {
   await page.goto("http://127.0.0.1:4310/index.html");
@@ -453,7 +453,7 @@ request carries `firstLine`, the line where the code starts. `playgrounds compos
 hand.
 
 Without Nix: `playgrounds exercises <package-dir> <dir> [--output <id>] [--mode tests|gaps]`
-(or `node packages/conformance/exercises.ts …`, and `playgrounds/exercises` from the npm
+(or `node packages/conformance/exercises.ts …`, and `code-playgrounds/exercises` from the npm
 package). It names each failing cell or exercise and why, and exits 1.
 
 For the OCaml package, `lib.ocamlCheck pkgs` is the Check library as the findlib package

@@ -31,7 +31,7 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
    - `templates/typescript/` for a server in TypeScript. Replace `src/lambda.ts` with calls
      into your compiler; keep `src/server.ts`'s shape:
      `serve({ outputs, diagnose, hover, completion, produce })`. Outside this repository,
-     import `playgrounds/worker` and `playgrounds/protocol` from the npm package in place of
+     import `code-playgrounds/worker` and `code-playgrounds/protocol` from the npm package in place of
      the template's paths (`docs/guide.md` §2).
    - `templates/rust/` for a server in Rust, and the pattern for any language that compiles
      to WebAssembly. Replace `src/lambda.rs`; keep `src/server.rs` (JSON-RPC by hand) and
@@ -66,7 +66,7 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
    site, the e2e packages and a spec, the docs.
 2. Open a page with `<code-playground language="<id>">`. Run, hover, and introduce an
    error. Try Chromium, Firefox and WebKit. A language's own project tests it in a browser with
-   `playgrounds/testing` (docs/guide.md, "Browser tests of your package").
+   `code-playgrounds/testing` (docs/guide.md, "Browser tests of your package").
 
 ## 6. Report
 

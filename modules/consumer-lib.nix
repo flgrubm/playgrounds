@@ -12,7 +12,7 @@
 #       there and not on a site.
 #   lib.npmOverrides pkgs
 #       `{ packageSourceOverrides; env; }' for nixpkgs' `importNpmLock':
-#       the npm package `playgrounds' from `packages.npm', installed as a
+#       the npm package `code-playgrounds' from `packages.npm', installed as a
 #       copy (`npm_config_install_links'), which a store link would break:
 #       its imports would find no node_modules. A site's lock names the
 #       package `file:.playgrounds' (docs/guide.md).
@@ -33,7 +33,7 @@ let
     withSystem pkgs.stdenv.hostPlatform.system (
       { config, ... }:
       {
-        packageSourceOverrides."node_modules/playgrounds" = config.packages.npm;
+        packageSourceOverrides."node_modules/code-playgrounds" = config.packages.npm;
         env.npm_config_install_links = "true";
       }
     );

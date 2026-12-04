@@ -107,11 +107,11 @@ with or without a framework; Solid and Astro get integrations of their own.
   `docs/remote.md`, and `checks.remote-vm` (needs `kvm`), which refuses every escape through nginx
   on the echo fixture and a hostile test package.
 - Done, the front end of the API overhaul (D69): a framework-free `Playground` model
-  (`playgrounds/core`) with snapshots and staleness by document hash; three elements
+  (`code-playgrounds/core`) with snapshots and staleness by document hash; three elements
   (`<code-playground>`, `-output`, `-items`) as shells that load their code with the first
-  instance (`define.js`, `playgrounds/element`, `/highlight`, `/items`); a catalog apart from
+  instance (`define.js`, `code-playgrounds/element`, `/highlight`, `/items`); a catalog apart from
   the engines; design tokens generated from one list, `light-dark()` and hues
-  (`docs/styling.md`); Solid on the model; `playgrounds/testing`; the reference
+  (`docs/styling.md`); Solid on the model; `code-playgrounds/testing`; the reference
   `docs/elements.md` and a Custom Elements Manifest; `checks.element-size`, `checks.npm`;
   one release of the old names. Not done: workers by role, lazy files and queries without a
   view (D69 lists them).
@@ -141,7 +141,7 @@ with or without a framework; Solid and Astro get integrations of their own.
    **AGPL-3.0-or-later** (its own `LICENSE`, an SPDX header in each file; a network service owes
    its source to its users). The wire, `stdioEndpoint()`, the token signer and the ready-made
    workers stay GPL, so a client or another remote owes nothing to it. Keep it out of the
-   `playgrounds` npm package. A new dependency or vendored file must be compatible:
+   `code-playgrounds` npm package. A new dependency or vendored file must be compatible:
    MIT, BSD, Apache-2.0, LGPL, GPL-3.0, EUPL-1.2 (its appendix lists GPL-3.0), MPL-2.0, and
    permissive ones like them (ISC, Zlib, 0BSD, BSL-1.0, Unicode-3.0, CC0-1.0, Unlicense); for
    fonts also OFL-1.1, for data also the W3C Document licence (the author, 2026-12-02). EPL,
@@ -170,7 +170,7 @@ language missing from README or the guide.
 | `packages/frame/` | the sandbox frame and the worker's world |
 | `packages/solid/` | the Solid front end: `createPlayground()`, `<Playground>`, item components, `playground.css` |
 | `packages/element/` | the three custom elements as shells (`specs.ts`, `shell.ts`) and their implementations, `api.ts` (the documented API: `docs/elements.md`, `custom-elements.json`), the entries and their size budget |
-| `packages/testing/` | `playgrounds/testing`: a test server for a built directory and a handle on a playground, for browser tests from any project |
+| `packages/testing/` | `code-playgrounds/testing`: a test server for a built directory and a handle on a playground, for browser tests from any project |
 | `packages/worker/` | `serve()` and `stdioEndpoint()`, for workers written in TypeScript |
 | `packages/remote/` | the remote's supervisor: the wire on Node with `ws`, admission, limits, the jail (`bubblewrap.ts`, `cgroup.ts`, `jail/seccomp-gen.c`), `unsafeProcess`; `vm/` is the VM check's own tools. AGPL-3.0-or-later (D71) |
 | `packages/build/` | `assemble` (a package's manifest), `site` (a playgrounds directory), `verify` (a built site), `npm` (the npm package), `precompute`, `engines` (an engines directory), `cli` (the `playgrounds` command) |

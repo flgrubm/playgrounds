@@ -1,5 +1,5 @@
 /**
- * Items without a DOM (docs/plan.md D69; `playgrounds/items`): checking,
+ * Items without a DOM (docs/plan.md D69; `code-playgrounds/items`): checking,
  * applying and turning them into text, Markdown and standalone SVG, in Node
  * as in a browser. Nothing here starts an engine or draws.
  */

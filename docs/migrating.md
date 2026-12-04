@@ -21,8 +21,9 @@ Removed without a replacement of the same name:
 | `el.items()`, `el.status()`, `el.declaredOutputs()` | `el.output(id)` (a snapshot with `items` and `status`), `el.outputs` |
 | `run` event detail `trigger: "user"` | `by` and `trigger` of the run |
 | `data-theme` on an ancestor | `color-scheme` (`light dark` follows the system); see [styling.md](styling.md) |
-| `playgrounds/core/*` imports | `playgrounds/core`, `playgrounds/element`, `playgrounds/highlight`, `playgrounds/items` |
-| graph SVG in item events | `graphSvg(item)` from `playgrounds/items` |
+| `playgrounds/core/*` imports | `code-playgrounds/core`, `code-playgrounds/element`, `code-playgrounds/highlight`, `code-playgrounds/items` |
+| imports from `playgrounds/*` (the npm package's former name) | `code-playgrounds/*`; the `playgrounds` command keeps its name |
+| graph SVG in item events | `graphSvg(item)` from `code-playgrounds/items` |
 
 What a page does before the element's code has loaded is unchanged in kind: attributes and
 properties work at once, `run()` and the like return a promise that waits, and `mark()`,

@@ -1,4 +1,4 @@
-# The npm package `playgrounds' (docs/plan.md D35): the framework compiled
+# The npm package `code-playgrounds' (docs/plan.md D35): the framework compiled
 # for a site's own npm build, which installs it from the store through
 # nixpkgs' importNpmLock (`packageSourceOverrides').
 #
@@ -44,7 +44,7 @@
           publint dist --strict
           cd dist
           npm pack --ignore-scripts --pack-destination "$TMPDIR" > /dev/null
-          attw "$TMPDIR"/playgrounds-*.tgz --profile esm-only --exclude-entrypoints ./solid/playground.css
+          attw "$TMPDIR"/code-playgrounds-*.tgz --profile esm-only --exclude-entrypoints ./solid/playground.css
         '';
       };
     };

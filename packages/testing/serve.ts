@@ -1,6 +1,6 @@
 /**
  * A static server for browser tests of a built playgrounds directory
- * (docs/plan.md D68, D69): it serves with `playgrounds/serve`, applies the
+ * (docs/plan.md D68, D69): it serves with `code-playgrounds/serve`, applies the
  * directory's `headers.json`, and logs every request so a test can assert
  * what the sandbox fetched (nothing). The host's own headers come from the mode:
  *

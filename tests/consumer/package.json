@@ -3,12 +3,12 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "A site that installs the npm package playgrounds from the store, as a consuming project would (docs/plan.md D35)",
+  "description": "A site that installs the npm package code-playgrounds from the store, as a consuming project would (docs/plan.md D35)",
   "dependencies": {
     "@astrojs/solid-js": "8.0.0",
     "@solidjs/web": "2.0.4",
     "astro": "7.4.11",
-    "playgrounds": "file:.playgrounds",
+    "code-playgrounds": "file:.playgrounds",
     "solid-js": "2.0.4"
   },
   "devDependencies": {

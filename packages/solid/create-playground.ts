@@ -1,6 +1,6 @@
 /**
  * The playground model, tracked by Solid (docs/plan.md D10, D69): the same
- * `Playground` as `playgrounds/core`, whose getters read a signal that the
+ * `Playground` as `code-playgrounds/core`, whose getters read a signal that the
  * model's `subscribe()` bumps, so `pg.state.engine` or `pg.output("run").items`
  * in a Solid scope re-run when they change. Disposed with its owner.
  *

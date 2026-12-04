@@ -135,13 +135,13 @@ On a page:
 `define.js` defines the three elements and loads each one's code with its first instance; an
 element answers before then. Every attribute, property, method, event and state is in
 [docs/elements.md](docs/elements.md), the look in [docs/styling.md](docs/styling.md).
-`playgrounds/element` exports the classes without defining them, for a page with its own tag
-names, and `playgrounds/core` is the model without any element (`createPlayground()`).
+`code-playgrounds/element` exports the classes without defining them, for a page with its own tag
+names, and `code-playgrounds/core` is the model without any element (`createPlayground()`).
 
 A page that draws its own controls and outputs (a chat, say) uses `chrome="none"`, the editor
 alone, with `run()`, `stop()` and the events; `<code-playground-items for="p1" output="run">`
 draws the items it keeps, buttons included; `itemsToMarkdown(items)` gives a readable copy.
-`highlight(language, code)` from `playgrounds/highlight` colours static code as the editor does
+`highlight(language, code)` from `code-playgrounds/highlight` colours static code as the editor does
 (link `element/playground.css` and put it in a `.pg-code` element), and `--pg-line-height`,
 `--pg-editor-padding-block`, `--pg-editor-padding-inline`, `--pg-editor-bg`,
 `--pg-editor-border` and `--pg-editor-gutters` make the editor sit where a static block was
@@ -200,17 +200,19 @@ follow what is linked through `playground-link` (D52).
 
 ### In an npm build (Solid, Astro)
 
-`packages.npm` is the npm package `playgrounds`: `playgrounds/solid` (`<Playground>`, a
-headless `createPlayground()`, `playground.css`), `playgrounds/astro` (the integration),
-`playgrounds/element` and `playgrounds/element/define`, `playgrounds/highlight`,
-`playgrounds/items`, `playgrounds/testing` (a server and a handle for browser tests,
-docs/guide.md), `playgrounds/headers`, `playgrounds/serve` (`serveDirectory`, a built directory with its
-headers), `playgrounds/build` (`assembleSite`, `verifySite`), `playgrounds/worker` (`serve()`,
-for a language's worker), the core and the protocol, and the `playgrounds` command. A site built with nixpkgs' `importNpmLock`
+`packages.npm` is the npm package `code-playgrounds`. Its exports: `code-playgrounds/solid`
+(`<Playground>`, a headless `createPlayground()`) and `/solid/playground.css`;
+`code-playgrounds/astro` (the integration); `code-playgrounds/element` and `/element/define`;
+`code-playgrounds/highlight`; `code-playgrounds/items`; `code-playgrounds/core` and
+`/protocol`; `code-playgrounds/headers`; `code-playgrounds/serve` (`serveDirectory`, a built
+directory with its headers); `code-playgrounds/build` (`assembleSite`, `verifySite`),
+`/precompute` and `/exercises`; `code-playgrounds/worker` (`serve()`, for a language's worker);
+`code-playgrounds/testing` (a server and a handle for browser tests, docs/guide.md). It also
+installs the `playgrounds` command as a bin. A site built with nixpkgs' `importNpmLock`
 installs it from the store:
 
 1. Link `nix build .#npm` to `.playgrounds` in the site (git-ignored), add
-   `"playgrounds": "file:.playgrounds"` to its `package.json`, set `install-links=true` in its
+   `"code-playgrounds": "file:.playgrounds"` to its `package.json`, set `install-links=true` in its
    `.npmrc`, and run `npm install` to update the lock.
 2. Build `node_modules` with the store path in place of that entry:
 
@@ -221,14 +223,14 @@ installs it from the store:
      derivationArgs = {
        npmDeps = pkgs.importNpmLock {
          npmRoot = ./site;
-         packageSourceOverrides."node_modules/playgrounds" = inputs'.playgrounds.packages.npm;
+         packageSourceOverrides."node_modules/code-playgrounds" = inputs'.playgrounds.packages.npm;
        };
        env.npm_config_install_links = "true";
      };
    }
    ```
 
-3. In Astro, add `playgrounds({ dir, base: "/playgrounds/" })` from `playgrounds/astro`, with
+3. In Astro, add `playgrounds({ dir, base: "/playgrounds/" })` from `code-playgrounds/astro`, with
    `dir` the built playgrounds directory. Fences such as ` ```ocaml playground ` become
    playgrounds, with Sätteri (Astro 7's default) or the unified processor. In a Solid island
    (Solid 2: `solid-js`, `@solidjs/web` and `@astrojs/solid-js` 8):
@@ -316,5 +318,5 @@ AGPL-3.0-or-later (`packages/remote/LICENSE`): a network service owes its source
 users, which the GPL's duties on distribution do not give. It combines with the rest by
 section 13 of both licences. The wire it speaks, `stdioEndpoint()`, the token signer and the
 ready-made workers are GPL, so a client, another remote or a worker in any language owes nothing
-to it. The `playgrounds` npm package does not contain it. An operator who changes it sets
+to it. The `code-playgrounds` npm package does not contain it. An operator who changes it sets
 `source`, the URL its welcome gives to its users.

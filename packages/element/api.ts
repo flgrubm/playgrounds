@@ -384,8 +384,8 @@ export function markdown(): string {
     `# Elements
 
 The reference of the three custom elements, generated from \`packages/element/api.ts\` (do not
-edit it by hand: \`node packages/element/api.ts --write\`). \`playgrounds/element/define\` defines
-them under these names; \`playgrounds/element\` exports the classes alone. How to use them is in
+edit it by hand: \`node packages/element/api.ts --write\`). \`code-playgrounds/element/define\` defines
+them under these names; \`code-playgrounds/element\` exports the classes alone. How to use them is in
 the README; the look is in [styling.md](styling.md). A member that is not listed here is not
 part of the API.
 
