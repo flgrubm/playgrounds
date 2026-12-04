@@ -23,7 +23,21 @@ The author's standing instruction (2026-11-30). It covers every text a person re
 - **Concrete.** Commands to copy, paths to open, examples to run.
 - **No filler.** No introductions that repeat the heading, no summaries that repeat the text.
 - **Current.** A change that makes a text wrong fixes it in the same commit. Wrong guidance
-  reads exactly like right guidance.
+  reads exactly like right guidance. The author's standing instruction (2026-11-30, made
+  explicit 2026-12-04): the docs for people and for agents are always up to date.
+
+## Texts that repeat a list
+
+A change to one of these updates every place that lists it. `rg` finds the rest.
+
+| What changed | Where it is listed |
+|---|---|
+| A language added, renamed or dropped | README's languages table, `docs/guide.md`'s table of routes (both checked by `checks.docs`), AGENTS.md's status, `docs/plan.md` §6, `package.json`'s description and keywords |
+| The element's or the Solid API | README ("Using it on a site"), its decision in `docs/plan.md`, AGENTS.md's status |
+| The protocol | `docs/protocol.md`, `docs/guide.md`, `packages/protocol`, `schemas/`, the templates, the `new-language` skill |
+| The npm package's exports | README ("In an npm build"), `docs/plan.md` D35, the README that `packages/build/npm.ts` writes |
+| How a language is built or wired in | `docs/guide.md` ("In this repository"), `.claude/rules/nix.md`, the `new-language` skill |
+| Commands, layout, tools | AGENTS.md's tables, README ("Development"), `modules/devshell.nix`'s menu |
 - **Public.** This repository is public. A file or commit message may name the author's other
   projects only if they are public repositories meant for anyone to use (a public library
   this one builds on); never their sites, private projects, people, a local path (`~/…`), or

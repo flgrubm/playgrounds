@@ -30,55 +30,12 @@ with or without a framework; Solid and Astro get integrations of their own.
   `element` (`<code-playground>`); `lib.mkPlaygrounds`, `flakeModules.default`,
   `packages.playgrounds`; browser tests of the sandbox, the editor and the element in
   Chromium, Firefox and WebKit.
-- Done: the OCaml package (`languages/ocaml`, `modules/languages/ocaml.nix`, D22): a
-  wasm_of_ocaml toplevel with a js_of_ocaml fallback, Merlin, Check and QCheck;
-  `lib.mkOcamlEngine` (several engines on a site, D62); its Node checks and `tests/ocaml.spec.ts`;
-  a time limit per phrase and per check, inlay hints, the reader's first line (D62).
-- Done: the Koka package (`languages/koka`, `modules/languages/koka.nix`, D23): compiler and
-  reactor language server, built by GHC's WebAssembly backend; run, diagnostics, hover and
-  completion in all three browsers.
-- Done: the JavaScript and TypeScript packages (`languages/typescript`,
-  `modules/languages/typescript.nix`, D27): TypeScript's language service and `transpileModule`
-  in two classic workers; run, diagnostics, hover and completion in all three browsers.
-- Done: the Effekt package (`languages/effekt`, `modules/languages/effekt.nix`, D24): Effekt's
-  Scala.js compiler and language server in two classic workers; run, diagnostics, hover and
-  completion in all three browsers.
-- Done: the OxCaml package (`languages/oxcaml`, `modules/languages/oxcaml.nix`, D25): the
-  OCaml package's sources built by OxCaml's compiler, js_of_ocaml and Merlin from opam, with
-  modes in the grammar and in hover.
-- Done: the Rocq package (`languages/rocq`, `modules/languages/rocq.nix`, D29): coq-lsp's
-  WebAssembly worker with Stdlib behind one adapter worker; run, goals, diagnostics and hover.
-- Done: the Haskell package (`languages/haskell`, `modules/languages/haskell.nix`, D26): GHC 9.14
-  as WebAssembly from ghc-wasm-meta's toolchain, with Hackage packages (`mkHaskellEngine pkgs {
-  packages }`, Template Haskell included); run, diagnostics, hover and completion.
-- Done: the Agda package (`languages/agda`, `modules/languages/agda.nix`, D30): Agda 2.8.0 as
-  WebAssembly, one run per request; check, goals, normalise, diagnostics and hover.
-- Done: the Python package (`languages/python`, `modules/languages/python.nix`, D28): Pyodide
-  for running, ty built to WebAssembly for the editor; all three browsers.
-- Done: the Lua package (`languages/lua`, `modules/languages/lua.nix`, D45): Lua 5.5 built to
-  WebAssembly by Emscripten with no glue; run, bytecode listing, Lua's own parser for
-  diagnostics, hover and completion of the standard library; all three browsers.
-- Done: the Prolog package (`languages/prolog`, `modules/languages/prolog.nix`, D43):
-  SWI-Prolog 10 as WebAssembly (swipl-wasm), a fresh instance per request; queries answered
-  as tables, a proof tree, diagnostics, hover and completion; all three browsers.
-- Done: the Rust package (`languages/rust`, `modules/languages/rust.nix`, D31): rust-analyzer
-  as WebAssembly, check only; diagnostics, hover, completion, macro expansion.
-- Done: the Typst package (`languages/typst`, `modules/languages/typst.nix`, D47): Typst's
-  compiler as WebAssembly; pages as SVG, diagnostics, hover and completion from `typst-ide`,
-  an outline; formulas in STIX Two Math. Fonts are a parameter of `mkTypstEngine`.
-- Done: the Scheme package (`languages/scheme`, `modules/languages/scheme.nix`, D48): Chibi-Scheme
-  0.12 as WebAssembly (R7RS-small) behind a Scheme driver; run, expand, diagnostics, hover and
-  completion; all three browsers.
-- Not built: Lean (D21: every browser build needs threads).
-- Done: the SQL package (`languages/sql`, `modules/languages/sql.nix`, D42): SQLite as WebAssembly
-  from sql.js; run (a table per query), schema, SQLite's own diagnostics, hover and completion
-  from the script's schema; all three browsers.
-- Done: the Standard ML package (`languages/sml`, `modules/languages/sml.nix`, D46): SOSML
-  (JavaScript) in two classic workers; run with each declaration's bindings, types, diagnostics,
-  hover and completion.
-- Done: the Gleam package (`languages/gleam`, `modules/languages/gleam.nix`, D44): Gleam's own
-  compiler as WebAssembly with `gleam_stdlib`; run, the generated JavaScript and Erlang,
-  diagnostics, hover and completion.
+- Done: every language in README's table, each as `languages/<id>` and
+  `modules/languages/<id>.nix`, with its decision: OCaml D22 (several engines and steps D62),
+  Koka D23, Effekt D24, OxCaml D25, Haskell D26, JavaScript and TypeScript D27, Python D28,
+  Rocq D29, Agda D30, Rust D31 (check only), SQL D42, Prolog D43, Gleam D44, Lua D45,
+  Standard ML D46, Typst D47, Scheme D48. Not built: Lean (D21: every browser build needs
+  threads).
 - Done: the Rust template (`templates/rust`, `modules/languages/lambda-template-rust.nix`): the
   λ-calculus in Rust, built to WebAssembly. The templates' packages are `lambda-template` and
   `lambda-template-rust`; neither is in `packages.playgrounds` or on the site.
@@ -156,8 +113,14 @@ with or without a framework; Solid and Astro get integrations of their own.
 ## Writing
 
 All text, for people and for agents, follows `.claude/rules/writing.md`: concise, plain,
-self-contained, no narration, ordered for the reader. Keep every text current: a change that
-makes a doc, comment or instruction wrong fixes it in the same commit.
+self-contained, no narration, ordered for the reader.
+
+**Every doc stays current** (the author's standing instruction, 2026-12-04). A change fixes
+each text it makes wrong in the same commit: README, `docs/`, comments, module headers, this
+file, rules, skills. Search for what changed (`rg <name>`) rather than recalling where it is
+listed; `.claude/rules/writing.md` lists the texts that repeat a list. After a feature, and
+before a release, read the docs it touches against the code. `checks.docs` catches a
+language missing from README or the guide.
 
 ## Layout
 
