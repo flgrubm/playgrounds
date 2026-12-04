@@ -4,7 +4,7 @@
  * package's own modules, and every one of them precompiled. Run by
  * modules/languages/koka.nix:
  *
- *   node stdlib.ts KOKA_WASM KOKA_LIB MODULES_DIR VERSION OUT
+ *   node stdlib.ts KOKA_WASM KOKA_LIB MODULES_DIR VERSION OUT [fail|skip]
  *
  * KOKA_LIB is Koka's `lib/` (the standard library's sources and toc.kk, the
  * table of its modules); MODULES_DIR holds the package's own modules, a `.kk`
@@ -21,10 +21,13 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { compile } from "./engine.ts";
+import { namedModules } from "./reject.ts";
 
-const [wasmPath, kokaLib, modulesDir, version, out] = process.argv.slice(2);
+const [wasmPath, kokaLib, modulesDir, version, out, onReject = "fail"] = process.argv.slice(2);
 if (!wasmPath || !kokaLib || !modulesDir || !version || !out)
-  throw new Error("usage: stdlib.ts KOKA_WASM KOKA_LIB MODULES_DIR VERSION OUT");
+  throw new Error("usage: stdlib.ts KOKA_WASM KOKA_LIB MODULES_DIR VERSION OUT [fail|skip]");
+if (onReject !== "fail" && onReject !== "skip")
+  throw new Error(`onReject is "fail" or "skip", not "${onReject}"`);
 
 /** The files under `dir` whose name passes `keep`, by path relative to `root`. */
 function collect(
@@ -55,22 +58,44 @@ const stdModules = [
 ]
   .map((m) => m[1] as string)
   .filter((m) => m !== "std/core" && m !== "std/core/types");
-const ownModules = [...own.keys()].map((p) => p.replace(/\.kk$/, ""));
-const program = `${[...stdModules, ...ownModules].map((m) => `import ${m}\n`).join("")}\npub fun main()\n  ()\n`;
+let ownModules = [...own.keys()].map((p) => p.replace(/\.kk$/, ""));
 
 const module = await WebAssembly.compile(readFileSync(wasmPath));
 const started = performance.now();
-const result = compile(
-  module,
-  new Map([...files].map(([path, text]) => [path, new TextEncoder().encode(text)])),
-  "main",
-  program,
-);
-if (!result.success) {
-  console.error(result.log.slice(-40).join("\n"));
-  console.error(result.errors.join("\n"));
-  throw new Error("precompiling the standard library failed");
+// One compile of every module. A module of the package that the compiler
+// rejects fails the build (`fail`), naming it; or is left out (`skip`), named
+// in the log, and the rest compiled again until none is rejected: a module
+// that imported a rejected one is rejected in its turn.
+const skipped: string[] = [];
+let result: ReturnType<typeof compile>;
+for (;;) {
+  const program = `${[...stdModules, ...ownModules].map((m) => `import ${m}\n`).join("")}\npub fun main()\n  ()\n`;
+  result = compile(
+    module,
+    new Map([...files].map(([path, text]) => [path, new TextEncoder().encode(text)])),
+    "main",
+    program,
+  );
+  if (result.success) break;
+  const log = `${result.log.slice(-40).join("\n")}\n${result.errors.join("\n")}`;
+  const rejected = namedModules(log, ownModules);
+  if (onReject === "skip" && rejected.length > 0) {
+    console.error(
+      `skipping ${rejected.join(", ")}: the compiler rejects ${rejected.length > 1 ? "them" : "it"}`,
+    );
+    for (const m of rejected) files.delete(`${m}.kk`);
+    ownModules = ownModules.filter((m) => !rejected.includes(m));
+    skipped.push(...rejected);
+    continue;
+  }
+  console.error(log);
+  throw new Error(
+    rejected.length > 0
+      ? `the compiler rejects ${rejected.join(", ")} (onReject = "skip" leaves them out)`
+      : "precompiling the standard library failed",
+  );
 }
+if (skipped.length > 0) console.error(`left out, rejected by the compiler: ${skipped.join(", ")}`);
 let count = 0;
 for (const [name, text] of result.output) {
   if (!/\.(kki|mjs)$/.test(name) || /^main(_at_main)?\./.test(name)) continue;
