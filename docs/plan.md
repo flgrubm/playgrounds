@@ -3602,9 +3602,10 @@ whole repository).
   previews, with JetBrains Mono from nixpkgs, run as a flake app (`nix run .#logos`);
   `checks.logos` fails when a committed file differs from what it draws.
 - **The mark is a brace riding a skateboard** (palette Navy lime: navy, lime, orange), the
-  author's choice of 2026-12-04. The org's mark reverses the colours; the languages' mark has
-  `{`, `(` and `[` riding one board. Why: reverse image searches found the earlier `{▶}`, and
-  most marks made of one glyph or letter, already in use; this one matched nothing close.
+  author's choice of 2026-12-04. The three marks share the three colours, each on a tile of its
+  own: navy for the framework, lime for the org, orange for the languages; each is one brace.
+  Why: reverse image searches found the earlier `{▶}`, and most marks made of one glyph or
+  letter, already in use; this one matched nothing close.
 
 **What couples the two.** The `languages` flake input `code-playgrounds` (its lock names a
 revision of this repository); the `file:.playgrounds` link, an `npm install` of this

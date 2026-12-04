@@ -37,53 +37,36 @@ def stroke(d, colour, width):
     )
 
 
-# The riders: glyphs as strokes, h tall, their stem on x, their top at y.
-def brace(x, y, h=220):
-    m = y + h / 2
-    return (
-        f"M{x + 30} {y}Q{x} {y} {x} {y + 30}V{m - 18}Q{x} {m} {x - 24} {m}"
-        f"Q{x} {m} {x} {m + 18}V{y + h - 30}Q{x} {y + h} {x + 30} {y + h}"
-    )
-
-
-def paren(x, y, h=220):
-    return f"M{x + 34} {y}Q{x - 44} {y + h / 2} {x + 34} {y + h}"
-
-
-def bracket(x, y, h=220):
-    return f"M{x + 36} {y}H{x}V{y + h}H{x + 36}"
-
-
+# A brace as a stroke, its stem on x = 246, its top at y = 150, 220 tall.
+BRACE = (
+    "M276 150Q246 150 246 180V242Q246 260 222 260Q246 260 246 278V340Q246 370 276 370"
+)
 SPEED = "M50 250H90M40 300H100M60 350H100"
-
-
-def skater(riders, board, wheels, x0=96, x1=416):
-    """Glyphs (path data and colour) standing on a skateboard from x0 to x1, tilted as if it
-    rolls up to the right."""
-    deck = f'<rect x="{x0}" y="390" width="{x1 - x0}" height="30" rx="15" fill="{board}"/>'
-    wheel = "".join(f'<circle cx="{x}" cy="442" r="24" fill="{wheels}"/>' for x in (x0 + 54, x1 - 54))
-    glyphs = "".join(stroke(glyph, colour, 46) for glyph, colour in riders)
-    return f'<g transform="rotate(-9 256 410)">{deck}{wheel}{glyphs}</g>'
 
 
 def tile(fill):
     return f'<rect width="512" height="512" fill="{fill}"/>'
 
 
+def mark(background, rider, board, wheels):
+    """The brace standing on a skateboard, tilted as if it rolls up to the right, with speed
+    lines behind it. The three marks share three colours, each on a tile of its own."""
+    deck = f'<rect x="96" y="390" width="320" height="30" rx="15" fill="{board}"/>'
+    wheel = "".join(f'<circle cx="{x}" cy="442" r="24" fill="{wheels}"/>' for x in (150, 362))
+    ride = f'<g transform="rotate(-9 256 410)">{deck}{wheel}{stroke(BRACE, rider, 46)}</g>'
+    return tile(background) + ride + stroke(SPEED, wheels, 13)
+
+
 def mark_framework():
-    return tile(NAVY) + skater([(brace(246, 150), LIME)], ORANGE, WHITE) + stroke(SPEED, WHITE, 13)
+    return mark(NAVY, LIME, ORANGE, WHITE)
 
 
 def mark_org():
-    """The framework's mark in reverse: a navy brace on a lime tile."""
-    return tile(LIME) + skater([(brace(246, 150), NAVY)], ORANGE, NAVY) + stroke(SPEED, NAVY, 13)
+    return mark(LIME, NAVY, ORANGE, NAVY)
 
 
 def mark_languages():
-    """Three glyphs riding one board: many languages on one framework."""
-    h = 156
-    riders = [(brace(180, 367 - h, h), LIME), (paren(286, 367 - h, h), WHITE), (bracket(391, 367 - h, h), LIME)]
-    return tile(NAVY) + skater(riders, ORANGE, WHITE, 90, 470) + stroke(SPEED, WHITE, 13)
+    return mark(ORANGE, NAVY, LIME, NAVY)
 
 
 def font(weight):
