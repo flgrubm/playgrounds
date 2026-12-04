@@ -68,6 +68,7 @@ const manifest = {
     "./astro": "./astro/index.js",
     "./precompute": "./build/precompute.js",
     "./exercises": "./conformance/exercises.js",
+    "./conformance": "./conformance/index.js",
     "./worker": "./worker/index.js",
     "./testing": "./testing/index.js",
   },
@@ -95,8 +96,9 @@ The framework of in-browser code playgrounds, for a site's own build. Exports:
 \`code-playgrounds/astro\` (the Astro integration), \`code-playgrounds/headers\` (headers as
 data), \`code-playgrounds/serve\` (a built directory's server), \`code-playgrounds/build\`
 (the build and the site verifier), \`code-playgrounds/precompute\` (outputs computed at build
-time), \`code-playgrounds/exercises\`, \`code-playgrounds/worker\` (\`serve()\` for a
-language's worker written in TypeScript) and \`code-playgrounds/testing\`. The
+time), \`code-playgrounds/exercises\`, \`code-playgrounds/conformance\` (what a language's
+own checks use to drive its workers under Node.js), \`code-playgrounds/worker\` (\`serve()\`
+for a language's worker written in TypeScript) and \`code-playgrounds/testing\`. The
 \`playgrounds\` command (\`check\`, \`exercises\`, \`precompute\`, \`compose\`, \`headers\`,
 \`verify\`, \`serve\`) is its bin. Built from
 https://github.com/playgroundkit/code-playgrounds, whose README says how to use it ("In an npm build").

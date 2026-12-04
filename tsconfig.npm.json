@@ -19,6 +19,7 @@
     "packages/build/index.ts",
     "packages/build/precompute.ts",
     "packages/build/cli.ts",
+    "packages/conformance/index.ts",
     "packages/conformance/kit.ts",
     "packages/conformance/exercises.ts",
     "packages/conformance/findings.ts",
