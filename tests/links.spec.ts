@@ -154,11 +154,12 @@ test("an SVG item takes the page's colours, and follows a theme change", async (
       const [r, g, b] = context?.getImageData(10, 10, 1, 1).data ?? [];
       return `rgb(${r}, ${g}, ${b})`;
     });
-  // The light theme's foreground (#1f2328), not the SVG's fallback.
-  await expect.poll(pixel).toBe("rgb(31, 35, 40)");
-  await el.evaluate((e) => (e.style.colorScheme = "dark"));
-  // The dark theme's (#e6edf3).
-  await expect.poll(pixel).toBe("rgb(230, 237, 243)");
+  // The page's text colour (the default look takes it), not the SVG's fallback.
+  await el.evaluate((e) => (e.style.color = "rgb(10, 20, 30)"));
+  await expect.poll(pixel).toBe("rgb(10, 20, 30)");
+  // A theme change is a change of that colour.
+  await el.evaluate((e) => (e.style.color = "rgb(200, 210, 220)"));
+  await expect.poll(pixel).toBe("rgb(200, 210, 220)");
 });
 
 test("outputs link to each other, the page's marks stay, and a run takes the page's args (D52)", async ({

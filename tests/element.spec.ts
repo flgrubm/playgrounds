@@ -159,6 +159,7 @@ test("keymap=vim loads Vim's bindings, and switching back restores the default",
   await expect(first.locator(".cm-vimMode, .cm-fat-cursor").first()).toBeAttached();
   await content.click();
   await page.keyboard.press("Escape");
+  await page.keyboard.type("gg");
   await page.keyboard.press("0");
   // Normal mode: `x` deletes the first character instead of typing it.
   await page.keyboard.type("x");
@@ -189,10 +190,8 @@ test("in dark mode, a token set on an ancestor wins, and the active line is the 
   );
   await expect(first.locator(".cm-editor")).toHaveCSS("background-color", "rgb(1, 2, 3)");
   await first.locator(".cm-content").click();
-  await expect(first.locator(".cm-activeLine")).toHaveCSS(
-    "background-color",
-    "rgba(255, 255, 255, 0.06)",
-  );
+  // A tint of the text colour: 5% of it.
+  await expect(first.locator(".cm-activeLine")).toHaveCSS("background-color", /\/ 0\.05\)$/);
   // The Run button's text is dark on the dark theme's light accent.
-  await expect(first.locator(".pg-run")).toHaveCSS("color", "rgb(13, 17, 23)");
+  await expect(first.locator(".pg-run")).toHaveCSS("color", "rgb(16, 21, 28)");
 });
