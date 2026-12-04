@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.npm.json",
+  "compilerOptions": {
+    "emitDeclarationOnly": true,
+    "outDir": "dist"
+  },
+  "include": [
+    "packages/element/index.ts",
+    "packages/element/define.ts",
+    "packages/element/highlight.ts",
+    "packages/element/items-api.ts"
+  ]
+}
