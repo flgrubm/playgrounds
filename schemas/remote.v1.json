@@ -1,0 +1,290 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://playgrounds.invalid/schemas/remote.v1.json",
+  "type": "object",
+  "properties": {
+    "hello": {
+      "type": "object",
+      "properties": {
+        "playgrounds": {
+          "const": 1
+        },
+        "package": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "build": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "worker": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "resume": {
+          "type": "object",
+          "properties": {
+            "session": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "received": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "session",
+            "received"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "playgrounds",
+        "package",
+        "build",
+        "worker"
+      ],
+      "additionalProperties": false
+    },
+    "before": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "playgrounds": {
+              "const": 1
+            },
+            "queued": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "playgrounds",
+            "queued"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "playgrounds": {
+              "const": 1
+            },
+            "session": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "resumed": {
+              "type": "boolean"
+            },
+            "received": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "limits": {
+              "type": "object",
+              "properties": {
+                "up": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "down": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "idleMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sessionMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "resumeMs": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "up",
+                "down",
+                "idleMs",
+                "sessionMs",
+                "resumeMs"
+              ],
+              "additionalProperties": false
+            },
+            "features": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "maxItems": 16
+            },
+            "source": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          "required": [
+            "playgrounds",
+            "session",
+            "resumed",
+            "received",
+            "limits",
+            "features"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "info": {
+      "type": "object",
+      "properties": {
+        "playgrounds-remote": {
+          "const": 1
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "engines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,63}$"
+              },
+              "build": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "id",
+              "build"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 4096
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "playgrounds-remote",
+        "version",
+        "engines"
+      ],
+      "additionalProperties": false
+    },
+    "spec": {
+      "type": "object",
+      "properties": {
+        "remote": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "build": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "workers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "maxItems": 256
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 4096
+                }
+              },
+              "closure": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "maxItems": 65536
+              },
+              "limits": {
+                "type": "object",
+                "properties": {
+                  "memoryMiB": {
+                    "type": "integer",
+                    "minimum": 16
+                  },
+                  "cpuSeconds": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "wallSeconds": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "idleSeconds": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "busyMs": {
+                    "type": "integer",
+                    "minimum": 1000
+                  }
+                },
+                "required": []
+              },
+              "warm": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "command",
+              "closure"
+            ]
+          }
+        }
+      },
+      "required": [
+        "remote",
+        "id",
+        "build",
+        "workers"
+      ]
+    }
+  },
+  "required": [
+    "hello",
+    "before",
+    "info",
+    "spec"
+  ]
+}

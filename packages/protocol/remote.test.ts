@@ -1,0 +1,206 @@
+import { describe, expect, it } from "vitest";
+import {
+  beforeSchema,
+  CLOSE_WORDS,
+  canonicalJson,
+  checkRemoteSpec,
+  closeReason,
+  helloSchema,
+  MAX_TOKEN_SECONDS,
+  parseCloseReason,
+  type RemoteSpec,
+  remoteSpecSchema,
+  sha256Hex,
+  signRemoteToken,
+  verifyRemoteToken,
+  workerBuild,
+} from "./remote.ts";
+import { is } from "./schema.ts";
+
+const hash = "a".repeat(64);
+const secret = new Uint8Array(32).fill(7);
+const audience = "wss://run.example.org/";
+
+describe("the hello", () => {
+  const hello = { playgrounds: 1, package: "echo", build: hash, worker: "server" };
+
+  it("accepts the shape, with a ticket", () => {
+    expect(is(helloSchema, hello)).toBe(true);
+    expect(is(helloSchema, { ...hello, token: "v1.a.b" })).toBe(true);
+  });
+
+  it("is strict: an extra key, a wrong version, a bad hash and a missing field are refused", () => {
+    expect(is(helloSchema, { ...hello, extra: 1 })).toBe(false);
+    expect(is(helloSchema, { ...hello, playgrounds: 2 })).toBe(false);
+    expect(is(helloSchema, { ...hello, build: "abc" })).toBe(false);
+    expect(is(helloSchema, { ...hello, worker: undefined })).toBe(false);
+    expect(is(helloSchema, { ...hello, package: "../x" })).toBe(false);
+    expect(is(helloSchema, [])).toBe(false);
+  });
+});
+
+describe("the frames before the worker's", () => {
+  const welcome = {
+    playgrounds: 1,
+    session: "s",
+    resumed: false,
+    received: 0,
+    limits: { up: 1, down: 1, idleMs: 0, sessionMs: 0, resumeMs: 0 },
+    features: [],
+  };
+
+  it("are a queue place or a welcome, strictly", () => {
+    expect(is(beforeSchema, { playgrounds: 1, queued: 3 })).toBe(true);
+    expect(is(beforeSchema, welcome)).toBe(true);
+    expect(is(beforeSchema, { ...welcome, source: "https://example.org/src" })).toBe(true);
+    expect(is(beforeSchema, { playgrounds: 1, queued: -1 })).toBe(false);
+    expect(is(beforeSchema, { playgrounds: 1, queued: 1, extra: 1 })).toBe(false);
+    expect(is(beforeSchema, { ...welcome, extra: 1 })).toBe(false);
+    expect(is(beforeSchema, { ...welcome, limits: { up: 1 } })).toBe(false);
+  });
+});
+
+describe("close reasons", () => {
+  it("are a word of the fixed list, with an optional retry time", () => {
+    expect(closeReason("queue-full", 9.2)).toBe("queue-full; retry=10");
+    expect(parseCloseReason(4503, "queue-full; retry=10")).toEqual({
+      word: "queue-full",
+      retrySeconds: 10,
+    });
+    expect(parseCloseReason(4403, "origin")).toEqual({ word: "origin" });
+  });
+
+  it("refuse a word of another code, free text and a ticket", () => {
+    expect(parseCloseReason(4403, "ticket")).toBeUndefined();
+    expect(parseCloseReason(4401, "v1.eyJ.abc")).toBeUndefined();
+    expect(parseCloseReason(4507, "memory; retry=x")).toBeUndefined();
+    expect(parseCloseReason(1000, "origin")).toBeUndefined();
+  });
+
+  it("have only lowercase words", () => {
+    for (const words of Object.values(CLOSE_WORDS))
+      for (const word of words) expect(word).toMatch(/^[a-z]+(-[a-z]+)*$/);
+  });
+});
+
+describe("tickets", () => {
+  const now = Date.UTC(2026, 11, 4, 12, 0, 0);
+
+  it("verify with the secret, the audience and a short life", async () => {
+    const token = await signRemoteToken(secret, {
+      ttlSeconds: 60,
+      audience,
+      subject: "reader-1",
+      now,
+    });
+    expect(token).toMatch(/^v1\.[\w-]+\.[\w-]+$/);
+    const result = await verifyRemoteToken(secret, token, { audience, now: now + 30_000 });
+    expect(result).toEqual({
+      ok: true,
+      claims: { exp: now / 1000 + 60, aud: audience, sub: "reader-1" },
+    });
+  });
+
+  it("have no algorithm field to choose", async () => {
+    const token = await signRemoteToken(secret, { ttlSeconds: 60, audience, now });
+    const claims = JSON.parse(
+      atob((token.split(".")[1] as string).replace(/-/g, "+").replace(/_/g, "/")),
+    );
+    expect(Object.keys(claims).sort()).toEqual(["aud", "exp"]);
+  });
+
+  it("are refused after they expire, for another audience, with another secret or changed", async () => {
+    const token = await signRemoteToken(secret, { ttlSeconds: 60, audience, now });
+    const check = (t: string, s = secret, a = audience, at = now) =>
+      verifyRemoteToken(s, t, { audience: a, now: at });
+    expect(await check(token, secret, audience, now + 61_000)).toEqual({
+      ok: false,
+      reason: "expired",
+    });
+    expect(await check(token, secret, "wss://other.example.org/")).toEqual({
+      ok: false,
+      reason: "audience",
+    });
+    expect(await check(token, new Uint8Array(32).fill(8))).toEqual({
+      ok: false,
+      reason: "signature",
+    });
+    const [v, payload, mac] = token.split(".") as [string, string, string];
+    const forged = btoa(JSON.stringify({ exp: now / 1000 + 10_000, aud: audience }))
+      .replace(/=+$/, "")
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_");
+    expect(await check(`${v}.${forged}.${mac}`)).toEqual({ ok: false, reason: "signature" });
+    expect(await check(`${v}.${payload}`)).toEqual({ ok: false, reason: "malformed" });
+    expect(await check(`v2.${payload}.${mac}`)).toEqual({ ok: false, reason: "malformed" });
+    expect(await check("")).toEqual({ ok: false, reason: "malformed" });
+    expect(await check(`${v}.${payload}.!!!`)).toEqual({ ok: false, reason: "malformed" });
+  });
+
+  it("must not live longer than five minutes, signed or checked", async () => {
+    await expect(
+      signRemoteToken(secret, { ttlSeconds: MAX_TOKEN_SECONDS + 1, audience }),
+    ).rejects.toThrow(RangeError);
+    await expect(signRemoteToken(secret, { ttlSeconds: 0, audience })).rejects.toThrow(RangeError);
+    await expect(signRemoteToken(new Uint8Array(4), { ttlSeconds: 5, audience })).rejects.toThrow(
+      RangeError,
+    );
+  });
+});
+
+describe("remote.json", () => {
+  const entry = { command: ["node", "x", "{engine}"], closure: [] };
+
+  it("hashes an entry by its content, whatever the key order", async () => {
+    expect(canonicalJson({ b: [1, { d: 1, c: 2 }], a: undefined })).toBe('{"b":[1,{"c":2,"d":1}]}');
+    expect(await workerBuild({ closure: [], command: ["node", "x", "{engine}"] })).toBe(
+      await workerBuild(entry),
+    );
+    expect(await sha256Hex("abc")).toBe(
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    );
+  });
+
+  const manifest = async (build?: string) => ({
+    id: "toy",
+    workers: [{ id: "w", remote: { build: build ?? (await workerBuild(entry)) } }, { id: "h" }],
+  });
+  const spec = (workers: RemoteSpec["workers"], over: Partial<RemoteSpec> = {}): RemoteSpec => ({
+    remote: 1,
+    id: "toy",
+    build: hash,
+    workers,
+    ...over,
+  });
+
+  it("is checked against the manifest: id, build, entries and their hashes", async () => {
+    expect(is(remoteSpecSchema, spec({ w: entry }))).toBe(true);
+    expect(await checkRemoteSpec(await manifest(), hash, spec({ w: entry }))).toEqual([]);
+    expect(await checkRemoteSpec(await manifest(), hash, spec({ w: entry, h: entry }))).toEqual([]);
+    expect(await checkRemoteSpec(await manifest(), "b".repeat(64), spec({ w: entry }))).toEqual([
+      "remote.json's build is not the sha256 of manifest.json",
+    ]);
+    expect(
+      await checkRemoteSpec(await manifest(), hash, spec({ w: entry }, { id: "other" })),
+    ).toEqual(["remote.json is for other, not toy"]);
+    expect(await checkRemoteSpec(await manifest(), hash, spec({}))).toEqual([
+      "worker w: remote.json has no entry",
+    ]);
+    expect(await checkRemoteSpec(await manifest(), hash, spec({ w: entry, z: entry }))).toEqual([
+      "remote.json has a worker z that the manifest lacks",
+    ]);
+    expect(
+      await checkRemoteSpec(await manifest(), hash, spec({ w: { ...entry, closure: ["/x"] } })),
+    ).toEqual(["worker w: remote.build differs from the sha256 of its entry"]);
+  });
+
+  it("holds an entry's hash apart from the file's own build", async () => {
+    // Changing the spec's top-level build does not change a worker's hash.
+    expect(await workerBuild(entry)).toBe(await workerBuild(entry));
+    const a = spec({ w: entry }, { build: "a".repeat(64) });
+    const b = spec({ w: entry }, { build: "b".repeat(64) });
+    expect(await workerBuild(a.workers["w"] as typeof entry)).toBe(
+      await workerBuild(b.workers["w"] as typeof entry),
+    );
+  });
+});

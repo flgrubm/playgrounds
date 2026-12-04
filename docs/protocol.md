@@ -5,6 +5,7 @@ playable. Approved by the author 2026-11-30 (`docs/plan.md` D2–D4).
 
 - The TypeScript types and validators are `packages/protocol`.
 - The JSON Schemas generated from them are in `schemas/`.
+- A site may also run a package's workers on a machine it operates, a **remote** (§3.2, §8).
 - The conformance kit (`packages/conformance`, `lib.checkLanguage` in Nix) checks a package
   against this document.
 
@@ -85,7 +86,7 @@ added without a new version.
 ## 3. Workers
 
 ```ts
-{ id: "server", serves: ["lsp", "outputs"], variants: [wasmVariant, jsVariant] }
+{ id: "server", serves: ["lsp", "outputs"], variants: [wasmVariant, jsVariant], remote?: { build, startMs? } }
 ```
 
 - **`serves`** tells the host's router (§4.3) which methods go to the worker. One worker
@@ -95,6 +96,11 @@ added without a new version.
   features: `gc`, `exceptions`, `exnref`, `tail-calls`, `jspi`, `simd`, `memory64`,
   `multi-memory`) all validate in the reader's browser. If that variant then fails to
   start, the host takes the next one for the rest of the page's life.
+- **`remote?`** `{ build, startMs? }` says the worker can also run on a remote with a program of
+  its own (§3.2). With it, `variants` may be empty. `build` is the sha256 (hex) of the worker's
+  entry in `remote.json` (§8.2). `startMs` (at least 1000) is how long a host waits for a cold
+  start of the engine behind it, in place of its default (60 s): a prover that loads libraries
+  before it answers `initialize`. A worker with no `remote` needs at least one variant.
 - **A variant** has these fields:
   - `runtime`: `wasm` or `js`.
   - `entry`: the worker script.
@@ -150,6 +156,32 @@ You need no library for this. In TypeScript, `serve({ … })` gives you the loop
 (`playgrounds/worker` in the npm package, `packages/worker` here). `templates/rust` shows it
 by hand in Rust; `languages/koka` and `languages/rocq` drive an existing server from a worker
 of their own.
+
+### 3.2 A worker on a remote
+
+A site may run a package's workers on a machine it operates (§8). It decides which, in its own
+configuration, never the package. A worker runs there in one of two ways:
+
+| Way | The manifest says | The remote runs |
+|---|---|---|
+| hosted | nothing: the worker has variants | the first variant whose `probes` the remote's Node.js passes, in the conformance kit's world: the package's files are read from disk, `fetch` answers only them, no `process`, no network. `playgrounds worker world <package-dir> <worker>` |
+| native | `remote` | the program named by the worker's entry in `remote.json` |
+
+Either way the remote starts one process per connection, and the worker is that process:
+
+- **stdin and stdout** carry JSON-RPC 2.0 with LSP's base-protocol framing: `Content-Length:
+  <bytes>\r\n\r\n` and the body, UTF-8. The remote turns each message into one WebSocket text
+  frame and back (§8). stdout carries frames and nothing else; stderr is the operator's log.
+  `FrameDecoder` and `encodeFrame` in `packages/protocol` do the framing.
+- **In TypeScript**, `serve(server, stdioEndpoint())` (`packages/worker`) gives the same
+  handlers as in a browser worker. A program in any language that speaks the framing needs no
+  library.
+- **Its world** is an empty working directory (`PLAYGROUND_WORK`) and its own files. It has no
+  network and sees no other session.
+- **Ready** when the process runs. Exiting before its first message is a failed start. The exit
+  status 3 says "nothing here can run this worker" (`worker world` gives it when no variant's
+  probes pass), and the remote reports it as 4404.
+- **Fresh state** per run stays the worker's duty, as in a browser (§4.4).
 
 ## 4. The connection
 
@@ -486,6 +518,9 @@ colours, if your server offers them.
   keeps no mapping of stored snapshots, sends no terminator and loads a lazy file at start. The
   validator also refuses what it accepted by mistake: an output with no `triggers`, and `needs`
   without `demand`.
+- **`workers[].remote` (§3) and the wire (§8) are additions, each optional.** An older host
+  ignores `remote` and refuses a worker with no variants, rightly: it cannot run one. The wire
+  has a version of its own in the subprotocol's name, `playgrounds-remote.1`.
 - **`parts` (§1) is such an addition.** A host that does not know it fetches the file's own
   path, which a package with parts does not have, and fails with `HTTP 404` for it. It never
   loads part of a file.
@@ -496,3 +531,102 @@ colours, if your server offers them.
   this change cannot run a package built after it. The schema accepts `encoding: "gzip"` only.
   A second encoding is a new value of the same field and needs the host to know it first; a
   change to what the existing fields mean is version 2.
+
+## 8. The wire to a remote
+
+For implementers of a remote, and of a client other than the page's core. Schema
+`schemas/remote.v1.json`; the types and validators are `packages/protocol/remote.ts`. Schemas
+check the shapes; this section says what each side does with them.
+
+### 8.1 One WebSocket, one worker
+
+A host opens a WebSocket with the subprotocol `playgrounds-remote.1` (a client that does not
+offer it fails the handshake). The socket's life is the worker's: opening starts a process,
+closing ends it. Text frames only, no compression.
+
+1. **`Hello`**, the client's first frame, within 5 s of the open (strict; any other key is
+   refused):
+   `{ playgrounds: 1, package, build, worker, token?, resume? }`. `package` is the package's id;
+   `build` the sha256 (hex) of the `manifest.json` the client holds; `worker` a worker's id;
+   `token` a ticket (§8.3); `resume` is reserved.
+2. **`queued`**, zero or more times while the remote has no room: `{ playgrounds: 1, queued: n }`,
+   `n` places ahead, sent again as it changes.
+3. **`welcome`**, once: `{ playgrounds: 1, session, resumed, received, limits: { up, down,
+   idleMs, sessionMs, resumeMs }, features, source? }`. `up` and `down` are the largest frame
+   each way, in bytes; `features` lists what the remote adds within version 1 (a side sends only
+   what the other announced); `source` says where the remote's source is (an AGPL service owes
+   it to its users).
+4. After the welcome, **every text frame either way is one JSON-RPC message** (§4, §5), as to a
+   frame's worker. The remote parses none of them.
+
+A binary frame ends the connection (1003), and so does a frame over the limit (1009). A frame
+between the hello and the welcome is a protocol error (4400 `protocol`).
+
+| Close code | Means | Reason words |
+|---|---|---|
+| 1000 | the client ended the worker | |
+| 1001, 4001 | the page went away, or is hidden | |
+| 1003, 1009 | a binary frame; a frame over the size | |
+| 4400 | a bad or late hello, a message out of turn | `bad-hello`, `late-hello`, `protocol` |
+| 4401 | the ticket is missing, expired or wrong | `ticket` |
+| 4403 | the page's `Origin` is not allowed | `origin` |
+| 4404 | the remote holds no such build or worker, or nothing runnable | `unknown-build`, `unknown-worker`, `no-runtime` |
+| 4429 | this client's caps | `client-limit`, `rate`, `busy-sockets` |
+| 4500 | the process could not start, or exited | `start`, `exited` |
+| 4503 | the queue is full, or the wait passed its limit | `queue-full`, `queue-timeout` |
+| 4507 | a limit ended the process | `memory`, `cpu`, `processes`, `disk`, `output`, `time`, `idle` |
+| 4512 | the remote is draining for a deploy | `draining` |
+
+A close reason is a word from this list, or `<word>; retry=<seconds>`. It never holds a
+program's text, a path or a ticket. The remote accepts the handshake of a page whose origin is
+not listed and closes at once with 4403, having read nothing: a page cannot read a failed
+handshake's status, and a wrong origin is the commonest setup error. A client that sends no
+`Origin` (not a browser) is not refused for it.
+
+The remote pings every 25 s and closes a socket that missed two pongs; a session ends after
+10 minutes with no frame either way (4507 `idle`) and after 30 minutes in all (4507 `time`).
+Limits an engine asks for in `remote.json` are held to the operator's caps. A remote closes a
+worker that writes a frame over `down`, or that breaks the framing (4507 `output`).
+
+### 8.2 What a remote holds: `remote.json`
+
+An engines directory holds `<id>.<build>/` for each build of a package: the package's own
+files, as a site serves them, and `remote.json`:
+
+```json
+{ "remote": 1, "id": "echo", "build": "<sha256 of manifest.json>",
+  "workers": { "server": { "command": ["node", "cli.ts", "worker", "world", "{engine}", "server"],
+                           "closure": [], "env": {}, "limits": {}, "warm": true } } }
+```
+
+- **`build`** is the sha256 of the directory's `manifest.json`, and the directory's name says
+  it. A client's `Hello.build` must equal it, or the remote closes 4404.
+- **A worker's `command`** is an argv; `{engine}` in an argument stands for the build's
+  directory. `closure` lists the store paths a sandbox binds read-only. `limits` (`memoryMiB`,
+  `cpuSeconds`, `wallSeconds`, `idleSeconds`, `busyMs`) is what the worker asks for.
+- **`workers[].remote.build`** in the manifest is the sha256 of the worker's own entry in this
+  file (its JSON with sorted keys and no whitespace), not of the file, so the manifest's hash,
+  which holds it, and `remote.json`'s `build`, which is the manifest's, are not circular.
+  `assemble`, the remote's loader and the kit check both.
+- `playgrounds engines <package-dir> <engines-dir>` writes this directory for a package whose
+  workers are hosted.
+
+`GET <url>info` answers `{ "playgrounds-remote": 1, version, engines: [{ id, build }], source? }`
+for operators; a client never asks.
+
+### 8.3 Tickets
+
+A site with accounts can require a ticket in the hello. It is `v1.<base64url claims>.<base64url
+mac>`, the claims `{ exp, aud, sub? }` (unix seconds, at most 300 s ahead; the remote's own URL;
+an opaque subject the remote's limits count by) and the mac HMAC-SHA-256 over
+`v1.<base64url claims>` with the site's secret. One algorithm and no `alg` field: there is
+nothing for a forger to choose. The remote compares the mac in constant time and checks `aud`
+and `exp`. The ticket goes in the hello, never in a URL, and never in a close reason.
+`signRemoteToken` and `verifyRemoteToken` in `packages/protocol/remote.ts` do both.
+
+### 8.4 Checking a remote
+
+`playgrounds check <package-dir> --remote <url> [--secret-file <file>]` runs the kit's checks of a
+worker's behaviour with every worker through the remote, after two refusals every remote
+owes: a hello that is not one (4400) and a build it does not hold (4404). `--engines <dir>`
+starts a remote of its own on loopback over an engines directory and does the same.

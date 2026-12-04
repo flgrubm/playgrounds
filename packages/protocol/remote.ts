@@ -1,0 +1,398 @@
+/**
+ * The wire between a host and a remote, the machine a site operates to run
+ * engines (docs/plan.md D71, docs/protocol.md §8): pure data and checks, no
+ * Node API, so the remote, the page and the conformance kit share one
+ * definition. It stays in the protocol layer (GPL), so that another remote or
+ * a client in any language owes nothing to `packages/remote` (AGPL).
+ *
+ * One WebSocket carries one worker. The page sends a `Hello`; the remote
+ * answers with `queued` frames while it waits for room, then a `welcome`;
+ * after that every text frame either way is one JSON-RPC message, as to a
+ * frame's worker.
+ */
+import {
+  array,
+  boolean,
+  type Infer,
+  literal,
+  number,
+  object,
+  optional,
+  record,
+  refine,
+  string,
+  union,
+  validate,
+} from "./schema.ts";
+import { identifier } from "./manifest.ts";
+
+/** The wire's major version; the subprotocol name carries it. */
+export const REMOTE_PROTOCOL = 1;
+/** The WebSocket subprotocol a page asks for. */
+export const REMOTE_SUBPROTOCOL = `playgrounds-remote.${REMOTE_PROTOCOL}`;
+
+const hexHash = string({ pattern: /^[0-9a-f]{64}$/ });
+
+/** The page's first frame, within 5 s of the open. */
+export const helloSchema = object(
+  {
+    playgrounds: literal(REMOTE_PROTOCOL),
+    /** The package's id. */
+    package: identifier,
+    /** sha256 (hex) of the `manifest.json` the page holds. */
+    build: hexHash,
+    worker: identifier,
+    /** A site-issued ticket (`signRemoteToken`). */
+    token: optional(string({ minLength: 1, maxLength: 2048 })),
+    /** Reserved for the feature `resume`. */
+    resume: optional(
+      object(
+        { session: string({ maxLength: 128 }), received: number({ integer: true, minimum: 0 }) },
+        { strict: true },
+      ),
+    ),
+  },
+  { strict: true },
+);
+export type Hello = Infer<typeof helloSchema>;
+
+/** What the remote says while a worker waits for room: the places ahead. */
+export const queuedSchema = object(
+  { playgrounds: literal(REMOTE_PROTOCOL), queued: number({ integer: true, minimum: 0 }) },
+  { strict: true },
+);
+export type Queued = Infer<typeof queuedSchema>;
+
+/** The remote's last frame before the worker's own. */
+export const welcomeSchema = object(
+  {
+    playgrounds: literal(REMOTE_PROTOCOL),
+    session: string({ minLength: 1, maxLength: 128 }),
+    resumed: boolean(),
+    /** Frames the remote received after the previous welcome (for `resume`). */
+    received: number({ integer: true, minimum: 0 }),
+    limits: object(
+      {
+        /** The largest frame the page may send, in bytes. */
+        up: number({ integer: true, minimum: 1 }),
+        /** The largest frame the remote sends, in bytes. */
+        down: number({ integer: true, minimum: 1 }),
+        idleMs: number({ integer: true, minimum: 0 }),
+        sessionMs: number({ integer: true, minimum: 0 }),
+        resumeMs: number({ integer: true, minimum: 0 }),
+      },
+      { strict: true },
+    ),
+    /** What the remote adds within version 1 (`resume`, `proof`); a side sends only what the other announced. */
+    features: array(string({ maxLength: 32 }), { maxItems: 16 }),
+    /** Where the remote's source is: the AGPL's duty to its users. */
+    source: optional(string({ maxLength: 512 })),
+  },
+  { strict: true },
+);
+export type Welcome = Infer<typeof welcomeSchema>;
+
+/** A frame the remote sends before the worker's own. */
+export const beforeSchema = union([queuedSchema, welcomeSchema]);
+export type Before = Queued | Welcome;
+
+/** `GET <url>info`: what an operator or `verify --online` reads. A page never asks. */
+export const infoSchema = object(
+  {
+    "playgrounds-remote": literal(REMOTE_PROTOCOL),
+    version: string({ maxLength: 64 }),
+    engines: array(object({ id: identifier, build: hexHash }, { strict: true }), {
+      maxItems: 4096,
+    }),
+    source: optional(string({ maxLength: 512 })),
+  },
+  { strict: true },
+);
+export type Info = Infer<typeof infoSchema>;
+
+/**
+ * Close codes. 1000 is the page ending the worker; 1001 and 1003 and 1009 are
+ * the standard ones; 4000 to 4999 are private (RFC 6455 §7.4).
+ */
+export const CloseCodes = {
+  normal: 1000,
+  goingAway: 1001,
+  unsupported: 1003,
+  tooBig: 1009,
+  /** The page is hidden (it may enter the back/forward cache). */
+  hidden: 4001,
+  /** A bad or late hello, an unknown protocol. */
+  badHello: 4400,
+  /** The ticket is missing, expired or wrong. */
+  badTicket: 4401,
+  /** The page's origin is not allowed. */
+  badOrigin: 4403,
+  /** The remote holds no such build or worker. */
+  notFound: 4404,
+  /** This client's caps. */
+  clientLimit: 4429,
+  /** The process could not start, or exited. */
+  processEnded: 4500,
+  /** The queue is full, or the wait passed `queueMs`. */
+  full: 4503,
+  /** A limit ended the jail. */
+  limit: 4507,
+  /** The remote is draining for a deploy. */
+  draining: 4512,
+} as const;
+
+/**
+ * The words a close reason may be, by code: a fixed list, so that a reason
+ * never holds a program's text, a ticket or a path.
+ */
+export const CLOSE_WORDS = {
+  4400: ["bad-hello", "late-hello", "protocol"],
+  4401: ["ticket"],
+  4403: ["origin"],
+  4404: ["unknown-build", "unknown-worker", "no-runtime"],
+  4429: ["client-limit", "rate", "busy-sockets"],
+  4500: ["start", "exited"],
+  4503: ["queue-full", "queue-timeout"],
+  4507: ["memory", "cpu", "processes", "disk", "output", "time", "idle"],
+  4512: ["draining"],
+} as const satisfies Record<number, readonly string[]>;
+
+export type CloseWord = (typeof CLOSE_WORDS)[keyof typeof CLOSE_WORDS][number];
+
+/** A close reason: `<word>`, or `<word>; retry=<seconds>`. */
+export function closeReason(word: CloseWord, retrySeconds?: number): string {
+  return retrySeconds === undefined
+    ? word
+    : `${word}; retry=${Math.max(1, Math.ceil(retrySeconds))}`;
+}
+
+/** The word and the retry time of a reason; undefined if it is not one the remote may send. */
+export function parseCloseReason(
+  code: number,
+  reason: string,
+): { word: CloseWord; retrySeconds?: number } | undefined {
+  const match = /^([a-z-]+)(?:; retry=(\d{1,6}))?$/.exec(reason);
+  const words = (CLOSE_WORDS as Record<number, readonly string[] | undefined>)[code];
+  if (!match || !words?.includes(match[1] as string)) return undefined;
+  return {
+    word: match[1] as CloseWord,
+    ...(match[2] === undefined ? {} : { retrySeconds: Number(match[2]) }),
+  };
+}
+
+/** What a worker asks of its jail; the operator's caps win. */
+export const limitsSchema = object({
+  memoryMiB: optional(number({ integer: true, minimum: 16 })),
+  cpuSeconds: optional(number({ integer: true, minimum: 1 })),
+  wallSeconds: optional(number({ integer: true, minimum: 1 })),
+  idleSeconds: optional(number({ integer: true, minimum: 1 })),
+  /** A jail with more than half a CPU busy this long and no frame sent is ended. */
+  busyMs: optional(number({ integer: true, minimum: 1000 })),
+});
+export type LimitsDecl = Infer<typeof limitsSchema>;
+
+export const remoteWorkerSchema = object({
+  /**
+   * The argv of the worker's process. `{engine}` in an argument stands for
+   * the build's directory (a hosted worker's package files are there).
+   */
+  command: array(string({ minLength: 1, maxLength: 4096 }), { maxItems: 256 }),
+  env: optional(record(string({ maxLength: 4096 }))),
+  /** Store paths bound read-only into a jail (a later driver reads them). */
+  closure: array(string({ minLength: 1, maxLength: 4096 }), { maxItems: 65536 }),
+  /** What it asks for; the operator's caps win. */
+  limits: optional(limitsSchema),
+  /** May be started ahead (default true). */
+  warm: optional(boolean()),
+});
+export type RemoteWorker = Infer<typeof remoteWorkerSchema>;
+
+/**
+ * What a remote holds for one build of a package: `<engines>/<id>.<build>/remote.json`
+ * next to the package's own files (docs/protocol.md §8.2). `build` is the
+ * sha256 of the directory's `manifest.json`.
+ */
+export const remoteSpecSchema = refine(
+  object({
+    remote: literal(1),
+    id: identifier,
+    build: hexHash,
+    workers: record(remoteWorkerSchema),
+  }),
+  (s) => {
+    for (const id of Object.keys(s.workers))
+      if (!validate(identifier, id).ok) return `${JSON.stringify(id)} is not a worker id`;
+    return undefined;
+  },
+);
+export type RemoteSpec = Infer<typeof remoteSpecSchema>;
+
+/** JSON with sorted keys and no whitespace: the form whose hash names a worker's entry. */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (typeof value === "object" && value !== null)
+    return `{${Object.entries(value)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`)
+      .join(",")}}`;
+  return JSON.stringify(value);
+}
+
+const encoder = new TextEncoder();
+
+/** The sha256 of bytes or text, as hex (Web Crypto: the page can use it too). */
+export async function sha256Hex(data: Uint8Array | string): Promise<string> {
+  const bytes = typeof data === "string" ? encoder.encode(data) : data;
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * A worker's `remote.build`: the sha256 of its own entry in `remote.json`,
+ * not of the file, so that the manifest's hash (which holds this one) and
+ * `remote.json`'s `build` (which is the manifest's) are not circular.
+ */
+export const workerBuild = (entry: RemoteWorker): Promise<string> =>
+  sha256Hex(canonicalJson(entry));
+
+/**
+ * What is wrong between a manifest, its bytes' hash and a `remote.json`
+ * (D71): the spec is for this build and package, holds an entry for
+ * each worker that declares `remote`, with the hash the manifest lists.
+ * Each worker with variants but no `remote` is hosted: it may have an entry
+ * too, or the operator's `worker world` command is written by the builder.
+ */
+export async function checkRemoteSpec(
+  manifest: {
+    id: string;
+    workers: readonly { id: string; remote?: { build: string } | undefined }[];
+  },
+  manifestBuild: string | undefined,
+  spec: RemoteSpec,
+): Promise<string[]> {
+  const problems: string[] = [];
+  if (spec.id !== manifest.id) problems.push(`remote.json is for ${spec.id}, not ${manifest.id}`);
+  if (manifestBuild !== undefined && spec.build !== manifestBuild)
+    problems.push("remote.json's build is not the sha256 of manifest.json");
+  const ids = new Set(manifest.workers.map((w) => w.id));
+  for (const id of Object.keys(spec.workers))
+    if (!ids.has(id)) problems.push(`remote.json has a worker ${id} that the manifest lacks`);
+  for (const worker of manifest.workers) {
+    const entry = spec.workers[worker.id];
+    if (worker.remote) {
+      if (!entry) problems.push(`worker ${worker.id}: remote.json has no entry`);
+      else if ((await workerBuild(entry)) !== worker.remote.build)
+        problems.push(`worker ${worker.id}: remote.build differs from the sha256 of its entry`);
+    }
+  }
+  return problems;
+}
+
+/** What a ticket says. */
+export interface TokenClaims {
+  /** Unix seconds. */
+  exp: number;
+  /** The remote's own URL (`wss://run.example.org/`): a ticket for another remote is refused. */
+  aud: string;
+  /** An opaque subject: the remote's limits count per `sub`. */
+  sub?: string;
+}
+
+const claims = object(
+  {
+    exp: number({ integer: true, minimum: 0 }),
+    aud: string({ minLength: 1, maxLength: 512 }),
+    sub: optional(string({ minLength: 1, maxLength: 256 })),
+  },
+  { strict: true },
+);
+
+/** The longest a ticket may live, in seconds. */
+export const MAX_TOKEN_SECONDS = 300;
+const TOKEN_VERSION = "v1";
+
+const toBase64Url = (bytes: Uint8Array): string =>
+  btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+
+function fromBase64Url(text: string): Uint8Array | undefined {
+  if (!/^[A-Za-z0-9_-]*$/.test(text) || text.length % 4 === 1) return undefined;
+  const binary = atob(text.replaceAll("-", "+").replaceAll("_", "/"));
+  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+}
+
+const hmacKey = (secret: Uint8Array, usage: "sign" | "verify") =>
+  crypto.subtle.importKey("raw", secret as BufferSource, { name: "HMAC", hash: "SHA-256" }, false, [
+    usage,
+  ]);
+
+/**
+ * A ticket: `v1.<base64url claims>.<base64url HMAC-SHA-256(secret, "v1.<claims>")>`.
+ * One algorithm, no `alg` field: there is nothing for a forger to choose. A
+ * site's backend mints it after its own login; the page sends it in the
+ * hello, never in a URL.
+ */
+export async function signRemoteToken(
+  secret: Uint8Array,
+  options: { ttlSeconds: number; audience: string; subject?: string; now?: number },
+): Promise<string> {
+  if (!(options.ttlSeconds > 0 && options.ttlSeconds <= MAX_TOKEN_SECONDS))
+    throw new RangeError(`a ticket lives at most ${MAX_TOKEN_SECONDS} s`);
+  if (secret.byteLength < 16) throw new RangeError("the secret is shorter than 16 bytes");
+  const payload: TokenClaims = {
+    exp: Math.floor((options.now ?? Date.now()) / 1000) + Math.ceil(options.ttlSeconds),
+    aud: options.audience,
+    ...(options.subject === undefined ? {} : { sub: options.subject }),
+  };
+  const body = `${TOKEN_VERSION}.${toBase64Url(encoder.encode(JSON.stringify(payload)))}`;
+  const mac = await crypto.subtle.sign("HMAC", await hmacKey(secret, "sign"), encoder.encode(body));
+  return `${body}.${toBase64Url(new Uint8Array(mac))}`;
+}
+
+export type TokenResult =
+  | { ok: true; claims: TokenClaims }
+  | { ok: false; reason: "malformed" | "signature" | "expired" | "audience" };
+
+/**
+ * Checks a ticket. The MAC is compared by Web Crypto's `verify`, which is
+ * constant-time; only then is the payload read. A ticket that lives longer
+ * than `MAX_TOKEN_SECONDS` from now is refused too.
+ */
+export async function verifyRemoteToken(
+  secret: Uint8Array,
+  token: string,
+  options: { audience: string; now?: number },
+): Promise<TokenResult> {
+  const parts = token.split(".");
+  if (parts.length !== 3 || parts[0] !== TOKEN_VERSION) return { ok: false, reason: "malformed" };
+  const [version, payload, mac] = parts as [string, string, string];
+  const macBytes = fromBase64Url(mac);
+  const payloadBytes = fromBase64Url(payload);
+  if (!macBytes || !payloadBytes) return { ok: false, reason: "malformed" };
+  const valid = await crypto.subtle.verify(
+    "HMAC",
+    await hmacKey(secret, "verify"),
+    macBytes as BufferSource,
+    encoder.encode(`${version}.${payload}`),
+  );
+  if (!valid) return { ok: false, reason: "signature" };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(payloadBytes));
+  } catch {
+    return { ok: false, reason: "malformed" };
+  }
+  const result = validate(claims, parsed);
+  if (!result.ok) return { ok: false, reason: "malformed" };
+  const now = Math.floor((options.now ?? Date.now()) / 1000);
+  if (result.value.exp <= now || result.value.exp > now + MAX_TOKEN_SECONDS)
+    return { ok: false, reason: "expired" };
+  if (result.value.aud !== options.audience) return { ok: false, reason: "audience" };
+  return { ok: true, claims: result.value };
+}
+
+/** Whether `code` is one the remote sends to end a worker for a reason of the fixed list. */
+export const isRemoteCloseCode = (code: number): boolean => Object.hasOwn(CLOSE_WORDS, code);

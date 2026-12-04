@@ -172,15 +172,41 @@ export type Variant = Infer<typeof variant>;
 
 export const SERVES = ["lsp", "outputs"] as const;
 
-export const workerDecl = object({
-  id: identifier,
-  /** Which methods the router sends to this worker (D4). */
-  serves: array(oneOf(SERVES)),
-  /** Tried in order; the first whose probes pass is used (D8). */
-  variants: refine(array(variant, { maxItems: 8 }), (vs) =>
-    vs.length > 0 ? undefined : "a worker needs at least one variant",
-  ),
+/**
+ * A worker that also runs on a remote the site operates (docs/plan.md D71):
+ * `build` is the sha256 (hex) of the worker's own entry in `remote.json`, the
+ * file the remote holds for the package (docs/protocol.md §3.2). A package
+ * without `remote` runs on a remote only if the site gives it a mode; its
+ * browser variant then runs under Node, in the kit's world.
+ */
+export const remoteDecl = object({
+  build: string({ pattern: /^[0-9a-f]{64}$/ }),
+  /**
+   * The patience, in ms, for a cold start of the engine behind this worker
+   * (what a host's `languageTimeoutMs` allows it to initialise; a prover's
+   * libraries). The queue's wait is before the start and never counts.
+   */
+  startMs: optional(number({ integer: true, minimum: 1000 })),
 });
+export type RemoteDecl = Infer<typeof remoteDecl>;
+
+export const workerDecl = refine(
+  object({
+    id: identifier,
+    /** Which methods the router sends to this worker (D4). */
+    serves: array(oneOf(SERVES)),
+    /**
+     * Tried in order; the first whose probes pass is used (D8). Empty only
+     * with `remote`: a worker that runs nowhere but on a remote.
+     */
+    variants: array(variant, { maxItems: 8 }),
+    remote: optional(remoteDecl),
+  }),
+  (w) =>
+    w.variants.length > 0 || w.remote
+      ? undefined
+      : "a worker needs at least one variant or a remote",
+);
 export type WorkerDecl = Infer<typeof workerDecl>;
 
 const bracketPair = tuple([string({ maxLength: 8 }), string({ maxLength: 8 })]);

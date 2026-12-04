@@ -17,6 +17,7 @@ import {
   produceResult,
   serverCapability,
 } from "./outputs.ts";
+import { beforeSchema, helloSchema, infoSchema, remoteSpecSchema } from "./remote.ts";
 import { document, type JsonSchema, object } from "./schema.ts";
 
 const BASE = "https://playgrounds.invalid/schemas/";
@@ -34,6 +35,15 @@ export function jsonSchemas(): Record<string, JsonSchema> {
     "items.v1.json": document(`${BASE}items.v1.json`, itemsParams, DEFS),
     "progress.v1.json": document(`${BASE}progress.v1.json`, progressParams, DEFS),
     "action.v1.json": document(`${BASE}action.v1.json`, actionParams, DEFS),
+    "remote.v1.json": document(
+      `${BASE}remote.v1.json`,
+      object({
+        hello: helloSchema,
+        before: beforeSchema,
+        info: infoSchema,
+        spec: remoteSpecSchema,
+      }),
+    ),
     "capabilities.v1.json": document(
       `${BASE}capabilities.v1.json`,
       object({ client: clientCapability, server: serverCapability }),

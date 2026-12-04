@@ -292,6 +292,22 @@
               ]
             },
             "maxItems": 8
+          },
+          "remote": {
+            "type": "object",
+            "properties": {
+              "build": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "startMs": {
+                "type": "integer",
+                "minimum": 1000
+              }
+            },
+            "required": [
+              "build"
+            ]
           }
         },
         "required": [

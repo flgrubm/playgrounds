@@ -41,6 +41,14 @@ describe("manifest", () => {
     expect(check(m)).toBe("ok");
   });
 
+  it("accepts a worker's remote, with variants or without (D71)", () => {
+    const m = toyManifest() as Loose;
+    m.workers[0].remote = { build: "a".repeat(64), startMs: 120_000 };
+    expect(check(m)).toBe("ok");
+    m.workers[0].variants = [];
+    expect(check(m)).toBe("ok");
+  });
+
   it("accepts a renamed package: another id, the language's id kept", () => {
     expect(check({ ...toyManifest(), id: "toy-two", languageId: "toy" })).toBe("ok");
   });
@@ -182,7 +190,21 @@ describe("manifest", () => {
       (m: Loose) => (m.workers[0].variants[0].policy = "none"),
       "policy",
     ],
-    ["no variants", (m: Loose) => (m.workers[0].variants = []), "at least one variant"],
+    [
+      "no variants and no remote",
+      (m: Loose) => (m.workers[0].variants = []),
+      "at least one variant",
+    ],
+    [
+      "a remote build that is not a hash",
+      (m: Loose) => (m.workers[0].remote = { build: "abc" }),
+      "remote.build",
+    ],
+    [
+      "a remote start under a second",
+      (m: Loose) => (m.workers[0].remote = { build: "a".repeat(64), startMs: 999 }),
+      "startMs",
+    ],
     ["no workers", (m: Loose) => (m.workers = []), "at least one worker"],
     ["two lsp workers", (m: Loose) => m.workers.push({ ...m.workers[0], id: "b" }), "at most one"],
     ["outputs nobody serves", (m: Loose) => (m.workers[0].serves = ["lsp"]), "no worker serves"],
