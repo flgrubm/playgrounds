@@ -1,126 +1,158 @@
 /**
- * One output of a playground, on its own (docs/plan.md D40): its status and
- * items, and with `controls` its title and a Run button. `<Playground>`'s tab
+ * One output of a playground, on its own (docs/plan.md D40, D69): its status
+ * and items, and with `controls` its title and buttons. `<Playground>`'s tab
  * view shows the selected output with it; a site places any output anywhere
  * with it, or with `<code-playground-output>`.
  *
- * Shown, an output that runs on change or on demand is produced once the
- * engine runs and it is empty; Run produces the others. The engine runs only
- * after the reader's action (D5).
+ * Showing an output makes it live (`follow`): per the table of what runs
+ * when, a `change` or `demand` output is produced once the engine is ready
+ * and it is empty or stale. A `run` output shows "Press Run" until Run
+ * fills it. Stale items stay, marked, until replaced. While it runs a
+ * status line names the step, and after 5 s the time passed.
  */
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, For, Show } from "solid-js";
-import type { Registry } from "../core/registry.ts";
-import type { Playground } from "./create-playground.ts";
-import { ItemView, type Linker } from "./items.tsx";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import type { OutputSnapshot } from "../protocol/index.ts";
+import type { Playground } from "../core/playground.ts";
+import { ItemView } from "./items.tsx";
+import { linkerFor } from "./linker.ts";
+import { useLanguage } from "./language.ts";
+import { failureText, runningStatus } from "./status.ts";
 
 export interface PlaygroundOutputProps {
   playground: Playground;
   /** The output's id, as the package's manifest declares it. */
   output: string;
-  /** Where custom kinds' renderers come from: the playground's registry. */
-  registry: Registry;
-  /** Show the output's title, and a Run button if Run or demand produces it. */
+  /** Show the output's title and its buttons (Run, Stop, Refresh). */
   controls?: boolean;
+  /** `none`: no border, radius or background. */
+  chrome?: "full" | "none";
   class?: string;
   /** `tabpanel` inside the tab view. */
   role?: JSX.HTMLAttributes<HTMLDivElement>["role"];
   /** The tab view's wiring: the pane's id, and the id of the tab that names it. */
   id?: string;
   labelledBy?: string;
+  /** Whether showing it makes it live (default true). */
+  follow?: boolean;
 }
-
-const STATUS_WORDS: Record<string, string> = {
-  running: "Running…",
-  timeout: "Stopped: it ran too long. The engine was restarted.",
-  failed: "Could not run.",
-};
 
 export function PlaygroundOutput(props: PlaygroundOutputProps) {
   const pg = () => props.playground;
-  const decl = () => pg().outputs().find((o) => o.id === props.output);
-  const status = () => pg().status(props.output);
-  /** Outputs link to the editor's document (D39). */
-  const linker: Linker = {
-    show: (ranges, scroll) => pg().link(ranges, scroll),
-    hovered: () => pg().hovered(),
-    lineOffset: () => pg().lineOffset(),
-    linked: () => pg().linked(),
-    marked: () => pg().marked(),
-  };
+  const decl = () => pg().outputs.find((o) => o.id === props.output);
+  const snapshot = (): OutputSnapshot => pg().output(props.output);
+  const status = () => snapshot().status;
+  const stale = () => pg().state.stale.includes(props.output);
+  const live = createMemo(() => pg().isLive(props.output));
+  // A memo: the tracked playground notifies at every change, and the same registry read again must not redraw the items.
+  const registry = createMemo(() => pg().registry);
+  const language = useLanguage(pg);
+  const linker = createMemo(() => linkerFor(pg(), () => snapshot().firstLine));
 
-  /** The trigger to produce this output by now, if it is shown empty and the engine runs. */
-  const due = createMemo(() => {
-    const o = decl();
-    if (!o || o.triggers.includes("run") || pg().state().kind !== "ready") return undefined;
-    if (pg().items(props.output).length > 0 || status() !== "idle") return undefined;
-    return o.triggers.includes("change") ? "change" : "demand";
-  });
+  // A view that shows the output keeps it current (`live="shown"`).
   createEffect(
-    () => ({ trigger: due(), playground: pg(), output: props.output }),
-    ({ trigger, playground, output }) => {
-      if (trigger) void playground.run(output, trigger);
+    () => ({ pg: pg(), output: props.output, follow: props.follow !== false }),
+    ({ pg, output, follow }) => {
+      if (!follow) return undefined;
+      return pg.follow(output);
     },
   );
 
-  const runnable = () => {
-    const triggers = decl()?.triggers ?? [];
-    return triggers.includes("run") || triggers.includes("demand");
-  };
+  // The time passed, while it runs.
+  const [now, setNow] = createSignal(Date.now());
+  createEffect(
+    () => status() === "running",
+    (running) => {
+      if (!running) return undefined;
+      const timer = setInterval(() => setNow(Date.now()), 1000);
+      return () => clearInterval(timer);
+    },
+  );
+
+  const triggers = () => decl()?.triggers ?? [];
+  const runnable = () => triggers().includes("run") || triggers().includes("demand");
+  const refreshable = () => triggers().includes("demand") && !triggers().includes("run");
+  const loading = () => ["loading", "starting"].includes(pg().state.engine);
+  const empty = () => snapshot().items.length === 0 && status() !== "running";
+  const message = () => failureText(snapshot());
 
   return (
     <div
-      class={["pg-output", props.class]}
+      class={["pg-output", { "pg-stale": stale(), "pg-bare": props.chrome === "none" }, props.class]}
       part="output"
+      data-output={props.output}
+      data-status={status()}
       id={props.id}
       role={props.role}
       {...(props.labelledBy ? { "aria-labelledby": props.labelledBy } : {})}
       aria-live="polite"
-      data-output={props.output}
-      data-status={status()}
     >
       <Show when={props.controls && decl()}>
         <div class="pg-pane-toolbar" part="toolbar">
           <span class="pg-pane-title" part="title">
             {decl()?.title}
           </span>
-          <Show when={runnable()}>
+          <Show when={runnable() && !refreshable()}>
             <button
               type="button"
               class="pg-run"
               part="run"
-              disabled={status() === "running" || pg().state().kind === "loading"}
-              onClick={() => void pg().run(props.output)}
+              disabled={status() === "running" || loading()}
+              onClick={() => void pg().run(props.output, { by: "reader" }).catch(() => {})}
             >
-              {pg().state().kind === "loading" ? "Loading…" : "Run"}
+              {loading() ? "Loading…" : "Run"}
+            </button>
+          </Show>
+          <Show when={refreshable()}>
+            <button
+              type="button"
+              class="pg-run"
+              part="refresh"
+              disabled={status() === "running" || loading()}
+              onClick={() => void pg().run(props.output, { by: "reader" }).catch(() => {})}
+            >
+              Refresh
+            </button>
+          </Show>
+          <Show when={status() === "running"}>
+            <button type="button" class="pg-stop" part="stop" onClick={() => pg().cancel(props.output)}>
+              Stop
             </button>
           </Show>
         </div>
       </Show>
-      <Show when={STATUS_WORDS[status()]}>
-        <p class={["pg-status", `pg-status-${status()}`]} part="status">
-          {STATUS_WORDS[status()]}
-          <Show when={pg().message(props.output)}>
-            {" "}
-            <span class="pg-message">{pg().message(props.output)}</span>
-          </Show>
+      <Show when={status() === "running"}>
+        <p class="pg-status pg-status-running" part="status">
+          {runningStatus(pg(), props.output, now())}
         </p>
       </Show>
-      <For each={pg().items(props.output)}>
-        {(item) => (
-          <ItemView
-            item={item}
-            registry={props.registry}
-            language={pg().language()}
-            linker={linker}
-            {...(pg().inert(item)
-              ? {}
-              : {
-                  onAction: (action: string, args?: unknown) =>
-                    void pg().act(props.output, item, action, args),
-                })}
-          />
-        )}
+      <Show when={message()}>
+        <p class={["pg-status", `pg-status-${status()}`]} part="status">
+          {message()}
+        </p>
+      </Show>
+      <Show when={empty() && status() === "idle" && triggers().includes("run") && !triggers().includes("change")}>
+        <p class="pg-placeholder" part="placeholder">
+          Press Run.
+        </p>
+      </Show>
+      <For each={snapshot().items}>
+        {(item) => {
+          // One function per item: a new one at every read would redraw it.
+          const act = (action: string, args?: unknown) =>
+            void pg()
+              .act(props.output, item.id ?? "", action, args)
+              .catch(() => {});
+          return (
+            <ItemView
+              item={item}
+              registry={registry()}
+              language={language()}
+              linker={linker()}
+              {...(!live() || !item.id ? {} : { onAction: act })}
+            />
+          );
+        }}
       </For>
     </div>
   );

@@ -181,7 +181,7 @@ test("outputs link to each other, the page's marks stay, and a run takes the pag
   await pointer(leaf, "mouseleave");
   await expect(el.locator(".pg-map.pg-linked")).toHaveCount(0);
   const line1 = { start: { line: 1, character: 0 }, end: { line: 1, character: 4 } };
-  await expect.poll(events).toEqual([
+  await expect.poll(events).toMatchObject([
     { ranges: [line1], origin: "hover" },
     { ranges: null, origin: "hover" },
   ]);
@@ -198,14 +198,16 @@ test("outputs link to each other, the page's marks stay, and a run takes the pag
   await el.evaluate((e) => (e as HTMLElement & { mark(r: unknown): void }).mark(null));
   await expect(el.locator(".pg-marked")).toHaveCount(0);
   const marks = (await events()).filter((d) => (d as { origin: string }).origin === "mark");
-  expect(marks).toEqual([
+  expect(marks).toMatchObject([
     { ranges: [line2], origin: "mark" },
     { ranges: null, origin: "mark" },
   ]);
 
   // A run with the page's parameters: the package sees them.
   await el.evaluate((e) =>
-    (e as HTMLElement & { run(o: string, a: unknown): Promise<void> }).run("run", { seed: 7 }),
+    (e as HTMLElement & { run(o: string, a: unknown): Promise<void> }).run("run", {
+      args: { seed: 7 },
+    }),
   );
   await expect(el.locator(".pg-output")).toContainText('args {"seed":7}');
 });

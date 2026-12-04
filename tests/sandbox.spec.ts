@@ -130,7 +130,7 @@ test("a frame refused by its headers fails at once, saying why", async ({ page }
   await page.goto(`${SITES["full headers"]}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   const { outcome, ms } = await page.evaluate(() => window.harness.frameAt("/element.html"));
-  expect(outcome).toMatch(/refused.*frame-ancestors 'self'/);
+  expect(outcome).toMatch(/X-Frame-Options: DENY.*frame-ancestors/);
   expect(ms).toBeLessThan(10_000);
 });
 

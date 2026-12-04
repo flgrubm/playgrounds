@@ -1,120 +1,172 @@
 /**
- * A playground: toolbar, editor and output tabs (docs/plan.md D10–D12).
+ * A playground: toolbar, editor and output tabs (docs/plan.md D10–D12, D69),
+ * a face of the `Playground` model.
  *
  * On the server it renders a static shell: the code as text, readable and
- * indexable. In the browser the editor replaces it on mount, highlighted at
- * once; nothing large downloads until the reader presses Run, whose label
- * says how much (D12). Classes are `pg-*`, themed by the page's custom
- * properties (`playground.css`); `class` adds the site's own.
+ * indexable. In the browser the code shows highlighted at once, and the editor
+ * replaces it when the playground is first visible, focused or typed into
+ * (or when the model needs it: `activate()`); nothing large downloads until
+ * the reader presses Run, whose label says how much (D12). Classes are
+ * `pg-*`, themed by the page's custom properties (`playground.css`); `class`
+ * adds the site's own, and `part` names the pieces for `::part()`.
  *
- * The props that make the playground (its language, code, files, registry,
- * storage, callbacks) are read once, when it is made: an editor keeps the
- * reader's text, and a new language is a new playground. `keymap`, `outputs`
- * and `class` follow their props.
+ * With `playground`, the component shows that model and does not own it. Without,
+ * it makes one from the other props, read once (the editor keeps the reader's
+ * text, and a new language is a new playground), and disposes it with its
+ * owner; `live`, `keymap`, `chrome`, `tabs`, `toolbar` and `class` follow
+ * their props.
  */
 import {
   createEffect,
+  createMemo,
   createSignal,
   createUniqueId,
   For,
+  onCleanup,
   onSettled,
   Show,
   untrack,
 } from "solid-js";
-import type { Editor, Keymap } from "../core/editor.ts";
-import { registry as defaultRegistry, type Registry } from "../core/registry.ts";
-import type { Storage } from "../core/storage.ts";
+import { isServer } from "@solidjs/web";
 import type { TextChange } from "../core/changes.ts";
-import type { ContextFile } from "../protocol/index.ts";
+import { escapeHtml } from "../core/highlight.ts";
+import type { EditorFeature, Keymap } from "../core/editor.ts";
 import {
-  createPlayground,
-  type ItemsEvent,
-  type Playground as PlaygroundState,
-} from "./create-playground.ts";
+  createPlayground as createModel,
+  type Diagnostic,
+  type Live,
+  type Playground as PlaygroundModel,
+  type PlaygroundOptions,
+  type PlaygroundState,
+  type StorageOption,
+} from "../core/playground.ts";
+import type { CodeRange, ItemsDetail } from "../protocol/index.ts";
+import { trackPlayground } from "./create-playground.ts";
 import { PlaygroundOutput } from "./PlaygroundOutput.tsx";
+import { formatBytes, playgroundStatus } from "./status.ts";
+
+export type ToolbarItem = "run" | "stop" | "reset" | "examples" | "keymap";
+
+/** An example the page offers in the toolbar's menu. */
+export interface ExampleEntry {
+  id: string;
+  label: string;
+  code: string;
+}
 
 export interface PlaygroundProps {
-  language: string;
-  code: string;
-  context?: ContextFile[];
-  registry?: Registry;
-  /** Where the playgrounds are served (default `/playgrounds/`); a string, for islands. */
+  /** A model to show (made by `createPlayground`, or the element's). Without it, one is made from the options. */
+  playground?: PlaygroundModel;
+  language?: string;
+  code?: string;
+  setup?: string;
+  prelude?: string;
+  tests?: string;
   base?: string;
-  /** Playgrounds share an engine only within a scope (D63); see `PlaygroundOptions`. */
   scope?: string;
-  class?: string;
-  label?: string;
+  live?: Live;
+  share?: string;
+  storage?: StorageOption;
+  storageKey?: string;
+  start?: "run" | "edit" | "focus";
   readOnly?: boolean;
   /** Key bindings: CodeMirror's (default) or Vim's; changing it switches them. */
   keymap?: Keymap;
-  /** Keeps the reader's edits (D16): see `PlaygroundOptions`. */
-  storage?: Storage;
-  storageKey?: string;
-  shareId?: string;
-  /** For a host with a shared document (D38): see `PlaygroundOptions`. */
-  authoritative?: boolean;
-  /** Code before the reader's (D49): see `PlaygroundOptions`. */
-  prelude?: string;
-  /**
-   * `none`: the editor alone, without the toolbar, tabs and outputs (D65), for
-   * a page that draws its own controls and outputs (`run()`, panes, events).
-   */
+  label?: string;
+  disable?: readonly EditorFeature[];
+  runTimeout?: number;
+  class?: string;
+  /** `none`: the editor alone, without the toolbar, tabs and outputs (D65). */
   chrome?: "full" | "none";
-  /** What starts the engine besides Run: `edit` or `focus` (D61); see `PlaygroundOptions`. */
-  start?: "run" | "edit" | "focus";
-  setup?: string;
-  onChange?: (changes: TextChange[], text: string) => void;
-  onItems?: (event: ItemsEvent) => void;
-  /** Receives the playground's state and methods, once, as it is made. */
-  onCreate?: (playground: PlaygroundState) => void;
-  /**
-   * The outputs its tabs show (D40): all (`"tabs"`, the default), none
-   * (`"none"`: the site shows them with `<PlaygroundOutput>`), or these ids.
-   */
-  outputs?: "tabs" | "none" | readonly string[];
+  /** The outputs the tabs show: all (default), none, or these ids (D40). */
+  tabs?: "all" | "none" | readonly string[];
+  /** The built-in controls, in order (default `run stop reset`). */
+  toolbar?: readonly ToolbarItem[];
+  /** The examples menu's entries (default: the package's own). */
+  examples?: readonly ExampleEntry[];
+  /** Called with the example chosen in the menu, instead of replacing the code. */
+  onExample?: (example: ExampleEntry) => void;
+  onChange?: (detail: { changes: TextChange[]; code: string; by: "reader" | "host" }) => void;
+  onItems?: (detail: ItemsDetail) => void;
+  onState?: (state: PlaygroundState) => void;
+  onDiagnostics?: (detail: { diagnostics: Diagnostic[] }) => void;
+  onLink?: (detail: { ranges: CodeRange[] | null; origin: "hover" | "mark" }) => void;
+  /** Receives the model once, as it is made. */
+  ref?: (playground: PlaygroundModel) => void;
 }
 
-/** Bytes as the reader reads them: "840 kB", "2.8 MB". */
-export function formatBytes(bytes: number): string {
-  if (bytes < 1000) return `${bytes} B`;
-  if (bytes < 1_000_000) return `${Math.round(bytes / 1000)} kB`;
-  return `${(bytes / 1_000_000).toFixed(bytes < 10_000_000 ? 1 : 0)} MB`;
+export { formatBytes };
+
+/** Code as highlighted text, before the editor is there. */
+function staticHtml(code: string, tokens: readonly { from: number; to: number; classes: string }[]) {
+  let html = "";
+  let at = 0;
+  for (const t of tokens) {
+    if (t.from < at) continue;
+    html += escapeHtml(code.slice(at, t.from));
+    html += `<span class="${escapeHtml(t.classes)}">${escapeHtml(code.slice(t.from, t.to))}</span>`;
+    at = t.to;
+  }
+  return html + escapeHtml(code.slice(at));
 }
 
 export function Playground(props: PlaygroundProps) {
-  // Read once, as the comment above says: the playground follows none of these.
-  const playground = untrack(() => {
-    const made = createPlayground({
-      language: props.language,
-      code: props.code,
-      ...(props.context ? { context: props.context } : {}),
-      ...(props.registry ? { registry: props.registry } : {}),
-      ...(props.base ? { base: props.base } : {}),
-      ...(props.scope ? { scope: props.scope } : {}),
-      ...(props.label ? { label: props.label } : {}),
-      ...(props.readOnly ? { readOnly: props.readOnly } : {}),
-      ...(props.storage ? { storage: props.storage } : {}),
-      ...(props.storageKey ? { storageKey: props.storageKey } : {}),
-      ...(props.shareId ? { shareId: props.shareId } : {}),
-      ...(props.authoritative ? { authoritative: true } : {}),
-      ...(props.prelude ? { prelude: props.prelude } : {}),
-      ...(props.setup ? { setup: props.setup } : {}),
-      ...(props.start ? { start: props.start } : {}),
-      ...(props.onChange ? { onChange: props.onChange } : {}),
-      ...(props.onItems ? { onItems: props.onItems } : {}),
-    });
-    props.onCreate?.(made);
-    return made;
-  });
+  const owned = !props.playground;
+  const model: PlaygroundModel = untrack(
+    () =>
+      props.playground ??
+      createModel({
+        language: props.language ?? "",
+        ...(props.code === undefined ? {} : { code: props.code }),
+        ...(props.setup ? { setup: props.setup } : {}),
+        ...(props.prelude ? { prelude: props.prelude } : {}),
+        ...(props.tests ? { tests: props.tests } : {}),
+        ...(props.base ? { base: props.base } : {}),
+        ...(props.scope ? { scope: props.scope } : {}),
+        ...(props.live ? { live: props.live } : {}),
+        ...(props.share ? { share: props.share } : {}),
+        ...(props.storage ? { storage: props.storage } : {}),
+        ...(props.storageKey ? { storageKey: props.storageKey } : {}),
+        ...(props.start ? { start: props.start } : {}),
+        ...(props.readOnly ? { readOnly: true } : {}),
+        ...(props.keymap ? { keymap: props.keymap } : {}),
+        ...(props.label ? { label: props.label } : {}),
+        ...(props.disable ? { disable: props.disable } : {}),
+        ...(props.runTimeout === undefined ? {} : { runTimeout: props.runTimeout }),
+      }),
+  );
+  if (owned && !isServer) onCleanup(() => model.dispose());
+  const pg = trackPlayground(model);
+  untrack(() => props.ref?.(model));
+
+  // Events become `on…` props.
+  const listen = <T,>(type: string, handler: () => ((detail: T) => void) | undefined) => {
+    const listener = (event: Event) => handler()?.((event as CustomEvent<T>).detail);
+    model.addEventListener(type, listener);
+    onCleanup(() => model.removeEventListener(type, listener));
+  };
+  listen("playground-change", () => props.onChange);
+  listen("playground-items", () => props.onItems);
+  listen("playground-state", () => props.onState);
+  listen("playground-diagnostics", () => props.onDiagnostics);
+  listen("playground-link", () => props.onLink);
+
+  createEffect(
+    () => props.live,
+    (live) => {
+      if (owned && live !== undefined) model.live = live;
+    },
+  );
+
   const [selected, setSelected] = createSignal<string | undefined>();
   const uid = createUniqueId();
   const tabId = (output: string) => `${uid}-tab-${output}`;
   const panelId = `${uid}-panel`;
   /** The outputs the tabs show. */
   const tabs = () => {
-    const all = playground.outputs();
-    const wanted = props.chrome === "none" ? "none" : (props.outputs ?? "tabs");
-    if (wanted === "tabs") return all;
+    const all = pg.outputs;
+    const wanted = props.chrome === "none" ? "none" : (props.tabs ?? "all");
+    if (wanted === "all") return all;
     if (wanted === "none") return [];
     return all.filter((o) => wanted.includes(o.id));
   };
@@ -123,26 +175,34 @@ export function Playground(props: PlaygroundProps) {
     return s !== undefined && tabs().some((o) => o.id === s) ? s : tabs()[0]?.id;
   };
   /** The outputs Run produces (D56). */
-  const runOutputs = () => playground.outputs().filter((o) => o.triggers.includes("run"));
+  const runOutputs = () => pg.outputs.filter((o) => o.triggers.includes("run"));
   /** Whether the package can run code; a check-only one just activates its server. */
   const runs = () => runOutputs().length > 0;
+  const loading = () => ["loading", "starting"].includes(pg.state.engine);
   const runLabel = () => {
-    const bytes = playground.download();
-    const name = playground.language()?.manifest.name ?? props.language;
-    if (playground.state().kind === "loading") return `Loading ${name}…`;
+    const name = pg.language?.name ?? props.language ?? "";
+    if (loading()) return `Loading ${name}…`;
     const verb = runs() ? "Run" : "Activate";
-    return bytes === undefined ? verb : `${verb} (${name}, ${formatBytes(bytes)})`;
+    return pg.state.engine === "idle" && pg.language
+      ? `${verb} (${name}, ${formatBytes(pg.language.download)})`
+      : verb;
   };
+  const toolbar = () => props.toolbar ?? (["run", "stop", "reset"] as const);
   /** Why the engine runs without its preferred build, if it does. */
-  const fallback = () => {
-    const state = playground.state();
-    return state.kind === "ready" ? state.fallback : undefined;
+  const fallback = () => pg.state.variant?.fallback;
+  const fallbackText = () => {
+    const f = fallback();
+    return f?.kind === "missing"
+      ? `This browser lacks ${f.probes.join(", ")}`
+      : f?.kind === "refused"
+        ? f.error.message
+        : undefined;
   };
   /** What a screen reader hears of the playground's state: loading, running, how a run ended (D61). */
   const said = () => {
-    const name = playground.language()?.manifest.name ?? props.language;
-    if (playground.state().kind === "loading") return `Loading ${name}…`;
-    const statuses = runOutputs().map((o) => playground.status(o.id));
+    const name = pg.language?.name ?? props.language ?? "";
+    if (loading()) return `Loading ${name}…`;
+    const statuses = runOutputs().map((o) => pg.output(o.id).status);
     if (statuses.includes("running")) return "Running…";
     if (statuses.includes("timeout")) return "Stopped: it ran too long.";
     if (statuses.includes("failed")) return "Could not run.";
@@ -150,72 +210,166 @@ export function Playground(props: PlaygroundProps) {
     if (statuses.includes("ok")) return "Finished.";
     return "";
   };
+  const running = () => pg.state.running.length > 0;
   /** A check-only package's button goes once its server runs. */
-  const showButton = () => runs() || playground.state().kind !== "ready";
+  const showRun = () => runs() || pg.state.server !== "ready";
   let host!: HTMLDivElement;
 
-  const [editor, setEditor] = createSignal<Editor>();
   onSettled(() => {
-    void playground.attach(host).then((e) => setEditor(() => e));
+    if (isServer) return;
+    void pg.attach(host, { defer: true });
+    const show = () => void pg.attach(host).catch(() => {});
+    // The editor loads when first seen, focused or typed into.
+    if ("IntersectionObserver" in globalThis) {
+      const seen = new IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          seen.disconnect();
+          show();
+        }
+      });
+      seen.observe(host);
+      onCleanup(() => seen.disconnect());
+    } else show();
+    const wake = () => {
+      show();
+    };
+    host.addEventListener("focusin", wake, { once: true });
+    host.addEventListener("pointerdown", wake, { once: true });
+    host.addEventListener("keydown", wake, { once: true });
+    onCleanup(() => {
+      if (owned) pg.detach();
+    });
     // A Run pressed before the island hydrated, kept on the island (packages/astro, D61).
     const island = host.closest("astro-island");
     if (island?.hasAttribute("data-pg-pressed")) {
       island.removeAttribute("data-pg-pressed");
-      void playground.runAll();
+      void pg.run(undefined, { by: "reader" }).catch(() => {});
     }
   });
   createEffect(
-    () => [editor(), props.keymap ?? "default"] as const,
-    ([e, keymap]) => void e?.setKeymap(keymap),
+    () => props.keymap ?? "default",
+    (keymap) => {
+      if (owned) model.setKeymap(keymap);
+    },
   );
 
-  const registryOf = () => props.registry ?? defaultRegistry(props.base, props.scope);
+  // The examples menu: the page's, else the package's.
+  const [packageExamples, setPackageExamples] = createSignal<readonly ExampleEntry[]>([]);
+  createEffect(
+    () => toolbar().includes("examples") && props.examples === undefined,
+    (wanted) => {
+      if (wanted)
+        void pg.examples().then(
+          (list) => setPackageExamples(list.map((e, i) => ({ id: `${i}`, label: e.name, code: e.code }))),
+          () => {},
+        );
+    },
+  );
+  const examples = () => props.examples ?? packageExamples();
+
+  const staticCode = createMemo(() => staticHtml(pg.code, pg.tokens()));
 
   return (
     <div
       class={["pg", { "pg-bare": props.chrome === "none" }, props.class]}
-      data-language={props.language}
+      data-language={props.language ?? pg.language?.id}
     >
       <span class="pg-sr" role="status">
         {said()}
       </span>
       <Show when={props.chrome !== "none"}>
-      <div class="pg-toolbar" part="toolbar">
-        <span class="pg-language">{playground.language()?.manifest.name ?? props.language}</span>
-        <Show when={showButton()}>
-          <button
-            type="button"
-            class="pg-run"
-            part="run"
-            disabled={
-              runOutputs().some((o) => playground.status(o.id) === "running") ||
-              playground.state().kind === "loading"
-            }
-            onClick={() => {
-              // A press kept on the island (see onSettled) is this one.
-              host.closest("astro-island")?.removeAttribute("data-pg-pressed");
-              // Show a tab Run fills: the selected one if Run produces it, else the first.
-              const first = runOutputs()[0]?.id;
-              if (first !== undefined && !runOutputs().some((o) => o.id === current()))
-                setSelected(first);
-              void playground.runAll();
-            }}
-          >
-            {runLabel()}
-          </button>
-        </Show>
-        <button type="button" class="pg-reset" part="reset" onClick={() => void playground.reset()}>
-          Reset
-        </button>
-        <Show when={fallback()}>
-          <span class="pg-note" title={fallback()}>
-            JavaScript fallback
+        <div class="pg-toolbar" part="toolbar">
+          <span class="pg-language" part="language">
+            {pg.language?.name ?? props.language}
           </span>
+          <For each={toolbar()}>
+            {(item) => (
+              <>
+                <Show when={item === "run" && showRun()}>
+                  <button
+                    type="button"
+                    class="pg-run"
+                    part="run"
+                    disabled={running() || loading()}
+                    onClick={() => {
+                      // A press kept on the island (see onSettled) is this one.
+                      host.closest("astro-island")?.removeAttribute("data-pg-pressed");
+                      // Show a tab Run fills: the selected one if Run produces it, else the first.
+                      const first = runOutputs()[0]?.id;
+                      if (first !== undefined && !runOutputs().some((o) => o.id === current()))
+                        setSelected(first);
+                      void pg.run(undefined, { by: "reader" }).catch(() => {});
+                    }}
+                  >
+                    {runLabel()}
+                  </button>
+                </Show>
+                <Show when={item === "stop" && running()}>
+                  <button type="button" class="pg-stop" part="stop" onClick={() => pg.cancel()}>
+                    Stop
+                  </button>
+                </Show>
+                <Show when={item === "reset"}>
+                  <button
+                    type="button"
+                    class="pg-reset"
+                    part="reset"
+                    onClick={() => void pg.reset().catch(() => {})}
+                  >
+                    Reset
+                  </button>
+                </Show>
+                <Show when={item === "examples" && examples().length > 0}>
+                  <select
+                    class="pg-examples"
+                    part="examples"
+                    aria-label="Examples"
+                    onChange={(event) => {
+                      const chosen = examples().find((e) => e.id === event.currentTarget.value);
+                      if (chosen && props.onExample) props.onExample(chosen);
+                      else if (chosen)
+                        pg.applyChanges([{ from: 0, to: pg.code.length, insert: chosen.code }], {
+                          as: "reader",
+                        });
+                      event.currentTarget.value = "";
+                    }}
+                  >
+                    <option value="">Examples</option>
+                    <For each={examples()}>{(e) => <option value={e.id}>{e.label}</option>}</For>
+                  </select>
+                </Show>
+                <Show when={item === "keymap"}>
+                  <label class="pg-keymap" part="keymap">
+                    <input
+                      type="checkbox"
+                      checked={props.keymap === "vim"}
+                      onChange={(event) =>
+                        model.setKeymap(event.currentTarget.checked ? "vim" : "default")
+                      }
+                    />{" "}
+                    Vim keys
+                  </label>
+                </Show>
+              </>
+            )}
+          </For>
+          <slot name="toolbar" />
+          <Show when={fallbackText()}>
+            <span class="pg-note" part="note" title={fallbackText()}>
+              JavaScript fallback
+            </span>
+          </Show>
+        </div>
+        <Show when={playgroundStatus(pg)}>
+          <p class="pg-status" part="status">
+            {playgroundStatus(pg)}
+          </p>
         </Show>
-      </div>
       </Show>
       <div class="pg-editor" part="editor" ref={host}>
-        <pre class="pg-static">{props.code}</pre>
+        <Show when={pg.state.editor === "none"}>
+          <pre class="pg-static" innerHTML={staticCode()} />
+        </Show>
       </div>
       <Show when={tabs().length > 0}>
         <div class="pg-tabs" role="tablist" part="tabs">
@@ -241,9 +395,8 @@ export function Playground(props: PlaygroundProps) {
         <Show when={current()} keyed>
           {(id) => (
             <PlaygroundOutput
-              playground={playground}
+              playground={pg}
               output={id}
-              registry={registryOf()}
               role="tabpanel"
               id={panelId}
               labelledBy={tabId(id)}
@@ -271,5 +424,6 @@ export function Playground(props: PlaygroundProps) {
       ?.querySelector<HTMLElement>(`[id="${tabId(to)}"]`)
       ?.focus();
   }
-
 }
+
+export type { PlaygroundOptions };

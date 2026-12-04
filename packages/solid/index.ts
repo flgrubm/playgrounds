@@ -1,17 +1,46 @@
 /**
- * The Solid front end (docs/plan.md D10): shipped as source, with `solid-js`
- * a peer dependency, so a Solid site uses its own Solid. Import
+ * The Solid front end (docs/plan.md D10, D69): shipped as source, with
+ * `solid-js` a peer dependency, so a Solid site uses its own Solid. The model
+ * is `playgrounds/core`'s, tracked: `createPlayground()` returns it. Import
  * `playground.css` once, or write your own on the same classes.
  */
 export {
-  type ItemsEvent,
-  type Origin,
-  type Playground as PlaygroundState,
-  type PlaygroundOptions,
   createPlayground,
+  trackPlayground,
+  untracked,
 } from "./create-playground.ts";
+export type {
+  Diagnostic,
+  Hover,
+  InlayHint,
+  LanguageInfo,
+  Live,
+  Playground as PlaygroundModel,
+  PlaygroundEventMap,
+  PlaygroundOptions,
+  PlaygroundState,
+  RunOptions,
+  StorageOption,
+} from "../core/playground.ts";
 export * from "./items.tsx";
-export { formatBytes, Playground, type PlaygroundProps } from "./Playground.tsx";
+export { linkerFor } from "./linker.ts";
+export { PlaygroundItems, type PlaygroundItemsProps } from "./PlaygroundItems.tsx";
+export {
+  type ExampleEntry,
+  Playground,
+  type PlaygroundProps,
+  type ToolbarItem,
+} from "./Playground.tsx";
 export { PlaygroundOutput, type PlaygroundOutputProps } from "./PlaygroundOutput.tsx";
-export { Registry, registry } from "../core/registry.ts";
+export { failureText, formatBytes, formatSeconds, playgroundStatus } from "./status.ts";
+export { Registry, registry, configure } from "../core/registry.ts";
 export type { TextChange } from "../core/changes.ts";
+export { PlaygroundError } from "../protocol/index.ts";
+export type {
+  CodeRange,
+  ItemsDetail,
+  OutputSnapshot,
+  RangeInput,
+  RunInfo,
+  RunResult,
+} from "../protocol/index.ts";

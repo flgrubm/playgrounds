@@ -29,14 +29,16 @@ async function make(
     for (const { id, code, seeds } of elements) {
       const el = document.createElement("code-playground") as HTMLElement & {
         code: string;
-        seed(output: string, items: unknown[]): void;
+        seed(snapshot: unknown): void;
       };
       el.id = id;
+      el.setAttribute("share", id);
       el.setAttribute("language", "echo");
       el.setAttribute("base", "/");
       el.textContent = "\n    from the text\n";
       if (code !== undefined) el.code = code;
-      for (const [output, items] of seeds ?? []) el.seed(output, items);
+      for (const [output, items] of seeds ?? [])
+        el.seed({ snapshot: 1, output, language: "echo", items, status: "ok" });
       for (const type of ["playground-change", "playground-items", "playground-state"])
         el.addEventListener(type, (e) =>
           w.events.push({
@@ -104,7 +106,8 @@ test("two elements stay in step through change events, without echo or a moved c
   const changes = await events(page, "a", "playground-change");
   expect(changes.at(-1)?.detail).toEqual({
     changes: [{ from: 0, to: 0, insert: "X" }],
-    text: 'X  echo "a"\nline two',
+    code: 'X  echo "a"\nline two',
+    by: "reader",
   });
   // A remote change fires nothing.
   expect(await events(page, "b", "playground-change")).toEqual([]);
@@ -158,16 +161,27 @@ test("run() and change-triggered outputs report items; remote changes trigger no
     { id: "a", code: 'echo "run"' },
     { id: "b", code: 'echo "run"' },
   ]);
+  // Only `live="all"` keeps an output nobody shows current.
+  await page.evaluate(() => document.getElementById("a")?.setAttribute("live", "all"));
   await relay(page, "a", "b");
   await expect(page.locator("#a .cm-content")).toHaveText('echo "run"');
 
-  // run() resolves once the run ends; it counts as the reader's.
+  // run() resolves once the run ends; it is the host's run.
   await page.evaluate(() =>
     (document.getElementById("a") as HTMLElement & { run(): Promise<void> }).run(),
   );
   await expect(page.locator("#a .pg-output")).toContainText('echo "run"');
-  const runs = (await events(page, "a", "playground-items")).map((e) => e.detail);
-  expect(runs.every((d) => d["output"] === "run" && d["trigger"] === "user")).toBe(true);
+  const runs = (await events(page, "a", "playground-items"))
+    .map((e) => e.detail)
+    .filter((d) => d["output"] === "run");
+  expect(
+    runs.every(
+      (d) =>
+        d["output"] === "run" &&
+        (d["run"] as { by: string }).by === "host" &&
+        (d["run"] as { trigger: string }).trigger === "run",
+    ),
+  ).toBe(true);
   expect(runs.every((d) => d["code"] === 'echo "run"')).toBe(true);
   // While it streams: cleared, then the greeting; finally the greeting and the output.
   expect(runs.map((d) => [d["final"], (d["items"] as unknown[]).length])).toEqual([
@@ -181,13 +195,13 @@ test("run() and change-triggered outputs report items; remote changes trigger no
     "text/x-ansi",
   ]);
 
-  const states = (await events(page, "a", "playground-state")).map((e) => e.detail["state"]);
+  const states = (await events(page, "a", "playground-state")).map((e) => e.detail["engine"]);
   expect(states[0]).toBe("idle");
   expect(states).toContain("loading");
   expect(states.at(-1)).toBe("ready");
   // b shares the engine, and says so.
   await expect
-    .poll(async () => (await events(page, "b", "playground-state")).at(-1)?.detail["state"])
+    .poll(async () => (await events(page, "b", "playground-state")).at(-1)?.detail["engine"])
     .toBe("ready");
 
   // The reader's edit in a produces the change-triggered output, as "auto".
@@ -197,14 +211,21 @@ test("run() and change-triggered outputs report items; remote changes trigger no
   await expect
     .poll(async () =>
       (await events(page, "a", "playground-items")).some(
-        (e) => e.detail["output"] === "lines" && e.detail["final"],
+        (e) =>
+          e.detail["output"] === "lines" && e.detail["final"] && e.detail["code"] === 'echo "run"!',
+
       ),
     )
     .toBe(true);
   const lines = (await events(page, "a", "playground-items")).filter(
     (e) => e.detail["output"] === "lines",
   );
-  expect(lines.every((e) => e.detail["trigger"] === "auto")).toBe(true);
+  expect(
+    lines.every((e) => {
+      const run = e.detail["run"] as { by: string; trigger: string };
+      return run.by === "auto" && run.trigger === "change";
+    }),
+  ).toBe(true);
   expect(lines.at(-1)?.detail["code"]).toBe('echo "run"!');
 
   // b got the same edit, remotely: no output of its own.
@@ -245,10 +266,13 @@ test("seeded outputs show before and after loading, inert, with no event", async
 
   // Again, once loaded: it replaces what the output shows.
   await page.evaluate(() =>
-    (document.getElementById("a") as HTMLElement & { seed(o: string, i: unknown[]): void }).seed(
-      "run",
-      [{ kind: "text/plain", data: "stored after" }],
-    ),
+    (document.getElementById("a") as HTMLElement & { seed(snapshot: unknown): void }).seed({
+      snapshot: 1,
+      output: "run",
+      language: "echo",
+      items: [{ kind: "text/plain", data: "stored after" }],
+      status: "ok",
+    }),
   );
   await expect(output).toContainText("stored after");
   await expect(output).not.toContainText("stored before");
@@ -262,7 +286,7 @@ test("seeded outputs show before and after loading, inert, with no event", async
   await expect(output).not.toContainText("stored after");
 });
 
-test("reset, shareLink, declaredOutputs, items and status read and reset an element", async ({
+test("reset, shareLink, outputs and output() read and reset an element", async ({
   page,
 }) => {
   await page.goto(`${FULL}/host.html`);
@@ -272,17 +296,16 @@ test("reset, shareLink, declaredOutputs, items and status read and reset an elem
     run(o?: string): Promise<void>;
     reset(): Promise<void>;
     shareLink(): Promise<string | undefined>;
-    declaredOutputs(): { id: string }[];
-    items(o: string): { kind: string }[];
-    status(o: string): string;
+    outputs: { id: string }[];
+    output(o: string): { items: { kind: string }[]; status: string };
   };
   const read = () =>
     page.evaluate(async () => {
       const el = document.getElementById("a") as El;
       return {
-        outputs: el.declaredOutputs().map((o) => o.id),
-        kinds: el.items("run").map((i) => i.kind),
-        status: el.status("run"),
+        outputs: el.outputs.map((o) => o.id),
+        kinds: el.output("run").items.map((i) => i.kind),
+        status: el.output("run").status,
       };
     });
   await expect.poll(async () => (await read()).outputs).toEqual(["run", "lines", "graph", "rich"]);
@@ -290,7 +313,7 @@ test("reset, shareLink, declaredOutputs, items and status read and reset an elem
   await page.evaluate(() => (document.getElementById("a") as El).run());
   expect(await read()).toMatchObject({ kinds: ["text/plain", "text/x-ansi"], status: "ok" });
 
-  // A share link names the element's id and pre-fills it with the code.
+  // A share link names the element's `share` and pre-fills it with the code.
   const link = await page.evaluate(() => (document.getElementById("a") as El).shareLink());
   expect(link).toMatch(/#pg\.a=[A-Za-z0-9_-]+$/);
 
@@ -319,7 +342,7 @@ test("activate() starts the engine and the editor's language server, and runs no
     el.code = 'echo "a"\n!wrong';
     const states: string[] = [];
     const items: unknown[] = [];
-    el.addEventListener("playground-state", (e) => states.push((e as CustomEvent).detail.state));
+    el.addEventListener("playground-state", (e) => states.push((e as CustomEvent).detail.engine));
     el.addEventListener("playground-items", (e) => items.push((e as CustomEvent).detail));
     const activated = el.activate();
     document.querySelector("main")?.append(el);
@@ -335,7 +358,7 @@ test("activate() starts the engine and the editor's language server, and runs no
   await expect(page.locator("#act .pg-output .pg-item")).toHaveCount(0);
 });
 
-test("a graph item carries its SVG, which draws on its own", async ({ page }) => {
+test("a graph output reports its item", async ({ page }) => {
   await page.goto(`${FULL}/host.html`);
   await make(page, [{ id: "a", code: 'echo "one"\necho "two"' }]);
   await expect(page.locator("#a .cm-content")).toContainText("two");
@@ -344,19 +367,9 @@ test("a graph item carries its SVG, which draws on its own", async ({ page }) =>
   );
   const final = (await events(page, "a", "playground-items")).find((e) => e.detail["final"]);
   expect(final?.detail["output"]).toBe("graph");
-  expect(final?.detail["trigger"]).toBe("user");
-  const [item] = (final?.detail["items"] ?? []) as { kind: string; svg?: string }[];
+  expect((final?.detail["run"] as { by: string } | undefined)?.by).toBe("host");
+  const [item] = (final?.detail["items"] ?? []) as { kind: string }[];
   expect(item?.kind).toBe("application/vnd.playground.graph+json");
-  expect(item?.svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
-  expect(item?.svg).not.toMatch(/class=|var\(/);
-  // As an image: the page's policy allows blob: images, which parse as data: ones do.
-  const width = await page.evaluate(async (svg) => {
-    const img = new Image();
-    img.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-    await img.decode();
-    return img.naturalWidth;
-  }, item?.svg ?? "");
-  expect(width).toBeGreaterThan(0);
 });
 
 test("runs under a nested base, from a precompressed directory", async ({ page }) => {

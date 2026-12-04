@@ -633,7 +633,7 @@ export function ItemView(props: {
   // decides, whatever order the events of the item and its part come in.
   const [part, setPart] = createSignal<readonly Range[]>([]);
   const [inside, setInside] = createSignal(false);
-  const linker = (): Linker | undefined => {
+  const linker = createMemo((): Linker | undefined => {
     const outer = props.linker;
     if (!outer) return undefined;
     return {
@@ -646,7 +646,7 @@ export function ItemView(props: {
       ...(outer.linked ? { linked: () => outer.linked?.() ?? [] } : {}),
       ...(outer.marked ? { marked: () => outer.marked?.() ?? [] } : {}),
     };
-  };
+  });
   const shown = createMemo(
     (): readonly Range[] => {
       const source = i().source;
@@ -655,8 +655,8 @@ export function ItemView(props: {
     { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
   createEffect(
-    () => ({ ranges: shown(), linker: props.linker }),
-    ({ ranges, linker }) => linker?.show(ranges),
+    () => JSON.stringify(shown()),
+    (ranges) => props.linker?.show(JSON.parse(ranges) as Range[]),
     { defer: true },
   );
   const source = (on: boolean) => setInside(on);

@@ -154,7 +154,8 @@ test("items as Markdown, from the element's module", async ({ page }) => {
 });
 
 type Analysed = HTMLElement & {
-  diagnostics(): Promise<{ message: string; range: { start: { line: number } } }[]>;
+  diagnostics: { message: string; range: { start: { line: number } } }[];
+  activate(): Promise<void>;
   hover(p: { line: number; character: number }): Promise<{ text: string; html: string } | null>;
   inlayHints(): Promise<{ position: { line: number }; label: string }[]>;
 };
@@ -162,11 +163,15 @@ type Analysed = HTMLElement & {
 test("the language server answers through an element never shown", async ({ page }) => {
   const hidden = page.locator("#hidden");
   await expect(hidden).toBeHidden();
+  // The page asks for the server: a reader's action, so a call that starts it.
+  await page.evaluate(() => (document.getElementById("hidden") as Analysed).activate());
   const diagnostics = () =>
-    page.evaluate(async () => {
-      const el = document.getElementById("hidden") as Analysed;
-      return (await el.diagnostics()).map((d) => [d.range.start.line, d.message]);
-    });
+    page.evaluate(() =>
+      (document.getElementById("hidden") as Analysed).diagnostics.map((d) => [
+        d.range.start.line,
+        d.message,
+      ]),
+    );
   await expect.poll(diagnostics, { timeout: 30_000 }).toEqual([[1, "a bang"]]);
   const hover = await page.evaluate(() =>
     (document.getElementById("hidden") as Analysed).hover({ line: 0, character: 1 }),
@@ -215,7 +220,7 @@ test("highlightRanges() gives the editor's classes as ranges", async ({ page }) 
 test("the host types into an editor just begun, and focuses it", async ({ page }) => {
   const result = await page.evaluate(async () => {
     type El = HTMLElement & {
-      ready: boolean;
+      state: { editor: string };
       code: string;
       insertText(text: string, options?: { at?: "end" | "cursor" }): Promise<boolean>;
       focus(options?: { at?: "start" | "end" }): Promise<void>;
@@ -228,15 +233,17 @@ test("the host types into an editor just begun, and focuses it", async ({ page }
     el.textContent = "echo";
     const events: string[] = [];
     const ready = new Promise<void>((resolve) =>
-      el.addEventListener("playground-ready", () => resolve(), { once: true }),
+      el.addEventListener("playground-state", () => {
+        if (el.state.editor === "ready") resolve();
+      }),
     );
     el.addEventListener("playground-change", (e) =>
-      events.push((e as CustomEvent<{ text: string }>).detail.text),
+      events.push((e as CustomEvent<{ code: string }>).detail.code),
     );
     document.querySelector("main")?.append(el);
     // Typed before the editor is there: held until it is.
     const typed = el.insertText(" one");
-    const before = el.ready;
+    const before = el.state.editor;
     await ready;
     await typed;
     await el.focus({ at: "end" });
@@ -245,11 +252,11 @@ test("the host types into an editor just begun, and focuses it", async ({ page }
     let active: Element | null | undefined = document.activeElement;
     while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
     const focused = active?.classList.contains("cm-content") ?? false;
-    return { before, after: el.ready, code: el.code, events, focused };
+    return { before, after: el.state.editor, code: el.code, events, focused };
   });
   expect(result).toEqual({
-    before: false,
-    after: true,
+    before: "none",
+    after: "ready",
     code: "echo one two",
     events: ["echo one", "echo one two"],
     focused: true,
@@ -314,8 +321,11 @@ test("a playground removed with its panes in one subtree takes them along quietl
       '<code-playground-output for="gone" output="run"></code-playground-output>',
     ].join("");
     document.querySelector("main")?.append(box);
-    await new Promise((resolve) =>
-      box.firstElementChild?.addEventListener("playground-ready", resolve, { once: true }),
+    const gone = box.firstElementChild as HTMLElement & { state: { editor: string } };
+    await new Promise<void>((resolve) =>
+      gone.addEventListener("playground-state", () => {
+        if (gone.state.editor === "ready") resolve();
+      }),
     );
     box.remove();
   });

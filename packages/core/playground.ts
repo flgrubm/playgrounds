@@ -67,7 +67,14 @@ import { flush as flushClient } from "./flush.ts";
 import type { Token } from "./highlight.ts";
 import { type Language, type Registry, registry as pageRegistry } from "./registry.ts";
 import { Timeout } from "./rpc.ts";
-import { decodeProgram, encodeProgram, type Program, type Storage, webStorage } from "./storage.ts";
+import {
+  browserStorage,
+  decodeProgram,
+  encodeProgram,
+  type Program,
+  type Storage,
+  webStorage,
+} from "./storage.ts";
 
 export type { CodeRange, RangeInput, OutputSnapshot, RunInfo, RunResult, ItemsDetail };
 export { PlaygroundError };
@@ -211,7 +218,7 @@ export interface Playground extends EventTarget {
   /** Always answers: status `idle` before anything ran. */
   output(id: string): OutputSnapshot;
   /** The playground's own current snapshot of that output, when `snapshot` is it and not stale. */
-  isLive(snapshot: OutputSnapshot | ItemsDetail): boolean;
+  isLive(snapshot: string | OutputSnapshot | ItemsDetail): boolean;
   isStale(snapshot: OutputSnapshot | ItemsDetail): boolean;
   seed(snapshots: OutputSnapshot | readonly OutputSnapshot[]): void;
   hover(at: number | Position, options?: { part?: "setup" | "prelude" }): Promise<Hover | null>;
@@ -224,6 +231,8 @@ export interface Playground extends EventTarget {
   readonly linked: readonly CodeRange[];
   /** The place under the pointer in the editor, as an empty range. */
   readonly hovered: CodeRange | undefined;
+  /** Lines of hidden code (setup, prelude, terminators) before the reader's code, as the package sees the document now. */
+  readonly firstLine: number;
   /** An item's range (a place in the document the package saw) in code terms. */
   toCodeRange(range: Range, options?: { firstLine?: number }): CodeRange;
   /** The package's examples. */
@@ -239,6 +248,26 @@ export interface Playground extends EventTarget {
   progressOf(output: string): { step?: string; since?: number };
   /** Switches the editor's key bindings. */
   setKeymap(keymap: Keymap): void;
+  /** Switches to the program kept under `key`; where none is, to `fallback`, which is saved only once the reader edits it. */
+  openKey(key: string, fallback: string): Promise<void>;
+  /** Changes what a page may change on a live playground: `storageKey` (loads that key's program), `share`, `start`, `label`, `runTimeout`, `readOnly`, `disable`, `keymap`, `live`, `storage`. */
+  update(
+    changes: Partial<
+      Pick<
+        PlaygroundOptions,
+        | "start"
+        | "label"
+        | "share"
+        | "storage"
+        | "storageKey"
+        | "runTimeout"
+        | "readOnly"
+        | "disable"
+        | "keymap"
+        | "live"
+      >
+    >,
+  ): void;
   /** A view shows this output: it stays current while live (`live="shown"`). Returns the release. */
   follow(output: string): () => void;
   subscribe(listener: () => void): () => void;
@@ -302,9 +331,11 @@ function errorOf(error: unknown): NonNullable<OutState["error"]> {
 
 function storageOf(option: StorageOption | undefined): Storage | undefined {
   if (option === undefined || option === "none") return undefined;
-  if (typeof option === "object") return option;
+  // `?pg-storage=off` in the page's URL turns every kind off for that visit (for probes).
   if (typeof location !== "undefined" && /[?&]pg-storage=off(&|$)/.test(location.search))
     return undefined;
+  if (typeof option === "object") return option;
+  if (option === "indexeddb") return typeof indexedDB === "undefined" ? undefined : browserStorage();
   if (option === "local") return globalThis.localStorage ? webStorage() : undefined;
   if (option === "session")
     return globalThis.sessionStorage ? webStorage({ store: globalThis.sessionStorage }) : undefined;
@@ -395,19 +426,75 @@ export class PlaygroundModel extends EventTarget implements Playground {
     // A rejection nobody reads is not an unhandled one: `ready` is what reports it.
     loadingPackage.catch(() => {});
     this.#ready = loadingPackage;
-    this.#loaded = this.#loadStored();
-    if (this.#storage && typeof document !== "undefined") {
-      const hidden = () => {
-        if (document.visibilityState === "hidden") void this.flush();
-      };
-      const leave = () => void this.flush();
-      document.addEventListener("visibilitychange", hidden);
-      window.addEventListener("pagehide", leave);
-      this.#pageListeners = () => {
-        document.removeEventListener("visibilitychange", hidden);
-        window.removeEventListener("pagehide", leave);
-      };
+    this.#loaded = this.#loadStored().then(() => {});
+    this.#watchPage();
+  }
+
+  /** Saves at once when the page becomes hidden, and on `pagehide`: the last events a page reliably sees. */
+  #watchPage(): void {
+    if (this.#pageListeners || !this.#storage || typeof document === "undefined") return;
+    const hidden = () => {
+      if (document.visibilityState === "hidden") void this.flush();
+    };
+    const leave = () => void this.flush();
+    document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("pagehide", leave);
+    this.#pageListeners = () => {
+      document.removeEventListener("visibilitychange", hidden);
+      window.removeEventListener("pagehide", leave);
+    };
+  }
+
+  /**
+   * Changes what a page may change on a live playground: where edits are kept
+   * (a new `storageKey` loads that key's program at once), `share`, `start`,
+   * `label`, `runTimeout`, `readOnly`, `disable`, `keymap`, `live`. The editor is
+   * made again for the ones it was made with.
+   */
+  update(
+    changes: Partial<
+      Pick<
+        PlaygroundOptions,
+        | "start"
+        | "label"
+        | "share"
+        | "storage"
+        | "storageKey"
+        | "runTimeout"
+        | "readOnly"
+        | "disable"
+        | "keymap"
+        | "live"
+      >
+    >,
+  ): void {
+    const options = this.#options as unknown as Record<string, unknown>;
+    const editorOnes = ["label", "readOnly", "disable"];
+    let rebuild = false;
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === undefined) delete options[key];
+      else options[key] = value;
+      if (editorOnes.includes(key)) rebuild = true;
     }
+    if ("live" in changes) this.live = changes.live ?? "shown";
+    if ("keymap" in changes) void this.#editor?.setKeymap(changes.keymap ?? "default");
+    if ("storage" in changes) {
+      this.#storage = storageOf(changes.storage);
+      this.#pageListeners?.();
+      this.#pageListeners = undefined;
+      this.#watchPage();
+    }
+    if ("storageKey" in changes) {
+      // What the reader typed under the old key is written there, then the new key is read.
+      void this.flush().then(() => this.#loadStored(true));
+    }
+    const host = this.#host;
+    if (rebuild && this.#editor && host) {
+      this.#code = this.#editor.text();
+      this.detach();
+      void this.attach(host);
+    }
+    this.#refresh();
   }
 
   // ---- the package and the engine
@@ -679,16 +766,17 @@ export class PlaygroundModel extends EventTarget implements Playground {
 
   // ---- stored and shared code
 
-  async #loadStored(): Promise<void> {
+  /** Looks up shared and stored code and takes it unless the host wrote or the reader edited; `force`: only stored, whatever happened. True if there was some. */
+  async #loadStored(force = false): Promise<boolean> {
     const options = this.#options;
     try {
       await this.#ready;
     } catch {
-      return;
+      return false;
     }
     const l = this.#language as Language;
     const names = new Set([options.language, l.manifest.id, ...l.manifest.aliases]);
-    const fromLink = await this.#sharedProgram(names);
+    const fromLink = force ? undefined : await this.#sharedProgram(names);
     let text = fromLink;
     if (text === undefined && this.#storage && options.storageKey) {
       const program = await this.#storage.load(options.storageKey).catch(() => undefined);
@@ -705,9 +793,22 @@ export class PlaygroundModel extends EventTarget implements Playground {
         }
       text = found && names.has(found.language) ? found.files[0]?.text : undefined;
     }
-    if (text === undefined || this.#hostOwned || this.#edited || this.#disposed) return;
+    if (text === undefined || this.#disposed) return false;
+    if (!force && (this.#hostOwned || this.#edited)) return true;
     this.#code = text;
     if (this.#editor) this.#editor.applyRemote(diffText(this.#editor.text(), text));
+    this.#touched();
+    return true;
+  }
+
+  async openKey(key: string, fallback: string): Promise<void> {
+    await this.flush();
+    this.#options.storageKey = key;
+    this.#edited = false;
+    if (await this.#loadStored(true)) return;
+    // Nothing is kept under this key yet: it starts as `fallback`, which only a reader's edit saves.
+    if (this.#editor) this.#editor.applyRemote(diffText(this.#editor.text(), fallback));
+    else this.#code = fallback;
     this.#touched();
   }
 
@@ -865,7 +966,11 @@ export class PlaygroundModel extends EventTarget implements Playground {
     return snapshot.code !== undefined && snapshot.code !== this.code;
   }
 
-  isLive(snapshot: OutputSnapshot | ItemsDetail): boolean {
+  isLive(snapshot: string | OutputSnapshot | ItemsDetail): boolean {
+    if (typeof snapshot === "string") {
+      const o = this.#outs.get(snapshot);
+      return !!o?.run && !o.seeded && !this.#staleness(o);
+    }
     if (!("run" in snapshot) || !snapshot.run) return false;
     const o = this.#outs.get(snapshot.output);
     return !!o && !o.seeded && o.run?.id === snapshot.run.id && !this.#staleness(o);
@@ -1394,6 +1499,10 @@ export class PlaygroundModel extends EventTarget implements Playground {
 
   get hovered(): CodeRange | undefined {
     return this.#hovered;
+  }
+
+  get firstLine(): number {
+    return firstLineOf(this.#layout);
   }
 
   toCodeRange(range: Range, options: { firstLine?: number } = {}): CodeRange {

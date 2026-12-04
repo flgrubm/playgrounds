@@ -1,0 +1,33 @@
+/**
+ * Code highlighted as the editor highlights it, for a static block (docs/plan.md
+ * D65): HTML whose spans carry the `pg-t-*` classes, which `playground.css`
+ * colours inside an element of class `pg-code` (or `pg`). Loads the package's
+ * manifest and grammar only, never an engine (D5).
+ */
+import type { Token } from "../core/highlight.ts";
+import { registry } from "../core/registry.ts";
+
+export async function highlight(
+  language: string,
+  code: string,
+  options: { base?: string } = {},
+): Promise<string> {
+  const l = await registry(options.base).language(language);
+  return l.highlighter.toHtml(l.grammar, code);
+}
+
+/**
+ * The same highlighting as ranges (D66): `{ from, to, classes }` with offsets
+ * into `code` and the `pg-t-*` classes, for a page whose own editor marks the
+ * text. Plain text has no range.
+ */
+export async function highlightRanges(
+  language: string,
+  code: string,
+  options: { base?: string } = {},
+): Promise<Token[]> {
+  const l = await registry(options.base).language(language);
+  return l.highlighter.tokenize(l.grammar, code).filter((t) => t.classes !== "" && t.to > t.from);
+}
+
+export type { Token };

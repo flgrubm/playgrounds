@@ -1,7 +1,7 @@
 /**
  * Outputs as panes of their own (docs/plan.md D40): `<code-playground-output>`
  * before and after its playground, with and without controls, styled on its
- * own; `outputs="none"` and a list of outputs on `<code-playground>`.
+ * own; `tabs="none"` and a list of outputs on `<code-playground>`.
  */
 import { expect, test } from "@playwright/test";
 import { FULL } from "./sites.ts";
@@ -21,13 +21,14 @@ test("panes show a playground's outputs wherever they are, and run from their ow
 
   // A pane with controls: the output's title and a Run button.
   await expect(out.locator(".pg-pane-title")).toHaveText("Output");
-  await expect(out).toHaveAttribute("data-output", "run");
-  await expect(out).toHaveAttribute("data-status", "idle");
+  await expect(out.locator(".pg-output")).toHaveAttribute("data-output", "run");
+  await expect(out.locator(".pg-output")).toHaveAttribute("data-status", "idle");
   expect(await page.locator("iframe").count()).toBe(0);
 
   await out.locator(".pg-run").click();
   await expect(out.locator(".pg-output")).toContainText('echo "pane"');
-  await expect(out).toHaveAttribute("data-status", "ok");
+  await expect(out.locator(".pg-output")).toHaveAttribute("data-status", "ok");
+  expect(await out.evaluate((e) => e.matches(":state(ok)"))).toBe(true);
 
   // The pane placed before its playground shows a change-triggered output
   // once the engine runs; no tab had to be opened.
@@ -60,7 +61,7 @@ test("a pane is styled on its own, and follows its playground out and back", asy
     (window as unknown as { kept: Element | null }).kept = p;
   });
   await expect(out.locator(".pg-pane")).toHaveCount(0);
-  await expect(out).not.toHaveAttribute("data-status", /.*/);
+  expect(await out.evaluate((e) => e.matches(":state(bound)"))).toBe(false);
   await page.evaluate(() => {
     const p = (window as unknown as { kept: Element }).kept;
     document.querySelector("main")?.append(p);
@@ -74,7 +75,7 @@ test("outputs lists the tabs a playground shows", async ({ page }) => {
   await expect(q.locator(".pg-tab")).toHaveText(["Output", "Graph"]);
   await q.locator(".pg-run").click();
   await expect(q.locator(".pg-output")).toContainText('echo "q"');
-  await q.evaluate((e) => e.setAttribute("outputs", "tabs"));
+  await q.evaluate((e) => e.setAttribute("tabs", "all"));
   await expect(q.locator(".pg-tab")).toHaveText(["Output", "Lines", "Graph", "Rich"]);
 });
 
@@ -83,7 +84,7 @@ test("tabs follow the tabs pattern: one tab stop, arrow keys, panel named by its
 }) => {
   await page.goto(`${FULL}/panes.html`);
   const q = page.locator("#q");
-  await q.evaluate((e) => e.setAttribute("outputs", "tabs"));
+  await q.evaluate((e) => e.setAttribute("tabs", "all"));
   const tabs = q.locator(".pg-tab");
   await expect(tabs).toHaveCount(4);
   await expect(tabs.nth(0)).toHaveAttribute("tabindex", "0");

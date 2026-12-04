@@ -343,7 +343,7 @@ describe("the model: stale, live and the table of what runs when", () => {
     expect(pg.isLive(detail.current)).toBe(true);
     expect(pg.state.stale).toEqual([]);
     pg.code = "let x = 2";
-    expect(pg.isStale(detail.current)).toBe(true);
+    expect(pg.isStale(detail.current as object as never)).toBe(true);
     expect(pg.isLive(detail.current)).toBe(false);
     expect(pg.state.stale).toEqual(["run"]);
     await expect(pg.act("run", "i1", "go")).rejects.toMatchObject({ output: "run" });

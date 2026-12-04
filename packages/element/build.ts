@@ -1,13 +1,16 @@
 /**
- * Builds `<code-playground>` into one ES module, Solid and the core
- * included: `node packages/element/build.ts <out>` writes
- * `<out>/code-playground.js`, and `<out>/playground.css`, the stylesheet
- * a page links to colour `highlight()`'s HTML (D65).
+ * Builds the elements: `node packages/element/build.ts <out>` writes
+ * `<out>/define.js` (registers the three elements as small shells) and
+ * `<out>/index.js` (the classes), with each element's implementation, the
+ * editor, the language server client and the item views as chunks beside
+ * them; `<out>/code-playground.js`, which defines the elements and re-exports
+ * the classes (the old name of the one file); and `<out>/playground.css`, the
+ * stylesheet a page links to colour `highlight()`'s HTML (D65).
  */
-import { copyFile } from "node:fs/promises";
+import { copyFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { build } from "vite";
 import solid from "@solidjs/vite-plugin";
+import { build } from "vite";
 
 export async function buildElement(out: string): Promise<void> {
   await build({
@@ -17,15 +20,27 @@ export async function buildElement(out: string): Promise<void> {
     build: {
       outDir: out,
       emptyOutDir: false,
-      minify: true,
+      minify: process.env["PG_NOMINIFY"] === undefined,
       target: "es2022",
       lib: {
-        entry: join(import.meta.dirname, "index.tsx"),
+        entry: {
+          define: join(import.meta.dirname, "define.ts"),
+          index: join(import.meta.dirname, "index.ts"),
+        },
         formats: ["es"],
-        fileName: () => "code-playground.js",
+      },
+      rollupOptions: {
+        output: {
+          entryFileNames: "[name].js",
+          chunkFileNames: "[name]-[hash].js",
+        },
       },
     },
   });
+  await writeFile(
+    join(out, "code-playground.js"),
+    'import "./define.js";\nexport * from "./index.js";\n',
+  );
   await copyFile(
     join(import.meta.dirname, "..", "solid", "playground.css"),
     join(out, "playground.css"),
