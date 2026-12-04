@@ -13,6 +13,8 @@
 #                           style attribute and no inline script on the Markdown
 #                           page, the playgrounds directory at /playgrounds/,
 #                           its header rules in _headers
+#   checks.consumer-playgrounds-site
+#                           `lib.checkSite` on the output (D68)
 #
 # To change the site's dependencies: link `nix build .#npm' to
 # tests/consumer/.playgrounds and run `npm install' there (the lock only).
@@ -65,6 +67,12 @@
             cp -r dist $out
           '';
 
+      # The site, as Cloudflare would serve it: the frames' policies, the meta policy's sources.
+      checks.consumer-playgrounds-site = self.lib.checkSite pkgs {
+        site = config.packages.consumer-site;
+        base = "/playgrounds/";
+      };
+
       checks.consumer = pkgs.runCommand "check-consumer" { } ''
         site=${config.packages.consumer-site}
         fail() { echo "consumer: $*" >&2; exit 1; }
@@ -73,7 +81,7 @@
         grep -q '<code-playground' $site/fence/index.html || fail "the fence did not become <code-playground>"
         grep -q '<template data-outputs>' $site/fence/index.html || fail "the precompute fence got no outputs at build time"
         grep -q 'content-security-policy' $site/index.html || fail "no CSP meta element"
-        [ -f $site/playgrounds/frames.json ] || fail "no playgrounds directory at /playgrounds/"
+        [ -f $site/playgrounds/index.json ] || fail "no playgrounds directory at /playgrounds/"
         grep -q 'frame-ancestors' $site/_headers || fail "no header rules in _headers"
         # The island's page has Astro's hashed inline script and style; the Markdown page has none.
         if grep -l ' style=' $site/index.html $site/fence/index.html; then

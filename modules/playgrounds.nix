@@ -3,17 +3,23 @@
 # flake-parts only; a built-in language's engine is read from the partition
 # (`engines'), when a site enables one.
 #
-#   lib.mkPlaygrounds pkgs { packages, base ? "/playgrounds/", precompress ? false }
-#       A directory to serve at `base': the frame documents, the element,
-#       each package in a directory named by its content, index.json, and
-#       headers/{_headers,nginx.conf,Caddyfile} (packages/build/site.ts).
-#       `precompress' adds a brotli `<file>.br' beside each file a host
-#       would compress, and headers that serve them from nginx and Caddy.
-#       The form `mkPlaygrounds { pkgs; … }' still works, with a warning,
-#       for one release.
+#   lib.mkPlaygrounds pkgs { packages, base ? null, precompress ? false }
+#       A directory with no base in it (D68): the frame documents, the
+#       element, each package without its worker files, every worker file once
+#       in blobs/, index.json and headers.json (packages/build/site.ts). With a
+#       `base' (where the site serves it) it also holds headers/{_headers,
+#       nginx.conf,Caddyfile} for that base; without, `playgrounds headers'
+#       renders them. `precompress' adds a brotli `<file>.br' beside each file
+#       a host would compress, and headers that serve them from nginx and
+#       Caddy. The form `mkPlaygrounds { pkgs; … }' still works, with a
+#       warning, for one release.
 #   lib.checkPlaygrounds pkgs directory
-#       A derivation that fails unless the directory's index lists a manifest
-#       for each package, and no id or alias names two packages.
+#       A derivation that fails unless the directory's index is version 2,
+#       lists a manifest for each package and a blob for each file, and no id
+#       or alias names two packages.
+#   lib.checkSite pkgs { site, base, host ? "cloudflare" }
+#       A derivation that fails unless a site that holds the directory at
+#       `base' serves it as `host' would (packages/build/verify.ts).
 #   engines.<id> pkgs { id ? ; name ? ; aliases ? ; libraries ? ; sources ? ; … }
 #       How a built-in language's package is made with arguments (modules/
 #       languages/<id>.nix, partitioned). `playgroundEngines' is its old
@@ -32,10 +38,14 @@
 #       function of `pkgs.haskellPackages' becomes its list). So a project's
 #       module can add its libraries beside a site's own.
 #         playgrounds.custom.<id> = <a package>;   (the old form of `package')
-#         playgrounds.base = "/playgrounds/";
+#         playgrounds.base = null;      (or where the site serves them: also renders headers/)
 #         playgrounds.precompress = false;
-#       gives packages.playgrounds and checks.playgrounds; `playgrounds.
-#       languagePackages' is each language's package, read only.
+#         playgrounds.site = <a built site>;   (optional)
+#         playgrounds.host = "cloudflare";
+#       gives packages.playgrounds and checks.playgrounds, and with `site'
+#       checks.playgrounds-site (`checkSite' at `base', "/playgrounds/" when
+#       null); `playgrounds.languagePackages' is each language's package,
+#       read only.
 {
   config,
   inputs,
@@ -52,6 +62,8 @@ let
           ../packages/protocol
           ../packages/build
           ../packages/headers
+          ../packages/conformance/findings.ts
+          ../package.json
         ])
         (
           lib.fileset.unions [
@@ -64,7 +76,7 @@ let
   build =
     pkgs:
     {
-      base ? "/playgrounds/",
+      base ? null,
       precompress ? false,
       packages,
     }:
@@ -72,8 +84,8 @@ let
       { config, ... }:
       pkgs.runCommand "playgrounds" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
         node ${tools}/packages/build/site.ts ${lib.optionalString precompress "--precompress"} \
-          $out ${lib.escapeShellArg base} \
-          ${config.packages.frame} ${config.packages.element} ${lib.escapeShellArgs packages}
+          ${lib.optionalString (base != null) "--base ${lib.escapeShellArg base}"} \
+          $out ${config.packages.frame} ${config.packages.element} ${lib.escapeShellArgs packages}
       ''
     );
 
@@ -91,16 +103,38 @@ let
     pkgs: directory:
     pkgs.runCommand "check-playgrounds" { nativeBuildInputs = [ pkgs.jq ]; } ''
       dir=${directory}
-      for f in frames.json index.json element/code-playground.js; do
+      for f in index.json headers.json element/code-playground.js; do
         [ -s "$dir/$f" ] || { echo "missing $f" >&2; exit 1; }
       done
+      jq -e '.playgrounds == 2 and .blobs == "blobs/"' "$dir/index.json" >/dev/null \
+        || { echo "index.json is not version 2 with blobs/" >&2; exit 1; }
       [ "$(jq '.packages | length' "$dir/index.json")" -gt 0 ] || { echo "index.json lists no package" >&2; exit 1; }
+      for f in $(jq -r '.frames[]' "$dir/index.json"); do
+        [ -s "$dir/$f" ] || { echo "no frame document $f" >&2; exit 1; }
+      done
       for path in $(jq -r '.packages[].path' "$dir/index.json"); do
         [ -s "$dir/$path/manifest.json" ] || { echo "no manifest at $path" >&2; exit 1; }
+        # Each worker file and part is a blob named by its hash and its file's extension.
+        for piece in $(jq -r '[.workers[].variants[].files[] | (.parts // [.])[] | .hash] | unique[]' "$dir/$path/manifest.json"); do
+          ls "$dir"/blobs/"$piece"* >/dev/null 2>&1 || { echo "no blob $piece ($path)" >&2; exit 1; }
+        done
       done
       # Every id and alias names one package.
       dupes=$(jq -r '[.packages[] | .id, .aliases[]] | group_by(.)[] | select(length > 1) | .[0]' "$dir/index.json")
       [ -z "$dupes" ] || { echo "names of two packages: $dupes" >&2; exit 1; }
+      touch $out
+    '';
+
+  # `checkSite pkgs { site; base; host ? "cloudflare"; }': the site, as its host serves it.
+  checkSite =
+    pkgs:
+    {
+      site,
+      base,
+      host ? "cloudflare",
+    }:
+    pkgs.runCommand "check-site" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
+      node ${tools}/packages/build/verify.ts ${site} ${lib.escapeShellArg base} ${host}
       touch $out
     '';
 
@@ -194,9 +228,24 @@ let
         {
           options.playgrounds = {
             base = lib.mkOption {
-              type = lib.types.str;
-              default = "/playgrounds/";
-              description = "Where the site serves the playgrounds.";
+              type = lib.types.nullOr lib.types.str;
+              default = null;
+              description = "Where the site serves the playgrounds; set, the directory also holds the header files for it. The checks of `site` use \"/playgrounds/\" when it is null.";
+            };
+            site = lib.mkOption {
+              type = lib.types.nullOr lib.types.package;
+              default = null;
+              description = "A built site that holds the directory at `base`: `checks.playgrounds-site` verifies it as `host` serves it.";
+            };
+            host = lib.mkOption {
+              type = lib.types.enum [
+                "cloudflare"
+                "netlify"
+                "nginx"
+                "caddy"
+              ];
+              default = "cloudflare";
+              description = "The host that serves `site`.";
             };
             precompress = lib.mkOption {
               type = lib.types.bool;
@@ -278,13 +327,21 @@ let
               description = "What the module made of `languages`, by name.";
             };
           };
-          config = lib.mkIf (languagePackages != { }) {
-            packages.playgrounds = mkPlaygrounds pkgs {
-              packages = lib.attrValues languagePackages;
-              inherit (cfg) base precompress;
-            };
-            checks.playgrounds = checkPlaygrounds pkgs config.packages.playgrounds;
-          };
+          config = lib.mkMerge [
+            (lib.mkIf (languagePackages != { }) {
+              packages.playgrounds = mkPlaygrounds pkgs {
+                packages = lib.attrValues languagePackages;
+                inherit (cfg) base precompress;
+              };
+              checks.playgrounds = checkPlaygrounds pkgs config.packages.playgrounds;
+            })
+            (lib.mkIf (languagePackages != { } && cfg.site != null) {
+              checks.playgrounds-site = checkSite pkgs {
+                inherit (cfg) site host;
+                base = if cfg.base == null then "/playgrounds/" else cfg.base;
+              };
+            })
+          ];
         }
       );
     };
@@ -300,7 +357,7 @@ in
 
   config.flake = {
     lib = {
-      inherit mkPlaygrounds checkPlaygrounds;
+      inherit mkPlaygrounds checkPlaygrounds checkSite;
     }
     // lib.mapAttrs (
       _: id: pkgs: args:

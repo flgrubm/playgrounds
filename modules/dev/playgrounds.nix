@@ -242,11 +242,16 @@ in
           ''
             dir=${nested}
             path=$(jq -r '.packages[0].path' "$dir/index.json")
-            # Every rule is under the nested base; each frame document has its own.
-            for f in $(jq -r '.[].path' "$dir/frames.json"); do
-              grep -qx "/chat/playgrounds/$f" "$dir/headers/_headers"
+            # The index says the base the header files were rendered for.
+            [ "$(jq -r '.headers.base' "$dir/index.json")" = /chat/playgrounds/ ]
+            # Every rule is under the nested base; each frame policy has its own, over its directory.
+            for policy in $(jq -r '.frames | keys[]' "$dir/index.json"); do
+              grep -qx "/chat/playgrounds/frame/$policy/\*" "$dir/headers/_headers"
+            done
+            for f in $(jq -r '.frames[]' "$dir/index.json"); do
               [ -s "$dir/$f.br" ] || { echo "no $f.br" >&2; exit 1; }
             done
+            grep -qx "/chat/playgrounds/blobs/\*" "$dir/headers/_headers"
             grep -qx "/chat/playgrounds/packages/\*" "$dir/headers/_headers"
             grep -q "location ^~ /chat/playgrounds/packages/" "$dir/headers/nginx.conf"
             grep -q "brotli_static on;" "$dir/headers/nginx.conf"
@@ -256,7 +261,7 @@ in
             ! grep -qP '^	-' "$dir/headers/Caddyfile"
             ! grep -v '^\(/chat/playgrounds/\|  \)' "$dir/headers/_headers"
             # A sibling decodes to its file; the headers have none.
-            for f in index.json frames.json element/code-playground.js "$path"manifest.json "$path"server.js; do
+            for f in index.json headers.json element/code-playground.js "$path"manifest.json $(cd "$dir" && echo blobs/*.js); do
               brotli -dc "$dir/$f.br" | cmp - "$dir/$f"
             done
             [ -z "$(find "$dir/headers" -name '*.br')" ]
