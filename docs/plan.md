@@ -3029,7 +3029,7 @@ The part of the API overhaul that makes a playgrounds directory one thing a host
   script causes under a strict CSP and how to turn it off, and the two-step copy for a deploy (the
   content-addressed files first, then `index.json` and the entries, so a visitor never sees an
   index that names a missing file). A deploy helper is not provided.
-- **Seams for the remote (D71), not implemented.** (1) The page policy and the renderers take extra
+- **Seams for the remote (D71).** (1) The page policy and the renderers take extra
   `connect-src` as data (`pageAdditions({connectSrc})`, `DataOptions`). (2) `verifySite` is a list
   of checks, so a connect-src check joins it. (3) The `index.json` validator reserves `remote`
   at the top level and per package. (4) `playgrounds serve` has the place for `--engines <dir>` (built in D71).
@@ -3157,7 +3157,7 @@ the plan) holds; the author answered the open questions on 2026-12-04.
 |---|---|---|
 | S1 | `workers[].remote`; the wire; `stdioEndpoint()`; `worker world`; `packages/remote` with `unsafeProcess`; the kit's `--engines` and `--remote` | done |
 | S2 | the page: `openRemote`, placement and restart per worker, consent, `connection`, the error codes, `index.json`, `headers.json`, `verifySite`, Solid | not built |
-| S3 | the jail, every limit, `nixosModules.default`, `docs/remote.md`, `checks.remote-vm` | not built |
+| S3 | the jail, every limit, `nixosModules.default`, `docs/remote.md`, `checks.remote-vm` | done 2026-12-04 |
 | S4 | native workers (`worker exec`, `worker lsp`), Lean 4, `templates/native` | not built |
 | S5 | resume, warm pools, tickets in the page, gVisor, an OCI image, `verify --online` | not built |
 
@@ -3190,22 +3190,22 @@ the plan) holds; the author answered the open questions on 2026-12-04.
   frame sizes (1 MiB up, 4 MiB down), 100 frames a second, the hello's 5 s, ping every 25 s with
   two missed pongs, 10 minutes idle, 30 minutes in all, back-pressure on a slow page, and
   admission: per client 8 hellos and 30 a minute, a queue of 16 for at most 20 s, pre-auth
-  sockets 8 per address and 256 in all. Not yet enforced, for want of a jail: memory, CPU,
-  processes, disk, output rate and `busyMs` (they are passed to the sandbox, and `unsafeProcess`
-  has no accounting). A client with no `Origin` header (not a browser) is let in; the limits and
+  sockets 8 per address and 256 in all. Memory, CPU,
+  processes, disk, output rate and `busyMs` are the jail's (S3); `unsafeProcess`
+  has no accounting. A client with no `Origin` header (not a browser) is let in; the limits and
   the ticket bound it. The rate key is an IPv4 address or an IPv6 /64, or a ticket's `sub`.
   Effective limits are what the engine asks for, held to the operator's caps, or the defaults.
 - **`unsafeProcess`** refuses a listen beyond loopback, a peer that is not loopback and a `Host`
   that is not a loopback name; `serveEngines` refuses it without `token.required`; `listen`
-  makes the secret, and the command prints it once (`secret <hex>`). The only sandbox the
-  command offers is `--unsafe-process`.
+  makes the secret, and the command prints it once (`secret <hex>`). (S3 added
+  `--sandbox bubblewrap`.)
 - **`playgrounds serve <dir> --engines <dir>…`** (2026-12-04) is the production shape of the
   above: one port, with the upgrade and `GET /info` the remote's and every other request the
   built directory's (D68's `serveDirectory`, through `listen`'s `fallback`); with no
   directory it is the engine server alone. Flags: `--origin` (repeatable), `--listen
-  <host:port>` (default `127.0.0.1:<--port>`), `--secret-file`, and `--sandbox
-  unsafe-process`, which must be given: it is the only sandbox until the jail exists, and a
-  non-loopback `--listen` with it is refused before anything starts. The command loads
+  <host:port>` (default `127.0.0.1:<--port>`), `--secret-file`, and `--sandbox`,
+  which must be given (`bubblewrap` since S3; `unsafe-process`, whose non-loopback `--listen` is
+  refused before anything starts). The command loads
   `packages/remote` by a computed specifier, as `check --engines` does, so the npm build
   neither contains nor type-links the AGPL code; `--help` says so, and `--engines` from the
   npm package fails naming the reason. `packages/remote/cli.ts` stays, for harnesses that
@@ -3224,6 +3224,63 @@ the plan) holds; the author answered the open questions on 2026-12-04.
   not list it and `playgrounds check --engines` loads it by a computed specifier, so a user of
   the npm package gets a clear message and uses `--remote` instead. The AGPL text is the FSF's
   `agpl-3.0.txt`.
+
+**S3: what was built, and the choices made (2026-12-04).**
+
+- **The jail** (`packages/remote/bubblewrap.ts`): `--unshare-all` with `--disable-userns`, no
+  capabilities, `--new-session`, `--die-with-parent`; a read-only tmpfs root holding the
+  worker's closure and the build's directory, a fresh `/proc` and `/dev`, tmpfs `/work` (64 MiB)
+  and `/tmp` (16 MiB) that count against the memory limit; `prlimit` for file size and open
+  files. The options go in through `--args FD` (they carry no command, which stays on the real
+  command line); `--size` precedes its `--tmpfs`. The seccomp filter is made at build time by
+  `jail/seccomp-gen.c` (libseccomp; `clone3` returns ENOSYS so that glibc falls back, `clone`
+  with namespace flags EPERM, a socket of any family but `AF_UNIX` EAFNOSUPPORT) and read by
+  bubblewrap's `--seccomp`.
+- **Cgroups the supervisor owns** (`cgroup.ts`). cgroup v2's no-internal-process rule means a
+  cgroup with processes cannot enable a controller for children, so the supervisor moves
+  itself into a `supervisor` leaf (systemd's `DelegateSubgroup=`) and gives each jail a
+  sibling `jail-<id>` with `memory.max`, `memory.swap.max=0`, `memory.oom.group=1`,
+  `pids.max` and `cpu.max`. A jail is ended with `cgroup.kill`; `memory.events` and
+  `pids.events` say which limit did it (4507 `memory`, `processes`). At start the supervisor
+  removes `jail-*` cgroups a crashed predecessor left. Admission is sized by the memory budget
+  (the delegated cgroup's `memory.max` over the default jail's).
+- **Limits from outside** (`server.ts`): output rate (1 MiB/s for 5 s, or 32 MiB in one second),
+  CPU seconds and `busyMs` (read from the cgroup every `monitorMs`; `busy` ends as `time`), the
+  wall clock and idle. A jail's effective limits are the engine's request held to the caps.
+- **The module** (`modules/remote.nix`, `modules/_remote/service.nix`):
+  `services.playgrounds-remote` takes `engines` as any list of directories, so a site brings
+  language packages from other flakes. `packages.remote` (Node, `ws`, bubblewrap, the filter)
+  and `packages.remote-world` (the hosted world without npm packages: a hosted worker's closure
+  is Node and that) are all it needs from this flake. The unit sets what bubblewrap tolerates;
+  the module's header lists what it does not: `ProtectKernelTunables`, `ProtectProc`,
+  `ProcSubset`, `RestrictNamespaces`, `PrivateUsers`, a `SystemCallFilter` that blocks
+  namespace or mount calls, `ProtectControlGroups`, `MemoryDenyWriteExecute`,
+  `ProtectHostname`; and `RestrictAddressFamilies` must keep `AF_NETLINK`. `DynamicUser` works
+  with a delegated subtree. `extraInstances` makes more instances of the unit (a second site,
+  or a test of the fence).
+- **`checks.remote-vm`** (`modules/dev/remote-vm.nix`, `packages/remote/vm/`): two NixOS
+  machines, `kvm` required. It uses the echo fixture and a hostile test package, never a
+  language: a language's own check decides that it runs hosted. It starts a jail first (the
+  unit's hardening must leave bubblewrap working), runs the conformance kit through nginx,
+  refuses 18 probes and 23 system calls, ends each limit, runs a second instance whose filter
+  lets sockets through to show the namespace and `IPAddressDeny=` hold alone, and checks that
+  no process or cgroup survives a session or a killed supervisor. The test VMs set
+  `vm.panic_on_oom=2`, which a jail's memory-cgroup kill trips: the check sets it to 0, and
+  `docs/remote.md` tells operators to leave it there.
+- **The kernel is shared.** Namespaces, cgroups and seccomp are fences in one kernel; a kernel
+  bug is a way out. `docs/remote.md` says so first and tells the operator to use a machine
+  that can be wiped. gVisor (S5) puts a second kernel between.
+- **`playgrounds serve --sandbox bubblewrap`** takes `--seccomp`, `--bwrap`, `--cgroup`,
+  `--trusted-proxy`, `--public-url` and `--limits-file`; only `unsafe-process` is refused on a
+  non-loopback address. `playgrounds engines --closure <file>` records a jail's store paths.
+
+**Research, read 2026-12-04.** bubblewrap's manual (`github.com/containers/bubblewrap`,
+`bwrap.xml`, 0.13: `--args`, `--unshare-all`, `--disable-userns`, `--seccomp`, `--size`,
+`--remount-ro`, `--die-with-parent`); the kernel's cgroup v2 guide
+(`docs.kernel.org/admin-guide/cgroup-v2.html`: no internal processes, delegation,
+`memory.oom.group`, `cgroup.kill`, `pids.events`); systemd's resource-control manual
+(`freedesktop.org/software/systemd/man/latest/systemd.resource-control.html`: `Delegate=`,
+`DelegateSubgroup=`); the NixOS manual's chapter on tests (`nixos.org/manual/nixos/unstable`).
 
 ## 4. Repository layout
 
@@ -3313,8 +3370,8 @@ package. It appends its rules to the output's `_headers` instead of `public/_hea
 10. **The migration notes** (§7), kept current from step 4 on.
 11. **The logic packages, from deduxit:** ordinary, linear and modal logic, λ-terms and calculi
     given as rule files. Done 2026-12-02 (D37).
-12. **Engines on a remote** (D71): the wire and hosted workers (S1) done 2026-12-04; the page,
-    the jail, native engines and the rest follow, in that order.
+12. **Engines on a remote** (D71): the wire and hosted workers (S1) done 2026-12-04; the jail (S3)
+    2026-12-04; the page, native engines and the rest follow.
 
 ## 7. Notes for the projects that use this one
 

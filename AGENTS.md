@@ -100,9 +100,12 @@ with or without a framework; Solid and Astro get integrations of their own.
   wire (`packages/protocol/remote.ts`, `docs/protocol.md` §8), `stdioEndpoint()`, `playgrounds
   worker world`, `playgrounds engines`, the kit's `--remote` and `--engines`, and
   `packages/remote`, the supervisor (AGPL-3.0-or-later) with its `unsafeProcess` sandbox on
-  loopback. Echo and OCaml pass the kit hosted. Not built: the page's side (S2), the jail (S3:
-  bubblewrap, cgroups, seccomp), native engines (S4). Nothing reachable beyond loopback until
-  S3's VM check passes.
+  loopback. Echo and OCaml pass the kit hosted. Not built: the page's side (S2), native
+  engines (S4).
+- Done: the jail (S3, D71): bubblewrap, a cgroup per jail, a seccomp filter and every limit;
+  `nixosModules.default` (`services.playgrounds-remote`, engines from any flake),
+  `docs/remote.md`, and `checks.remote-vm` (needs `kvm`), which refuses every escape through nginx
+  on the echo fixture and a hostile test package.
 - Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules
@@ -159,7 +162,7 @@ language missing from README or the guide.
 | `packages/solid/` | the Solid front end: `createPlayground()`, `<Playground>`, item components, `playground.css` |
 | `packages/element/` | `<code-playground>`, the Solid UI as a custom element |
 | `packages/worker/` | `serve()` and `stdioEndpoint()`, for workers written in TypeScript |
-| `packages/remote/` | the remote's supervisor: the wire on Node with `ws`, admission, the `unsafeProcess` sandbox. AGPL-3.0-or-later (D71) |
+| `packages/remote/` | the remote's supervisor: the wire on Node with `ws`, admission, limits, the jail (`bubblewrap.ts`, `cgroup.ts`, `jail/seccomp-gen.c`), `unsafeProcess`; `vm/` is the VM check's own tools. AGPL-3.0-or-later (D71) |
 | `packages/build/` | `assemble` (a package's manifest), `site` (a playgrounds directory), `verify` (a built site), `npm` (the npm package), `precompute`, `engines` (an engines directory), `cli` (the `playgrounds` command) |
 | `packages/headers/` | headers as data (`headers.json`), rendered for `_headers`, nginx and Caddy |
 | `packages/serve/` | `serveDirectory`: a built directory served with its headers (D68) |
@@ -186,7 +189,7 @@ them.
 | `nix fmt` | format everything (a hook formats each edited file) |
 | `node packages/protocol/write-schemas.ts` | regenerate `schemas/` after a protocol change |
 | `playgrounds check <dir>` | check a built language package (also `exercises`, `precompute`, `compose`, `engines`, `worker world`, `headers`, `verify`, `serve`: `packages/build/cli.ts`); `--engines <dir>` or `--remote <url>` runs it through a remote |
-| `playgrounds serve [<dir>] --engines <dir> --sandbox unsafe-process` | the built directory with its headers and a remote's engines on one loopback port, or the remote alone with no `<dir>` (`--origin`, `--listen`; it prints its ticket secret once). The engine server is AGPL and not in the npm package |
+| `playgrounds serve [<dir>] --engines <dir> --sandbox bubblewrap\|unsafe-process` | the built directory with its headers and a remote's engines on one port, or the remote alone with no `<dir>` (`--origin`, `--listen`, `--seccomp`, `--limits-file`; it prints its ticket secret once; only `unsafe-process` is loopback-only). The engine server is AGPL and not in the npm package |
 | `node packages/remote/cli.ts <engines-dir> --unsafe-process` | the same remote on its own, for harnesses |
 | `e2e [file]` | Playwright in three browsers; builds the language packages and the consumer site first (`PLAYGROUND_PACKAGES`, `E2E_CONSUMER` skip that) |
 | `nix build .#ocaml` | the built OCaml package (checks: `ocaml-conformance`, `ocaml-examples`, `ocaml-behaviour`) |

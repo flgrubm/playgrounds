@@ -47,6 +47,48 @@ serves the directory. With `precompress = true` it serves `<file>.br` (ngx_brotl
 `--x-frame-options detach` the frames' `-X-Frame-Options` runs before the site's own header:
 set the site's `X-Frame-Options` outside the frame paths.
 
+## A remote behind the proxy
+
+A site that runs engines on a remote (`docs/remote.md`) proxies one path to it. The rules
+for every host: upgrade the WebSocket, **drop `Cookie`**, set `X-Forwarded-For` to the client's
+address as the proxy saw it (never what the client sent), do not buffer, and time out reads only
+after more than the remote's 25 s ping. List the proxy in the remote's `--trusted-proxy`.
+
+nginx:
+
+```nginx
+location /remote/ {
+  proxy_pass http://127.0.0.1:8081/;
+  proxy_http_version 1.1;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection "upgrade";
+  proxy_set_header Host $host;
+  proxy_set_header Cookie "";
+  proxy_set_header X-Forwarded-For $remote_addr;
+  proxy_buffering off;
+  proxy_read_timeout 120s;
+  proxy_send_timeout 120s;
+}
+```
+
+Caddy, which upgrades WebSockets by itself and sets `X-Forwarded-For` from the connection
+(add `trusted_proxies` to the site's `servers` only when another proxy is in front of Caddy):
+
+```caddyfile
+handle_path /remote/* {
+  reverse_proxy 127.0.0.1:8081 {
+    header_up -Cookie
+    flush_interval -1
+    transport http {
+      read_timeout 120s
+    }
+  }
+}
+```
+
+Cloudflare and Netlify static hosting cannot run a remote: put it on a machine of your own
+and give the page its `wss://` URL.
+
 ## Deploying
 
 A visitor must never see an `index.json` that names a file the host does not have yet. Copy in
