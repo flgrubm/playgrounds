@@ -97,8 +97,9 @@ On a page:
 ```
 
 `define.js` defines the three elements and loads each one's code with its first instance; an
-element answers before then. Every attribute, property, method, event and state is in
-[docs/elements.md](docs/elements.md), the look in [docs/styling.md](docs/styling.md).
+element answers before then. It also exports `addStyleSheet()`, `setDefaultStyles()` and
+`configure()`, for a page without a bundler. Every attribute, property, method, event and state
+is in [docs/elements.md](docs/elements.md), the look in [docs/styling.md](docs/styling.md).
 `code-playgrounds/element` exports the classes without defining them, for a page with its own tag
 names, and `code-playgrounds/core` is the model without any element (`createPlayground()`).
 

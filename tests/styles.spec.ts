@@ -56,6 +56,44 @@ test("an added sheet reaches existing and later playgrounds, the editor's root t
   await expect(toolbar).toHaveCSS("display", "flex");
 });
 
+test("a sheet added through a second copy of the library reaches the elements", async ({
+  page,
+}) => {
+  await make(page, "a");
+  const a = page.locator("#a");
+  await expect(a.locator(".pg-toolbar")).toHaveCSS("display", "flex");
+  // The harness bundle holds its own copy of `core/styles.ts`: two copies on one page.
+  const distinct = await page.evaluate(async () => {
+    const first = await import(String("/element/index.js"));
+    await import(String("/harness.js"));
+    window.harness.addStyleSheet(".pg-toolbar { display: grid }");
+    return first.addStyleSheet !== window.harness.addStyleSheet;
+  });
+  expect(distinct).toBe(true);
+  await expect(a.locator(".pg-toolbar")).toHaveCSS("display", "grid");
+  // The default look is dropped from the other copy too: the toolbar is no longer a flex row.
+  await page.evaluate(() => {
+    window.harness.setDefaultStyles(false);
+    window.harness.addStyleSheet(".pg-toolbar { display: block }");
+  });
+  await expect(a.locator(".pg-toolbar")).toHaveCSS("display", "block");
+});
+
+test("define.js exports addStyleSheet, for a page without a bundler", async ({ page }) => {
+  await make(page, "a");
+  const a = page.locator("#a");
+  await expect(a.locator(".pg-toolbar")).toHaveCSS("display", "flex");
+  await page.evaluate(async () => {
+    const { addStyleSheet, setDefaultStyles, configure } = await import(
+      String("/element/define.js")
+    );
+    if (typeof setDefaultStyles !== "function" || typeof configure !== "function")
+      throw new Error("define.js does not export them");
+    addStyleSheet(".pg-toolbar { display: grid }");
+  });
+  await expect(a.locator(".pg-toolbar")).toHaveCSS("display", "grid");
+});
+
 test("a ::part rule of the page reaches the editor's insides", async ({ page }) => {
   await page.evaluate(() => {
     const sheet = new CSSStyleSheet();

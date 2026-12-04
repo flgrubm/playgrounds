@@ -10,6 +10,7 @@ import { type Grammar, Highlighter } from "../../packages/core/highlight.ts";
 import { flush } from "../../packages/core/flush.ts";
 import { languageClient, sanitize } from "../../packages/core/lsp.ts";
 import { Client } from "../../packages/core/rpc.ts";
+import { addStyleSheet, setDefaultStyles } from "../../packages/core/styles.ts";
 import { openFrame } from "../../packages/core/sandbox.ts";
 import { browserStorage } from "../../packages/core/storage.ts";
 import {
@@ -99,7 +100,10 @@ function get(id: string) {
   return found;
 }
 
+/** `addStyleSheet` and `setDefaultStyles` are a second copy of the style registry (docs/styling.md). */
 const harness = {
+  addStyleSheet,
+  setDefaultStyles,
   load,
   async activate(id: string) {
     const { engine, client } = get(id);
