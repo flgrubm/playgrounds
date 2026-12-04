@@ -308,7 +308,7 @@ export function createPlayground(options: PlaygroundOptions): Playground {
   const connect = async (l: Language) => {
     if (client || !editor) return;
     client = await l.client();
-    editor.setLanguageServer(client.plugin(uri(l), l.manifest.id));
+    editor.setLanguageServer(client.plugin(uri(l), l.manifest.languageId ?? l.manifest.id));
   };
 
   const track = (l: Language) => {
@@ -433,6 +433,10 @@ export function createPlayground(options: PlaygroundOptions): Playground {
             prefix: {
               ...(options.setup ? { setup: options.setup } : {}),
               ...(options.prelude ? { prelude: options.prelude } : {}),
+              // The manifest's `document.terminator` closes each hidden part (D67).
+              ...(l.manifest.document?.terminator
+                ? { terminator: l.manifest.document.terminator }
+                : {}),
             },
           }
         : {}),

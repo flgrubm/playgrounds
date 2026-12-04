@@ -224,6 +224,9 @@ let
           indentUnit = "  ";
           wordChars = "'";
         };
+        # A hidden setup or prelude ends with `;;` on a line of its own: a hidden definition
+        # and the reader's first expression are then two phrases, not one (D67).
+        document.terminator = ";;";
         workers = [
           {
             id = "lsp";

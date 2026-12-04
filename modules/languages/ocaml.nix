@@ -26,7 +26,9 @@
 #       The exercise harness (packages/conformance/exercises.ts) on a fixture:
 #       a cell, and an exercise whose template fails and solution passes.
 #   checks.ocaml-exercises-catch
-#       The harness fails on a fixture whose template passes its checks.
+#       The harness fails on a fixture whose template passes its checks, and on a
+#       hidden definition followed by the reader's top-level expression, which
+#       the manifest's `document.terminator' (`;;') keeps two phrases (D67).
 #   checks.ocaml-check-native
 #       A program linked against `ocaml-check' builds and gives its verdicts.
 #   checks.ocaml-behaviour
@@ -213,6 +215,9 @@ let
           indentUnit = "  ";
           wordChars = "'";
         };
+        # A hidden setup or prelude ends with `;;` on a line of its own: a hidden definition
+        # and the reader's first expression are then two phrases, not one (D67).
+        document.terminator = ";;";
         workers = [
           {
             id = "lsp";
@@ -394,6 +399,18 @@ in
               fi
               cat out.txt
               grep -q 'exercise add: template: passes 2 checks' out.txt
+              # A hidden definition, then the reader's top-level expression (D67). Parsed as
+              # one phrase, the template `()` is an argument of the definition and "fails"
+              # its checks, so the wrong exercise passes; the setup's `;;` makes two phrases,
+              # and the template passes the checks it must fail.
+              if node ${behaviourSources}/packages/conformance/exercises.ts ${ocaml} \
+                ${root + "/fixtures/exercises/hidden-definition"} > out2.txt; then
+                cat out2.txt
+                echo "the harness passed a hidden definition that the reader's expression is part of" >&2
+                exit 1
+              fi
+              cat out2.txt
+              grep -q 'exercise add: template: passes 2 checks' out2.txt
               touch $out
             '';
 

@@ -18,16 +18,16 @@
       "begin": "(\\[)\\s*((?<![-!#-\\&*+./:<-@^|~])@{1,3}(?![-!#-\\&*+./:<-@^|~]))",
       "beginCaptures": {
         "1": {
-          "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong"
+          "name": "keyword.operator"
         },
         "2": {
-          "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+          "name": "keyword.operator"
         }
       },
       "end": "]",
       "endCaptures": {
         "0": {
-          "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong"
+          "name": "keyword.operator"
         }
       },
       "patterns": [
@@ -39,7 +39,7 @@
     "attributeIdentifier": {
       "captures": {
         "1": {
-          "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+          "name": "keyword.operator"
         },
         "2": {
           "name": "punctuation.definition.tag"
@@ -54,7 +54,7 @@
           "end": "((?<![-!#-\\&*+./:<-@^|~])[:?](?![-!#-\\&*+./:<-@^|~]))|(?<=\\s)|(?=])",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -117,10 +117,10 @@
           "end": "(?<![-!#-\\&*+./:<-@^|~])(:)|(=)(?![-!#-\\&*+./:<-@^|~])|(?=;;|[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -162,7 +162,7 @@
           "end": "(?<![-!#-\\&*+./:<-@^|~])=(?![-!#-\\&*+./:<-@^|~])|(?=[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|val)\\b)",
           "endCaptures": {
             "0": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -176,7 +176,7 @@
           "end": "\\band\\b|(?=;;|[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
           "endCaptures": {
             "0": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp markup.underline"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -194,10 +194,10 @@
           "end": "(?<![-!#-\\&*+./:<-@^|~])(:)|(=)(?![-!#-\\&*+./:<-@^|~])|(?=;;|[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -239,7 +239,7 @@
           "end": "(?<![-!#-\\&*+./:<-@^|~])=(?![-!#-\\&*+./:<-@^|~])|(?=[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|val)\\b)",
           "endCaptures": {
             "0": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -253,7 +253,7 @@
           "end": "\\band\\b|(?=;;|[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
           "endCaptures": {
             "0": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp markup.underline"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -271,13 +271,13 @@
           "end": "(:)|\\b(of)\\b|((?<![-!#-\\&*+./:<-@^|~])\\|(?![-!#-\\&*+./:<-@^|~]))|(?=;;|[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+              "name": "keyword.operator"
             },
             "2": {
               "name": "punctuation.definition.tag"
             },
             "3": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -286,11 +286,11 @@
             },
             {
               "match": "\\.\\.",
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             },
             {
               "match": "\\b\\b(?=\\p{upper})[_[:alpha:]]['[:word:]]*\\b(?!\\s*(?:\\.|\\([^*]))",
-              "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong"
+              "name": "keyword.operator"
             },
             {
               "include": "#type"
@@ -302,7 +302,7 @@
           "end": "(?<![-!#-\\&*+./:<-@^|~])\\|(?![-!#-\\&*+./:<-@^|~])|(?=;;|[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
           "endCaptures": {
             "0": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -323,7 +323,7 @@
           "end": "(?<![-!#-\\&*+./:<-@^|~])=(?![-!#-\\&*+./:<-@^|~])",
           "endCaptures": {
             "0": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -340,7 +340,7 @@
           "end": "\\band\\b|(?=;;|[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
           "endCaptures": {
             "0": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp markup.underline"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -361,10 +361,10 @@
           "end": "(?<![-!#-\\&*+./:<-@^|~])(:(?!=))|(:?=)(?![-!#-\\&*+./:<-@^|~])|(?=[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|open|type|val)\\b)",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -373,7 +373,7 @@
             },
             {
               "match": "\\bmodule\\b",
-              "name": "markup.inserted constant.language support.constant.property-value entity.name.filename"
+              "name": "storage.type"
             },
             {
               "match": "\\b(?=\\p{upper})[_[:alpha:]]['[:word:]]*",
@@ -395,7 +395,7 @@
                   "begin": "(?<![-!#-\\&*+./:<-@^|~]):(?![-!#-\\&*+./:<-@^|~])",
                   "beginCaptures": {
                     "0": {
-                      "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+                      "name": "keyword.operator"
                     }
                   },
                   "end": "(?=\\))",
@@ -420,10 +420,10 @@
           "end": "\\b(and)\\b|((?<![-!#-\\&*+./:<-@^|~])=(?![-!#-\\&*+./:<-@^|~]))|(?=;;|[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp markup.underline"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -437,10 +437,10 @@
           "end": "\\b(?:(and)|(with))\\b|(?=;;|[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp markup.underline"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp markup.underline"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -458,16 +458,16 @@
           "end": "\\b(module)\\b|\\b(open)\\b|(?<![-!#-\\&*+./:<-@^|~])(:)|((?<![-!#-\\&*+./:<-@^|~])=(?![-!#-\\&*+./:<-@^|~]))(?![-!#-\\&*+./:<-@^|~])|(?=;;|[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
           "endCaptures": {
             "1": {
-              "name": "markup.inserted constant.language support.constant.property-value entity.name.filename"
+              "name": "storage.type"
             },
             "2": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             },
             "3": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+              "name": "keyword.operator"
             },
             "4": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -476,7 +476,7 @@
               "end": "(?=\\b(?:module|open)\\b)|(?=(?!\\b(?:and|'|asr??|assert|\\*|begin|class|[,:@]|constraint|do|done|downto|else|end|=|exception|external|false|for|\\.|fun|function|functor|[->]|if|in|include|inherit|initializer|land|lazy|[(<\\[{]|let|lor|lsl|lsr|lxor|match|method|mod|module|mutable|new|nonrec|#|object|of|open|or|[%+]|private|[\"?]|rec|[]);\\\\}]|sig|/|struct|then|~|to|true|try|type|val|\\||virtual|when|while|with)\\b(?:[^']|$))\\b(?=[_[:lower:]])[_[:alpha:]]['[:word:]]*\\s*,|[^%\\s[:lower:]])|\\b(rec)\\b|((?!\\b(?:and|'|asr??|assert|\\*|begin|class|[,:@]|constraint|do|done|downto|else|end|=|exception|external|false|for|\\.|fun|function|functor|[->]|if|in|include|inherit|initializer|land|lazy|[(<\\[{]|let|lor|lsl|lsr|lxor|match|method|mod|module|mutable|new|nonrec|#|object|of|open|or|[%+]|private|[\"?]|rec|[]);\\\\}]|sig|/|struct|then|~|to|true|try|type|val|\\||virtual|when|while|with)\\b(?:[^']|$))\\b(?=[_[:lower:]])[_[:alpha:]]['[:word:]]*)",
               "endCaptures": {
                 "1": {
-                  "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+                  "name": "keyword.operator"
                 },
                 "2": {
                   "name": "entity.name.function strong emphasis"
@@ -533,7 +533,7 @@
           "end": "(?<![-!#-\\&*+./:<-@^|~])=(?![-!#-\\&*+./:<-@^|~])|(?=;;|[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
           "endCaptures": {
             "0": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -551,7 +551,7 @@
               "end": "(?<![-!#-\\&*+./:<-@^|~])\\.(?![-!#-\\&*+./:<-@^|~])",
               "endCaptures": {
                 "0": {
-                  "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+                  "name": "keyword.operator"
                 }
               },
               "patterns": [
@@ -570,7 +570,7 @@
           "end": "\\band\\b|(?=;;|[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
           "endCaptures": {
             "0": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp markup.underline"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -588,7 +588,7 @@
           "begin": "[?~]",
           "beginCaptures": {
             "0": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             }
           },
           "end": ":|(?=\\S)",
@@ -603,7 +603,7 @@
               "end": "(?!\\b(?:and|'|asr??|assert|\\*|begin|class|[,:@]|constraint|do|done|downto|else|end|=|exception|external|false|for|\\.|fun|function|functor|[->]|if|in|include|inherit|initializer|land|lazy|[(<\\[{]|let|lor|lsl|lsr|lxor|match|method|mod|module|mutable|new|nonrec|#|object|of|open|or|[%+]|private|[\"?]|rec|[]);\\\\}]|sig|/|struct|then|~|to|true|try|type|val|\\||virtual|when|while|with)\\b(?:[^']|$))\\b(?=[_[:lower:]])[_[:alpha:]]['[:word:]]*|(?<=\\))",
               "endCaptures": {
                 "0": {
-                  "name": "markup.inserted constant.language support.constant.property-value entity.name.filename"
+                  "name": "variable.parameter.function"
                 }
               },
               "patterns": [
@@ -630,7 +630,7 @@
                       "patterns": [
                         {
                           "match": "(?!\\b(?:and|'|asr??|assert|\\*|begin|class|[,:@]|constraint|do|done|downto|else|end|=|exception|external|false|for|\\.|fun|function|functor|[->]|if|in|include|inherit|initializer|land|lazy|[(<\\[{]|let|lor|lsl|lsr|lxor|match|method|mod|module|mutable|new|nonrec|#|object|of|open|or|[%+]|private|[\"?]|rec|[]);\\\\}]|sig|/|struct|then|~|to|true|try|type|val|\\||virtual|when|while|with)\\b(?:[^']|$))\\b(?=[_[:lower:]])[_[:alpha:]]['[:word:]]*",
-                          "name": "markup.inserted constant.language support.constant.property-value entity.name.filename"
+                          "name": "variable.parameter.function"
                         }
                       ]
                     },
@@ -675,7 +675,7 @@
           "end": "(?<![-!#-\\&*+./:<-@^|~])\\+=|=(?![-!#-\\&*+./:<-@^|~])|(?=;;|[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
           "endCaptures": {
             "0": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -699,7 +699,7 @@
           "end": "\\band\\b|(?=;;|[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
           "endCaptures": {
             "0": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp markup.underline"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -782,7 +782,7 @@
       "begin": "\\bclass\\b",
       "beginCaptures": {
         "0": {
-          "name": "entity.name.class constant.numeric markup.underline"
+          "name": "storage.type"
         }
       },
       "end": ";;|(?=[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
@@ -802,7 +802,7 @@
           "begin": "(?<=(?:\\P{word}|^)class)(?!\\p{word})",
           "beginCaptures": {
             "0": {
-              "name": "entity.name.class constant.numeric markup.underline"
+              "name": "storage.type"
             }
           },
           "end": "\\btype\\b|(?=[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|val)\\b)",
@@ -832,7 +832,7 @@
       "begin": "\\bexception\\b",
       "beginCaptures": {
         "0": {
-          "name": "keyword markup.underline"
+          "name": "keyword"
         }
       },
       "end": ";;|(?=[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
@@ -860,7 +860,7 @@
       "begin": "\\binclude\\b",
       "beginCaptures": {
         "0": {
-          "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+          "name": "keyword.operator"
         }
       },
       "end": ";;|(?=[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
@@ -888,7 +888,7 @@
       "begin": "(?<=(?:\\P{word}|^)module)(?!\\p{word})|\\bmodule\\b",
       "beginCaptures": {
         "0": {
-          "name": "markup.inserted constant.language support.constant.property-value entity.name.filename markup.underline"
+          "name": "storage.type"
         }
       },
       "end": ";;|(?=[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
@@ -921,7 +921,7 @@
             },
             {
               "match": "\\brec\\b",
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             }
           ]
         },
@@ -949,7 +949,7 @@
       "begin": "\\bopen\\b",
       "beginCaptures": {
         "0": {
-          "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+          "name": "keyword.operator"
         }
       },
       "end": ";;|(?=[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
@@ -977,16 +977,16 @@
       "begin": "\\b(?:(external|val)|(method)|(let))\\b(!?)",
       "beginCaptures": {
         "1": {
-          "name": "support.type markup.underline"
+          "name": "support.type"
         },
         "2": {
-          "name": "storage.type markup.underline"
+          "name": "storage.type"
         },
         "3": {
-          "name": "keyword.control markup.underline"
+          "name": "keyword.control"
         },
         "4": {
-          "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+          "name": "keyword.operator"
         }
       },
       "end": ";;|(?=[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
@@ -1011,7 +1011,7 @@
       "begin": "(?<=(?:\\P{word}|^)type)(?!\\p{word})|\\btype\\b",
       "beginCaptures": {
         "0": {
-          "name": "keyword markup.underline"
+          "name": "keyword"
         }
       },
       "end": ";;|(?=[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
@@ -1036,16 +1036,16 @@
       "begin": "(\\[)((?<![-!#-\\&*+./:<-@^|~])%{1,3}(?![-!#-\\&*+./:<-@^|~]))",
       "beginCaptures": {
         "1": {
-          "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong"
+          "name": "keyword.operator"
         },
         "2": {
-          "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+          "name": "keyword.operator"
         }
       },
       "end": "]",
       "endCaptures": {
         "0": {
-          "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong"
+          "name": "keyword.operator"
         }
       },
       "patterns": [
@@ -1092,7 +1092,7 @@
       "begin": "\\[\\|",
       "captures": {
         "0": {
-          "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong"
+          "name": "keyword.operator"
         }
       },
       "end": "\\|]",
@@ -1104,12 +1104,12 @@
     },
     "literalBoolean": {
       "match": "\\bfalse|true\\b",
-      "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong"
+      "name": "keyword.operator"
     },
     "literalCharacter": {
       "begin": "(?<!\\p{word})'",
       "end": "'",
-      "name": "markup.punctuation.quote.beginning",
+      "name": "punctuation.definition.string.begin",
       "patterns": [
         {
           "include": "#literalCharacterEscape"
@@ -1137,7 +1137,7 @@
               "begin": "\\binherit\\b",
               "beginCaptures": {
                 "0": {
-                  "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+                  "name": "keyword.operator"
                 }
               },
               "end": ";;|(?=[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
@@ -1151,7 +1151,7 @@
                   "begin": "\\bas\\b",
                   "beginCaptures": {
                     "0": {
-                      "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+                      "name": "keyword.operator"
                     }
                   },
                   "end": ";;|(?=[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
@@ -1186,7 +1186,7 @@
           "begin": "\\[",
           "captures": {
             "0": {
-              "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong"
+              "name": "keyword.operator"
             }
           },
           "end": "]",
@@ -1220,7 +1220,7 @@
               "begin": "\\binherit\\b",
               "beginCaptures": {
                 "0": {
-                  "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+                  "name": "keyword.operator"
                 }
               },
               "end": ";;|(?=[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
@@ -1234,7 +1234,7 @@
                   "begin": "\\bas\\b",
                   "beginCaptures": {
                     "0": {
-                      "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+                      "name": "keyword.operator"
                     }
                   },
                   "end": ";;|(?=[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
@@ -1267,7 +1267,7 @@
       "begin": "\\{",
       "captures": {
         "0": {
-          "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong strong"
+          "name": "keyword.operator"
         }
       },
       "end": "}",
@@ -1277,16 +1277,16 @@
           "end": "(:)|(=)|(;)|(with)|(?=})",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             },
             "3": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             },
             "4": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -1298,7 +1298,7 @@
             },
             {
               "match": "(?!\\b(?:and|'|asr??|assert|\\*|begin|class|[,:@]|constraint|do|done|downto|else|end|=|exception|external|false|for|\\.|fun|function|functor|[->]|if|in|include|inherit|initializer|land|lazy|[(<\\[{]|let|lor|lsl|lsr|lxor|match|method|mod|module|mutable|new|nonrec|#|object|of|open|or|[%+]|private|[\"?]|rec|[]);\\\\}]|sig|/|struct|then|~|to|true|try|type|val|\\||virtual|when|while|with)\\b(?:[^']|$))\\b(?=[_[:lower:]])[_[:alpha:]]['[:word:]]*",
-              "name": "markup.inserted constant.language support.constant.property-value entity.name.filename emphasis"
+              "name": "variable.other.member"
             }
           ]
         },
@@ -1307,19 +1307,19 @@
           "end": "(:)|(=)|(;)|(?=})",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             },
             "3": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
             {
               "match": "(?!\\b(?:and|'|asr??|assert|\\*|begin|class|[,:@]|constraint|do|done|downto|else|end|=|exception|external|false|for|\\.|fun|function|functor|[->]|if|in|include|inherit|initializer|land|lazy|[(<\\[{]|let|lor|lsl|lsr|lxor|match|method|mod|module|mutable|new|nonrec|#|object|of|open|or|[%+]|private|[\"?]|rec|[]);\\\\}]|sig|/|struct|then|~|to|true|try|type|val|\\||virtual|when|while|with)\\b(?:[^']|$))\\b(?=[_[:lower:]])[_[:alpha:]]['[:word:]]*",
-              "name": "markup.inserted constant.language support.constant.property-value entity.name.filename emphasis"
+              "name": "variable.other.member"
             }
           ]
         },
@@ -1328,10 +1328,10 @@
           "end": "(;)|(=)|(?=})",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -1345,7 +1345,7 @@
           "end": ";|(?=})",
           "endCaptures": {
             "0": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -1385,7 +1385,7 @@
     },
     "literalUnit": {
       "match": "\\(\\)",
-      "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong"
+      "name": "keyword.operator"
     },
     "pathModuleExtended": {
       "patterns": [
@@ -1421,7 +1421,7 @@
           "patterns": [
             {
               "match": "\\b((?=\\p{upper})[_[:alpha:]]['[:word:]]*(?=\\s*\\)))",
-              "name": "string.other.link variable.language variable.parameter emphasis"
+              "name": "variable.parameter.function"
             },
             {
               "include": "#structure"
@@ -1444,7 +1444,7 @@
               "name": "entity.name.function strong"
             },
             "3": {
-              "name": "string.other.link variable.language variable.parameter emphasis"
+              "name": "variable.parameter.function"
             }
           }
         }
@@ -1461,7 +1461,7 @@
       "patterns": [
         {
           "match": "\\b((?=\\p{upper})[_[:alpha:]]['[:word:]]*(?=\\s*\\)))",
-          "name": "string.other.link variable.language variable.parameter emphasis"
+          "name": "variable.parameter.function"
         },
         {
           "include": "#structure"
@@ -1493,7 +1493,7 @@
               "name": "entity.name.class constant.numeric"
             },
             "2": {
-              "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong"
+              "name": "keyword.operator"
             }
           }
         }
@@ -1532,7 +1532,7 @@
                   "name": "keyword strong"
                 },
                 "2": {
-                  "name": "markup.inserted constant.language support.constant.property-value entity.name.filename"
+                  "name": "variable.other.member"
                 }
               },
               "patterns": [
@@ -1546,7 +1546,7 @@
                   "begin": "\\((?!\\*)",
                   "captures": {
                     "0": {
-                      "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+                      "name": "keyword.operator"
                     }
                   },
                   "end": "\\)",
@@ -1560,7 +1560,7 @@
                   "begin": "\\[",
                   "captures": {
                     "0": {
-                      "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+                      "name": "keyword.operator"
                     }
                   },
                   "end": "]",
@@ -1620,7 +1620,7 @@
       "begin": "\\[\\|",
       "captures": {
         "0": {
-          "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong"
+          "name": "keyword.operator"
         }
       },
       "end": "\\|]",
@@ -1632,13 +1632,13 @@
     },
     "patternLazy": {
       "match": "lazy",
-      "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+      "name": "keyword.operator"
     },
     "patternList": {
       "begin": "\\[",
       "captures": {
         "0": {
-          "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong"
+          "name": "keyword.operator"
         }
       },
       "end": "]",
@@ -1651,13 +1651,13 @@
     "patternMisc": {
       "captures": {
         "1": {
-          "name": "string.regexp strong"
+          "name": "keyword.operator"
         },
         "2": {
-          "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+          "name": "keyword.operator"
         },
         "3": {
-          "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+          "name": "keyword.operator"
         }
       },
       "match": "((?<![-!#-\\&*+./:<-@^|~]),(?![-!#-\\&*+./:<-@^|~]))|([-!#-\\&*+./:<-@^|~]+)|\\b(as)\\b"
@@ -1666,7 +1666,7 @@
       "begin": "\\bmodule\\b",
       "beginCaptures": {
         "0": {
-          "name": "markup.inserted constant.language support.constant.property-value entity.name.filename"
+          "name": "storage.type"
         }
       },
       "end": "(?=\\))",
@@ -1692,7 +1692,7 @@
           "begin": "(?<![-!#-\\&*+./:<-@^|~]):(?![-!#-\\&*+./:<-@^|~])",
           "beginCaptures": {
             "0": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+              "name": "keyword.operator"
             }
           },
           "end": "(?=\\))",
@@ -1711,7 +1711,7 @@
       "begin": "\\{",
       "captures": {
         "0": {
-          "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong strong"
+          "name": "keyword.operator"
         }
       },
       "end": "}",
@@ -1721,16 +1721,16 @@
           "end": "(:)|(=)|(;)|(with)|(?=})",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             },
             "3": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             },
             "4": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -1742,7 +1742,7 @@
             },
             {
               "match": "(?!\\b(?:and|'|asr??|assert|\\*|begin|class|[,:@]|constraint|do|done|downto|else|end|=|exception|external|false|for|\\.|fun|function|functor|[->]|if|in|include|inherit|initializer|land|lazy|[(<\\[{]|let|lor|lsl|lsr|lxor|match|method|mod|module|mutable|new|nonrec|#|object|of|open|or|[%+]|private|[\"?]|rec|[]);\\\\}]|sig|/|struct|then|~|to|true|try|type|val|\\||virtual|when|while|with)\\b(?:[^']|$))\\b(?=[_[:lower:]])[_[:alpha:]]['[:word:]]*",
-              "name": "markup.inserted constant.language support.constant.property-value entity.name.filename emphasis"
+              "name": "variable.other.member"
             }
           ]
         },
@@ -1751,19 +1751,19 @@
           "end": "(:)|(=)|(;)|(?=})",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             },
             "3": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
             {
               "match": "(?!\\b(?:and|'|asr??|assert|\\*|begin|class|[,:@]|constraint|do|done|downto|else|end|=|exception|external|false|for|\\.|fun|function|functor|[->]|if|in|include|inherit|initializer|land|lazy|[(<\\[{]|let|lor|lsl|lsr|lxor|match|method|mod|module|mutable|new|nonrec|#|object|of|open|or|[%+]|private|[\"?]|rec|[]);\\\\}]|sig|/|struct|then|~|to|true|try|type|val|\\||virtual|when|while|with)\\b(?:[^']|$))\\b(?=[_[:lower:]])[_[:alpha:]]['[:word:]]*",
-              "name": "markup.inserted constant.language support.constant.property-value entity.name.filename emphasis"
+              "name": "variable.other.member"
             }
           ]
         },
@@ -1772,10 +1772,10 @@
           "end": "(;)|(=)|(?=})",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -1789,7 +1789,7 @@
           "end": ";|(?=})",
           "endCaptures": {
             "0": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -1863,7 +1863,7 @@
       "begin": "\\bwith\\b",
       "beginCaptures": {
         "0": {
-          "name": "variable.other.class.js message.error variable.interpolation string.regexp markup.underline"
+          "name": "keyword.operator"
         }
       },
       "end": "(?=\\))|(?=;;|[])}]|\\b(?:end|and|class|exception|external|in|include|inherit|initializer|let|method|module|open|type|val)\\b)",
@@ -1873,7 +1873,7 @@
           "end": "\\b(?:(module)|(type))\\b",
           "endCaptures": {
             "1": {
-              "name": "markup.inserted constant.language support.constant.property-value entity.name.filename"
+              "name": "storage.type"
             },
             "2": {
               "name": "keyword"
@@ -1904,7 +1904,7 @@
               "end": "(\\(\\))|(\\((?!\\)))",
               "endCaptures": {
                 "1": {
-                  "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong"
+                  "name": "keyword.operator"
                 },
                 "2": {
                   "name": "punctuation.definition.tag"
@@ -1916,7 +1916,7 @@
               "end": "(:)|(\\))",
               "endCaptures": {
                 "1": {
-                  "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+                  "name": "keyword.operator"
                 },
                 "2": {
                   "name": "punctuation.definition.tag"
@@ -1950,7 +1950,7 @@
                   "name": "punctuation.definition.tag"
                 },
                 "2": {
-                  "name": "support.type strong"
+                  "name": "keyword.operator"
                 }
               }
             },
@@ -1967,7 +1967,7 @@
         },
         {
           "match": "(?<![-!#-\\&*+./:<-@^|~])->(?![-!#-\\&*+./:<-@^|~])",
-          "name": "support.type strong"
+          "name": "keyword.operator"
         }
       ]
     },
@@ -2007,7 +2007,7 @@
           "begin": "(?<![-!#-\\&*+./:<-@^|~]):(?![-!#-\\&*+./:<-@^|~])",
           "beginCaptures": {
             "0": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+              "name": "keyword.operator"
             }
           },
           "end": "(?=\\))",
@@ -2029,7 +2029,7 @@
           "end": "\\bmodule\\b|(?!$|\\s|\\bmodule\\b)",
           "endCaptures": {
             "0": {
-              "name": "markup.inserted constant.language support.constant.property-value entity.name.filename"
+              "name": "storage.type"
             }
           }
         },
@@ -2103,7 +2103,7 @@
               "end": "(\\(\\))|(\\((?!\\)))",
               "endCaptures": {
                 "1": {
-                  "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong"
+                  "name": "keyword.operator"
                 },
                 "2": {
                   "name": "punctuation.definition.tag"
@@ -2115,7 +2115,7 @@
               "end": "(:)|(\\))",
               "endCaptures": {
                 "1": {
-                  "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+                  "name": "keyword.operator"
                 },
                 "2": {
                   "name": "punctuation.definition.tag"
@@ -2149,7 +2149,7 @@
                   "name": "punctuation.definition.tag"
                 },
                 "2": {
-                  "name": "support.type strong"
+                  "name": "keyword.operator"
                 }
               }
             },
@@ -2166,7 +2166,7 @@
         },
         {
           "match": "(?<![-!#-\\&*+./:<-@^|~])->(?![-!#-\\&*+./:<-@^|~])",
-          "name": "support.type strong"
+          "name": "keyword.operator"
         }
       ]
     },
@@ -2211,7 +2211,7 @@
       "begin": "\\bval\\b",
       "beginCaptures": {
         "0": {
-          "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+          "name": "keyword.operator"
         }
       },
       "end": "(?=\\))"
@@ -2283,7 +2283,7 @@
         },
         {
           "match": "\\b(?=\\p{upper})[_[:alpha:]]['[:word:]]*",
-          "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong"
+          "name": "keyword.operator"
         }
       ]
     },
@@ -2343,7 +2343,7 @@
               "end": "(?<![-!#-\\&*+./:<-@^|~])=(?![-!#-\\&*+./:<-@^|~])",
               "endCaptures": {
                 "0": {
-                  "name": "support.type strong"
+                  "name": "keyword.operator"
                 }
               },
               "patterns": [
@@ -2411,10 +2411,10 @@
           "end": "\\b(?:(and)|(let))\\b|(?=\\S)(?!\\(\\*)",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp markup.underline"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "storage.type markup.underline"
+              "name": "storage.type"
             }
           },
           "patterns": [
@@ -2427,16 +2427,16 @@
           "begin": "(?<=(?:\\P{word}|^)(?:and|let))(?!\\p{word})|(let)",
           "beginCaptures": {
             "1": {
-              "name": "storage.type markup.underline"
+              "name": "storage.type"
             }
           },
           "end": "\\b(?:(and)|(in))\\b|(?=[])}]|\\b(?:end|class|exception|external|include|inherit|initializer|let|method|module|open|type|val)\\b)",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp markup.underline"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "storage.type markup.underline"
+              "name": "storage.type"
             }
           },
           "patterns": [
@@ -2468,10 +2468,10 @@
           "end": "(?<![-!#-\\&*+./:<-@^|~])(\\|)|(->)(?![-!#-\\&*+./:<-@^|~])",
           "endCaptures": {
             "1": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -2490,16 +2490,16 @@
           "begin": "(?<=(?:[^-!#-\\&*+./:<-@\\[^|~]|^)\\|)(?![-!#-\\&*+./:<-@^|~])|(?<![-!#-\\&*+./:<-@^|~])\\|(?![-!#-\\&*+./:<-@^|~])",
           "beginCaptures": {
             "0": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "end": "(?<![-!#-\\&*+./:<-@^|~])(\\|)|(->)(?![-!#-\\&*+./:<-@^|~])",
           "endCaptures": {
             "1": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -2510,7 +2510,7 @@
               "begin": "\\bwhen\\b",
               "beginCaptures": {
                 "0": {
-                  "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+                  "name": "keyword.operator"
                 }
               },
               "end": "(?=(?<![-!#-\\&*+./:<-@^|~])->(?![-!#-\\&*+./:<-@^|~]))",
@@ -2551,17 +2551,17 @@
         {
           "captures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             }
           },
           "match": "(,|[-!#-\\&*+./:<-@^|~]+)|(;)"
         },
         {
           "match": "\\b(?:and|assert|asr|land|lazy|lsr|lxor|mod|new|or)\\b",
-          "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+          "name": "keyword.operator"
         }
       ]
     },
@@ -2570,7 +2570,7 @@
       "begin": "(?<![-!#-\\&*+./:<-@^|~])\\?|~(?![-!#-\\&*+./:<-@^|~])",
       "beginCaptures": {
         "0": {
-          "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+          "name": "keyword.operator"
         }
       },
       "end": ":|(?=[^:\\s])",
@@ -2585,7 +2585,7 @@
           "end": "(?!\\b(?:and|'|asr??|assert|\\*|begin|class|[,:@]|constraint|do|done|downto|else|end|=|exception|external|false|for|\\.|fun|function|functor|[->]|if|in|include|inherit|initializer|land|lazy|[(<\\[{]|let|lor|lsl|lsr|lxor|match|method|mod|module|mutable|new|nonrec|#|object|of|open|or|[%+]|private|[\"?]|rec|[]);\\\\}]|sig|/|struct|then|~|to|true|try|type|val|\\||virtual|when|while|with)\\b(?:[^']|$))\\b(?=[_[:lower:]])[_[:alpha:]]['[:word:]]*",
           "endCaptures": {
             "0": {
-              "name": "markup.inserted constant.language support.constant.property-value entity.name.filename"
+              "name": "variable.parameter.function"
             }
           }
         }
@@ -2655,7 +2655,7 @@
         },
         {
           "match": "\\bnonrec\\b",
-          "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+          "name": "keyword.operator"
         },
         {
           "include": "#pathModulePrefixExtended"
@@ -2692,7 +2692,7 @@
               "name": "comment constant.regexp meta.separator.markdown"
             },
             "3": {
-              "name": "string.other.link variable.language variable.parameter emphasis strong emphasis"
+              "name": "variable.parameter.function"
             },
             "4": {
               "name": "keyword.control emphasis"
@@ -2724,7 +2724,7 @@
               "name": "keyword strong emphasis"
             },
             "2": {
-              "name": "markup.inserted constant.language support.constant.property-value entity.name.filename emphasis"
+              "name": "variable.parameter.function"
             },
             "3": {
               "name": "keyword"
@@ -2743,7 +2743,7 @@
       "begin": "\\bmodule\\b",
       "beginCaptures": {
         "0": {
-          "name": "markup.inserted constant.language support.constant.property-value entity.name.filename"
+          "name": "storage.type"
         }
       },
       "end": "(?=\\))",
@@ -2760,7 +2760,7 @@
       "begin": "<",
       "captures": {
         "0": {
-          "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong strong"
+          "name": "keyword.operator"
         }
       },
       "end": ">",
@@ -2770,13 +2770,13 @@
           "end": "(:)|(?=>)",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+              "name": "keyword.operator"
             },
             "3": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             },
             "4": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -2788,7 +2788,7 @@
             },
             {
               "match": "(?!\\b(?:and|'|asr??|assert|\\*|begin|class|[,:@]|constraint|do|done|downto|else|end|=|exception|external|false|for|\\.|fun|function|functor|[->]|if|in|include|inherit|initializer|land|lazy|[(<\\[{]|let|lor|lsl|lsr|lxor|match|method|mod|module|mutable|new|nonrec|#|object|of|open|or|[%+]|private|[\"?]|rec|[]);\\\\}]|sig|/|struct|then|~|to|true|try|type|val|\\||virtual|when|while|with)\\b(?:[^']|$))\\b(?=[_[:lower:]])[_[:alpha:]]['[:word:]]*",
-              "name": "markup.inserted constant.language support.constant.property-value entity.name.filename emphasis"
+              "name": "variable.other.member"
             }
           ]
         },
@@ -2797,10 +2797,10 @@
           "end": "(;)|(?=>)",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -2815,7 +2815,7 @@
       "patterns": [
         {
           "match": "[,;]|[-!#-\\&*+./:<-@^|~]+",
-          "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+          "name": "keyword.operator"
         }
       ]
     },
@@ -2830,7 +2830,7 @@
       "patterns": [
         {
           "match": ",",
-          "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+          "name": "keyword.operator"
         },
         {
           "include": "#typeModule"
@@ -2849,7 +2849,7 @@
       "begin": "\\{",
       "captures": {
         "0": {
-          "name": "constant.language constant.numeric entity.other.attribute-name.id.css strong strong"
+          "name": "keyword.operator"
         }
       },
       "end": "}",
@@ -2859,16 +2859,16 @@
           "end": "(:)|(=)|(;)|(with)|(?=})",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             },
             "3": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             },
             "4": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -2880,7 +2880,7 @@
             },
             {
               "match": "(?!\\b(?:and|'|asr??|assert|\\*|begin|class|[,:@]|constraint|do|done|downto|else|end|=|exception|external|false|for|\\.|fun|function|functor|[->]|if|in|include|inherit|initializer|land|lazy|[(<\\[{]|let|lor|lsl|lsr|lxor|match|method|mod|module|mutable|new|nonrec|#|object|of|open|or|[%+]|private|[\"?]|rec|[]);\\\\}]|sig|/|struct|then|~|to|true|try|type|val|\\||virtual|when|while|with)\\b(?:[^']|$))\\b(?=[_[:lower:]])[_[:alpha:]]['[:word:]]*",
-              "name": "markup.inserted constant.language support.constant.property-value entity.name.filename emphasis"
+              "name": "variable.other.member"
             }
           ]
         },
@@ -2889,19 +2889,19 @@
           "end": "(:)|(=)|(;)|(?=})",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp strong"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             },
             "3": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
             {
               "match": "(?!\\b(?:and|'|asr??|assert|\\*|begin|class|[,:@]|constraint|do|done|downto|else|end|=|exception|external|false|for|\\.|fun|function|functor|[->]|if|in|include|inherit|initializer|land|lazy|[(<\\[{]|let|lor|lsl|lsr|lxor|match|method|mod|module|mutable|new|nonrec|#|object|of|open|or|[%+]|private|[\"?]|rec|[]);\\\\}]|sig|/|struct|then|~|to|true|try|type|val|\\||virtual|when|while|with)\\b(?:[^']|$))\\b(?=[_[:lower:]])[_[:alpha:]]['[:word:]]*",
-              "name": "markup.inserted constant.language support.constant.property-value entity.name.filename emphasis"
+              "name": "variable.other.member"
             }
           ]
         },
@@ -2910,10 +2910,10 @@
           "end": "(;)|(=)|(?=})",
           "endCaptures": {
             "1": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             },
             "2": {
-              "name": "support.type strong"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -2927,7 +2927,7 @@
           "end": ";|(?=})",
           "endCaptures": {
             "0": {
-              "name": "variable.other.class.js message.error variable.interpolation string.regexp"
+              "name": "keyword.operator"
             }
           },
           "patterns": [
@@ -2941,7 +2941,7 @@
     "variableModule": {
       "captures": {
         "0": {
-          "name": "string.other.link variable.language variable.parameter emphasis"
+          "name": "variable.parameter.function"
         }
       },
       "match": "\\b(?=\\p{upper})[_[:alpha:]]['[:word:]]*"
@@ -2952,7 +2952,7 @@
           "name": "comment constant.regexp meta.separator.markdown"
         },
         "2": {
-          "name": "string.other.link variable.language variable.parameter emphasis"
+          "name": "variable.parameter.function"
         }
       },
       "match": "\\b(_)\\b|((?!\\b(?:and|'|asr??|assert|\\*|begin|class|[,:@]|constraint|do|done|downto|else|end|=|exception|external|false|for|\\.|fun|function|functor|[->]|if|in|include|inherit|initializer|land|lazy|[(<\\[{]|let|lor|lsl|lsr|lxor|match|method|mod|module|mutable|new|nonrec|#|object|of|open|or|[%+]|private|[\"?]|rec|[]);\\\\}]|sig|/|struct|then|~|to|true|try|type|val|\\||virtual|when|while|with)\\b(?:[^']|$))\\b(?=[_[:lower:]])[_[:alpha:]]['[:word:]]*)"

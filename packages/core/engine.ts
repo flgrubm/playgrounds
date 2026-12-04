@@ -370,7 +370,7 @@ export class Engine {
     if (typeof uri !== "string") return;
     if (method === "textDocument/didOpen")
       this.#documents.set(uri, {
-        languageId: p.textDocument?.languageId ?? this.manifest.id,
+        languageId: p.textDocument?.languageId ?? this.manifest.languageId ?? this.manifest.id,
         version: p.textDocument?.version ?? 0,
         text: p.textDocument?.text ?? "",
       });

@@ -42,10 +42,14 @@ describe("the OxCaml grammar", () => {
       expect(classOf(code, word)).toMatch(/pg-t-keyword/);
   });
 
-  it("leaves the append operator alone", () => {
+  it("leaves the append operator alone: coloured as every operator is, not as a mode", () => {
     const code = "let l = xs @ ys";
-    expect(classOf(code, "@")).not.toMatch(/pg-t-keyword/);
+    expect(classOf(code, "@")).toBe(classOf("let l = xs ^ ys", "^"));
     expect(classOf(code, "ys")).not.toMatch(/pg-t-keyword/);
+  });
+
+  it("gives no scope to markup, which themes colour as prose", () => {
+    expect(JSON.stringify(grammar)).not.toMatch(/markup\./);
   });
 
   it("colours unboxed types, literals, tuples and kinds", () => {
