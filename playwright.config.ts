@@ -26,19 +26,19 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `node tests/server.ts ${dir} ${PORTS.full} full`,
+      command: `node packages/testing/serve.ts ${dir} ${PORTS.full} full`,
       url: `${FULL}/index.json`,
       reuseExistingServer: !process.env["CI"],
     },
     {
-      command: `node tests/server.ts ${dir} ${PORTS.none} none`,
+      command: `node packages/testing/serve.ts ${dir} ${PORTS.none} none`,
       url: `${NONE}/index.json`,
       reuseExistingServer: !process.env["CI"],
     },
     ...(consumer
       ? [
           {
-            command: `node tests/server.ts ${consumer} ${PORTS.site} site /playgrounds/`,
+            command: `node packages/testing/serve.ts ${consumer} ${PORTS.site} site /playgrounds/`,
             url: `${SITE}/playgrounds/index.json`,
             reuseExistingServer: !process.env["CI"],
           },
@@ -47,7 +47,7 @@ export default defineConfig({
     ...(docs
       ? [
           {
-            command: `node tests/server.ts ${docs} ${PORTS.docs} full /playgrounds/`,
+            command: `node packages/testing/serve.ts ${docs} ${PORTS.docs} full /playgrounds/`,
             url: `${DOCS}/playgrounds/index.json`,
             reuseExistingServer: !process.env["CI"],
           },

@@ -1,0 +1,122 @@
+/**
+ * A static server for browser tests of a built playgrounds directory
+ * (docs/plan.md D68, D69): it serves with `playgrounds/serve`, applies the
+ * directory's `headers.json`, and logs every request so a test can assert
+ * what the sandbox fetched (nothing). The host's own headers come from the mode:
+ *
+ *   full   the page's strict CSP on every path, and `X-Frame-Options: DENY`,
+ *          as a host that adds it to every path would (D18): each frame
+ *          document's own policy replaces the CSP, and `frame-ancestors 'self'`
+ *          overrides the rest
+ *   none   no headers at all: the frame must still be contained (D6)
+ *   site   a built site with its own policy in a meta element: no page CSP
+ *          header
+ *
+ * The directory at `base` (default `/`) is the playgrounds directory; one at
+ * `chat/playgrounds/` (a nested base, precompressed) is served too when there.
+ * `GET /__requests` returns the log and clears it.
+ *
+ * As a command (a Playwright `webServer`):
+ *
+ *   node serve.ts <dir> <port> <full|none|site> [base]
+ *
+ * It reads nothing but the directory it serves.
+ */
+import { existsSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { join } from "node:path";
+import { serveDirectory, toNodeHandler } from "../serve/index.ts";
+
+export type Mode = "full" | "none" | "site";
+
+export interface TestServerOptions {
+  /** The built directory to serve. */
+  dir: string;
+  /** Default 0: any free port. */
+  port?: number;
+  /** Default `full`. */
+  mode?: Mode;
+  /** Where the playgrounds directory is mounted, when it is not the root. */
+  base?: string;
+}
+
+export interface TestServer {
+  url: string;
+  /** The requests since the last call, as `METHOD /path`. */
+  requests(): string[];
+  close(): Promise<void>;
+}
+
+const NESTED = "/chat/playgrounds/";
+
+const PAGE_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+const common = {
+  "X-Frame-Options": "DENY",
+  "X-Content-Type-Options": "nosniff",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+};
+
+export function startTestServer(options: TestServerOptions): Promise<TestServer> {
+  const { dir, port = 0, mode = "full", base = "/" } = options;
+  const siteHeaders = (): Record<string, string> =>
+    mode === "none"
+      ? {}
+      : mode === "site"
+        ? common
+        : { ...common, "Content-Security-Policy": PAGE_CSP };
+  const served = mode === "none" ? { headers: false as const } : { siteHeaders };
+  const handlers = [
+    ...(existsSync(join(dir, NESTED, "index.json"))
+      ? [serveDirectory(join(dir, NESTED), { ...served, base: NESTED, precompressed: true })]
+      : []),
+    ...(base === "/" ? [] : [serveDirectory(join(dir, base), { ...served, base })]),
+    serveDirectory(dir, { ...served, base: "/" }),
+  ].map(toNodeHandler);
+
+  let log: string[] = [];
+  const server: Server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://localhost");
+    if (url.pathname === "/__requests") {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify(log));
+      log = [];
+      return;
+    }
+    log.push(`${request.method} ${url.pathname}`);
+    const next = (i: number) => {
+      const handler = handlers[i];
+      if (!handler) {
+        response.writeHead(404, siteHeaders());
+        response.end("not found");
+        return;
+      }
+      handler(request, response, () => next(i + 1));
+    };
+    next(0);
+  });
+  return new Promise((resolve) => {
+    server.listen(port, "127.0.0.1", () => {
+      const address = server.address();
+      const bound = typeof address === "object" && address ? address.port : port;
+      resolve({
+        url: `http://127.0.0.1:${bound}`,
+        requests: () => {
+          const out = log;
+          log = [];
+          return out;
+        },
+        close: () => new Promise((done) => server.close(() => done())),
+      });
+    });
+  });
+}
+
+if (import.meta.main) {
+  const [dir = ".", portText = "4310", mode = "full", base = "/"] = process.argv.slice(2);
+  const server = await startTestServer({ dir, port: Number(portText), mode: mode as Mode, base });
+  console.log(`serving ${dir} on ${server.url} (${mode} headers)`);
+}
