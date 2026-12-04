@@ -15,6 +15,7 @@
 # copy first. Command names avoid shell builtins (`test'), hence `tests'.
 #
 #   tests, lint, check   the verify commands; `e2e' is defined in e2e.nix
+#   playgrounds          the package author's command (packages/build/cli.ts)
 #   up                   update flake.lock and commit it with jj
 { inputs, ... }:
 {
@@ -109,6 +110,12 @@
               jj util snapshot >/dev/null 2>&1 || true
               nix flake check --max-jobs auto --cores 0 "$@"
             '';
+          }
+          {
+            category = "verify";
+            name = "playgrounds";
+            help = "The playgrounds command: check, exercises, precompute, compose (docs/guide.md)";
+            command = ''exec node "$PRJ_ROOT/packages/build/cli.ts" "$@"'';
           }
           {
             category = "maintain";

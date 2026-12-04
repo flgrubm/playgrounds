@@ -51,6 +51,7 @@ const manifest = {
   repository: repo.repository,
   type: "module",
   sideEffects: ["*.css"],
+  bin: { playgrounds: "./build/cli.js" },
   exports: {
     "./protocol": "./protocol/index.js",
     "./core/*": "./core/*.js",
@@ -79,7 +80,8 @@ The framework of in-browser code playgrounds, for a site's own build: the Solid
 components (\`playgrounds/solid\`), the Astro integration (\`playgrounds/astro\`),
 headers as data (\`playgrounds/headers\`), outputs computed at build time
 (\`playgrounds/precompute\`), \`serve()\` for a language's worker written in
-TypeScript (\`playgrounds/worker\`), the core and the protocol. Built from
+TypeScript (\`playgrounds/worker\`), the core and the protocol, and the
+\`playgrounds\` command (\`check\`, \`exercises\`, \`precompute\`, \`compose\`). Built from
 https://github.com/flgrubm/playgrounds, whose README says how to use it ("In an npm build").
 `,
 );

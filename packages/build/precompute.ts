@@ -18,12 +18,13 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { startNodeWorker, type NodeWorker } from "../conformance/node-host.ts";
 import { dedent } from "../core/dedent.ts";
-import { prefixLayout, withPrefix } from "../core/prefix.ts";
-import { applyItems } from "../core/items.ts";
 import { Router } from "../core/router.ts";
 import { Client } from "../core/rpc.ts";
 import {
+  applyItems,
   checkItem,
+  composeDocument,
+  type DocumentParts,
   formatIssues,
   type Item,
   KINDS,
@@ -87,24 +88,18 @@ function templateText(inner: string, role: string): string | undefined {
 }
 
 /**
- * The document a package sees for an element: its setup and prelude, then its
- * code (core/prefix.ts, D49), as the element's editor composes it.
+ * What an element's document is made of: its setup and prelude templates, and
+ * its code. The package's manifest composes them (`composeDocument`, D49,
+ * D67), as the element's editor does.
  */
-export function documentOf(inner: string): string {
-  return withPrefix(prefixOf(inner), dedent(textOf(inner)));
-}
-
-/** The element's setup and prelude, from its templates. */
-function prefixOf(inner: string) {
+export function partsOf(inner: string): DocumentParts {
   const setup = templateText(inner, "setup");
   const prelude = templateText(inner, "prelude");
-  return { ...(setup ? { setup } : {}), ...(prelude ? { prelude } : {}) };
-}
-
-/** The document's line where the element's own code starts: the lines of its setup and prelude (D62). */
-export function firstLineOf(inner: string): number {
-  const layout = prefixLayout(prefixOf(inner));
-  return layout.setupLines + layout.preludeLines;
+  return {
+    ...(setup ? { setup } : {}),
+    ...(prelude ? { prelude } : {}),
+    code: dedent(textOf(inner)),
+  };
 }
 const attr = (attrs: string, name: string) =>
   new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i")
@@ -114,13 +109,13 @@ const attr = (attrs: string, name: string) =>
 
 /**
  * The page with each `<code-playground precompute>` given its outputs, by
- * `compute(language, code, firstLine)` (`firstLine`: where the element's own
- * code starts in `code`, after its setup and prelude); elements that have
+ * `compute(language, parts)` (the element's setup, prelude and code, which
+ * the language's manifest composes into a document); elements that have
  * them already, or for which `compute` gives none, stay as they are.
  */
 export async function precomputePage(
   html: string,
-  compute: (language: string, code: string, firstLine: number) => Promise<Outputs | undefined>,
+  compute: (language: string, parts: DocumentParts) => Promise<Outputs | undefined>,
 ): Promise<string> {
   let out = "";
   let at = 0;
@@ -133,7 +128,7 @@ export async function precomputePage(
       /<template\s+data-outputs/i.test(inner)
     )
       continue;
-    const outputs = await compute(language, documentOf(inner), firstLineOf(inner));
+    const outputs = await compute(language, partsOf(inner));
     if (!outputs || Object.keys(outputs).length === 0) continue;
     const start = match.index ?? 0;
     out +=
@@ -245,7 +240,12 @@ class Session {
   ): Promise<Outputs> {
     const uri = `playground:///precompute/${++this.#next}${this.manifest.extensions[0] ?? ""}`;
     this.client.notify("textDocument/didOpen", {
-      textDocument: { uri, languageId: this.manifest.id, version: 1, text: code },
+      textDocument: {
+        uri,
+        languageId: this.manifest.languageId ?? this.manifest.id,
+        version: 1,
+        text: code,
+      },
     });
     const outputs: Outputs = {};
     try {
@@ -315,18 +315,21 @@ export class Precomputer {
     return (await this.#index).find((p) => p.id === language || p.aliases.includes(language));
   }
 
-  /** The outputs of `code` in `language`, or undefined if the language is missing or fails. */
-  compute(language: string, code: string, firstLine = 0): Promise<Outputs | undefined> {
-    const key = `${language}\0${firstLine}\0${code}`;
+  /**
+   * The outputs of a playground's parts in `language`, composed as its
+   * manifest says, or undefined if the language is missing or fails.
+   */
+  compute(language: string, parts: DocumentParts): Promise<Outputs | undefined> {
+    const key = `${language}\0${JSON.stringify([parts.setup, parts.prelude, parts.code])}`;
     let done = this.#done.get(key);
     if (!done) {
-      done = this.#compute(language, code, firstLine);
+      done = this.#compute(language, parts);
       this.#done.set(key, done);
     }
     return done;
   }
 
-  async #compute(language: string, code: string, firstLine = 0): Promise<Outputs | undefined> {
+  async #compute(language: string, parts: DocumentParts): Promise<Outputs | undefined> {
     const { timeoutMs, warn } = this.#options;
     const entry = await this.#entry(language);
     if (!entry) {
@@ -339,7 +342,9 @@ export class Precomputer {
       this.#sessions.set(entry.id, session);
     }
     try {
-      return await (await session).outputs(code, timeoutMs, warn, firstLine);
+      const ready = await session;
+      const { text, firstLine } = composeDocument(parts, ready.manifest);
+      return await ready.outputs(text, timeoutMs, warn, firstLine);
     } catch (error) {
       warn(`precompute: ${entry.id}: ${String(error)}`);
       // A session that failed or timed out is not used again.
@@ -372,8 +377,8 @@ export async function precomputeSite(
       const html = await readFile(file, "utf8");
       if (!/<code-playground\b[^>]*\sprecompute/i.test(html)) continue;
       let filled = 0;
-      const next = await precomputePage(html, async (language, code, firstLine) => {
-        const outputs = await precomputer.compute(language, code, firstLine);
+      const next = await precomputePage(html, async (language, parts) => {
+        const outputs = await precomputer.compute(language, parts);
         if (outputs) filled++;
         return outputs;
       });

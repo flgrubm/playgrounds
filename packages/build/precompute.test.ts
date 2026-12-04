@@ -3,23 +3,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assemble, type ManifestSource } from "./assemble.ts";
-import {
-  documentOf,
-  firstLineOf,
-  outputsTemplate,
-  precomputePage,
-  precomputeSite,
-  textOf,
-} from "./precompute.ts";
+import { composeDocument } from "../protocol/index.ts";
+import { outputsTemplate, partsOf, precomputePage, precomputeSite, textOf } from "./precompute.ts";
 
 /** A playgrounds directory with the echo fixture as its one package. */
-async function playgrounds(): Promise<string> {
+async function playgrounds(terminator?: string): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "precompute-"));
   const pkg = join(dir, "packages", "echo");
   await cp(join(import.meta.dirname, "..", "conformance", "fixtures", "echo"), pkg, {
     recursive: true,
   });
   const source = JSON.parse(await readFile(join(pkg, "source.json"), "utf8")) as ManifestSource;
+  if (terminator) (source as { document?: unknown }).document = { terminator };
   await assemble(pkg, source);
   await writeFile(
     join(dir, "index.json"),
@@ -51,19 +46,24 @@ describe("outputs computed at build time", () => {
     });
   });
 
-  it("run an element's setup and prelude before its code, as its editor composes them", () => {
-    expect(
-      documentOf(
-        '\n  <template data-setup>\n    s &amp; t\n  </template>\n  <template data-prelude>p</template>\n  echo "x"\n',
-      ),
-    ).toBe('s & t\np\necho "x"');
+  it("take an element's setup, prelude and code, composed as its editor composes them", () => {
+    const parts = partsOf(
+      '\n  <template data-setup>\n    s &amp; t\n  </template>\n  <template data-prelude>p</template>\n  echo "x"\n',
+    );
+    expect(parts).toEqual({ setup: "s & t", prelude: "p", code: 'echo "x"' });
+    expect(composeDocument(parts).text).toBe('s & t\np\necho "x"');
   });
 
-  it("say where the element's own code starts, after its setup and prelude (D62)", () => {
-    expect(
-      firstLineOf("<template data-setup>a\nb</template><template data-prelude>c</template>x"),
-    ).toBe(3);
-    expect(firstLineOf("x")).toBe(0);
+  it("say where the element's own code starts, after its setup and prelude and their terminators (D62, D67)", () => {
+    const parts = partsOf(
+      "<template data-setup>a\nb</template><template data-prelude>c</template>x",
+    );
+    expect(composeDocument(parts).firstLine).toBe(3);
+    expect(composeDocument(parts, { document: { terminator: ";;" } })).toMatchObject({
+      text: "a\nb\n;;\nc\n;;\nx",
+      firstLine: 5,
+    });
+    expect(composeDocument(partsOf("x")).firstLine).toBe(0);
   });
 
   it("fill only marked elements, with their dedented code", async () => {
@@ -74,9 +74,9 @@ describe("outputs computed at build time", () => {
         '<code-playground language="echo">echo "skip"</code-playground>',
         "<code-playground language='echo' precompute>x<template data-outputs>{}</template></code-playground>",
       ].join("\n"),
-      async (language, code) => {
-        seen.push(`${language}:${code}`);
-        return { run: [{ kind: "text/plain", data: code }] };
+      async (language, parts) => {
+        seen.push(`${language}:${parts.code}`);
+        return { run: [{ kind: "text/plain", data: parts.code }] };
       },
     );
     expect(seen).toEqual(['echo:echo "a"\n  b']);
@@ -109,5 +109,17 @@ describe("outputs computed at build time", () => {
     // Change-triggered: a table of the lines. Demand outputs are not run.
     expect(outputs["lines"]?.[0]?.kind).toBe("application/vnd.playground.table+json");
     expect(outputs["graph"]).toBeUndefined();
+  }, 30_000);
+
+  it("compose the document by the package's terminator, as the editor does (D67)", async () => {
+    const dir = await playgrounds(";;");
+    const site = await mkdtemp(join(tmpdir(), "site-"));
+    await writeFile(
+      join(site, "index.html"),
+      '<code-playground language="e" base="/" precompute><template data-setup>s</template>c</code-playground>',
+    );
+    await precomputeSite(site, { playgrounds: dir, timeoutMs: 10_000 });
+    const html = await readFile(join(site, "index.html"), "utf8");
+    expect(html).toContain("s\\n;;\\nc");
   }, 30_000);
 });
