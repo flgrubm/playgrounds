@@ -32,7 +32,8 @@ it; `flakeModules.default` puts it on a site.
 ## 1. Choose a runtime
 
 Your code runs in a Web Worker inside a sandboxed frame: no network, no storage, no
-SharedArrayBuffer.
+SharedArrayBuffer and so no threads. A WebAssembly feature that not every browser has (JSPI,
+say) needs a variant without it to fall back to (protocol §3).
 
 - **WebAssembly** if your toolchain compiles to it: Rust (`wasm32-unknown-unknown`,
   wasm-bindgen), OCaml (wasm_of_ocaml), Haskell (GHC's WebAssembly backend), C and C++
@@ -44,6 +45,22 @@ SharedArrayBuffer.
 - **No blocking reads.** Nothing can block waiting for input. A server that reads stdin must
   instead take messages from a function your glue calls, as Koka's does
   (`docs/plan.md` D7).
+
+A built-in package on the same route as yours is the best example after the templates. Each
+is `languages/<id>/` and `modules/languages/<id>.nix`, with its decision in `docs/plan.md`.
+
+| Route | Packages |
+|---|---|
+| A server in TypeScript on a C program built by Emscripten | `lua`, `scheme`, `sql` (sql.js), `prolog` (swipl-wasm), `python`'s runner (Pyodide) |
+| A server in TypeScript on a Rust crate built by wasm-bindgen | `logic` (deduxit), `gleam` (the compiler), `rust` (rust-analyzer), `python`'s editor (ty) |
+| A server in TypeScript on GHC's WebAssembly backend | `haskell`, `agda`, `koka` |
+| A server in TypeScript on a compiler or interpreter in JavaScript | `typescript`, `effekt` (Scala.js), `sml` (SOSML) |
+| A server in Rust, JSON-RPC by hand, as `templates/rust` | `typst` |
+| A toplevel built by wasm_of_ocaml, with a js_of_ocaml variant to fall back to, under a TypeScript server; Merlin by js_of_ocaml | `ocaml`, `oxcaml` |
+| An existing worker behind an adapter | `rocq` (coq-lsp) |
+
+Most put the language server and the runner in two workers, so a long run never holds the
+editor.
 
 ## 2. Speak the protocol
 
@@ -61,8 +78,19 @@ Each message, both ways, is one JSON-RPC 2.0 message as a string, through `postM
 by a grammar), `tree`, `graph`, `table`, `diagnostics`, `verdicts`, `image/svg+xml`. The
 host draws them in the page's style. Prefer them to a renderer of your own.
 
-**In TypeScript**, `serve()` from `packages/worker` does all of this: you write the handlers
-(`templates/typescript/src/server.ts`).
+**In TypeScript**, `serve()` does all of this: you write the handlers
+(`templates/typescript/src/server.ts`). Import it from `playgrounds/worker`, and the protocol's
+types from `playgrounds/protocol`: the npm package, installed as the README's "In an npm
+build" says. In this repository they are `packages/worker` and `packages/protocol`, which the
+templates import by path.
+
+- `diagnose`, `hover` and `completion` answer the editor; `produce` has one function per
+  output; `action`, `release` and `reset` serve items with `ref` and `actions`.
+- Any other LSP request (inlay hints, signature help, semantic tokens) goes in `requests`, by
+  method, with its capability in `capabilities`.
+- A produce function gets the `document`, the `trigger`, `range`, `context`, `args` and
+  `firstLine`, streams with `emit(items)`, announces steps with `step(name)`, and sees a cancel
+  on `signal`. It returns a status, or a status and items.
 
 **In another language**, write a function `handle(message: string)` and a JavaScript
 glue of a few lines:
@@ -99,7 +127,10 @@ tokenizes every example.
 
 ## 5. Build it with Nix
 
-In your project's flake, with this repository as an input `playgrounds`:
+Build the workers as your project builds anything: `templates/typescript/build.ts` bundles
+the server into one classic script with Vite; `modules/languages/lambda-template-rust.nix`
+builds the Rust template with crane and rust-overlay (inputs your flake then needs too).
+Then, in your project's flake, with this repository as an input `playgrounds`:
 
 ```nix
 packages.my-language = inputs.playgrounds.lib.mkLanguage pkgs {
@@ -214,6 +245,22 @@ Contributions merge: `custom` joins by id; an engine's `libraries`, `modules` an
 concatenate (lists) or join by name (attribute sets); `packages` and `extensions` concatenate.
 Two modules that both set one name, or both set an argument that is not a collection (such as
 Haskell's `language`), are an error.
+
+## In this repository
+
+A built-in language touches these files, besides its own:
+
+| File | What it gets |
+|---|---|
+| `languages/<id>/` | workers, grammar, examples, `source.json`, unit tests beside the code; a vendored file's licence beside it |
+| `modules/languages/<id>.nix` | a header comment; `packages.<id>`, `checks.<id>-conformance` and `checks.<id>-examples` (`lib.checkLanguage`) and any other check; `flake.playgroundEngines.<id>` (`pkgs: args: package`), which `playgrounds.languages.<id>` calls; for a language with arguments also `lib.mk<Name>Engine` |
+| `modules/playgrounds.nix` | the package in `packages.playgrounds`, and `<id>.enable` in `checks.flake-module` |
+| `modules/site.nix` | the site's languages, and the list `checks.site` looks for |
+| `modules/e2e.nix`, `tests/<id>.spec.ts` | the package for Playwright, and a spec: run, hover and an error in three browsers |
+| `docs/plan.md` | a decision: the route, what works and what does not, sizes, and why |
+| `README.md`, `AGENTS.md`, `package.json` | the languages table (sizes in brotli), the status, the description |
+
+`check` builds and tests all of it; `e2e tests/<id>.spec.ts` runs the browsers.
 
 ## Checking a site's cells and exercises
 

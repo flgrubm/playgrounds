@@ -1377,6 +1377,8 @@ Answers O6. `packages.npm` is the npm package `playgrounds`, for sites that buil
 
 - **One package, subpath exports:** `playgrounds/solid`, `playgrounds/solid/playground.css`,
   `playgrounds/astro`, `playgrounds/headers`, `playgrounds/protocol`, `playgrounds/core/*`.
+  `playgrounds/worker` added 2026-12-04: `serve()` for a language's worker in TypeScript, so a
+  project outside this repository can build one from the template (`docs/guide.md` §2).
   `tsc -p tsconfig.npm.json` compiles `packages/` to JavaScript with types; the Solid
   components stay JSX under the `solid` export condition, for the site's Solid plugin to
   compile, as Solid libraries ship. `packages/build/npm.ts` writes `package.json`.
@@ -2922,7 +2924,7 @@ Templates in OCaml or Haskell are not planned:
 
 ## 5. The Astro integration
 
-`@playgrounds/astro`:
+`playgrounds/astro`:
 - copies `packages.playgrounds` into the build under `base`;
 - appends the header groups to the site's `public/_headers` copy;
 - exports the page additions (`frame-src`, `connect-src`) for the site's CSP.
@@ -2957,7 +2959,7 @@ package. It appends its rules to the output's `_headers` instead of `public/_hea
    Done 2026-11-30 (`templates/typescript`); the Rust template 2026-12-01 (`templates/rust`).
 6. **Koka** (with D7's reactor), **Effekt**, **OxCaml**, **Haskell** (GHC, per D15); then
    D21's: JavaScript and TypeScript, Python, Rocq, Agda, Rust (check only). Done 2026-11-30
-   (D23–D31). Gleam followed (D44). Lean is not built (D21: every browser build needs threads).
+   (D23–D31). SQL, Prolog, Gleam, Lua, Standard ML, Typst and Scheme followed (D42–D48). Lean is not built (D21: every browser build needs threads).
 7. **Solid front end, Astro integration, the site.** Done 2026-11-30; the site 2026-12-01 (D36).
 8. **Storage.** Done 2026-11-30 (D16): adapters, share links, kept edits.
 9. **Templates, the guide and the `new-language` skill.** Done 2026-12-01.

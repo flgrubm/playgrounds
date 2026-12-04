@@ -157,7 +157,8 @@ follow what is linked through `playground-link` (D52).
 
 `packages.npm` is the npm package `playgrounds`: `playgrounds/solid` (`<Playground>`, a
 headless `createPlayground()`, `playground.css`), `playgrounds/astro` (the integration),
-`playgrounds/headers`, the core and the protocol. A site built with nixpkgs' `importNpmLock`
+`playgrounds/headers`, `playgrounds/worker` (`serve()`, for a language's worker), the core and
+the protocol. A site built with nixpkgs' `importNpmLock`
 installs it from the store:
 
 1. Link `nix build .#npm` to `.playgrounds` in the site (git-ignored), add
@@ -199,7 +200,9 @@ out (see that site's `astro.config.ts`).
 ## Adding a language
 
 Read `docs/guide.md`, then copy a template: `templates/typescript/` or `templates/rust/` (the
-λ-calculus, a complete package each).
+λ-calculus, a complete package each). The guide names the built-in package on each route (C
+by Emscripten, Rust by wasm-bindgen, GHC, JavaScript, OCaml) and what a built-in language
+touches in this repository.
 `docs/protocol.md` is the full protocol. Check a package with the conformance kit:
 
 ```bash

@@ -133,8 +133,10 @@ The frame's origin is opaque, and its policy allows no request.
   this variant is *unavailable*, and the host tries the next one. Later
   failures restart the worker (§4.4).
 
-You need no library for this. In TypeScript, `packages/worker` gives you the loop
-(`serve({ … })`). The templates show it in Rust, OCaml and Haskell.
+You need no library for this. In TypeScript, `serve({ … })` gives you the loop
+(`playgrounds/worker` in the npm package, `packages/worker` here). `templates/rust` shows it
+by hand in Rust; `languages/koka` and `languages/rocq` drive an existing server from a worker
+of their own.
 
 ## 4. The connection
 

@@ -11,15 +11,18 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
 
 ## 1. Find the route
 
-1. Find what runs the language in a browser, with no network, no SharedArrayBuffer, and no
-   JSPI: a WebAssembly build (preferred) or a JavaScript build. Check the toolchain's current
+1. Find what runs the language in a browser, with no network and no SharedArrayBuffer (so no
+   threads), and with no WebAssembly feature some browser lacks (JSPI, say) unless a variant
+   without it falls back: a WebAssembly build (preferred) or a JavaScript build. Check the toolchain's current
    docs and releases; never rely on memory.
 2. Find what can answer the editor: the language's own server built the same way, or its
    checker behind a small LSP layer.
-3. List what the readers should see besides Run (an intermediate form, a desugaring, a
+3. Find the built-in package on the nearest route (`docs/guide.md` §1, the table of routes)
+   and read it beside the template: its build, its workers, its decision in `docs/plan.md`.
+4. List what the readers should see besides Run (an intermediate form, a desugaring, a
    tree, a graph, goals). Each becomes an output with a trigger: `run`, `change` or `demand`. A `change` output
    answers `error` with its reason when the text cannot be produced from (protocol §5.2).
-4. Check every file's licence. Say plainly if a part is missing or blocked, and ask before
+5. Check every file's licence. Say plainly if a part is missing or blocked, and ask before
    choosing a route that drops a promised feature.
 
 ## 2. Start from the template
@@ -27,7 +30,9 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
 1. Copy a template (the λ-calculus) into the project as `playground/`:
    - `templates/typescript/` for a server in TypeScript. Replace `src/lambda.ts` with calls
      into your compiler; keep `src/server.ts`'s shape:
-     `serve({ outputs, diagnose, hover, completion, produce })`.
+     `serve({ outputs, diagnose, hover, completion, produce })`. Outside this repository,
+     import `playgrounds/worker` and `playgrounds/protocol` from the npm package in place of
+     the template's paths (`docs/guide.md` §2).
    - `templates/rust/` for a server in Rust, and the pattern for any language that compiles
      to WebAssembly. Replace `src/lambda.rs`; keep `src/server.rs` (JSON-RPC by hand) and
      `glue.js`. Copy `modules/languages/lambda-template-rust.nix` for the build.
@@ -55,8 +60,9 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
 
 ## 5. Try it in a page
 
-1. Add the package to a site with `playgrounds.custom.<id>` (or to the playgrounds
-   repository's own `packages.playgrounds` and its e2e packages).
+1. Add the package to a site with `playgrounds.custom.<id>`. In the playgrounds repository,
+   wire it in as `docs/guide.md` ("In this repository") lists: `packages.playgrounds`, the
+   site, the e2e packages and a spec, the docs.
 2. Open a page with `<code-playground language="<id>">`. Run, hover, and introduce an
    error. Try Chromium, Firefox and WebKit.
 
