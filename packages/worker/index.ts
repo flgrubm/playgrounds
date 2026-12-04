@@ -13,7 +13,9 @@
  */
 import {
   applyChanges,
+  encodeFrame,
   ErrorCodes,
+  FrameDecoder,
   failure,
   type Id,
   isNotification,
@@ -133,6 +135,37 @@ function scopeEndpoint(): Endpoint {
       scope.addEventListener("message", (event) => {
         if (typeof event.data === "string") handler(event.data);
       }),
+  };
+}
+
+/** The largest message a worker on stdio accepts: the host's own cap (docs/protocol.md §3.1). */
+const STDIO_MAX_BYTES = 16 * 1024 * 1024;
+
+/**
+ * An endpoint on the process's stdin and stdout, JSON-RPC with LSP's framing
+ * (`Content-Length`): how a worker runs on a remote (docs/protocol.md §3.2).
+ * `serve(server, stdioEndpoint())` gives the same handlers as in a browser
+ * worker. stdout carries only frames: log to stderr. The worker ends when stdin
+ * does, and on the `exit` notification.
+ */
+export function stdioEndpoint(): Endpoint {
+  const scope = globalThis as { close?: () => void };
+  scope.close ??= () => process.exit(0);
+  return {
+    post: (message) => {
+      process.stdout.write(encodeFrame(message));
+    },
+    listen: (handler) => {
+      const decoder = new FrameDecoder(STDIO_MAX_BYTES);
+      process.stdin.on("data", (chunk: Uint8Array) => {
+        try {
+          for (const message of decoder.push(chunk)) handler(message);
+        } catch (error) {
+          console.error(error instanceof Error ? error.message : error);
+          process.exit(1);
+        }
+      });
+    },
   };
 }
 
