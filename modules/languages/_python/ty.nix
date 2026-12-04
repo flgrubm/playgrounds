@@ -10,7 +10,10 @@
 #
 # Cargo.lock has no git dependency, so crane vendors every crate from
 # crates.io by the checksum the lock file records and nothing else is pinned
-# by hand but the source and the tool below. The command-line tool must be
+# by hand but the source and the tool below. The lock file is a copy of the
+# release's own, languages/python/ty.Cargo.lock: crane reads it at evaluation
+# time, which it cannot do from a fetched source (D4). A new `ruffVersion'
+# takes the new tag's Cargo.lock beside it. The command-line tool must be
 # the exact version of the `wasm-bindgen` crate in Cargo.lock; nixpkgs has
 # other versions only, so it is built here from its crates.io release.
 {
@@ -47,10 +50,15 @@ let
     };
   };
 
+  # Vendored from the lock file kept in this repository (the ruff release's own),
+  # not from `src': reading a fetched source at evaluation time would make every
+  # evaluation fetch it, and fail for a system whose builder is elsewhere (D4).
+  cargoVendorDir = craneLib.vendorCargoDeps { cargoLock = ../../../languages/python/ty.Cargo.lock; };
+
   ty-wasm = craneLib.mkCargoDerivation {
     pname = "ty_wasm";
     version = ruffVersion;
-    inherit src;
+    inherit src cargoVendorDir;
     cargoArtifacts = null;
     doCheck = false;
     buildPhaseCargoCommand = "cargo build --release --locked --package ty_wasm --target wasm32-unknown-unknown";
