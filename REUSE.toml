@@ -31,6 +31,19 @@ precedence = "override"
 SPDX-FileCopyrightText = "2026 The code-playgrounds contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
+# The documentation: its snippets go into sites, server configurations and
+# language packages. Not docs/logo/ (the marks and their generator).
+[[annotations]]
+path = [
+  "README.md",
+  "CONTRIBUTING.md",
+  "llms.txt",
+  "docs/*.md",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 The code-playgrounds contributors"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
+
 # The templates and the echo fixture: made to be copied.
 [[annotations]]
 path = [

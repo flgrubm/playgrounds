@@ -78,6 +78,8 @@ Done (decisions in `docs/plan.md`, by number):
      nothing from another package of this repository (`worker` imports `protocol` only;
      Biome's `noRestrictedImports` enforces it) and hold no vendored code. A new file there
      starts with the SPDX header of its neighbours.
+   - The documentation (`README.md`, `CONTRIBUTING.md`, `llms.txt`, `docs/*.md`): **MIT OR
+     Apache-2.0**, through `REUSE.toml`, so its snippets can be copied anywhere.
    - `templates/` and `packages/conformance/fixtures/echo`: **0BSD**, same
      header rule (copy a neighbour's).
    - `packages/remote`: **AGPL-3.0-or-later** (its own `LICENSE`, an SPDX header in each file; a

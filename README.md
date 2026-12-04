@@ -278,6 +278,7 @@ are in `LICENSES/`):
 | Part | Licence |
 |---|---|
 | `packages/protocol`, `packages/worker`, `schemas/`: the protocol layer a worker or a server links | MIT OR Apache-2.0 |
+| `README.md`, `CONTRIBUTING.md`, `llms.txt`, `docs/*.md`: the documentation, whose snippets go into sites, server configurations and language packages | MIT OR Apache-2.0 |
 | `templates/`, the conformance kit's echo fixture: made to be copied | 0BSD |
 | `packages/remote`: the engine server | AGPL-3.0-or-later |
 | everything else: the core, the frame, the front ends, the build tools, the Nix library | GPL-3.0-or-later (`LICENSE`) |

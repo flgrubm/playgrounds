@@ -3626,7 +3626,8 @@ with what you think is best", 2026-12-04). Four licences by part, marked the REU
 | `packages/protocol` (types, validators, items, snapshots, Markdown, ANSI, `composeDocument`, the remote wire types and the token signer), `packages/worker` (`serve()`, `stdioEndpoint()`), `schemas/` | `MIT OR Apache-2.0` |
 | `templates/typescript`, `templates/rust`, `packages/conformance/fixtures/echo` | `0BSD` |
 | `packages/remote` | `AGPL-3.0-or-later` |
-| everything else (core, frame, front ends, build, tests, docs, the Nix library) | `GPL-3.0-or-later` |
+| the documentation: `README.md`, `CONTRIBUTING.md`, `llms.txt`, `docs/*.md` | `MIT OR Apache-2.0` |
+| everything else (core, frame, front ends, build, tests, the logo, the Nix library) | `GPL-3.0-or-later` |
 
 **Why.**
 
@@ -3636,6 +3637,9 @@ with what you think is best", 2026-12-04). Four licences by part, marked the REU
   Apache-2.0 adds a patent grant for those who want it. The pair is the Rust ecosystem's
   convention. LSP's `vscode-languageserver` is MIT and the MCP SDKs are moving to Apache-2.0,
   so a protocol layer under these terms is what implementers expect.
+- **The documentation is permissive** (added the same day, under the same delegation). Its
+  snippets go into sites, server configurations (`docs/hosts.md`) and language packages
+  (`docs/guide.md`), whatever their licence. `docs/logo/` keeps the default.
 - **The templates are made to be copied.** A copy owes nothing, not even a notice: `0BSD`. Not
   CC0: it grants no patent licence, and the FSF advises against it for code. A copy that
   depends on the protocol package takes that package's licence for the dependency (each

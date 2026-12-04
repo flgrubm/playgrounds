@@ -11,6 +11,7 @@ file's SPDX header say which; the texts are in `LICENSES/`):
 | Directory | Licence |
 |---|---|
 | `packages/protocol`, `packages/worker`, `schemas/` | MIT OR Apache-2.0 |
+| `README.md`, `CONTRIBUTING.md`, `llms.txt`, `docs/*.md` (the documentation) | MIT OR Apache-2.0 |
 | `templates/`, `packages/conformance/fixtures/echo` | 0BSD |
 | `packages/remote` | AGPL-3.0-or-later |
 | everything else | GPL-3.0-or-later |
