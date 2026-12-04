@@ -96,6 +96,13 @@ with or without a framework; Solid and Astro get integrations of their own.
   OCaml, Koka, Effekt and Haskell, no import from derivation in Gleam or ty, a Haskell stanza
   cutter that reads cabal files, Haskell's pack split by compiler and packages, Koka's
   `onReject` (D70).
+- Done, first part of engines on a remote the site operates (D71): `workers[].remote`, the
+  wire (`packages/protocol/remote.ts`, `docs/protocol.md` §8), `stdioEndpoint()`, `playgrounds
+  worker world`, `playgrounds engines`, the kit's `--remote` and `--engines`, and
+  `packages/remote`, the supervisor (AGPL-3.0-or-later) with its `unsafeProcess` sandbox on
+  loopback. Echo and OCaml pass the kit hosted. Not built: the page's side (S2), the jail (S3:
+  bubblewrap, cgroups, seccomp), native engines (S4). Nothing reachable beyond loopback until
+  S3's VM check passes.
 - Next: nothing planned; fix-ups as consuming sites report them.
 
 ## Hard rules
@@ -118,7 +125,11 @@ with or without a framework; Solid and Astro get integrations of their own.
    network from a frame or worker, nothing runs without the reader's action
    (`.claude/rules/sandbox.md`).
 6. **No language name in the core, frame or UI** (D1).
-7. **Licence: GPL-3.0-or-later.** A new dependency or vendored file must be compatible:
+7. **Licence: GPL-3.0-or-later,** except `packages/remote`, which is
+   **AGPL-3.0-or-later** (its own `LICENSE`, an SPDX header in each file; a network service owes
+   its source to its users). The wire, `stdioEndpoint()`, the token signer and the ready-made
+   workers stay GPL, so a client or another remote owes nothing to it. Keep it out of the
+   `playgrounds` npm package. A new dependency or vendored file must be compatible:
    MIT, BSD, Apache-2.0, LGPL, GPL-3.0, EUPL-1.2 (its appendix lists GPL-3.0), MPL-2.0, and
    permissive ones like them (ISC, Zlib, 0BSD, BSL-1.0, Unicode-3.0, CC0-1.0, Unlicense); for
    fonts also OFL-1.1, for data also the W3C Document licence (the author, 2026-12-02). EPL,
@@ -147,11 +158,12 @@ language missing from README or the guide.
 | `packages/frame/` | the sandbox frame and the worker's world |
 | `packages/solid/` | the Solid front end: `createPlayground()`, `<Playground>`, item components, `playground.css` |
 | `packages/element/` | `<code-playground>`, the Solid UI as a custom element |
-| `packages/worker/` | `serve()`, for workers written in TypeScript |
-| `packages/build/` | `assemble` (a package's manifest), `site` (a playgrounds directory), `verify` (a built site), `npm` (the npm package), `precompute`, `cli` (the `playgrounds` command) |
+| `packages/worker/` | `serve()` and `stdioEndpoint()`, for workers written in TypeScript |
+| `packages/remote/` | the remote's supervisor: the wire on Node with `ws`, admission, the `unsafeProcess` sandbox. AGPL-3.0-or-later (D71) |
+| `packages/build/` | `assemble` (a package's manifest), `site` (a playgrounds directory), `verify` (a built site), `npm` (the npm package), `precompute`, `engines` (an engines directory), `cli` (the `playgrounds` command) |
 | `packages/headers/` | headers as data (`headers.json`), rendered for `_headers`, nginx and Caddy |
 | `packages/serve/` | `serveDirectory`: a built directory served with its headers (D68) |
-| `packages/conformance/` | the conformance kit and its echo fixture |
+| `packages/conformance/` | the conformance kit and its echo fixture; `world-host` (`worker world`) and `remote-host` (a worker through a remote) |
 | `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks; `languages/logic/` holds the five logic packages |
 | `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/` |
 | `tests/` | the Playwright specs, their harness page, test packages, and `consumer/` (an Astro site that installs the npm package) |
@@ -173,7 +185,8 @@ them.
 | `up` | update `flake.lock` and `nix/inputs/flake.lock` (`nix flake update --flake ./nix/inputs` moves the second alone) and commit both with jj |
 | `nix fmt` | format everything (a hook formats each edited file) |
 | `node packages/protocol/write-schemas.ts` | regenerate `schemas/` after a protocol change |
-| `playgrounds check <dir>` | check a built language package (also `exercises`, `precompute`, `compose`, `headers`, `verify`, `serve`: `packages/build/cli.ts`) |
+| `playgrounds check <dir>` | check a built language package (also `exercises`, `precompute`, `compose`, `engines`, `worker world`, `headers`, `verify`, `serve`: `packages/build/cli.ts`); `--engines <dir>` or `--remote <url>` runs it through a remote |
+| `node packages/remote/cli.ts <engines-dir> --unsafe-process` | a remote on loopback, for tests (it prints its ticket secret once) |
 | `e2e [file]` | Playwright in three browsers; builds the language packages and the consumer site first (`PLAYGROUND_PACKAGES`, `E2E_CONSUMER` skip that) |
 | `nix build .#ocaml` | the built OCaml package (checks: `ocaml-conformance`, `ocaml-examples`, `ocaml-behaviour`) |
 | `python3 .claude/hooks/test_hooks.py` | test this repo's agent hooks |

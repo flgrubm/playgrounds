@@ -3098,6 +3098,121 @@ of crates, the Haskell and Koka engines).
   `rename-package`, `module-sources` (sources by file and by directory, on fixtures in
   `tests/module-sources`), `partition-pins`.
 
+### D71. Engines on a remote the site operates (2026-12-04)
+
+An engine (a compiler, an interpreter, a language server) can run on a machine the site
+operates, behind the same package protocol as the in-browser engines. For what cannot run in a
+browser, or is too big to download, or runs better natively. The author's rule 4 (work through
+the plan) holds; the author answered the open questions on 2026-12-04.
+
+**The decision.**
+
+- **The name is `remote`** for the machine: `workers[].remote`, `packages/remote`,
+  `packages/protocol/remote.ts`, the error codes `remote-*`, the subprotocol
+  `playgrounds-remote.1`, `services.playgrounds-remote`, the call option `remote: true`.
+  `state.server` keeps its meaning, the language server. Why: nothing in the overhaul's API
+  is renamed, and a site's own server stays unambiguous.
+- **The page's core opens the connection; the frame does not change.** A second launcher sits
+  behind the engine's one seam, so the router, timeouts, restarts and the UI do not know where a
+  worker runs. The page's policy gains at most one `connect-src` source.
+- **The site decides, not the package.** `index.json` gives a package a mode per package or
+  worker (`fallback`, `prefer`, `only`; none means never); a manifest holds at most the hash of
+  the program the remote must have, never a URL. Every existing package can run on a remote
+  unchanged (hosted: its browser variant under Node, in the kit's world); a worker may bring a
+  native program, named by the optional `workers[].remote`, so the protocol stays version 1.
+- **Consent is in the call.** Code goes to a remote only through a call that carries
+  `remote: true` from a control that names the host, unless the site set `consent: "site"`. No
+  connection on load, from a URL or from a stored program; a fallback to a remote waits for the
+  next press.
+- **The wire is the package protocol.** One WebSocket per worker: a hello, a welcome, then one
+  JSON-RPC message per text frame (`docs/protocol.md` §8). Close codes say why it ended. A worker
+  on the remote is a process speaking JSON-RPC with LSP framing on stdin and stdout.
+- **One jail per connection** (S3): bubblewrap for namespaces, cgroups the supervisor owns for
+  limits, a seccomp filter, no network, the engine's closure read-only. gVisor later (S5).
+- **Licence.** `packages/remote` is AGPL-3.0-or-later: a network service owes its source to its
+  users, which the GPL's duty on distribution does not give. Everything else stays
+  GPL-3.0-or-later; the wire, `stdioEndpoint()`, the token signer and the ready-made workers stay
+  in the protocol layer, so a client or another remote owes nothing to it. The welcome's `source`
+  is the repository URL unless the operator sets another. It stays out of the `playgrounds` npm
+  package (below).
+- **Rules.** Five lines in `.claude/rules/sandbox.md` (approved by the author 2026-12-04, the
+  `consent: "site"` waiver included): the page's core opens a remote on the reader's action; the
+  site names it; the reader consents first; its words are a worker's; its worker has no network.
+  AGENTS.md hard rule 5 is not edited.
+- **Safety order.** The wire, then the page's consent, then the tested jail, then any engine that
+  runs native code. S1 and S2 run only `unsafeProcess`, on loopback, with a secret.
+- **Details that bind:** trusted proxies are CIDR ranges (`X-Forwarded-For` is believed only from
+  them; the client is the rightmost entry that is not one); a cold start has its own budget
+  (`remote.startMs`); `unsafeProcess` listens on loopback only, needs a ticket secret made at
+  start and checks `Host`, and the NixOS module can never select it; a jail busy for `busyMs`
+  with no frame sent is ended (4507 `time`); admission is one decision per hello, and sockets
+  before their hello are capped per address and in all; placement and restart per worker
+  (S2); tickets are HMAC-SHA-256 with `aud`, no `alg` field, compared in constant time, and a
+  close reason never echoes one; the build is the sha256 of `manifest.json`, and a worker's
+  `remote.build` the sha256 of its own entry in `remote.json`.
+
+**Phases.**
+
+| | Lands | State |
+|---|---|---|
+| S1 | `workers[].remote`; the wire; `stdioEndpoint()`; `worker world`; `packages/remote` with `unsafeProcess`; the kit's `--engines` and `--remote` | done |
+| S2 | the page: `openRemote`, placement and restart per worker, consent, `connection`, the error codes, `index.json`, `headers.json`, `verifySite`, Solid | not built |
+| S3 | the jail, every limit, `nixosModules.default`, `docs/remote.md`, `checks.remote-vm` | not built |
+| S4 | native workers (`worker exec`, `worker lsp`), Lean 4, `templates/native` | not built |
+| S5 | resume, warm pools, tickets in the page, gVisor, an OCI image, `verify --online` | not built |
+
+**S1: what was built, and the choices made.**
+
+- **The manifest.** `workers[].remote: { build, startMs? }`; a worker with no variants must have
+  it (the validator's rule moved from the `variants` array to the worker). Additive, version 1; an
+  older host refuses a worker with no variants, which it cannot run. `schemas/manifest.v1.json`
+  and the new `schemas/remote.v1.json` (hello, frames before the worker's, `info`, `remote.json`)
+  are regenerated.
+- **The wire** is `packages/protocol/remote.ts`: `Hello`, `Queued`, `Welcome` (strict), the close
+  codes with a fixed list of reason words, `RemoteSpec`, and the ticket signer. `framing.ts` has
+  the LSP framing (`encodeFrame`, `FrameDecoder`) for the supervisor, `stdioEndpoint()` and
+  `worker world`. A frame between the hello and the welcome is 4400 `protocol`.
+- **`remote.json`.** An engines directory holds `<id>.<build>/`: the package and `remote.json`.
+  A hosted worker's command is `playgrounds worker world {engine} <worker>`; `{engine}` is the
+  build's directory, which the supervisor makes absolute. A worker's entry hash is the sha256 of
+  its JSON with sorted keys and no whitespace. `assemble` checks the entries of workers that
+  declare `remote` against their `remote.build`, and a `build` the file carries against
+  `manifest.json`; the supervisor's loader and the kit check both and the directory's name.
+  `playgrounds engines` writes the directory (`packages/build/engines.ts`).
+- **`worker world`** picks the first variant whose probes this Node passes and, as a host does,
+  the next if one does not start. Nothing runnable: exit status 3, which the supervisor reports
+  as 4404 `no-runtime` when it comes before a first message.
+- **The supervisor** (`packages/remote`): `serveEngines(options)` (async: it loads and hashes the
+  engines) gives `handleUpgrade`, `handle(Request)` for `GET info`, `sessions`, `drain`, `close`.
+  `listen()` puts it on a port; `startEngineServer({ engines })` is for tests; `cli.ts` is a
+  command of its own for the integrator to fold into `playgrounds serve` later. It enforces the
+  frame sizes (1 MiB up, 4 MiB down), 100 frames a second, the hello's 5 s, ping every 25 s with
+  two missed pongs, 10 minutes idle, 30 minutes in all, back-pressure on a slow page, and
+  admission: per client 8 hellos and 30 a minute, a queue of 16 for at most 20 s, pre-auth
+  sockets 8 per address and 256 in all. Not yet enforced, for want of a jail: memory, CPU,
+  processes, disk, output rate and `busyMs` (they are passed to the sandbox, and `unsafeProcess`
+  has no accounting). A client with no `Origin` header (not a browser) is let in; the limits and
+  the ticket bound it. The rate key is an IPv4 address or an IPv6 /64, or a ticket's `sub`.
+  Effective limits are what the engine asks for, held to the operator's caps, or the defaults.
+- **`unsafeProcess`** refuses a listen beyond loopback, a peer that is not loopback and a `Host`
+  that is not a loopback name; `serveEngines` refuses it without `token.required`; `listen`
+  makes the secret, and the command prints it once (`secret <hex>`). The only sandbox the
+  command offers is `--unsafe-process`.
+- **The kit.** `checkPackage(dir, { remote })`: the remote's `remote.json` against the manifest,
+  a bad hello (4400), an unknown build (4404), then checks 3 to 7 with every worker through the
+  remote; a remote that closes a worker fails what waits for it at once, naming the close. "No
+  requests" is not observable through a remote. A local run of a package with a worker that has
+  no browser variant is skipped with a note. `playgrounds check <dir> --remote <url>
+  [--secret-file f]` and `--engines <dir>` set it.
+- **Checks.** `echo-remote-conformance`, `ocaml-remote-conformance` (the kit through a loopback
+  remote, `lib.checkLanguageRemote`), `remote-sources` (no language name in the remote, the wire,
+  the hosted world or the engine writer; the SPDX header on every file of `packages/remote`).
+- **Dependencies and the AGPL.** `ws` 8.23.1 (MIT) is a development dependency, so the npm
+  package does not depend on it. `packages/remote` is in no npm entry: `tsconfig.npm.json` does
+  not list it and `playgrounds check --engines` loads it by a computed specifier, so a user of
+  the npm package gets a clear message and uses `--remote` instead. The AGPL text is the FSF's
+  `agpl-3.0.txt`.
+
 ## 4. Repository layout
 
 ```
@@ -3112,9 +3227,11 @@ packages/
   core/                   the framework-free host: engine, frame host, client, router,
                           editor, highlighting, registry, storage, graph layout
   frame/                  the frame documents, the worker's bootstrap and world
-  worker/                 serve(), for workers written in TypeScript
+  worker/                 serve() and stdioEndpoint(), for workers written in TypeScript
+  remote/                 the supervisor that runs a site's engines (D71); AGPL-3.0-or-later
   build/                  assemble (a manifest), site (a playgrounds directory), verify (a built
-                          site), precompute, and cli (the `playgrounds` command)
+                          site), precompute, engines (an engines directory), and cli (the
+                          `playgrounds` command)
   headers/                headers as data, rendered for _headers, nginx and Caddy
   serve/                  serveDirectory: a built directory served with its headers (D68)
   solid/                  createPlayground, <Playground>, item components, playground.css
@@ -3184,6 +3301,8 @@ package. It appends its rules to the output's `_headers` instead of `public/_hea
 10. **The migration notes** (§7), kept current from step 4 on.
 11. **The logic packages, from deduxit:** ordinary, linear and modal logic, λ-terms and calculi
     given as rule files. Done 2026-12-02 (D37).
+12. **Engines on a remote** (D71): the wire and hosted workers (S1) done 2026-12-04; the page,
+    the jail, native engines and the rest follow, in that order.
 
 ## 7. Notes for the projects that use this one
 
