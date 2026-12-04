@@ -457,6 +457,35 @@ describe("engine", () => {
     ).rejects.toThrow("the phrase at line 2 took longer than 100 ms");
   });
 
+  it("replays an open document under the manifest's languageId, not the renamed id", async () => {
+    const seen: string[] = [];
+    const server = (): Server => ({
+      name: "toy",
+      outputs: manifest().outputs,
+      produce: {
+        run: async ({ document }) => {
+          seen.push(document.languageId);
+          return "ok" as const;
+        },
+      },
+    });
+    const { launch } = launcher(server);
+    const engine = new Engine({
+      manifest: { ...manifest(), id: "toy-two", languageId: "toy" },
+      base,
+      launch,
+      fetch: fetchFiles,
+      missing: () => [],
+    });
+    await engine.activate();
+    const editor = new Client(engine.channel);
+    await editor.request("initialize", { capabilities: {} }).result;
+    editor.notify("textDocument/didOpen", { textDocument: { uri, version: 1, text: "x" } });
+    await engine.restart("test");
+    await engine.produce({ output: "run", textDocument: { uri }, trigger: "run" });
+    expect(seen).toEqual(["toy"]);
+  });
+
   it("restarts workers that leave an editor request unanswered (D50)", async () => {
     const server = (): Server => ({
       name: "toy",

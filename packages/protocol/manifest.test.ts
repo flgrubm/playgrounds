@@ -41,6 +41,10 @@ describe("manifest", () => {
     expect(check(m)).toBe("ok");
   });
 
+  it("accepts a renamed package: another id, the language's id kept", () => {
+    expect(check({ ...toyManifest(), id: "toy-two", languageId: "toy" })).toBe("ok");
+  });
+
   it("accepts a license of NOASSERTION", () => {
     expect(check({ ...toyManifest(), license: "NOASSERTION" })).toBe("ok");
   });
