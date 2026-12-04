@@ -6,7 +6,7 @@ description: Makes a programming language playable in the browser with the playg
 # Make a language playable
 
 Follow these steps in order. The protocol is `docs/protocol.md` and the route is
-`docs/guide.md` in the playgrounds repository (`github.com/flgrubm/playgrounds`); read both
+`docs/guide.md` in the playgrounds repository (`github.com/playgroundkit/code-playgrounds`); read both
 first. Working in another project? Copy this skill into its `.claude/skills/`.
 
 ## 1. Find the route

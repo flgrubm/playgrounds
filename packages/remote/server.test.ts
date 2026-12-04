@@ -237,7 +237,7 @@ describe("a worker through the remote", () => {
       received: 0,
       limits: { up: 1048576, down: 4194304, resumeMs: 0 },
       features: [],
-      source: "https://github.com/flgrubm/playgrounds",
+      source: "https://github.com/playgroundkit/code-playgrounds",
     });
     client.send(
       JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { capabilities: {} } }),
@@ -299,7 +299,7 @@ describe("a worker through the remote", () => {
     const info = (await (await fetch(url)).json()) as { engines: { id: string }[]; source: string };
     expect(info["playgrounds-remote" as never]).toBe(1);
     expect(info.engines.map((e) => e.id).sort()).toEqual(["echo", "native"]);
-    expect(info.source).toBe("https://github.com/flgrubm/playgrounds");
+    expect(info.source).toBe("https://github.com/playgroundkit/code-playgrounds");
     expect((await fetch(`http${server.url.slice(2)}elsewhere`)).status).toBe(404);
   });
 });

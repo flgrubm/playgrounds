@@ -47,7 +47,7 @@
   "license": "GPL-3.0-or-later",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/flgrubm/playgrounds.git"
+    "url": "git+ssh://git@github.com/playgroundkit/code-playgrounds.git"
   },
   "engines": {
     "node": ">=24"

@@ -42,7 +42,7 @@ So:
 
 ```nix
 {
-  inputs.playgrounds.url = "github:flgrubm/playgrounds";
+  inputs.playgrounds.url = "github:playgroundkit/code-playgrounds";
   inputs.my-language.url = "…";   # a flake that builds a language package
 
   outputs = { nixpkgs, playgrounds, my-language, ... }: {

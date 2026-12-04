@@ -99,6 +99,6 @@ time), \`code-playgrounds/exercises\`, \`code-playgrounds/worker\` (\`serve()\` 
 language's worker written in TypeScript) and \`code-playgrounds/testing\`. The
 \`playgrounds\` command (\`check\`, \`exercises\`, \`precompute\`, \`compose\`, \`headers\`,
 \`verify\`, \`serve\`) is its bin. Built from
-https://github.com/flgrubm/playgrounds, whose README says how to use it ("In an npm build").
+https://github.com/playgroundkit/code-playgrounds, whose README says how to use it ("In an npm build").
 `,
 );

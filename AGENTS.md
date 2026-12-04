@@ -122,7 +122,7 @@ with or without a framework; Solid and Astro get integrations of their own.
 1. **Jujutsu, never a git write.** Commit with `jj commit -m "area: Subject" PATHS…`, one
    theme per commit. Never `jj new -m`. A machine-wide hook signs commits.
 2. **Never push, move a bookmark, publish or deploy** unless the author asks in this
-   session. The remote is `git@github.com:flgrubm/playgrounds.git`.
+   session. The remote is `git@github.com:playgroundkit/code-playgrounds.git`.
 3. **This repository is public.** A tracked file or commit message may name the author's
    other projects only if they are public repositories meant for anyone to use (as a flake
    input, say); never their sites, private projects, people, a local path, or a particular

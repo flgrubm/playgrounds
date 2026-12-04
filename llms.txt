@@ -11,26 +11,26 @@ on this repository, read AGENTS.md.
 
 ## Using it on a site
 
-- [docs/elements.md](https://raw.githubusercontent.com/flgrubm/playgrounds/main/docs/elements.md): the three elements, their attributes, properties, methods and events
-- [docs/styling.md](https://raw.githubusercontent.com/flgrubm/playgrounds/main/docs/styling.md): the design tokens and how a page sets them
-- [docs/hosts.md](https://raw.githubusercontent.com/flgrubm/playgrounds/main/docs/hosts.md): serving a built directory with its headers, per host
-- [docs/remote.md](https://raw.githubusercontent.com/flgrubm/playgrounds/main/docs/remote.md): running engines on a server of the site's own (the page's side is not built yet)
-- [docs/migrating.md](https://raw.githubusercontent.com/flgrubm/playgrounds/main/docs/migrating.md): the old names and what replaces them
+- [docs/elements.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/elements.md): the three elements, their attributes, properties, methods and events
+- [docs/styling.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/styling.md): the design tokens and how a page sets them
+- [docs/hosts.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/hosts.md): serving a built directory with its headers, per host
+- [docs/remote.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/remote.md): running engines on a server of the site's own (the page's side is not built yet)
+- [docs/migrating.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/migrating.md): the old names and what replaces them
 
 ## Protocol
 
-- [docs/guide.md](https://raw.githubusercontent.com/flgrubm/playgrounds/main/docs/guide.md): adding a language, step by step
-- [templates/typescript](https://github.com/flgrubm/playgrounds/tree/main/templates/typescript): a complete language package to copy
-- [.claude/skills/new-language/SKILL.md](https://raw.githubusercontent.com/flgrubm/playgrounds/main/.claude/skills/new-language/SKILL.md): the same as a procedure for coding agents
+- [docs/guide.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/guide.md): adding a language, step by step
+- [templates/typescript](https://github.com/playgroundkit/code-playgrounds/tree/main/templates/typescript): a complete language package to copy
+- [.claude/skills/new-language/SKILL.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/.claude/skills/new-language/SKILL.md): the same as a procedure for coding agents
 
-- [docs/protocol.md](https://raw.githubusercontent.com/flgrubm/playgrounds/main/docs/protocol.md): the language-package protocol, version 1: manifest, workers, the connection, outputs, items, grammar
-- [schemas/manifest.v1.json](https://raw.githubusercontent.com/flgrubm/playgrounds/main/schemas/manifest.v1.json): the manifest as JSON Schema; the other schemas sit beside it
+- [docs/protocol.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/protocol.md): the language-package protocol, version 1: manifest, workers, the connection, outputs, items, grammar
+- [schemas/manifest.v1.json](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/schemas/manifest.v1.json): the manifest as JSON Schema; the other schemas sit beside it
 
 ## Agents
 
-- [AGENTS.md](https://raw.githubusercontent.com/flgrubm/playgrounds/main/AGENTS.md): what the repository is, hard rules, layout, commands
+- [AGENTS.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/AGENTS.md): what the repository is, hard rules, layout, commands
 
 ## Optional
 
-- [docs/plan.md](https://raw.githubusercontent.com/flgrubm/playgrounds/main/docs/plan.md): the architecture and every decision, with sources
-- [README.md](https://raw.githubusercontent.com/flgrubm/playgrounds/main/README.md): overview for people
+- [docs/plan.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/plan.md): the architecture and every decision, with sources
+- [README.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/README.md): overview for people

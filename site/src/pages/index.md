@@ -34,4 +34,4 @@ each with its own examples on [Languages](/languages/). Rust is checked, not run
 - **Your own language:** a package of workers that speak LSP and a few methods of their own.
   See [Add a language](/guide/) and the [Protocol](/protocol/).
 
-The [README](https://github.com/flgrubm/playgrounds#readme) says how to set it up.
+The [README](https://github.com/playgroundkit/code-playgrounds#readme) says how to set it up.
