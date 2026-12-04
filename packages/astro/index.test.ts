@@ -115,6 +115,15 @@ describe("the build hook", () => {
     expect(headers).not.toContain("X-Frame-Options: DENY\n  X-Frame");
   });
 
+  it("writes no header file for a host that sends none", async () => {
+    const from = await echoDirectory();
+    const site = await mkdtemp(join(tmpdir(), "pg-site-"));
+    await copyInto(from, site, "/playgrounds/", true, { host: "none" });
+    expect(await readFile(join(site, "playgrounds", "index.json"), "utf8")).toContain('"echo"');
+    await expect(stat(join(site, "_headers"))).rejects.toThrow();
+    await expect(stat(join(site, "playgrounds", "headers", "nginx.conf"))).rejects.toThrow();
+  });
+
   it("renders nginx's file into the copy instead, and with the options", async () => {
     const from = await echoDirectory();
     const site = await mkdtemp(join(tmpdir(), "pg-site-"));

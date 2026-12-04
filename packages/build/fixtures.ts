@@ -6,7 +6,7 @@
 import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { policies } from "../frame/build.ts";
+import { documentFor, policies } from "../frame/build.ts";
 import { assemble, type ManifestSource } from "./assemble.ts";
 import { assembleSite, type SiteOptions } from "./site.ts";
 
@@ -21,7 +21,7 @@ export async function fakeFrames(): Promise<string> {
   for (const [policy, c] of Object.entries(csp)) {
     const path = `frame/${policy}/${policy.padEnd(12, "0")}.html`;
     await mkdir(join(dir, "frame", policy), { recursive: true });
-    await writeFile(join(dir, path), `<!doctype html><title>${policy}</title>\n`);
+    await writeFile(join(dir, path), documentFor(`/* ${policy} */`, c.meta));
     entries[policy] = { path, ...c };
   }
   await writeFile(join(dir, "frames.json"), JSON.stringify(entries));

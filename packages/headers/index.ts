@@ -13,6 +13,9 @@
  *   toCaddy(rules)           a `header` block per path
  *   mergeCsp(policy, adds)   a page's CSP with the additions merged in
  *
+ * A host that sends no headers (`none`) gets no file: its pages and frames
+ * keep their policy in `<meta>` (D75).
+ *
  * The frame documents need their own CSP: the page's would block their
  * inline script and WebAssembly. So their rule detaches the site's CSP
  * where the host supports it (`_headers`' `! Content-Security-Policy`).
@@ -269,12 +272,23 @@ export function toCaddy(list: Rule[]): string {
     .concat("\n");
 }
 
-export const HOSTS = ["cloudflare", "netlify", "nginx", "caddy"] as const;
+/**
+ * The hosts a site can be built for. `none` is a host that sends no headers
+ * (GitHub Pages, a bucket, a file server): nothing is rendered for it, and
+ * `verify` checks the policies the pages and frames carry in `<meta>`
+ * elements instead (docs/hosts.md, D75).
+ */
+export const HOSTS = ["cloudflare", "netlify", "nginx", "caddy", "none"] as const;
 export type Host = (typeof HOSTS)[number];
 
-/** The rules as one host's file: `_headers` for Cloudflare and Netlify, `nginx.conf`, a `Caddyfile`. */
+/**
+ * The rules as one host's file: `_headers` for Cloudflare and Netlify,
+ * `nginx.conf`, a `Caddyfile`; the empty string for `none`.
+ */
 export function renderFor(host: Host, list: Rule[]): string {
   switch (host) {
+    case "none":
+      return "";
     case "cloudflare":
     case "netlify":
       return toHeadersFile(list);

@@ -543,7 +543,7 @@ out of date.** GHC itself has run in the browser since 2025-10-25 [H1].
   frame documents had no policy at all. The Caddy renderer writes `>Name value`, which sets
   after every other handler: one value, whatever order the site's own `header` comes in.
 - **Hosts without headers.** The engines still work there (D6's meta policy). What is lost is
-  `frame-ancestors`, `sandbox`-as-a-header and the cache rules.
+  `frame-ancestors`, `sandbox`-as-a-header and the cache rules. D75 makes this a mode.
 
 ### D18. Hosts that add `X-Frame-Options: DENY` (2026-11-30) *(the author's, §9)*
 - **The conflict.** Some hosts add `X-Frame-Options: DENY` to every path and refuse a site's
@@ -3702,6 +3702,34 @@ toolchains and `node_modules` for a 352 MiB directory.
   sets `CARGO_BUILD_RUSTFLAGS` from `lib.rustRemapFlags`; a derivation that makes a package
   directory sets `allowedReferences = [ ]`. `docs/guide.md` §5 says so.
 
+### D75. A mode for hosts that send no headers (2026-12-04)
+
+Reported by a static site on GitHub Pages. It ran `verify` as for Cloudflare, then deleted
+`_headers` by hand: the host cannot send headers, and the mode that said so did not exist.
+
+- **The mode.** `none` joins the host names (`HOSTS` in `packages/headers`: cloudflare, netlify,
+  nginx, caddy, none), the word the test server already used for "no headers" (D68). The
+  Astro integration's `host: "none"` writes no header file; `playgrounds verify --host none`,
+  `lib.checkSite { host = "none"; }` and `playgrounds.host = "none"` check the site for it.
+  `playgrounds headers --for none` is an error: there is nothing to render.
+- **What `verify` checks for `none`.** No `_headers`, and no rendered file. Each page that holds
+  a playground has its policy as a `<meta http-equiv="Content-Security-Policy">` that is the
+  first element of its `<head>` (a `<meta charset>` may precede it), and the policy lists none
+  of `frame-ancestors`, `report-uri`, `report-to`, `sandbox`, which a meta policy ignores. The
+  page-source check (`frame-src`, `connect-src`) applies as for every host.
+- **A check for every host:** each frame document has its own meta policy first in its head,
+  with `default-src 'none'` and no network source. It does not depend on headers, and it is
+  what keeps a frame without network when none are sent.
+- **`frame-ancestors` and `sandbox`.** A meta policy cannot carry them, so with no headers they
+  are lost, and `verify` fails a page that claims them in a meta policy. The sandbox still
+  holds: the `sandbox` attribute of the iframe puts the frame on an opaque origin, and its meta
+  policy (D6, O3) leaves it no network. Another site that frames a frame page directly (without
+  the attribute) runs code in it under the site's origin, with no network, able to reach only
+  that origin's storage (`browserStorage()`, IndexedDB); the frame answers only a message whose
+  `event.source` is its parent. Accepted for such hosts, and stated in `docs/hosts.md`.
+- **Why:** one name and one verification for a host the sandbox design already allowed (D6),
+  in place of a site deleting a file after the check.
+
 ## 4. Repository layout
 
 ```
@@ -3723,7 +3751,7 @@ packages/
   build/                  assemble (a manifest), site (a playgrounds directory), verify (a built
                           site), precompute, engines (an engines directory), and cli (the
                           `playgrounds` command)
-  headers/                headers as data, rendered for _headers, nginx and Caddy
+  headers/                headers as data, rendered for _headers, nginx and Caddy (none: D75)
   serve/                  serveDirectory: a built directory served with its headers (D68)
   solid/                  createPlayground, <Playground>, item components, playground.css
   element/                <code-playground>, -output and -items: shells that load their code with
@@ -3754,7 +3782,7 @@ or Haskell are not planned.
 `code-playgrounds/astro`:
 - copies `packages.playgrounds` into the build under `base`;
 - appends the header rules to the output's `_headers` (or writes nginx's or Caddy's file),
-  rendered for the site's URL base;
+  rendered for the site's URL base; for `host: "none"` (D75) it writes none;
 - adds Solid's hydration hash to a site with `security.csp`, serves the directory in the dev
   server, and verifies the built site (D68);
 - exports the page additions (`frame-src`, `connect-src`) for the site's CSP.

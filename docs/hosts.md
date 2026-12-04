@@ -7,14 +7,14 @@ and for which host, and the `playgrounds` command renders the response headers i
 
 ```sh
 playgrounds headers dist/playgrounds --base /playgrounds/ --for cloudflare
-playgrounds verify dist --base /playgrounds/ --for cloudflare
+playgrounds verify dist --base /playgrounds/ --host cloudflare
 ```
 
-`--for` is `cloudflare`, `netlify`, `nginx` or `caddy`. `verify` reads the site as the host
-would serve it and fails on a frame with no policy or two, a page policy that lacks
-`frame-src 'self'` or `connect-src 'self'`, a missing blob, and a rule the host would refuse
-(too many, too long, or the reserved header name). The Astro integration and
-`checks.playgrounds-site` run it for you.
+`headers --for` is `cloudflare`, `netlify`, `nginx` or `caddy`; `verify --host` also takes
+`none`, a host that sends no headers (below). `verify` reads the site as the host would serve
+it and fails on a frame with no policy or two, a page policy that lacks `frame-src 'self'` or
+`connect-src 'self'`, a missing blob, and a rule the host would refuse (too many, too long, or
+the reserved header name). The Astro integration and `checks.playgrounds-site` run it for you.
 
 Two options change what the frames' headers say:
 
@@ -46,6 +46,58 @@ serves the directory. With `precompress = true` it serves `<file>.br` (ngx_brotl
 `headers/Caddyfile` is a snippet for the site block. Caddy cannot defer a deletion, so with
 `--x-frame-options detach` the frames' `-X-Frame-Options` runs before the site's own header:
 set the site's `X-Frame-Options` outside the frame paths.
+
+## Hosts without headers (GitHub Pages)
+
+A host that cannot send response headers (GitHub Pages, an object bucket, a file server) uses
+`host: "none"` (Astro integration; also `playgrounds verify --host none`, and `host = "none"`
+for `lib.checkSite` and `playgrounds.host`). Nothing is written to `_headers`, and `verify`
+does not look for headers. The sandbox still holds; a few protections are lost.
+
+What `host: "none"` checks instead, besides the directory itself (index, manifests, blobs,
+frames):
+
+- **Each page that holds a playground carries its policy as a `<meta
+  http-equiv="Content-Security-Policy">`** that is the first element of its `<head>` (a
+  `<meta charset>` may come before it). A meta policy governs only what follows it. It allows
+  `frame-src 'self'` and `connect-src 'self'` like a header policy. It may not carry
+  `frame-ancestors`, `report-uri`, `report-to` or `sandbox`: a meta policy ignores them, so
+  `verify` fails a page that lists one.
+- **Each frame document has its own meta policy** as the first element of its `<head>`, with
+  `default-src 'none'` and no network source. This is checked for every host.
+
+What holds with no headers:
+
+- The frames keep their own meta policy (`documentFor` in `packages/frame/build.ts`) and the
+  iframe's `sandbox` attribute keeps them on an opaque origin with no network. A `blob:` worker under the meta policy reaches no network in Chromium, Firefox and
+  WebKit (docs/plan.md D6 and O3; `tests/sandbox.spec.ts` runs with no headers).
+
+What is lost:
+
+- `frame-ancestors` and `sandbox` sent as headers. Another site could embed a frame page and
+  run code in it under your origin, without the `sandbox` attribute. That code has no network
+  (the meta policy) and can reach only what the origin's storage holds (`browserStorage()` in
+  `packages/core/storage.ts` uses IndexedDB). The frame takes messages only from its parent
+  window (`event.source`, `packages/frame/frame.ts`), so only the page that embeds it can talk
+  to it: the code that runs is the embedder's own.
+- The page's policy is a meta tag: no `frame-ancestors`, so your pages can be framed by
+  others, and no `report-to`.
+- Caching falls to the host's default (GitHub Pages: 10 minutes), where the headers
+  would mark the content-addressed files `immutable`. The files are named by hash, so a stale
+  copy is never wrong, only fetched again.
+
+On GitHub Pages deployed from a branch, put an empty `.nojekyll` file in the published
+directory, or Jekyll drops the files and directories that start with `_` (Astro's `_astro/`).
+A deploy from a workflow does not need it. The directory's own files are served as they are:
+`.wasm` as `application/wasm`.
+
+```ts
+// astro.config.ts
+integrations: [playgrounds({ dir: process.env.PLAYGROUNDS, host: "none" })],
+```
+
+For a site on Astro with `security.csp`, the policy is already a meta element at the start of
+the head; add `frame-src 'self'` and `connect-src 'self'` to its directives.
 
 ## A remote behind the proxy
 

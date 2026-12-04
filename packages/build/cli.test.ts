@@ -125,6 +125,13 @@ describe("the playgrounds command", () => {
     expect(c.err.join("")).not.toContain("loopback");
   });
 
+  it("renders no headers for a host that sends none", async () => {
+    const c = capture();
+    const dir = await echoDirectory();
+    expect(await run(["headers", dir, "--base", "/p/", "--for", "none"], c.io)).not.toBe(0);
+    expect(c.err.join("")).toContain("nothing to render");
+  });
+
   it("renders headers for a base and a host, with the options", async () => {
     const dir = await echoDirectory();
     const a = capture();

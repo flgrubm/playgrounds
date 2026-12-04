@@ -152,6 +152,65 @@ describe("verifySite", () => {
   });
 });
 
+describe("a host that sends no headers", () => {
+  /** A site as GitHub Pages would serve it: no `_headers`, the policy in a meta. */
+  const bare = async (change: (parts: { page: string }) => void = () => {}) => {
+    const root = await site((parts) => {
+      parts.headers = "";
+      change(parts);
+    });
+    await rm(join(root, "_headers"));
+    return root;
+  };
+  const none = { base: "/playgrounds/", host: "none" } as const;
+
+  it("passes with no _headers when the page's meta policy comes first", async () => {
+    const root = await bare();
+    const findings = await verifySite(root, none);
+    expect(findings.filter((f) => !f.ok)).toEqual([]);
+    expect(findings.map((f) => f.check)).toContain("page meta policies");
+    // The same site fails for a host that reads _headers.
+    expect((await failures(root)).map((f) => f.check)).toContain("_headers");
+  });
+
+  it("fails a page with no meta policy, or with one after another element", async () => {
+    const without = await bare((parts) => {
+      parts.page = '<!doctype html><code-playground language="echo">x</code-playground>';
+    });
+    expect((await failures(without, none)).map((f) => f.check)).toEqual(["page /page/"]);
+    const late = await bare((parts) => {
+      parts.page = `<!doctype html><head><script src="/a.js"></script>${parts.page}</head>`;
+    });
+    expect((await failures(late, none)).map((f) => f.check)).toEqual(["page /page/"]);
+    const charset = await bare((parts) => {
+      parts.page = `<!doctype html><head><meta charset="utf-8">${parts.page}</head>`;
+    });
+    expect(await failures(charset, none)).toEqual([]);
+  });
+
+  it("fails a meta policy with a directive that a meta policy ignores", async () => {
+    const root = await bare((parts) => {
+      parts.page = parts.page.replace('content="', 'content="frame-ancestors &#39;none&#39;; ');
+    });
+    const [found] = await failures(root, none);
+    expect(found?.message).toContain("frame-ancestors");
+  });
+
+  it("holds a frame document to its own first meta policy", async () => {
+    const root = await bare();
+    const dir = join(root, "playgrounds");
+    const index = JSON.parse(await readFile(join(dir, "index.json"), "utf8")) as {
+      frames: Record<string, string>;
+    };
+    const path = join(dir, index.frames["plain"] ?? "");
+    const html = await readFile(path, "utf8");
+    await writeFile(path, html.replace("default-src 'none'", "default-src 'none'; connect-src *"));
+    expect((await failures(root, none)).map((f) => f.check)).toEqual(["frame plain meta policy"]);
+    await writeFile(path, html.replace(/<meta http-equiv[^>]*>/, ""));
+    expect((await failures(root, none)).map((f) => f.check)).toEqual(["frame plain meta policy"]);
+  });
+});
+
 describe("a host's reading of _headers", () => {
   it("matches splats and placeholders, and applies blocks in file order", () => {
     expect(patternMatches("/a/*", "/a/b/c")).toBe(true);

@@ -122,7 +122,7 @@ depends on (D72 lists it) needs that repository's lock moved.
 | `packages/worker/` | `serve()` and `stdioEndpoint()`, for workers written in TypeScript. MIT OR Apache-2.0 (D73) |
 | `packages/remote/` | the remote's supervisor: the wire on Node with `ws`, admission, limits, the jail (`bubblewrap.ts`, `cgroup.ts`, `jail/seccomp-gen.c`), `unsafeProcess`; `vm/` is the VM check's own tools. AGPL-3.0-or-later (D71) |
 | `packages/build/` | `assemble` (a package's manifest), `site` (a playgrounds directory), `verify` (a built site), `npm` (the npm package), `precompute`, `engines` (an engines directory), `cli` (the `playgrounds` command) |
-| `packages/headers/` | headers as data (`headers.json`), rendered for `_headers`, nginx and Caddy |
+| `packages/headers/` | headers as data (`headers.json`), rendered for `_headers`, nginx and Caddy (`none`: a host with no headers, D75) |
 | `packages/serve/` | `serveDirectory`: a built directory served with its headers (D68) |
 | `packages/conformance/` | the conformance kit and its echo fixture; `world-host` (`worker world`) and `remote-host` (a worker through a remote) |
 | `tests/` | the Playwright specs on the echo fixture and test packages, their harness page (`pages/`, built as `packages.test-harness`), and `consumer/` (an Astro site that installs the npm package) |

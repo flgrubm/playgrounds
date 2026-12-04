@@ -14,7 +14,7 @@ on this repository, read AGENTS.md.
 
 - [docs/elements.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/elements.md): the three elements, their attributes, properties, methods and events
 - [docs/styling.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/styling.md): the design tokens and how a page sets them
-- [docs/hosts.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/hosts.md): serving a built directory with its headers, per host
+- [docs/hosts.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/hosts.md): serving a built directory with its headers, per host, and for a host that sends no headers (GitHub Pages)
 - [docs/remote.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/remote.md): running engines on a server of the site's own (the page's side is not built yet)
 - [docs/migrating.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/migrating.md): the old names and what replaces them
 

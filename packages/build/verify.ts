@@ -21,11 +21,22 @@
  * them (`headers/nginx.conf`, `headers/Caddyfile` in the directory) must be
  * the one `headers.json` renders for the base.
  *
+ * `none` is a host that sends no headers (GitHub Pages; D75). It needs no
+ * header file and demands none. Instead each page that holds a playground
+ * carries its policy as a `<meta http-equiv="Content-Security-Policy">`
+ * that is the first element of its `<head>` (a `<meta charset>` may come
+ * before it), and none of that policy's directives is one a meta policy
+ * ignores (`frame-ancestors`, `report-uri`, `report-to`, `sandbox`).
+ *
+ * In every mode each frame document carries its own meta policy, first in its
+ * `<head>`, with `default-src 'none'` and no network source: that is what
+ * keeps a frame without network when a host sends no header.
+ *
  * Each check is a function of the loaded site that returns findings, so a
  * later check (a `connect-src` source that is a server the site operates,
  * D71) is one more entry of `CHECKS`.
  *
- *   node packages/build/verify.ts <site-dir> <base> [cloudflare|netlify|nginx|caddy]
+ *   node packages/build/verify.ts <site-dir> <base> [cloudflare|netlify|nginx|caddy|none]
  */
 import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
@@ -63,7 +74,7 @@ export interface VerifyOptions extends Pick<RenderOptions, "frameAncestors" | "x
    * under a prefix, as `/sub/`, keeps the directory at `playgrounds/`).
    */
   directory?: string;
-  /** Default `cloudflare`. */
+  /** Default `cloudflare`. `none`: a host that sends no headers. */
   host?: Host;
 }
 
@@ -287,9 +298,105 @@ const framesCheck: Check = async ({ dir, index }) => {
   return findings;
 };
 
+/** Directives a policy in a `<meta>` element ignores (CSP 3, "Delivery of policy in a meta element"). */
+const META_IGNORED = ["frame-ancestors", "report-uri", "report-to", "sandbox"];
+
+/** The tags of a document's head, from its start: `<head>` when there is one. */
+function headTags(html: string): { name: string; tag: string }[] {
+  const text = html.replace(/<!--[\s\S]*?-->/g, "");
+  const head = /<head\b[^>]*>/i.exec(text);
+  const root = head ?? /<html\b[^>]*>/i.exec(text) ?? /<!doctype[^>]*>/i.exec(text);
+  const rest = root ? text.slice(root.index + root[0].length) : text;
+  return [...rest.matchAll(/<([a-zA-Z][^\s>/]*)[^>]*>/g)].map((m) => ({
+    name: (m[1] ?? "").toLowerCase(),
+    tag: m[0],
+  }));
+}
+
+/**
+ * The meta policy a document enforces from its start: the first element of its
+ * head, after a `<meta charset>`. Undefined where something else comes first.
+ */
+function firstMetaPolicy(html: string): string | undefined {
+  const tags = headTags(html);
+  const first = tags.find((t) => !(t.name === "meta" && /\bcharset\s*=/i.test(t.tag)));
+  return first && first.name === "meta" ? metaPolicies(first.tag)[0] : undefined;
+}
+
+/** Each frame document: its own meta policy first, with no network source. */
+const frameDocumentsCheck: Check = async ({ dir, index }) => {
+  const findings: Finding[] = [];
+  for (const [policy, path] of Object.entries(index.frames)) {
+    const html = await readFile(join(dir, path), "utf8").catch(() => undefined);
+    if (html === undefined) continue; // framesCheck says so
+    const name = `frame ${policy} meta policy`;
+    const csp = firstMetaPolicy(html);
+    if (csp === undefined) {
+      findings.push(fail(name, `${path} has no Content-Security-Policy meta as its first element`));
+      continue;
+    }
+    const directives = parsePolicy(csp);
+    if (directives.get("default-src")?.join(" ") !== "'none'")
+      findings.push(fail(name, "its policy lacks default-src 'none'"));
+    for (const directive of ["connect-src", "frame-src", "child-src", "img-src", "font-src"]) {
+      const sources = directives.get(directive) ?? [];
+      if (sources.some((s) => s === "*" || /^(https?|wss?):/.test(s) || s === "'self'"))
+        findings.push(fail(name, `${directive} allows ${sources.join(" ")}`));
+    }
+  }
+  if (findings.length === 0)
+    findings.push(ok("frame meta policies", "each frame document has its own, first, no network"));
+  return findings;
+};
+
+/**
+ * Pages, for a host that sends no headers: each page that holds a playground
+ * has a meta policy first in its head, and one that a browser honours.
+ */
+const metaPagesCheck: Check = async ({ site, base, prefix, dir, host }) => {
+  if (host !== "none") return [];
+  const findings: Finding[] = [];
+  let pages = 0;
+  for (const file of await walk(site)) {
+    if (!file.endsWith(".html") || (base !== "/" && join(site, file).startsWith(dir))) continue;
+    const html = await readFile(join(site, file), "utf8");
+    if (!/<code-playground\b/i.test(html)) continue;
+    pages++;
+    const path = `${prefix}${file}`.replace(/\/index\.html$/, "/").replace(/\.html$/, "");
+    const csp = firstMetaPolicy(html);
+    if (csp === undefined) {
+      findings.push(
+        fail(
+          `page ${path}`,
+          'its first head element is not <meta http-equiv="Content-Security-Policy">: a host with no headers needs the policy there',
+        ),
+      );
+      continue;
+    }
+    const ignored = META_IGNORED.filter((name) => parsePolicy(csp).has(name));
+    if (ignored.length > 0)
+      findings.push(
+        fail(
+          `page ${path}`,
+          `its meta policy has ${ignored.join(", ")}, which a meta policy ignores`,
+        ),
+      );
+  }
+  if (findings.length === 0)
+    findings.push(
+      ok(
+        "page meta policies",
+        pages === 0
+          ? "no page holds a playground"
+          : `${pages} pages carry their policy first in the head, without directives a meta policy ignores`,
+      ),
+    );
+  return findings;
+};
+
 /** `_headers`, applied as the host does. */
 const headersFileCheck: Check = async ({ site, base, host, index, data, options }) => {
-  if (host === "nginx" || host === "caddy") return [];
+  if (host === "nginx" || host === "caddy" || host === "none") return [];
   const findings: Finding[] = [];
   const text = await readFile(join(site, "_headers"), "utf8").catch(() => undefined);
   if (text === undefined)
@@ -421,9 +528,11 @@ export const CHECKS: readonly Check[] = [
   packagesCheck,
   blobsCheck,
   framesCheck,
+  frameDocumentsCheck,
   headersFileCheck,
   renderedFileCheck,
   pagesCheck,
+  metaPagesCheck,
 ];
 
 /** Loads the directory and runs every check. */
@@ -464,7 +573,7 @@ export async function verifySite(siteDir: string, options: VerifyOptions): Promi
 if (import.meta.main) {
   const [site, base, host = "cloudflare"] = process.argv.slice(2);
   if (!site || !base) {
-    console.error("usage: verify.ts <site-dir> <base> [cloudflare|netlify|nginx|caddy]");
+    console.error("usage: verify.ts <site-dir> <base> [cloudflare|netlify|nginx|caddy|none]");
     process.exit(2);
   }
   const findings = await verifySite(site, { base, host: host as Host });

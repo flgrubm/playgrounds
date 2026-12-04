@@ -21,7 +21,10 @@
 #       or alias names two packages.
 #   lib.checkSite pkgs { site, base, host ? "cloudflare" }
 #       A derivation that fails unless a site that holds the directory at
-#       `base' serves it as `host' would (packages/build/verify.ts).
+#       `base' serves it as `host' would (packages/build/verify.ts). `host'
+#       is cloudflare, netlify, nginx, caddy, or none (a host that sends no
+#       headers, as GitHub Pages: the pages' and frames' meta policies are
+#       checked instead, D75).
 #   flakeModules.default
 #       For dendritic consumers, per system:
 #         playgrounds.engines.<id> = pkgs: { id ? ; name ? ; aliases ? ; libraries ? ; sources ? ; … }: package;
@@ -231,9 +234,10 @@ let
                 "netlify"
                 "nginx"
                 "caddy"
+                "none"
               ];
               default = "cloudflare";
-              description = "The host that serves `site`.";
+              description = "The host that serves `site`. `none` is a host that sends no headers (GitHub Pages): `checks.playgrounds-site` then checks the pages' and frames' meta policies.";
             };
             precompress = lib.mkOption {
               type = lib.types.bool;

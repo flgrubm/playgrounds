@@ -30,7 +30,7 @@
  *                       [--frame-ancestors <sources>] [--x-frame-options keep|detach]
  *       The header file for a playgrounds directory served under `<base>`
  *       (D68), from its `headers.json`, on the standard output.
- *   playgrounds verify <site-dir> --base <base> [--host cloudflare|netlify|nginx|caddy]
+ *   playgrounds verify <site-dir> --base <base> [--host cloudflare|netlify|nginx|caddy|none]
  *                      [--frame-ancestors <sources>] [--x-frame-options keep|detach]
  *       Checks a built site that holds the directory at `<base>`, as its host
  *       serves it (packages/build/verify.ts).
@@ -97,7 +97,7 @@ const USAGE = `usage: playgrounds <command> …
   exercises <package-dir> <dir> [--output <id>] [--mode tests|gaps]
   precompute <site-dir> <playgrounds-dir>
   headers <dir> --base <base> --for cloudflare|netlify|nginx|caddy [--frame-ancestors <sources>] [--x-frame-options keep|detach]
-  verify <site-dir> --base <base> [--host cloudflare|netlify|nginx|caddy] [--frame-ancestors <sources>] [--x-frame-options keep|detach]
+  verify <site-dir> --base <base> [--host cloudflare|netlify|nginx|caddy|none] [--frame-ancestors <sources>] [--x-frame-options keep|detach]
   serve [<dir>] [--base <base>] [--port <n>] [--html-handling none|cloudflare] [--precompressed]
         [--engines <dir>… [--origin <origin>…] [--listen <host:port>] --sandbox bubblewrap|unsafe-process
          [--seccomp <file>] [--bwrap <path>] [--cgroup <dir>] [--trusted-proxy <cidr>…] [--public-url <url>] [--limits-file <file>] [--secret-file <file>]]
@@ -343,6 +343,7 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
           return usage("headers needs a directory, --base and --for");
         const host = values.for as Host;
         if (!HOSTS.includes(host)) return usage(`unknown host ${values.for}`);
+        if (host === "none") return usage("none sends no headers: there is nothing to render");
         const render = renderOptions(values);
         if (typeof render === "string") return usage(render);
         const data = validateHeadersData(

@@ -14,7 +14,7 @@
  *   the output at `base`, writable, renders its `headers.json` for the site's
  *   own base (`url`) and appends the rules to the output's `_headers` (created
  *   if absent), or for nginx and Caddy writes `headers/<file>` in the copy
- *   (`host`). It then verifies the result as the host will serve it
+ *   (`host`); for `host: "none"` it writes none. It then verifies the result as the host will serve it
  *   (packages/build/verify.ts): a failure fails the build (`verify: "warn"`
  *   only says it). It adds no inline script or style, so a site's CSP-hash
  *   step is unaffected, whichever runs first.
@@ -65,9 +65,13 @@ export interface Options {
   dir: string;
   /** Where the site serves it (default `/playgrounds/`). */
   base?: string;
-  /** Render the header rules for the site (default true): `_headers`, or nginx's and Caddy's file. */
+  /** Render the header rules for the site (default true): `_headers`, or nginx's and Caddy's file. Never for `host: "none"`. */
   headers?: boolean;
-  /** The host that serves the site (default `cloudflare`; `netlify` shares its `_headers`). */
+  /**
+   * The host that serves the site (default `cloudflare`; `netlify` shares its
+   * `_headers`). `none` is a host that sends no headers (GitHub Pages): no
+   * header file is written, and the build verifies the `<meta>` policies instead.
+   */
   host?: Host;
   /** Who may frame the frame documents (default `'self'`). */
   frameAncestors?: string;
@@ -196,7 +200,7 @@ export default function playgrounds(options: Options) {
         else if (options.verify === "warn") logger?.warn(report(failed));
         else
           throw new Error(
-            `the site does not serve the playgrounds as ${host} would:\n${report(failed)}`,
+            `the site does not serve the playgrounds as ${host === "none" ? "a host with no headers" : host} would:\n${report(failed)}`,
           );
       },
     },
@@ -221,8 +225,8 @@ export async function copyInto(
   await chmod(target, 0o755);
   for (const entry of await readdir(target, { recursive: true, withFileTypes: true }))
     await chmod(join(entry.parentPath, entry.name), entry.isDirectory() ? 0o755 : 0o644);
-  if (!headers) return;
   const { host = "cloudflare", ...options } = render;
+  if (!headers || host === "none") return;
   const data = validateHeadersData(JSON.parse(await readFile(join(from, "headers.json"), "utf8")));
   const text = renderFor(host, rulesFor(data, { ...options, base: options.base ?? base }));
   if (host === "nginx" || host === "caddy") {

@@ -5,6 +5,7 @@ import {
   headersData,
   mergeCsp,
   pageAdditions,
+  renderFor,
   rulesFor,
   toCaddy,
   toHeadersFile,
@@ -124,6 +125,10 @@ describe("headers", () => {
     ).toBe(
       "default-src 'none'; script-src 'self' 'sha256-x'; img-src 'self' blob:; frame-src 'self'; connect-src 'self'",
     );
+  });
+
+  it("render nothing for a host that sends no headers", () => {
+    expect(renderFor("none", rulesFor(headersData({ frames }), { base: "/p/" }))).toBe("");
   });
 
   it("refuse a _headers line over the hosts' limit", () => {

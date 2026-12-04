@@ -30,8 +30,8 @@ framework, with the flake module that puts them on a site (`docs/plan.md` D72,
   reader activates a playground, on a button that says how much.
 - **One engine per language per page,** shared by every playground on it.
 - **Any site.** A `<code-playground>` element for any page; Solid components for Solid sites;
-  an Astro integration; response headers for Cloudflare, Netlify, nginx and Caddy
-  (docs/hosts.md).
+  an Astro integration; response headers for Cloudflare, Netlify, nginx and Caddy, and a
+  mode for hosts that send none, such as GitHub Pages (docs/hosts.md).
 
 ## Using it on a site
 
@@ -63,7 +63,8 @@ data, which hold no base, so one build serves anywhere. The headers for a host c
 
 ```sh
 playgrounds headers result --base /playgrounds/ --for cloudflare   # or netlify, nginx, caddy
-playgrounds verify site --base /playgrounds/ --for cloudflare      # a built site, as the host serves it
+playgrounds verify site --base /playgrounds/ --host cloudflare     # a built site, as the host serves it
+playgrounds verify site --base /playgrounds/ --host none           # a host that sends no headers
 playgrounds serve result --base /playgrounds/                      # the directory with its headers
 ```
 
@@ -210,7 +211,9 @@ installs it from the store:
 `tests/consumer` is such a site, built by `checks.consumer` and run in three browsers. A site
 that uses Astro's `security.csp` needs nothing more: the integration adds the hash of Solid's
 hydration script, which Astro leaves out. It also writes the headers for the site's URL base and
-checks the built site (`verify`, an error by default).
+checks the built site (`verify`, an error by default). `host: "none"` is for a host that sends no
+headers, such as GitHub Pages: it writes no header file and verifies the pages' and frames'
+`<meta>` policies instead (docs/hosts.md).
 
 ## Adding a language
 
