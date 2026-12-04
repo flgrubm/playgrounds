@@ -3034,6 +3034,69 @@ The part of the API overhaul that makes a playgrounds directory one thing a host
   of checks, so a connect-src check joins it. (3) The `index.json` validator reserves `remote`
   at the top level and per package. (4) `playgrounds serve` has the place for `--engines <dir>` (built in D71).
 
+### D69. The front end: one model, three elements, entries, tokens, testing (2026-12-04)
+The part of the API overhaul that replaces `create-playground.ts` with a framework-free model.
+Built in layers, each a commit; this entry says what each one decided where the specification
+left a choice. Sections are added as the layers land.
+
+**The model** (`packages/core/playground.ts`, layer 1).
+- `createPlayground(options)` returns a `Playground`, an `EventTarget` with `subscribe()`. It
+  holds the code, the hidden parts, each output's state, the package, the engine and the server.
+  `PlaygroundModel` is the class. It imports CodeMirror only through `import("./editor.ts")` in
+  `attach()`, so a model that never shows an editor never loads it.
+- **`RunOptions.by`.** The specification's `RunInfo.by` needs a way to say "the reader pressed a
+  button": `run(outputs, { by: "reader" })`, default `"host"`. The elements pass it.
+- **Events by model.** `playground-change` has `by: "reader"` for typing in the editor and
+  `"host"` for `insertText()` and `applyChanges(…, { as: "reader" })` (the table of §3.2): the
+  effects (undo entry, live outputs, `start`) are the reader's, the label tells a page who asked.
+- **`link()`.** The model has `link(ranges | null)` beside `mark()`: what hovering an output
+  marks. It replaces the Solid `link()`; `hovered` is a `CodeRange` (an empty range at the
+  pointer), and `linked`, `marked` are `CodeRange[]`. Views compare in code terms.
+- **`follow(output)`.** A view that shows an output calls it; it is how "a tab shows it, a pane
+  shows it" reaches the model. It returns the release. `live` is a property of the model too.
+- **`isLive()`, `isStale()`.** The model answers for a snapshot or detail: live is "the model's
+  current snapshot of that output, from a run with this `run.id`, not seeded, not stale". The
+  items element asks it. `act()` rejects with `PlaygroundError` code `cancelled` for a snapshot
+  that is not live.
+- **Per-step limits.** A run's limit per step is `options.timeout`, else the output's own
+  (`defaultTimeout`). The wait for the engine (download, start, restart) is a named step
+  ("downloading X", "starting the engine", "restarting the engine") that each progress report
+  starts again, with a limit of 60 s unless `options.timeout` says otherwise. `runTimeout` is a
+  ceiling for the whole `run()`; it ends the run with status `timeout` and `step: "the whole run"`.
+- **A superseded run** resolves `cancelled` without an event (the later run owns the output);
+  `cancel()` and `stop()` give a final `cancelled` event.
+- **Documents without an editor** (the first part of §7 phase 4). A model with no editor
+  (never attached, or attached with `defer` and not yet shown) tells the server its document
+  itself through the engine's channel (`didOpen`, then a full-text `didChange`), and sends
+  `didClose` when an editor takes over. Queries (`hover`, `inlayHints`, diagnostics) need the
+  editor and answer `null` or `[]` without one. `activate()` makes the editor if a host was
+  attached; `run()` does not.
+- **Engine changes.** `EngineState` has `starting` (files here, workers starting) and
+  `ready.fallbackInfo` (`Fallback`, as data). `Engine.failure` is the error thrown, a
+  `PlaygroundError` where the cause is known (`network`, `integrity`, `worker-failed`, `timeout`).
+  `Engine.close()` forgets the `initialize` request and the documents, and the registry drops its
+  language client when the engine goes idle: after `stop()`, `activate()` makes a new client and
+  the editor connects to it (bug 2 of §5).
+- **Registry: catalog and engines.** `Registry.language(name)` resolves a name to an id once and
+  caches by id, so an alias shares its package's engine (bug 4). `Language.engine` is made when
+  first read: highlighting and drawing items never build an `Engine`. `hold(id)` and
+  `holders(name)` count by id. `configure({ base })` and `defaultBase()`: the base is what
+  `configure` said, else the directory beside a built element (the build defines
+  `__PLAYGROUNDS_BUILT__`), else `/playgrounds/`.
+- **The frame's three failures** (A17): the handshake waits 10 s (3 s of grace after `load`),
+  then `diagnoseSandbox(url)` fetches the frame document once and names the cause:
+  `frame-blocked`, `frame-headers` (its policy lacks `sandbox` or `frame-ancestors`, or the
+  header forbids the page) or `frame-silent`. The message goes to `console.error`.
+- **The editor's `disable`.** The language client carries only what every editor needs
+  (diagnostics, capabilities); the editor adds completion, hover, signature help, semantic tokens
+  and inlay hints itself, each unless `disable` names it. Tab focus mode holds until another key
+  or blur (A20); hover read aloud has no fences.
+- **Seams for the remote (D71, not built).** `Launcher` in `core/sandbox.ts` stays the one place
+  workers start; `PlaygroundState.server` means the language server; `PlaygroundError` codes,
+  `RunOptions` and the state are plain data that S2 extends (`connection`, `remote-*`,
+  `remote: true`). `Engine.#start` starts every worker at once through one launcher: S2 starts
+  workers by role and placement there, per worker.
+
 ### D70. The flake: a partition for the inputs, one engine vocabulary, sources without IFD (2026-12-04)
 The Nix half of the API overhaul (a project's lock, the engines' arguments, the vendoring
 of crates, the Haskell and Koka engines).

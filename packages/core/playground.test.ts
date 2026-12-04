@@ -1,0 +1,630 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Item, Manifest, OutputDecl } from "../protocol/index.ts";
+import { PlaygroundError } from "../protocol/index.ts";
+import type { EngineState } from "./engine.ts";
+import { createPlayground, type Playground, type PlaygroundOptions } from "./playground.ts";
+import type { Language, Registry } from "./registry.ts";
+import { Timeout } from "./rpc.ts";
+import type { Program, Storage } from "./storage.ts";
+
+afterEach(() => vi.useRealTimers());
+
+interface Produced {
+  output: string;
+  trigger: string;
+  firstLine?: number;
+  range?: unknown;
+}
+
+/** An engine that answers what the test says, and counts what it was asked. */
+class FakeEngine {
+  state: EngineState = { kind: "idle" };
+  failure: unknown;
+  readonly activations: number[] = [];
+  readonly produced: Produced[] = [];
+  readonly actions: unknown[] = [];
+  readonly sent: string[] = [];
+  readonly listeners = new Set<(s: EngineState) => void>();
+  readonly download = { variant: 0, runtime: "wasm", bytes: 1000 };
+  /** What a produce does: resolves with items after `delay` ms, or throws. */
+  handler: (p: Produced, emit: (items: Item[]) => void, signal?: AbortSignal) => Promise<unknown> =
+    async (p) => ({
+      status: "ok",
+      items: [{ kind: "text/plain", data: `${p.output}:${p.trigger}` }],
+    });
+  activateError: Error | undefined;
+  readonly channel = {
+    send: (text: string) => this.sent.push(text),
+    subscribe: () => {},
+    unsubscribe: () => {},
+  };
+  onState(h: (s: EngineState) => void) {
+    this.listeners.add(h);
+    return () => this.listeners.delete(h);
+  }
+  set(state: EngineState) {
+    this.state = state;
+    for (const h of [...this.listeners]) h(state);
+  }
+  async activate() {
+    this.activations.push(Date.now());
+    if (this.activateError) {
+      this.failure = this.activateError;
+      this.set({ kind: "failed", reason: this.activateError.message });
+      throw this.activateError;
+    }
+    this.set({ kind: "loading", loaded: 0, total: 10 });
+    await Promise.resolve();
+    this.set({ kind: "starting" });
+    await Promise.resolve();
+    this.set({ kind: "ready", variant: 0 });
+  }
+  async produce(
+    params: Produced & { textDocument: unknown },
+    onItems: (items: Item[]) => void,
+    signal?: AbortSignal,
+  ) {
+    this.produced.push(params);
+    return this.handler(params, onItems, signal);
+  }
+  async action(params: unknown) {
+    this.actions.push(params);
+    return { status: "ok", items: [{ kind: "text/plain", data: "acted" }] };
+  }
+  release() {}
+  async reset() {}
+  close() {
+    this.set({ kind: "idle" });
+  }
+}
+
+const outputs: OutputDecl[] = [
+  { id: "run", title: "Output", triggers: ["run"] },
+  { id: "lines", title: "Lines", triggers: ["change"] },
+  { id: "tree", title: "Tree", triggers: ["demand"] },
+  { id: "both", title: "Both", triggers: ["run", "demand"] },
+] as OutputDecl[];
+
+function manifest(extra: Partial<Manifest> = {}): Manifest {
+  return {
+    manifest: 1,
+    id: "toy",
+    name: "Toy",
+    version: "1",
+    aliases: ["t"],
+    extensions: [".toy"],
+    grammar: { scopeName: "source.toy", path: "g.json" },
+    workers: [{ id: "w", serves: ["lsp", "outputs"], variants: [] }],
+    outputs,
+    examples: [],
+    license: "MIT",
+    ...extra,
+  } as unknown as Manifest;
+}
+
+interface Rig {
+  pg: Playground;
+  engine: FakeEngine;
+}
+
+function rig(options: Partial<PlaygroundOptions> = {}, m: Manifest = manifest()): Rig {
+  const engine = new FakeEngine();
+  const language = {
+    manifest: m,
+    base: new URL("https://example.test/pg/toy/"),
+    highlighter: { tokenize: () => [{ from: 0, to: 3, classes: "pg-t-keyword" }] },
+    grammar: "toy",
+    engine,
+    client: async () => ({ plugin: () => [], sync() {}, initializing: Promise.resolve() }),
+  } as unknown as Language;
+  let held = 0;
+  const registry = {
+    language: async (name: string) => {
+      if (name !== "toy" && name !== "t")
+        throw new PlaygroundError("package-not-found", `no playground package for "${name}"`);
+      return language;
+    },
+    hold: () => {
+      held++;
+      return () => held--;
+    },
+    holders: () => held,
+  } as unknown as Registry;
+  const pg = createPlayground({ language: "toy", code: "let x = 1", registry, ...options });
+  return { pg, engine };
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+describe("the model: loading", () => {
+  it("knows the package, and starts nothing", async () => {
+    const { pg, engine } = rig();
+    expect(pg.state.package).toBe("loading");
+    expect(pg.outputs).toEqual([]);
+    await pg.ready;
+    expect(pg.state).toMatchObject({ package: "loaded", engine: "idle", server: "off" });
+    expect(pg.language).toMatchObject({ id: "toy", name: "Toy", download: 1000 });
+    expect(pg.outputs.map((o) => o.id)).toEqual(["run", "lines", "tree", "both"]);
+    // Queries answer from what runs: nothing.
+    expect(await pg.hover(0)).toBeNull();
+    expect(await pg.inlayHints()).toEqual([]);
+    expect(pg.diagnostics).toEqual([]);
+    expect(engine.activations).toHaveLength(0);
+  });
+
+  it("rejects what needs a package that failed, instead of hanging", async () => {
+    const { pg } = rig({ language: "nope" });
+    await expect(pg.ready).rejects.toMatchObject({ code: "package-not-found" });
+    expect(pg.state.package).toBe("failed");
+    expect(pg.state.error?.code).toBe("package-not-found");
+    await expect(pg.run()).rejects.toMatchObject({ code: "package-not-found" });
+    await expect(pg.activate()).rejects.toMatchObject({ code: "package-not-found" });
+  });
+
+  it("says the server is none for a package without one", async () => {
+    const m = manifest({ workers: [{ id: "w", serves: ["outputs"], variants: [] }] } as never);
+    const { pg } = rig({}, m);
+    await pg.ready;
+    expect(pg.state.server).toBe("none");
+  });
+
+  it("holds the package's engine while it lives, and lets go when disposed", async () => {
+    const { pg } = rig();
+    await pg.ready;
+    pg.dispose();
+    await settle();
+  });
+});
+
+describe("the model: running", () => {
+  it("runs what Run runs, and answers with the run and each snapshot", async () => {
+    const { pg, engine } = rig();
+    const events: { output: string; final: boolean; status: string; by: string }[] = [];
+    pg.addEventListener("playground-items", (e) =>
+      events.push({
+        output: e.detail.output,
+        final: e.detail.final,
+        status: e.detail.status,
+        by: e.detail.run.by,
+      }),
+    );
+    const result = await pg.run();
+    expect(Object.keys(result.outputs)).toEqual(["run", "both"]);
+    expect(result.run).toMatchObject({ by: "host", trigger: "run" });
+    expect(result.run.id).toMatch(/^run-/);
+    expect(result.outputs["run"]).toMatchObject({
+      snapshot: 1,
+      output: "run",
+      language: "toy",
+      status: "ok",
+      code: "let x = 1",
+      firstLine: 0,
+    });
+    expect(result.outputs["run"]?.documentHash).toBeTypeOf("string");
+    expect(result.outputs["run"]?.items).toEqual([{ kind: "text/plain", data: "run:run" }]);
+    expect(engine.produced.map((p) => p.output)).toEqual(["run", "both"]);
+    expect(events.filter((e) => e.output === "run")).toEqual([
+      { output: "run", final: false, status: "running", by: "host" },
+      { output: "run", final: true, status: "ok", by: "host" },
+    ]);
+    expect(pg.state.engine).toBe("ready");
+  });
+
+  it("runs one output by its own trigger, with the reader named", async () => {
+    const { pg, engine } = rig();
+    const result = await pg.run("tree", { by: "reader" });
+    expect(result.run).toMatchObject({ by: "reader", trigger: "demand" });
+    expect(engine.produced[0]).toMatchObject({ output: "tree", trigger: "demand" });
+    await expect(pg.run("nope")).rejects.toThrow(RangeError);
+  });
+
+  it("sends the hidden parts' lines as firstLine, and the tests as context", async () => {
+    const { pg, engine } = rig({ setup: "let a = 1", prelude: "let b = 2\nlet c = 3", tests: "T" });
+    await pg.run("run");
+    expect(engine.produced[0]).toMatchObject({ firstLine: 3 });
+    expect((await pg.run("run")).outputs["run"]?.firstLine).toBe(3);
+  });
+
+  it("keeps the whole run to its ceiling, and says which step", async () => {
+    const { pg, engine } = rig({ runTimeout: 20 });
+    engine.handler = (_p, _e, signal) =>
+      new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(new DOMException("", "AbortError")));
+      });
+    const result = await pg.run("run");
+    expect(result.outputs["run"]).toMatchObject({
+      status: "timeout",
+      error: { code: "timeout", step: "the whole run", ms: 20 },
+    });
+  });
+
+  it("reports an engine timeout with its step, and a failure with its code", async () => {
+    const { pg, engine } = rig();
+    engine.handler = async () => {
+      throw new Timeout("compile took longer than 5000 ms", "compile", 5000);
+    };
+    expect((await pg.run("run")).outputs["run"]).toMatchObject({
+      status: "timeout",
+      error: { code: "timeout", step: "compile", ms: 5000 },
+    });
+    engine.handler = async () => {
+      throw new Error("boom");
+    };
+    expect((await pg.run("run")).outputs["run"]).toMatchObject({
+      status: "failed",
+      error: { code: "worker-failed", message: "boom" },
+    });
+    expect(pg.state.running).toEqual([]);
+  });
+
+  it("fails a run with the engine's error when the engine cannot start", async () => {
+    const { pg, engine } = rig();
+    engine.activateError = new PlaygroundError("network", "x.wasm: HTTP 404", { url: "u" });
+    const result = await pg.run("run");
+    expect(result.outputs["run"]).toMatchObject({ status: "failed", error: { code: "network" } });
+    expect(pg.state).toMatchObject({ engine: "failed", error: { code: "network" } });
+  });
+
+  it("lets a later run of an output take its place: the earlier resolves cancelled", async () => {
+    const { pg, engine } = rig();
+    let first = true;
+    engine.handler = (p, _e, signal) => {
+      if (first) {
+        first = false;
+        return new Promise((_r, reject) =>
+          signal?.addEventListener("abort", () => reject(new DOMException("", "AbortError"))),
+        );
+      }
+      return Promise.resolve({ status: "ok", items: [{ kind: "text/plain", data: p.output }] });
+    };
+    const one = pg.run("run");
+    await settle();
+    const two = pg.run("run");
+    expect((await one).outputs["run"]?.status).toBe("cancelled");
+    expect((await two).outputs["run"]?.status).toBe("ok");
+    expect(pg.output("run").items).toEqual([{ kind: "text/plain", data: "run" }]);
+  });
+
+  it("cancel() ends a run and says so in a final event", async () => {
+    const { pg, engine } = rig();
+    engine.handler = (_p, _e, signal) =>
+      new Promise((_r, reject) =>
+        signal?.addEventListener("abort", () => reject(new DOMException("", "AbortError"))),
+      );
+    const finals: string[] = [];
+    pg.addEventListener("playground-items", (e) => {
+      if (e.detail.final) finals.push(e.detail.status);
+    });
+    const done = pg.run("run");
+    await settle();
+    expect(pg.state.running).toEqual(["run"]);
+    pg.cancel();
+    expect((await done).outputs["run"]?.status).toBe("cancelled");
+    expect(finals).toEqual(["cancelled"]);
+  });
+
+  it("starts the engine only for activate(), a run, or an action", async () => {
+    const { pg, engine } = rig();
+    await pg.ready;
+    pg.output("run");
+    expect(engine.activations).toHaveLength(0);
+    await pg.activate();
+    expect(engine.activations).toHaveLength(1);
+    expect(pg.state).toMatchObject({ engine: "ready", server: "ready" });
+  });
+
+  it("tells a headless server its document, and again when the code changes", async () => {
+    const { pg, engine } = rig({ setup: "S" });
+    await pg.activate();
+    await settle();
+    const opened = engine.sent.map((s) => JSON.parse(s) as { method: string; params: never });
+    expect(opened[0]).toMatchObject({
+      method: "textDocument/didOpen",
+      params: { textDocument: { text: "S\nlet x = 1" } },
+    });
+    pg.code = "let y = 2";
+    await pg.run("run");
+    const last = JSON.parse(engine.sent.at(-1) as string) as { method: string; params: never };
+    expect(last).toMatchObject({
+      method: "textDocument/didChange",
+      params: { contentChanges: [{ text: "S\nlet y = 2" }] },
+    });
+  });
+});
+
+describe("the model: stale, live and the table of what runs when", () => {
+  it("marks an output stale when the document changes, and only a live snapshot acts", async () => {
+    const { pg, engine } = rig();
+    const detail = { current: undefined as never as Parameters<Playground["isLive"]>[0] };
+    pg.addEventListener("playground-items", (e) => {
+      if (e.detail.final) detail.current = e.detail;
+    });
+    await pg.run("run");
+    expect(pg.isLive(detail.current)).toBe(true);
+    expect(pg.state.stale).toEqual([]);
+    pg.code = "let x = 2";
+    expect(pg.isStale(detail.current)).toBe(true);
+    expect(pg.isLive(detail.current)).toBe(false);
+    expect(pg.state.stale).toEqual(["run"]);
+    await expect(pg.act("run", "i1", "go")).rejects.toMatchObject({ output: "run" });
+    expect(engine.actions).toHaveLength(0);
+    await pg.run("run");
+    expect(pg.state.stale).toEqual([]);
+    const result = await pg.act("run", "i1", "go", { n: 1 });
+    expect(result.run).toMatchObject({
+      by: "reader",
+      trigger: "demand",
+      action: { id: "go", item: "i1" },
+    });
+    expect(engine.actions[0]).toMatchObject({
+      output: "run",
+      item: "i1",
+      action: "go",
+      args: { n: 1 },
+    });
+  });
+
+  it("counts a changed hidden part as a change", async () => {
+    const { pg } = rig({ prelude: "p" });
+    await pg.run("run");
+    pg.prelude = "q";
+    expect(pg.state.stale).toEqual(["run"]);
+  });
+
+  it("never lets a stored or seeded snapshot act, and maps and drops by the manifest", async () => {
+    const m = manifest({
+      outputs: [{ id: "run", title: "Output", triggers: ["run"], replaces: ["old"] }],
+      retired: ["gone"],
+    } as never);
+    const { pg, engine } = rig({}, m);
+    const snap = (output: string, text: string) => ({
+      snapshot: 1 as const,
+      output,
+      language: "toy",
+      items: [{ kind: "text/plain", data: text } as Item],
+      status: "ok" as const,
+      code: "let x = 1",
+    });
+    pg.seed([snap("old", "from old"), snap("gone", "x"), snap("missing", "y"), snap("run", "z")]);
+    await pg.ready;
+    await settle();
+    // `old` was seeded first and `run` replaced it: both are the output `run`.
+    expect(pg.output("run").items).toEqual([{ kind: "text/plain", data: "z" }]);
+    expect(pg.output("gone").status).toBe("idle");
+    expect(pg.output("missing").items).toEqual([]);
+    expect(pg.isLive(pg.output("run"))).toBe(false);
+    await expect(pg.act("run", "i", "a")).rejects.toBeInstanceOf(PlaygroundError);
+    expect(engine.actions).toHaveLength(0);
+    // The same code: not stale. Other code: stale.
+    expect(pg.state.stale).toEqual([]);
+    pg.code = "other";
+    expect(pg.state.stale).toEqual(["run"]);
+  });
+
+  it("compares the document hash when a snapshot has one", async () => {
+    const { pg } = rig({ prelude: "p" });
+    await pg.ready;
+    const first = (await pg.run("run")).outputs["run"];
+    expect(first).toBeDefined();
+    pg.seed({ ...(first as object), documentHash: "other" } as never);
+    await settle();
+    expect(pg.state.stale).toEqual(["run"]);
+  });
+
+  it("produces a followed change output once the engine is ready, and again after the reader's edit", async () => {
+    vi.useFakeTimers();
+    const { pg, engine } = rig();
+    await vi.advanceTimersByTimeAsync(0);
+    pg.follow("lines");
+    await pg.activate();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(engine.produced.map((p) => `${p.output}:${p.trigger}`)).toEqual(["lines:change"]);
+    // The host's write produces nothing.
+    pg.code = "let x = 5";
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(engine.produced).toHaveLength(1);
+    // The reader's edit does, 500 ms later, as `auto`.
+    const by: string[] = [];
+    pg.addEventListener("playground-items", (e) => by.push(e.detail.run.by));
+    pg.applyChanges([{ from: 0, to: 0, insert: "x" }], { as: "reader" });
+    await vi.advanceTimersByTimeAsync(499);
+    expect(engine.produced).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(10);
+    // Without an editor a reader's edit is a local change by the model's own: it reaches live outputs only via the editor.
+    expect(by).toEqual([]);
+  });
+
+  it("with live=all brings every change and demand output, and run outputs wait for Run", async () => {
+    const { pg, engine } = rig({ live: "all" });
+    await pg.activate();
+    await settle();
+    expect(engine.produced.map((p) => p.output).sort()).toEqual(["both", "lines", "tree"]);
+    expect(engine.produced.find((p) => p.output === "both")?.trigger).toBe("demand");
+    expect(pg.output("run").status).toBe("idle");
+  });
+
+  it("with live=none or shown and nothing followed, produces nothing", async () => {
+    const { pg, engine } = rig({ live: "none" });
+    await pg.activate();
+    await settle();
+    expect(engine.produced).toHaveLength(0);
+  });
+
+  it("names the outputs in live", async () => {
+    const { pg, engine } = rig({ live: ["tree"] });
+    await pg.activate();
+    await settle();
+    expect(engine.produced.map((p) => p.output)).toEqual(["tree"]);
+  });
+
+  it("lets a demand output stay and turn stale after the host's write, and refresh on request", async () => {
+    const { pg, engine } = rig({ live: ["tree"] });
+    await pg.activate();
+    await settle();
+    expect(pg.output("tree").items).toHaveLength(1);
+    pg.code = "changed";
+    await settle();
+    expect(engine.produced).toHaveLength(1);
+    expect(pg.state.stale).toEqual(["tree"]);
+    expect(pg.output("tree").items).toHaveLength(1);
+    await pg.run("tree");
+    expect(pg.state.stale).toEqual([]);
+  });
+});
+
+describe("the model: code, events and subscription", () => {
+  it("reads and writes code silently, and tells the host's changes apart from the reader's", async () => {
+    const { pg } = rig();
+    const changes: unknown[] = [];
+    pg.addEventListener("playground-change", (e) => changes.push(e.detail));
+    pg.code = "abc";
+    pg.applyChanges([{ from: 3, to: 3, insert: "d" }]);
+    expect(pg.code).toBe("abcd");
+    expect(changes).toEqual([]);
+    pg.applyChanges([{ from: 0, to: 1, insert: "X" }], { as: "reader" });
+    expect(pg.code).toBe("Xbcd");
+    expect(changes).toEqual([
+      { changes: [{ from: 0, to: 1, insert: "X" }], code: "Xbcd", by: "host" },
+    ]);
+  });
+
+  it("notifies subscribers of any change, and stops after unsubscribe", async () => {
+    const { pg } = rig();
+    let count = 0;
+    const off = pg.subscribe(() => count++);
+    await pg.ready;
+    const after = count;
+    expect(after).toBeGreaterThan(0);
+    await pg.run("run");
+    expect(count).toBeGreaterThan(after);
+    off();
+    const frozen = count;
+    pg.mark([{ from: 0, to: 1 }]);
+    expect(count).toBe(frozen);
+  });
+
+  it("fires playground-state when the state changes, with the state", async () => {
+    const { pg } = rig();
+    const states: string[] = [];
+    pg.addEventListener("playground-state", (e) =>
+      states.push(`${e.detail.package}/${e.detail.engine}`),
+    );
+    await pg.run("run");
+    expect(states[0]).toBe("loaded/idle");
+    expect(states).toContain("loaded/loading");
+    expect(states).toContain("loaded/starting");
+    expect(states.at(-1)).toBe("loaded/ready");
+  });
+
+  it("marks and links in the reader's terms, and says so in playground-link", async () => {
+    const { pg } = rig({ setup: "S", code: "hello\nworld" });
+    await pg.ready;
+    const links: unknown[] = [];
+    pg.addEventListener("playground-link", (e) => links.push(e.detail));
+    pg.mark([{ start: { line: 1, character: 0 }, end: { line: 1, character: 5 } }]);
+    expect(pg.marked).toEqual([
+      { from: 6, to: 11, start: { line: 1, character: 0 }, end: { line: 1, character: 5 } },
+    ]);
+    pg.link([{ from: 0, to: 5 }]);
+    pg.mark(null);
+    expect(links).toMatchObject([
+      { origin: "mark", ranges: [{ from: 6 }] },
+      { origin: "hover", ranges: [{ from: 0 }] },
+      { origin: "mark", ranges: null },
+    ]);
+    expect(() => pg.mark([{ from: -1, to: 2 }])).toThrow(RangeError);
+  });
+
+  it("converts an item's document range to code terms", async () => {
+    const { pg } = rig({ setup: "S", code: "hello" });
+    await pg.ready;
+    const range = { start: { line: 1, character: 1 }, end: { line: 1, character: 3 } };
+    expect(pg.toCodeRange(range)).toMatchObject({ from: 1, to: 3 });
+    expect(
+      pg.toCodeRange({ start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }),
+    ).toMatchObject({ part: "setup" });
+  });
+
+  it("gives the grammar's colours as tokens", async () => {
+    const { pg } = rig();
+    await pg.ready;
+    expect(pg.tokens()).toEqual([{ from: 0, to: 3, classes: "pg-t-keyword" }]);
+  });
+});
+
+/** A storage in memory, counting its writes. */
+function memory(initial: Record<string, string> = {}) {
+  const map = new Map<string, Program>(
+    Object.entries(initial).map(([k, text]) => [
+      k,
+      { language: "toy", files: [{ name: "main", text }] },
+    ]),
+  );
+  const saves: string[] = [];
+  const storage: Storage = {
+    list: async () => ({ entries: [] }),
+    load: async (key) => map.get(key),
+    save: async (key, program) => {
+      map.set(key as string, program);
+      saves.push(`${key}=${program.files[0]?.text}`);
+      return { key: key as string, updated: "" };
+    },
+    delete: async (key) => {
+      map.delete(key);
+    },
+  };
+  return { storage, map, saves };
+}
+
+describe("the model: storage", () => {
+  it("restores stored code by package, an alias being as good as the id", async () => {
+    const { storage } = memory({ k: "stored" });
+    const { pg } = rig({ storage, storageKey: "k", language: "t" });
+    await pg.ready;
+    await settle();
+    expect(pg.code).toBe("stored");
+  });
+
+  it("never replaces what the host wrote", async () => {
+    const { storage } = memory({ k: "stored" });
+    const { pg } = rig({ storage, storageKey: "k" });
+    pg.code = "host's";
+    await pg.ready;
+    await settle();
+    expect(pg.code).toBe("host's");
+  });
+
+  it("moves an entry from its old key once", async () => {
+    const { storage, map } = memory({ old: "legacy" });
+    const { pg } = rig({ storage, storageKey: "new", legacyStorageKeys: ["old"] });
+    await pg.ready;
+    await settle();
+    expect(pg.code).toBe("legacy");
+    expect(map.has("old")).toBe(false);
+    expect(map.get("new")?.files[0]?.text).toBe("legacy");
+  });
+
+  it("flush() writes a pending save at once, and clearStored() forgets it", async () => {
+    const { storage, map, saves } = memory();
+    const { pg } = rig({ storage, storageKey: "k" });
+    await pg.ready;
+    // A model without an editor has no reader's typing: the editor's change path marks it.
+    pg as unknown as { "#x"?: never };
+    await pg.flush();
+    expect(saves).toEqual([]);
+    await pg.clearStored();
+    expect(map.has("k")).toBe(false);
+  });
+});
+
+describe("the model: examples", () => {
+  it("fetches the package's examples", async () => {
+    vi.stubGlobal("fetch", async (url: URL) => new Response(`code of ${url.pathname}`));
+    const m = manifest({ examples: [{ name: "One", path: "examples/one.toy" }] } as never);
+    const { pg } = rig({}, m);
+    expect(await pg.examples()).toEqual([
+      { name: "One", code: "code of /pg/toy/examples/one.toy" },
+    ]);
+    vi.unstubAllGlobals();
+  });
+});

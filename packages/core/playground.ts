@@ -1,0 +1,1672 @@
+/**
+ * The playground, with no framework (docs/plan.md D69): an `EventTarget`
+ * that holds the reader's code, its hidden parts, each output's snapshot and
+ * the state of the package, the engine and the language server. The three
+ * elements and the Solid components are faces of this one object, and a host
+ * with no editor and no DOM may use it alone.
+ *
+ * - **Nothing starts by itself.** Only `activate()`, `run()`, `act()` and the
+ *   reader's own actions start an engine. `hover()`, `inlayHints()`, `tokens()`
+ *   and `diagnostics` answer from what runs.
+ * - **Nothing hangs.** A method that needs the package waits for `ready` and
+ *   rejects with its `PlaygroundError`; a wait for the engine or a restart is a
+ *   named step with a deadline.
+ * - **Positions are the reader's.** Every range that crosses this API is a
+ *   `CodeRange` (./code-range.ts); items keep the package's document positions
+ *   and a snapshot records `firstLine`.
+ * - **Stale and live.** A snapshot is stale when the document it came from
+ *   (setup, prelude and code, by `documentHash`; else its `code`) differs from
+ *   the playground's. It is live when it is this playground's current snapshot
+ *   of its output, from a run here, and not stale: only then do its buttons act.
+ * - **What runs when** (`live`, protocol §5.1): `run` outputs on Run; `change`
+ *   outputs 500 ms after the reader's edit while live; `demand` outputs once
+ *   when they become live or the engine becomes ready while empty or stale.
+ *
+ * The editor loads on `attach()` (CodeMirror is a dynamic import, so a model
+ * that never shows one never loads it). A `Launcher` (./sandbox.ts) is the one
+ * place workers start.
+ */
+import type { LSPClient } from "@codemirror/lsp-client";
+import {
+  applyItems,
+  checkItem,
+  type CodeRange,
+  composeDocument,
+  type Diagnostic as ProtocolDiagnostic,
+  documentHash,
+  type Item,
+  type ItemsDetail,
+  type Manifest,
+  type OutputDecl,
+  type OutputSnapshot,
+  type OutputStatus,
+  PlaygroundError,
+  type Position,
+  type Probe,
+  type Range,
+  type RangeInput,
+  releasedRefs,
+  type RunInfo,
+  type RunResult,
+  validateSnapshot,
+  type Fallback,
+} from "../protocol/index.ts";
+import { applyTextChanges, diffText, type TextChange } from "./changes.ts";
+import {
+  codeRangesOverlap,
+  codeRangeOf,
+  type DocumentLayout,
+  firstLineOf,
+  resolveRange,
+  toCodeRange as toCode,
+  toDocumentRange,
+} from "./code-range.ts";
+import type { Editor, EditorFeature, Keymap } from "./editor.ts";
+import type { EngineState, RunLimits } from "./engine.ts";
+import { flush as flushClient } from "./flush.ts";
+import type { Token } from "./highlight.ts";
+import { type Language, type Registry, registry as pageRegistry } from "./registry.ts";
+import { Timeout } from "./rpc.ts";
+import { decodeProgram, encodeProgram, type Program, type Storage, webStorage } from "./storage.ts";
+
+export type { CodeRange, RangeInput, OutputSnapshot, RunInfo, RunResult, ItemsDetail };
+export { PlaygroundError };
+
+/** `live`: which `change` and `demand` outputs stay current (protocol §5.1). */
+export type Live = "shown" | "all" | "none" | readonly string[];
+
+/** Where edits are kept: a name, or a `Storage` of the host's own. */
+export type StorageOption = "none" | "local" | "session" | "indexeddb" | Storage;
+
+/** A diagnostic in the reader's terms: the range is a `CodeRange`. */
+export interface Diagnostic extends Omit<ProtocolDiagnostic, "range"> {
+  range: CodeRange;
+}
+
+export interface Hover {
+  /** The server's words as plain text, without code fences. */
+  text: string;
+  /** The same as HTML, made safe. */
+  html: string;
+  range?: CodeRange;
+}
+
+export interface InlayHint {
+  /** In the reader's code. */
+  position: Position;
+  label: string;
+  /** 1: a type, 2: a parameter. */
+  kind?: number;
+  paddingLeft?: boolean;
+  paddingRight?: boolean;
+}
+
+export interface LanguageInfo {
+  id: string;
+  name: string;
+  aliases: readonly string[];
+  outputs: readonly OutputDecl[];
+  /** What the first Run downloads, in bytes. */
+  download: number;
+  license: string;
+}
+
+export interface PlaygroundState {
+  /** The manifest and the grammar. */
+  package: "loading" | "loaded" | "failed";
+  /** The editor is drawn. */
+  editor: "none" | "ready";
+  /** `starting`: the files are here and the workers start. */
+  engine: "idle" | "loading" | "starting" | "ready" | "restarting" | "failed";
+  /** `none`: the package has no language server. `starting`: workers run, `initialize` not yet answered. */
+  server: "none" | "off" | "starting" | "ready" | "failed";
+  /** While `engine` is `loading`. */
+  progress?: { loaded: number; total: number };
+  variant?: { runtime: "wasm" | "js"; fallback?: Fallback };
+  /** Output ids. */
+  running: readonly string[];
+  stale: readonly string[];
+  /** Why something is `failed`, or the engine restarted last. */
+  error?: PlaygroundError;
+}
+
+export interface RunOptions {
+  args?: unknown;
+  /** For an output that `needs` a range (default: the editor's selection). */
+  range?: RangeInput;
+  /** The limit per step, in ms (default: each output's own). */
+  timeout?: number;
+  signal?: AbortSignal;
+  /** Who asks: `reader` for a button or key, `host` (default) for a call. */
+  by?: "reader" | "host";
+}
+
+export interface PlaygroundOptions {
+  /** A package id or alias. */
+  language: string;
+  code?: string;
+  setup?: string;
+  prelude?: string;
+  /** Tests run after the code, for a check output. */
+  tests?: string;
+  /** Where the built directory is (default: `defaultBase()`). Ignored with `registry`. */
+  base?: string;
+  /** Playgrounds share an engine only within a scope (D63). Ignored with `registry`. */
+  scope?: string;
+  registry?: Registry;
+  live?: Live;
+  /** This playground's name in share links: `#pg.<share>=…` fills it. Without it, none. */
+  share?: string;
+  storage?: StorageOption;
+  /** Default `<pathname><search>#<share or id>`, which only the element knows: required with `storage`. */
+  storageKey?: string;
+  /** Keys that held the entry before: one is moved to `storageKey` once. */
+  legacyStorageKeys?: readonly string[];
+  /** What starts the engine besides Run (D61). */
+  start?: "run" | "edit" | "focus";
+  readOnly?: boolean;
+  keymap?: Keymap;
+  label?: string;
+  disable?: readonly EditorFeature[];
+  /** A ceiling for a whole `run()`, in ms (default none). */
+  runTimeout?: number;
+}
+
+export interface PlaygroundEventMap {
+  "playground-state": CustomEvent<PlaygroundState>;
+  "playground-change": CustomEvent<{ changes: TextChange[]; code: string; by: "reader" | "host" }>;
+  "playground-items": CustomEvent<ItemsDetail>;
+  "playground-diagnostics": CustomEvent<{ diagnostics: Diagnostic[] }>;
+  "playground-link": CustomEvent<{ ranges: CodeRange[] | null; origin: "hover" | "mark" }>;
+}
+
+export interface Playground extends EventTarget {
+  readonly language: LanguageInfo | undefined;
+  /** The package is loaded; rejects with a `PlaygroundError`. */
+  readonly ready: Promise<void>;
+  readonly state: PlaygroundState;
+  readonly outputs: readonly OutputDecl[];
+  readonly diagnostics: readonly Diagnostic[];
+  readonly selection: CodeRange;
+  /** Set: the host's write, silent. */
+  code: string;
+  setup: string | undefined;
+  prelude: string | undefined;
+  tests: string | undefined;
+  /** Which `change` and `demand` outputs stay current; setting it produces what became live. */
+  live: Live;
+  /** The registry this playground's package and engine come from. */
+  readonly registry: Registry;
+  applyChanges(changes: readonly TextChange[], options?: { as?: "host" | "reader" }): void;
+  insertText(text: string, options?: { at?: "cursor" | "end" }): Promise<boolean>;
+  /** Starts the engine and the language server; no output. */
+  activate(): Promise<void>;
+  run(outputs?: string | readonly string[], options?: RunOptions): Promise<RunResult>;
+  act(output: string, item: string, action: string, args?: unknown): Promise<RunResult>;
+  /** Ends runs, keeps the engine. */
+  cancel(output?: string): void;
+  /** Ends runs and lets go of the engine. */
+  stop(): void;
+  reset(): Promise<void>;
+  /** Always answers: status `idle` before anything ran. */
+  output(id: string): OutputSnapshot;
+  /** The playground's own current snapshot of that output, when `snapshot` is it and not stale. */
+  isLive(snapshot: OutputSnapshot | ItemsDetail): boolean;
+  isStale(snapshot: OutputSnapshot | ItemsDetail): boolean;
+  seed(snapshots: OutputSnapshot | readonly OutputSnapshot[]): void;
+  hover(at: number | Position, options?: { part?: "setup" | "prelude" }): Promise<Hover | null>;
+  inlayHints(range?: RangeInput): Promise<InlayHint[]>;
+  tokens(): Token[];
+  mark(ranges: readonly RangeInput[] | null, options?: { scroll?: boolean }): void;
+  /** What hovering an output marks (an item's range); `null` clears. */
+  link(ranges: readonly RangeInput[] | null, options?: { scroll?: boolean }): void;
+  readonly marked: readonly CodeRange[];
+  readonly linked: readonly CodeRange[];
+  /** The place under the pointer in the editor, as an empty range. */
+  readonly hovered: CodeRange | undefined;
+  /** An item's range (a place in the document the package saw) in code terms. */
+  toCodeRange(range: Range, options?: { firstLine?: number }): CodeRange;
+  /** The package's examples. */
+  examples(): Promise<{ name: string; code: string }[]>;
+  /** The editor goes into `host` (its shadow root); `defer` only says where, and it loads when first needed. */
+  attach(host: HTMLElement, options?: { defer?: boolean }): Promise<void>;
+  detach(): void;
+  focus(options?: FocusOptions & { at?: "start" | "end" }): void;
+  flush(): Promise<void>;
+  clearStored(): Promise<void>;
+  shareLink(): Promise<string>;
+  /** The step a running output reports and when it began, for a status line. */
+  progressOf(output: string): { step?: string; since?: number };
+  /** Switches the editor's key bindings. */
+  setKeymap(keymap: Keymap): void;
+  /** A view shows this output: it stays current while live (`live="shown"`). Returns the release. */
+  follow(output: string): () => void;
+  subscribe(listener: () => void): () => void;
+  dispose(): void;
+  addEventListener<K extends keyof PlaygroundEventMap>(
+    type: K,
+    listener: (event: PlaygroundEventMap[K]) => void,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  addEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+}
+
+/** What a model keeps per output. */
+interface OutState {
+  items: Item[];
+  status: OutputStatus;
+  error?: { code: string; message: string; step?: string; ms?: number };
+  run?: RunInfo;
+  code?: string;
+  firstLine?: number;
+  documentHash?: string;
+  /** The items came from `seed()`: their `ref`s belong to another session. */
+  seeded: boolean;
+  /** The step a worker announced, while running. */
+  step?: string;
+  startedAt?: number;
+}
+
+const DEBOUNCE_MS = 500;
+const SAVE_MS = 1000;
+/** The limit for a step of starting the engine, which each progress report starts again. */
+const START_STEP_MS = 60_000;
+
+let nextId = 0;
+let nextRun = 0;
+
+function asError(error: unknown): PlaygroundError {
+  if (error instanceof PlaygroundError) return error;
+  return new PlaygroundError(
+    "worker-failed",
+    error instanceof Error ? error.message : String(error),
+    {},
+    { cause: error },
+  );
+}
+
+/** The parts of a `PlaygroundError` an output's snapshot keeps. */
+function errorOf(error: unknown): NonNullable<OutState["error"]> {
+  const e = asError(error);
+  return {
+    code: e.code,
+    message: e.message,
+    ...(e.step === undefined ? {} : { step: e.step }),
+    ...(e.ms === undefined ? {} : { ms: e.ms }),
+  };
+}
+
+function storageOf(option: StorageOption | undefined): Storage | undefined {
+  if (option === undefined || option === "none") return undefined;
+  if (typeof option === "object") return option;
+  if (typeof location !== "undefined" && /[?&]pg-storage=off(&|$)/.test(location.search))
+    return undefined;
+  if (option === "local") return globalThis.localStorage ? webStorage() : undefined;
+  if (option === "session")
+    return globalThis.sessionStorage ? webStorage({ store: globalThis.sessionStorage }) : undefined;
+  return undefined;
+}
+
+export class PlaygroundModel extends EventTarget implements Playground {
+  readonly #options: PlaygroundOptions;
+  readonly #registry: Registry;
+  readonly #id = ++nextId;
+  readonly #listeners = new Set<() => void>();
+  readonly #original: string;
+  #code: string;
+  #setup: string | undefined;
+  #prelude: string | undefined;
+  #tests: string | undefined;
+  /** The host wrote the code: a stored or shared program never replaces it. */
+  #hostOwned = false;
+  #language: Language | undefined;
+  #packageError: PlaygroundError | undefined;
+  #state: PlaygroundState;
+  #engineError: PlaygroundError | undefined;
+  #offEngine: (() => void) | undefined;
+  #release: (() => void) | undefined;
+  #disposed = false;
+  readonly #ready: Promise<void>;
+  /** Stored or shared code is looked up: the editor waits for it. */
+  readonly #loaded: Promise<void>;
+  readonly #outs = new Map<string, OutState>();
+  readonly #controllers = new Map<string, AbortController>();
+  readonly #follows = new Map<string, number>();
+  #live: Live;
+  #diagnostics: readonly Diagnostic[] = [];
+  #marked: readonly CodeRange[] = [];
+  #linked: readonly CodeRange[] = [];
+  #hovered: CodeRange | undefined;
+  // The editor.
+  #host: HTMLElement | undefined;
+  #editor: Editor | undefined;
+  #editorMaking: Promise<void> | undefined;
+  #offDiagnostics: (() => void) | undefined;
+  #focusQueued: (FocusOptions & { at?: "start" | "end" }) | undefined;
+  #nextBy: "host" | undefined;
+  // The language server.
+  #client: LSPClient | undefined;
+  #clientFor: Promise<LSPClient> | undefined;
+  #serverState: "off" | "starting" | "ready" | "failed" = "off";
+  /** The headless document (no editor): its version, and the text the server last heard. */
+  #headless: { version: number; text: string } | undefined;
+  // Timers.
+  #changeTimer: ReturnType<typeof setTimeout> | undefined;
+  #saveTimer: ReturnType<typeof setTimeout> | undefined;
+  #pendingSave = false;
+  #storage: Storage | undefined;
+  #pageListeners: (() => void) | undefined;
+  #running = new Set<string>();
+  #serial = 0;
+  #examples: Promise<{ name: string; code: string }[]> | undefined;
+  #lastSeen = "";
+
+  constructor(options: PlaygroundOptions) {
+    super();
+    this.#options = options;
+    this.#registry = options.registry ?? pageRegistry(options.base, options.scope);
+    this.#original = options.code ?? "";
+    this.#code = this.#original;
+    this.#setup = options.setup;
+    this.#prelude = options.prelude;
+    this.#tests = options.tests;
+    this.#live = options.live ?? "shown";
+    this.#state = {
+      package: "loading",
+      editor: "none",
+      engine: "idle",
+      server: "off",
+      running: [],
+      stale: [],
+    };
+    this.#storage = storageOf(options.storage);
+    const loadingPackage = this.#registry.language(options.language).then(
+      (l) => this.#packageLoaded(l),
+      (error: unknown) => {
+        this.#packageError = asError(error);
+        this.#refresh();
+        throw this.#packageError;
+      },
+    );
+    // A rejection nobody reads is not an unhandled one: `ready` is what reports it.
+    loadingPackage.catch(() => {});
+    this.#ready = loadingPackage;
+    this.#loaded = this.#loadStored();
+    if (this.#storage && typeof document !== "undefined") {
+      const hidden = () => {
+        if (document.visibilityState === "hidden") void this.flush();
+      };
+      const leave = () => void this.flush();
+      document.addEventListener("visibilitychange", hidden);
+      window.addEventListener("pagehide", leave);
+      this.#pageListeners = () => {
+        document.removeEventListener("visibilitychange", hidden);
+        window.removeEventListener("pagehide", leave);
+      };
+    }
+  }
+
+  // ---- the package and the engine
+
+  #packageLoaded(l: Language): void {
+    if (this.#disposed) return;
+    this.#language = l;
+    this.#release = this.#registry.hold(l.manifest.id);
+    this.#offEngine = l.engine.onState((s) => this.#engineChanged(l, s));
+    this.#engineChanged(l, l.engine.state);
+  }
+
+  #engineChanged(l: Language, s: EngineState): void {
+    if (this.#disposed) return;
+    if (s.kind === "restarting") this.#engineError = asError(new Error(s.reason));
+    if (s.kind === "failed") this.#engineError = asError(l.engine.failure ?? new Error(s.reason));
+    if (s.kind === "ready" || s.kind === "idle") {
+      if (s.kind === "idle") this.#engineError = undefined;
+    }
+    if (s.kind !== "ready") {
+      this.#serverState = s.kind === "restarting" ? "starting" : "off";
+      if (s.kind === "idle") {
+        // The engine stopped: the connection is gone, a new activation makes a new one.
+        this.#client = undefined;
+        this.#clientFor = undefined;
+        this.#headless = undefined;
+        this.#editor?.setLanguageServer(null);
+      }
+    } else {
+      void this.#connect(l).catch(() => {});
+      queueMicrotask(() => this.#produceDue());
+    }
+    this.#refresh();
+  }
+
+  get ready(): Promise<void> {
+    return this.#ready;
+  }
+
+  get registry(): Registry {
+    return this.#registry;
+  }
+
+  get language(): LanguageInfo | undefined {
+    const l = this.#language;
+    if (!l) return undefined;
+    return {
+      id: l.manifest.id,
+      name: l.manifest.name,
+      aliases: l.manifest.aliases,
+      outputs: l.manifest.outputs,
+      download: l.engine.download.bytes,
+      license: l.manifest.license,
+    };
+  }
+
+  get outputs(): readonly OutputDecl[] {
+    return this.#language?.manifest.outputs ?? [];
+  }
+
+  get state(): PlaygroundState {
+    return this.#state;
+  }
+
+  #computeState(): PlaygroundState {
+    const l = this.#language;
+    const engine = l?.engine.state;
+    const hasServer = l ? l.manifest.workers.some((w) => w.serves.includes("lsp")) : true;
+    const kind = engine?.kind ?? "idle";
+    const server: PlaygroundState["server"] = !l
+      ? "off"
+      : !hasServer
+        ? "none"
+        : kind === "failed"
+          ? "failed"
+          : kind === "ready"
+            ? this.#serverState
+            : this.#serverState === "starting" && kind === "restarting"
+              ? "starting"
+              : "off";
+    const staleIds = [...this.#outs.keys()].filter((id) => this.#isStaleOut(id));
+    const error = this.#packageError ?? this.#engineError;
+    const variant =
+      engine?.kind === "ready" && l
+        ? ({
+            runtime: l.engine.download.runtime.includes("js") ? "js" : "wasm",
+            ...(engine.fallbackInfo ? { fallback: engine.fallbackInfo } : {}),
+          } as const)
+        : undefined;
+    return {
+      package: this.#packageError ? "failed" : l ? "loaded" : "loading",
+      editor: this.#editor ? "ready" : "none",
+      engine: kind,
+      server,
+      ...(engine?.kind === "loading"
+        ? { progress: { loaded: engine.loaded, total: engine.total } }
+        : {}),
+      ...(variant ? { variant } : {}),
+      running: [...this.#running],
+      stale: staleIds,
+      ...(error ? { error } : {}),
+    };
+  }
+
+  /** Recomputes the state; tells the listeners and, if the state changed, the `playground-state` listeners. */
+  #refresh(): void {
+    const next = this.#computeState();
+    const seen = JSON.stringify(next, (_k, v: unknown) =>
+      v instanceof PlaygroundError ? v.toJSON() : v,
+    );
+    const changed = seen !== this.#lastSeen;
+    this.#lastSeen = seen;
+    this.#state = next;
+    for (const listener of [...this.#listeners]) listener();
+    if (changed) this.#fire("playground-state", next);
+  }
+
+  /** Tells the listeners something besides the state changed. */
+  #touched(): void {
+    this.#refresh();
+  }
+
+  #fire(type: keyof PlaygroundEventMap, detail: unknown): void {
+    this.dispatchEvent(new CustomEvent(type, { detail }));
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  // ---- the document
+
+  get code(): string {
+    return this.#editor?.text() ?? this.#code;
+  }
+
+  set code(value: string) {
+    const next = String(value);
+    this.#hostOwned = true;
+    if (this.#editor) this.#editor.applyRemote(diffText(this.#editor.text(), next));
+    else {
+      this.#code = next;
+      this.#documentChanged(true);
+    }
+  }
+
+  get setup(): string | undefined {
+    return this.#setup;
+  }
+  set setup(value: string | undefined) {
+    this.#hidden({ setup: value || undefined });
+  }
+  get prelude(): string | undefined {
+    return this.#prelude;
+  }
+  set prelude(value: string | undefined) {
+    this.#hidden({ prelude: value || undefined });
+  }
+  get tests(): string | undefined {
+    return this.#tests;
+  }
+  set tests(value: string | undefined) {
+    this.#tests = value || undefined;
+    this.#refresh();
+  }
+
+  /** The hidden parts changed: an editor holds them in its document, so it is made again. */
+  #hidden(parts: { setup?: string | undefined; prelude?: string | undefined }): void {
+    if ("setup" in parts) this.#setup = parts.setup;
+    if ("prelude" in parts) this.#prelude = parts.prelude;
+    const host = this.#host;
+    if (this.#editor && host) {
+      this.#code = this.#editor.text();
+      this.detach();
+      void this.attach(host);
+    }
+    this.#refresh();
+  }
+
+  get #layout(): DocumentLayout {
+    return {
+      setup: this.#setup?.replace(/\n$/, ""),
+      prelude: this.#prelude?.replace(/\n$/, ""),
+      terminator: this.#language?.manifest.document?.terminator,
+      code: this.code,
+    };
+  }
+
+  #document(): { text: string; firstLine: number; hash: string } {
+    const composed = composeDocument(
+      { setup: this.#setup, prelude: this.#prelude, code: this.code },
+      this.#language?.manifest,
+    );
+    return { ...composed, hash: documentHash(composed.text) };
+  }
+
+  #documentChanged(silent: boolean): void {
+    if (!silent) return;
+    this.#touched();
+    void this.#syncHeadless();
+  }
+
+  applyChanges(changes: readonly TextChange[], options: { as?: "host" | "reader" } = {}): void {
+    if (options.as === "reader") {
+      this.#nextBy = "host";
+      if (this.#editor) this.#editor.applyLocal(changes);
+      else {
+        const before = this.#code;
+        this.#code = applyTextChanges(before, changes);
+        this.#localChange([...changes], this.#code, "host");
+      }
+      this.#nextBy = undefined;
+      return;
+    }
+    this.#hostOwned = true;
+    if (this.#editor) this.#editor.applyRemote(changes);
+    else {
+      this.#code = applyTextChanges(this.#code, changes);
+      this.#documentChanged(true);
+    }
+  }
+
+  async insertText(text: string, options: { at?: "cursor" | "end" } = {}): Promise<boolean> {
+    const editor = await this.#needEditor();
+    this.#nextBy = "host";
+    try {
+      return editor.insert(String(text), options.at ?? "end");
+    } finally {
+      this.#nextBy = undefined;
+    }
+  }
+
+  get selection(): CodeRange {
+    const s = this.#editor?.selection() ?? { from: 0, to: 0 };
+    return codeRangeOf(this.code, s.from, s.to);
+  }
+
+  /** A change the reader (or `insertText`) made: storage, the live outputs, `start`, the event. */
+  #localChange(changes: TextChange[], code: string, by: "reader" | "host"): void {
+    this.#fire("playground-change", { changes, code, by });
+  }
+
+  /** The editor's callback after every update that changed the code. */
+  #codeChanged(code: string, remote: boolean): void {
+    this.#code = code;
+    if (!remote) {
+      this.#edited = true;
+      this.#scheduleSave();
+      if (this.#options.start === "edit" && this.#language?.engine.state.kind === "idle")
+        void this.activate().catch(() => {});
+      this.#scheduleLive();
+    }
+    this.#touched();
+  }
+  #edited = false;
+
+  #scheduleLive(): void {
+    const l = this.#language;
+    if (l?.engine.state.kind !== "ready") return;
+    clearTimeout(this.#changeTimer);
+    this.#changeTimer = setTimeout(() => {
+      const due = l.manifest.outputs.filter(
+        (o) => o.triggers.includes("change") && this.#isLiveOutput(o.id),
+      );
+      for (const o of due) void this.#produce(o.id, "auto", "change").catch(() => {});
+    }, DEBOUNCE_MS);
+  }
+
+  // ---- stored and shared code
+
+  async #loadStored(): Promise<void> {
+    const options = this.#options;
+    try {
+      await this.#ready;
+    } catch {
+      return;
+    }
+    const l = this.#language as Language;
+    const names = new Set([options.language, l.manifest.id, ...l.manifest.aliases]);
+    const fromLink = await this.#sharedProgram(names);
+    let text = fromLink;
+    if (text === undefined && this.#storage && options.storageKey) {
+      const program = await this.#storage.load(options.storageKey).catch(() => undefined);
+      let found = program;
+      if (!found)
+        for (const old of options.legacyStorageKeys ?? []) {
+          const legacy = await this.#storage.load(old).catch(() => undefined);
+          if (!legacy) continue;
+          // Moved once: the entry is under the new key from now on.
+          await this.#storage.save(options.storageKey, legacy).catch(() => {});
+          await this.#storage.delete(old).catch(() => {});
+          found = legacy;
+          break;
+        }
+      text = found && names.has(found.language) ? found.files[0]?.text : undefined;
+    }
+    if (text === undefined || this.#hostOwned || this.#edited || this.#disposed) return;
+    this.#code = text;
+    if (this.#editor) this.#editor.applyRemote(diffText(this.#editor.text(), text));
+    this.#touched();
+  }
+
+  async #sharedProgram(names: ReadonlySet<string>): Promise<string | undefined> {
+    const share = this.#options.share;
+    if (!share || typeof location === "undefined") return undefined;
+    const prefix = `pg.${share}=`;
+    const part = location.hash
+      .slice(1)
+      .split("&")
+      .find((p) => p.startsWith(prefix));
+    const program = part ? await decodeProgram(part.slice(prefix.length)) : undefined;
+    return program && names.has(program.language) ? program.files[0]?.text : undefined;
+  }
+
+  #scheduleSave(): void {
+    if (!this.#storage || !this.#options.storageKey) return;
+    this.#pendingSave = true;
+    clearTimeout(this.#saveTimer);
+    this.#saveTimer = setTimeout(() => void this.flush(), SAVE_MS);
+  }
+
+  async flush(): Promise<void> {
+    clearTimeout(this.#saveTimer);
+    const storage = this.#storage;
+    const key = this.#options.storageKey;
+    if (!storage || !key || !this.#pendingSave) return;
+    this.#pendingSave = false;
+    const language = this.#language?.manifest.id ?? this.#options.language;
+    await storage
+      .save(key, { language, files: [{ name: "main", text: this.code }] })
+      .catch(() => {});
+  }
+
+  async clearStored(): Promise<void> {
+    clearTimeout(this.#saveTimer);
+    this.#pendingSave = false;
+    const key = this.#options.storageKey;
+    if (this.#storage && key) await this.#storage.delete(key).catch(() => {});
+  }
+
+  async shareLink(): Promise<string> {
+    const share = this.#options.share;
+    if (!share) throw new Error("shareLink() needs the share option: a name for the link");
+    await this.#ready.catch(() => {});
+    const program: Program = {
+      language: this.#language?.manifest.id ?? this.#options.language,
+      files: [{ name: "main", text: this.code }],
+    };
+    const url = new URL(location.href);
+    const prefix = `pg.${share}=`;
+    // Only this playground's part of the fragment: the page's own and the others' stay.
+    const others = url.hash
+      .slice(1)
+      .split("&")
+      .filter((p) => p !== "" && !p.startsWith(prefix));
+    url.hash = [...others, `${prefix}${await encodeProgram(program)}`].join("&");
+    return url.href;
+  }
+
+  // ---- outputs
+
+  /** Which outputs stay current (`live`). Changing it produces what became live. */
+  get live(): Live {
+    return this.#live;
+  }
+  set live(value: Live) {
+    this.#live = value;
+    queueMicrotask(() => this.#produceDue());
+  }
+
+  follow(output: string): () => void {
+    this.#follows.set(output, (this.#follows.get(output) ?? 0) + 1);
+    queueMicrotask(() => this.#produceDue());
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      const left = (this.#follows.get(output) ?? 1) - 1;
+      if (left > 0) this.#follows.set(output, left);
+      else this.#follows.delete(output);
+    };
+  }
+
+  #isLiveOutput(id: string): boolean {
+    if (this.#follows.has(id)) return true;
+    const live = this.#live;
+    if (live === "all") return true;
+    if (live === "none" || live === "shown") return false;
+    return live.includes(id);
+  }
+
+  /** Produces the live `change` and `demand` outputs that are empty or stale, once the engine is ready. */
+  #produceDue(): void {
+    const l = this.#language;
+    if (!l || this.#disposed || l.engine.state.kind !== "ready") return;
+    for (const o of l.manifest.outputs) {
+      if (!o.triggers.includes("change") && !o.triggers.includes("demand")) continue;
+      if (!this.#isLiveOutput(o.id) || this.#running.has(o.id)) continue;
+      if (this.#autoTried.get(o.id) === this.#document().hash && !this.#isStaleOut(o.id)) continue;
+      const out = this.#outs.get(o.id);
+      const empty = !out || (out.items.length === 0 && out.status === "idle");
+      if (!empty && !this.#isStaleOut(o.id)) continue;
+      this.#autoTried.set(o.id, this.#document().hash);
+      void this.#produce(o.id, "auto", o.triggers.includes("change") ? "change" : "demand").catch(
+        () => {},
+      );
+    }
+  }
+  readonly #autoTried = new Map<string, string>();
+
+  #staleness(out: OutState | undefined): boolean {
+    if (!out) return false;
+    if (out.documentHash !== undefined) return out.documentHash !== this.#document().hash;
+    return out.code !== undefined && out.code !== this.code;
+  }
+
+  #isStaleOut(id: string): boolean {
+    const o = this.#outs.get(id);
+    if (!o || (o.items.length === 0 && o.status === "idle")) return false;
+    return this.#staleness(o);
+  }
+
+  #snapshotOf(id: string): OutputSnapshot {
+    const o = this.#outs.get(id);
+    return {
+      snapshot: 1,
+      output: id,
+      language: this.#language?.manifest.id ?? this.#options.language,
+      items: o ? [...o.items] : [],
+      status: o?.status ?? "idle",
+      ...(o?.code === undefined ? {} : { code: o.code }),
+      ...(o?.firstLine === undefined ? {} : { firstLine: o.firstLine }),
+      ...(o?.documentHash === undefined ? {} : { documentHash: o.documentHash }),
+      ...(o?.error === undefined ? {} : { error: o.error }),
+    };
+  }
+
+  output(id: string): OutputSnapshot {
+    return this.#snapshotOf(id);
+  }
+
+  /** The step a running output reports, and when it began (for a status line). */
+  progressOf(id: string): { step?: string; since?: number } {
+    const o = this.#outs.get(id);
+    return {
+      ...(o?.step === undefined ? {} : { step: o.step }),
+      ...(o?.startedAt === undefined ? {} : { since: o.startedAt }),
+    };
+  }
+
+  isStale(snapshot: OutputSnapshot | ItemsDetail): boolean {
+    if (snapshot.items.length === 0 && snapshot.status === "idle") return false;
+    if (snapshot.documentHash !== undefined) return snapshot.documentHash !== this.#document().hash;
+    return snapshot.code !== undefined && snapshot.code !== this.code;
+  }
+
+  isLive(snapshot: OutputSnapshot | ItemsDetail): boolean {
+    if (!("run" in snapshot) || !snapshot.run) return false;
+    const o = this.#outs.get(snapshot.output);
+    return !!o && !o.seeded && o.run?.id === snapshot.run.id && !this.#staleness(o);
+  }
+
+  #emit(id: string, final: boolean): void {
+    const o = this.#outs.get(id);
+    if (!o?.run) return;
+    this.#fire("playground-items", {
+      ...this.#snapshotOf(id),
+      run: o.run,
+      final,
+    } satisfies ItemsDetail);
+  }
+
+  /** Shows items for an output: `replace` them, or apply them as ops. */
+  #show(id: string, next: Item[], replace: boolean): void {
+    const o = this.#outs.get(id) as OutState;
+    const before = o.items;
+    const after = replace ? next : applyItems(before, next);
+    this.#language?.engine.release(releasedRefs(o.seeded ? [] : before, after));
+    o.items = after;
+  }
+
+  seed(given: OutputSnapshot | readonly OutputSnapshot[]): void {
+    const list = Array.isArray(given) ? given : [given];
+    void this.#ready.then(
+      () => {
+        const manifest = (this.#language as Language).manifest;
+        for (const value of list) {
+          const checked = validateSnapshot(value);
+          const snapshot = checked.snapshot;
+          if (!snapshot) continue;
+          let id = snapshot.output;
+          if (manifest.retired?.includes(id)) continue;
+          if (!manifest.outputs.some((o) => o.id === id)) {
+            const renamed = manifest.outputs.find((o) => o.replaces?.includes(id));
+            if (!renamed) continue;
+            id = renamed.id;
+          }
+          if (this.#running.has(id)) continue;
+          this.#outs.set(id, {
+            items: snapshot.items.filter((i) => i.op !== "clear"),
+            status: snapshot.status === "running" ? "idle" : snapshot.status,
+            ...(snapshot.error ? { error: snapshot.error } : {}),
+            ...(snapshot.code === undefined ? {} : { code: snapshot.code }),
+            ...(snapshot.firstLine === undefined ? {} : { firstLine: snapshot.firstLine }),
+            ...(snapshot.documentHash === undefined ? {} : { documentHash: snapshot.documentHash }),
+            seeded: true,
+          });
+        }
+        this.#touched();
+      },
+      () => {},
+    );
+  }
+
+  // ---- running
+
+  async #engineReady(limit: number, signal: AbortSignal): Promise<Language> {
+    await this.#ready;
+    const l = this.#language as Language;
+    const engine = l.engine;
+    const stepName = (s: EngineState): string =>
+      s.kind === "loading"
+        ? `downloading ${l.manifest.name}`
+        : s.kind === "restarting"
+          ? "restarting the engine"
+          : "starting the engine";
+    await new Promise<void>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const done = (fn: () => void) => {
+        clearTimeout(timer);
+        off();
+        signal.removeEventListener("abort", onAbort);
+        fn();
+      };
+      const arm = (step: string) => {
+        clearTimeout(timer);
+        timer = setTimeout(
+          () =>
+            done(() =>
+              reject(
+                new PlaygroundError("timeout", `${step} took longer than ${limit} ms`, {
+                  step,
+                  ms: limit,
+                }),
+              ),
+            ),
+          limit,
+        );
+      };
+      const onAbort = () => done(() => reject(new DOMException("cancelled", "AbortError")));
+      const off = engine.onState((s) => {
+        if (s.kind === "ready") done(resolve);
+        else if (s.kind === "failed")
+          done(() => reject(asError(engine.failure ?? new Error(s.reason))));
+        else arm(stepName(s));
+      });
+      signal.addEventListener("abort", onAbort, { once: true });
+      if (signal.aborted) return onAbort();
+      const s = engine.state;
+      if (s.kind === "ready") return done(resolve);
+      arm(stepName(s));
+      if (s.kind === "idle" || s.kind === "failed")
+        engine.activate().then(
+          () => {
+            if (engine.state.kind === "ready") done(resolve);
+          },
+          (error: unknown) => done(() => reject(asError(error))),
+        );
+    });
+    return l;
+  }
+
+  /** The server connection for the editor, or for the headless document. */
+  async #connect(l: Language): Promise<void> {
+    if (this.#client) return;
+    if (!this.#clientFor) {
+      this.#serverState = "starting";
+      this.#refresh();
+      this.#clientFor = l.client();
+    }
+    const pending = this.#clientFor;
+    try {
+      const client = await pending;
+      if (pending !== this.#clientFor || this.#disposed) return;
+      this.#client = client;
+      this.#serverState = "ready";
+      this.#attachServer();
+      await this.#syncHeadless();
+    } catch (error) {
+      if (pending !== this.#clientFor) return;
+      this.#clientFor = undefined;
+      this.#serverState = "failed";
+      this.#engineError ??= asError(error);
+    }
+    this.#refresh();
+  }
+
+  get #uri(): string {
+    const ext = this.#language?.manifest.extensions[0] ?? "";
+    return `playground:///${this.#id}/main${ext}`;
+  }
+
+  /** Plugs the editor into the client. */
+  #attachServer(): void {
+    const l = this.#language;
+    const editor = this.#editor;
+    if (!l || !editor || !this.#client) return;
+    this.#closeHeadless();
+    editor.setLanguageServer(
+      this.#client.plugin(this.#uri, l.manifest.languageId ?? l.manifest.id),
+    );
+  }
+
+  /** Without an editor the model tells the server its document itself. */
+  async #syncHeadless(): Promise<void> {
+    const l = this.#language;
+    if (!l || this.#editor || !this.#client || l.engine.state.kind !== "ready") return;
+    const text = this.#document().text;
+    const send = (method: string, params: unknown) =>
+      l.engine.channel.send(JSON.stringify({ jsonrpc: "2.0", method, params }));
+    if (!this.#headless) {
+      this.#headless = { version: 1, text };
+      send("textDocument/didOpen", {
+        textDocument: {
+          uri: this.#uri,
+          languageId: l.manifest.languageId ?? l.manifest.id,
+          version: 1,
+          text,
+        },
+      });
+    } else if (this.#headless.text !== text) {
+      this.#headless.version++;
+      this.#headless.text = text;
+      send("textDocument/didChange", {
+        textDocument: { uri: this.#uri, version: this.#headless.version },
+        contentChanges: [{ text }],
+      });
+    }
+  }
+
+  #closeHeadless(): void {
+    const l = this.#language;
+    if (!this.#headless || !l) return;
+    this.#headless = undefined;
+    l.engine.channel.send(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "textDocument/didClose",
+        params: { textDocument: { uri: this.#uri } },
+      }),
+    );
+  }
+
+  async activate(): Promise<void> {
+    const controller = new AbortController();
+    const l = await this.#engineReady(START_STEP_MS, controller.signal).catch((e) => {
+      throw asError(e);
+    });
+    await this.#needEditor().catch(() => undefined);
+    await this.#connect(l);
+    if (this.#clientFor) await this.#clientFor.catch(() => {});
+  }
+
+  run(outputs?: string | readonly string[], options: RunOptions = {}): Promise<RunResult> {
+    const run: RunInfo = {
+      id: `run-${++nextRun}`,
+      by: options.by ?? "host",
+      trigger: "run",
+    };
+    const serial = ++this.#serial;
+    return this.#runMany(run, outputs, options, serial);
+  }
+
+  async #runMany(
+    run: RunInfo,
+    wanted: string | readonly string[] | undefined,
+    options: RunOptions,
+    serial: number,
+  ): Promise<RunResult> {
+    await this.#ready.catch((e) => {
+      throw asError(e);
+    });
+    const manifest = (this.#language as Language).manifest;
+    const ids =
+      wanted === undefined
+        ? manifest.outputs.filter((o) => o.triggers.includes("run")).map((o) => o.id)
+        : typeof wanted === "string"
+          ? [wanted]
+          : [...wanted];
+    for (const id of ids)
+      if (!manifest.outputs.some((o) => o.id === id))
+        throw new RangeError(`the package has no output "${id}"`);
+    const result: RunResult = { run, outputs: {} };
+    if (wanted === undefined && ids.length === 0) {
+      // A package that only checks: Run starts its language server.
+      await this.activate();
+      return result;
+    }
+    const first = manifest.outputs.find((o) => o.id === ids[0]);
+    run.trigger = first ? this.#ownTrigger(first) : "run";
+    const ceiling = new AbortController();
+    const timer =
+      this.#options.runTimeout === undefined
+        ? undefined
+        : setTimeout(
+            () =>
+              ceiling.abort(
+                new PlaygroundError(
+                  "timeout",
+                  `the run took longer than ${this.#options.runTimeout} ms`,
+                  { step: "the whole run", ms: this.#options.runTimeout as number },
+                ),
+              ),
+            this.#options.runTimeout,
+          );
+    try {
+      for (const id of ids) {
+        if (serial !== this.#serial && wanted === undefined) {
+          result.outputs[id] = { ...this.#snapshotOf(id), status: "cancelled" };
+          continue;
+        }
+        result.outputs[id] = await this.#produce(
+          id,
+          run.by === "reader" ? "reader" : "host",
+          undefined,
+          { options, run, ceiling },
+        );
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+    return result;
+  }
+
+  #ownTrigger(o: OutputDecl): "run" | "change" | "demand" {
+    return o.triggers.includes("run") ? "run" : o.triggers.includes("demand") ? "demand" : "change";
+  }
+
+  /**
+   * Produces one output and settles with its snapshot, after the final event.
+   * An older run of the same output is cancelled and resolves `cancelled`.
+   */
+  async #produce(
+    id: string,
+    by: "reader" | "host" | "auto",
+    trigger?: "run" | "change" | "demand",
+    extra: {
+      options?: RunOptions;
+      run?: RunInfo;
+      ceiling?: AbortController;
+      action?: { id: string; item: string; args?: unknown };
+    } = {},
+  ): Promise<OutputSnapshot> {
+    await this.#ready.catch((e) => {
+      throw asError(e);
+    });
+    const l = this.#language as Language;
+    const decl = l.manifest.outputs.find((o) => o.id === id) as OutputDecl;
+    const kind = trigger ?? this.#ownTrigger(decl);
+    const info: RunInfo = extra.run ?? {
+      id: `run-${++nextRun}`,
+      by,
+      trigger: kind,
+      ...(extra.action ? { action: { id: extra.action.id, item: extra.action.item } } : {}),
+    };
+    if (extra.action && !info.action)
+      info.action = { id: extra.action.id, item: extra.action.item };
+    const options = extra.options ?? {};
+    this.#controllers.get(id)?.abort(new DOMException("superseded", "AbortError"));
+    const controller = new AbortController();
+    this.#controllers.set(id, controller);
+    const external = [options.signal, extra.ceiling?.signal].filter(
+      (s): s is AbortSignal => s !== undefined,
+    );
+    const forward = (s: AbortSignal) => () => controller.abort(s.reason);
+    for (const s of external) {
+      if (s.aborted) controller.abort(s.reason);
+      else s.addEventListener("abort", forward(s), { once: true });
+    }
+    const fresh = !extra.action;
+    const doc = this.#document();
+    const state: OutState = this.#outs.get(id) ?? { items: [], status: "idle", seeded: false };
+    this.#outs.set(id, state);
+    state.run = info;
+    state.status = "running";
+    delete state.error;
+    delete state.step;
+    state.startedAt = Date.now();
+    state.code = this.code;
+    state.firstLine = doc.firstLine;
+    state.documentHash = doc.hash;
+    if (fresh && kind !== "change") {
+      this.#show(id, [], true);
+      state.seeded = false;
+    }
+    this.#running.add(id);
+    this.#touched();
+    this.#emit(id, false);
+
+    const finish = (status: OutputStatus, error?: unknown): OutputSnapshot => {
+      if (this.#controllers.get(id) === controller) this.#controllers.delete(id);
+      this.#running.delete(id);
+      state.status = status;
+      delete state.step;
+      if (error !== undefined) state.error = errorOf(error);
+      this.#touched();
+      this.#emit(id, true);
+      return this.#snapshotOf(id);
+    };
+    const limit = options.timeout ?? undefined;
+    try {
+      await this.#engineReady(limit ?? START_STEP_MS, controller.signal);
+      if (controller.signal.aborted)
+        throw controller.signal.reason ?? new DOMException("", "AbortError");
+      await this.#editorMaking?.catch(() => {});
+      await this.#connect(l);
+      if (this.#client && this.#editor) await flushClient(this.#client);
+      else await this.#syncHeadless();
+      if (controller.signal.aborted)
+        throw controller.signal.reason ?? new DOMException("", "AbortError");
+      const limits: RunLimits = {
+        ...(limit === undefined ? {} : { timeoutMs: limit }),
+        onStep: (step) => {
+          state.step = step;
+          this.#touched();
+        },
+      };
+      const stream = (streamed: Item[]) => {
+        if (this.#controllers.get(id) !== controller) return;
+        this.#show(id, streamed, false);
+        this.#touched();
+        this.#emit(id, false);
+      };
+      const selection = this.#editor?.selection();
+      const firstLine = doc.firstLine;
+      const range = decl.needs ? this.#needsRange(options.range, selection, decl) : undefined;
+      const result = extra.action
+        ? await l.engine.action(
+            {
+              output: id,
+              textDocument: { uri: this.#uri },
+              item: extra.action.item,
+              action: extra.action.id,
+              ...(extra.action.args === undefined ? {} : { args: extra.action.args }),
+            },
+            stream,
+            controller.signal,
+            limits,
+          )
+        : await l.engine.produce(
+            {
+              output: id,
+              textDocument: { uri: this.#uri },
+              trigger: kind,
+              ...(range ? { range } : {}),
+              ...(this.#tests
+                ? { context: [{ name: "tests", text: this.#tests, role: "tests" as const }] }
+                : {}),
+              ...(options.args === undefined ? {} : { args: options.args }),
+              ...(firstLine > 0 ? { firstLine } : {}),
+            },
+            stream,
+            controller.signal,
+            limits,
+          );
+      if (controller.signal.aborted)
+        throw controller.signal.reason ?? new DOMException("", "AbortError");
+      this.#show(id, result.items ?? [], kind === "change" && !extra.action);
+      return finish(result.status);
+    } catch (error) {
+      if (this.#controllers.get(id) !== controller) {
+        // A later run took its place: it owns the output now.
+        return { ...this.#snapshotOf(id), status: "cancelled" };
+      }
+      if (controller.signal.aborted && controller.signal.reason instanceof PlaygroundError)
+        return finish("timeout", controller.signal.reason);
+      if (
+        controller.signal.aborted ||
+        (error instanceof DOMException && error.name === "AbortError")
+      )
+        return finish("cancelled");
+      if (
+        error instanceof Timeout ||
+        (error instanceof PlaygroundError && error.code === "timeout")
+      )
+        return finish(
+          "timeout",
+          error instanceof Timeout
+            ? new PlaygroundError("timeout", error.message, {
+                output: id,
+                ...(error.step === undefined ? {} : { step: error.step }),
+                ...(error.ms === undefined ? {} : { ms: error.ms }),
+              })
+            : error,
+        );
+      return finish("failed", error);
+    } finally {
+      for (const s of external) s.removeEventListener("abort", forward(s));
+    }
+  }
+
+  /** The range an output that `needs` one gets: the host's, else the editor's selection. */
+  #needsRange(
+    given: RangeInput | undefined,
+    selection: { from: number; to: number } | undefined,
+    decl: OutputDecl,
+  ): Range | undefined {
+    const layout = this.#layout;
+    const code =
+      given !== undefined
+        ? resolveRange(given, layout)
+        : selection
+          ? codeRangeOf(layout.code, selection.from, selection.to)
+          : undefined;
+    if (!code) return undefined;
+    const doc = toDocumentRange(code, layout);
+    // `position` is the cursor: an empty range at the selection's head.
+    return decl.needs === "position" ? { start: doc.end, end: doc.end } : doc;
+  }
+
+  act(output: string, item: string, action: string, args?: unknown): Promise<RunResult> {
+    const o = this.#outs.get(output);
+    if (!o || o.seeded || !o.run || this.#staleness(o))
+      return Promise.reject(
+        new PlaygroundError(
+          "cancelled",
+          `the output "${output}" is not live: its buttons belong to another run or to older code`,
+          { output },
+        ),
+      );
+    const run: RunInfo = {
+      id: `run-${++nextRun}`,
+      by: "reader",
+      trigger: "demand",
+      action: { id: action, item },
+    };
+    return this.#produce(output, "reader", "demand", {
+      run,
+      action: { id: action, item, ...(args === undefined ? {} : { args }) },
+    }).then((snapshot) => ({ run, outputs: { [output]: snapshot } }));
+  }
+
+  cancel(output?: string): void {
+    for (const [id, controller] of [...this.#controllers])
+      if (output === undefined || id === output)
+        controller.abort(new DOMException("cancelled", "AbortError"));
+  }
+
+  stop(): void {
+    this.cancel();
+    const l = this.#language;
+    if (l && this.#registry.holders(l.manifest.id) <= 1) l.engine.close();
+  }
+
+  async reset(): Promise<void> {
+    const l = this.#language;
+    this.cancel();
+    if (l && l.engine.state.kind === "ready") await l.engine.reset().catch(() => {});
+    this.#outs.clear();
+    this.#autoTried.clear();
+    if (this.#editor) this.#editor.setText(this.#original);
+    else {
+      this.#code = this.#original;
+      this.#documentChanged(true);
+    }
+    await this.clearStored();
+    this.#touched();
+  }
+
+  // ---- queries
+
+  get diagnostics(): readonly Diagnostic[] {
+    return this.#diagnostics;
+  }
+
+  get marked(): readonly CodeRange[] {
+    return this.#marked;
+  }
+
+  get linked(): readonly CodeRange[] {
+    return this.#linked;
+  }
+
+  get hovered(): CodeRange | undefined {
+    return this.#hovered;
+  }
+
+  toCodeRange(range: Range, options: { firstLine?: number } = {}): CodeRange {
+    return toCode(range, this.#layout, options.firstLine);
+  }
+
+  #toDocRange(input: RangeInput): Range {
+    return toDocumentRange(resolveRange(input, this.#layout), this.#layout);
+  }
+
+  async hover(
+    at: number | Position,
+    options: { part?: "setup" | "prelude" } = {},
+  ): Promise<Hover | null> {
+    const editor = this.#editor;
+    if (!editor || this.#state.server !== "ready") return null;
+    const layout = this.#layout;
+    const range = resolveRange(
+      typeof at === "number"
+        ? { from: at, to: at, ...(options.part ? { part: options.part } : {}) }
+        : { start: at, end: at, ...(options.part ? { part: options.part } : {}) },
+      layout,
+    );
+    const answer = await editor.hover(toDocumentRange(range, layout).start).catch(() => null);
+    if (!answer) return null;
+    return {
+      text: answer.text,
+      html: answer.html,
+      ...(answer.range ? { range: toCode(answer.range, this.#layout) } : {}),
+    };
+  }
+
+  async inlayHints(range?: RangeInput): Promise<InlayHint[]> {
+    const editor = this.#editor;
+    if (!editor || this.#state.server !== "ready") return [];
+    const layout = this.#layout;
+    const doc = range ? this.#toDocRange(range) : undefined;
+    const first = firstLineOf(layout);
+    const hints = await editor.inlayHints(doc).catch(() => []);
+    return hints
+      .filter((h) => h.position.line >= first)
+      .map((h) => ({
+        ...h,
+        position: { line: h.position.line - first, character: h.position.character },
+      }));
+  }
+
+  tokens(): Token[] {
+    const l = this.#language;
+    if (!l) return [];
+    return l.highlighter
+      .tokenize(l.grammar, this.code)
+      .filter((t) => t.classes !== "" && t.to > t.from);
+  }
+
+  mark(ranges: readonly RangeInput[] | null, options: { scroll?: boolean } = {}): void {
+    const layout = this.#layout;
+    this.#marked = (ranges ?? []).map((r) => resolveRange(r, layout));
+    this.#editor?.mark(
+      this.#marked.map((r) => toDocumentRange(r, layout)),
+      options.scroll ?? false,
+    );
+    this.#fire("playground-link", {
+      ranges: this.#marked.length > 0 ? [...this.#marked] : null,
+      origin: "mark",
+    });
+    this.#touched();
+  }
+
+  link(ranges: readonly RangeInput[] | null, options: { scroll?: boolean } = {}): void {
+    const layout = this.#layout;
+    this.#linked = (ranges ?? []).map((r) => resolveRange(r, layout));
+    this.#editor?.link(
+      this.#linked.map((r) => toDocumentRange(r, layout)),
+      options.scroll ?? false,
+    );
+    this.#fire("playground-link", {
+      ranges: this.#linked.length > 0 ? [...this.#linked] : null,
+      origin: "hover",
+    });
+    this.#touched();
+  }
+
+  examples(): Promise<{ name: string; code: string }[]> {
+    this.#examples ??= this.#ready.then(async () => {
+      const l = this.#language as Language;
+      return Promise.all(
+        l.manifest.examples.map(async (e) => {
+          const url = new URL(e.path, l.base);
+          const response = await fetch(url);
+          if (!response.ok)
+            throw new PlaygroundError("network", `${e.path}: HTTP ${response.status}`, {
+              url: url.href,
+            });
+          return { name: e.name, code: await response.text() };
+        }),
+      );
+    });
+    this.#examples.catch(() => {
+      this.#examples = undefined;
+    });
+    return this.#examples;
+  }
+
+  // ---- the editor
+
+  attach(host: HTMLElement, options: { defer?: boolean } = {}): Promise<void> {
+    if (this.#host !== host) {
+      if (this.#editor) this.detach();
+      this.#host = host;
+    }
+    if (options.defer) return Promise.resolve();
+    return this.#needEditor().then(() => undefined);
+  }
+
+  detach(): void {
+    this.#offDiagnostics?.();
+    this.#offDiagnostics = undefined;
+    const editor = this.#editor;
+    if (editor) this.#code = editor.text();
+    this.#editor = undefined;
+    this.#editorMaking = undefined;
+    editor?.destroy();
+    this.#host = undefined;
+    if (this.#client) void this.#syncHeadless();
+    this.#refresh();
+  }
+
+  async #needEditor(): Promise<Editor> {
+    if (this.#editor) return this.#editor;
+    const host = this.#host;
+    if (!host)
+      throw new PlaygroundError("cancelled", "no editor: nothing was attached to show one");
+    this.#editorMaking ??= this.#makeEditor(host);
+    await this.#editorMaking;
+    if (!this.#editor) throw new PlaygroundError("cancelled", "the editor was detached");
+    return this.#editor;
+  }
+
+  async #makeEditor(host: HTMLElement): Promise<void> {
+    const [{ createEditor }] = await Promise.all([
+      import("./editor.ts"),
+      this.#ready,
+      this.#loaded,
+    ]).catch((e) => {
+      this.#editorMaking = undefined;
+      throw asError(e);
+    });
+    if (this.#disposed || this.#host !== host) return;
+    const l = this.#language as Language;
+    const options = this.#options;
+    const code = this.#code;
+    const editor = createEditor({
+      host,
+      doc: code,
+      ...(this.#setup || this.#prelude
+        ? {
+            prefix: {
+              ...(this.#setup ? { setup: this.#setup.replace(/\n$/, "") } : {}),
+              ...(this.#prelude ? { prelude: this.#prelude.replace(/\n$/, "") } : {}),
+              ...(l.manifest.document?.terminator
+                ? { terminator: l.manifest.document.terminator }
+                : {}),
+            },
+          }
+        : {}),
+      highlighter: l.highlighter,
+      language: l.grammar,
+      readOnly: options.readOnly ?? false,
+      ...(options.keymap ? { keymap: options.keymap } : {}),
+      label: options.label ?? `${l.manifest.name} code`,
+      ...(l.manifest.editor?.indentUnit ? { indent: l.manifest.editor.indentUnit } : {}),
+      ...(l.manifest.editor?.wordChars ? { wordChars: l.manifest.editor.wordChars } : {}),
+      ...(options.disable ? { disable: options.disable } : {}),
+      unavailable: () =>
+        this.#state.server === "none"
+          ? "This language has no language server."
+          : this.#state.server === "starting"
+            ? "The language server is starting."
+            : "Nothing yet: the language server is not started.",
+      onRun: () => void this.run(undefined, { by: "reader" }).catch(() => {}),
+      onHover: (position) => {
+        this.#hovered = position
+          ? toCode({ start: position, end: position }, this.#layout)
+          : undefined;
+        this.#touched();
+      },
+      ...(options.start === "focus"
+        ? {
+            onFocus: () => {
+              if (l.engine.state.kind === "idle") void this.activate().catch(() => {});
+            },
+          }
+        : {}),
+      onLocalChange: (changes, text) => {
+        this.#localChange(changes, text, this.#nextBy ?? "reader");
+      },
+      onChange: (text, remote) => this.#codeChanged(text, remote),
+    });
+    if (this.#disposed || this.#host !== host) {
+      editor.destroy();
+      return;
+    }
+    this.#editor = editor;
+    this.#offDiagnostics = editor.onDiagnostics((diagnostics) => {
+      const layout = this.#layout;
+      this.#diagnostics = diagnostics.map((d) => ({ ...d, range: toCode(d.range, layout) }));
+      this.#fire("playground-diagnostics", { diagnostics: [...this.#diagnostics] });
+      this.#touched();
+    });
+    if (this.#marked.length > 0)
+      editor.mark(this.#marked.map((r) => toDocumentRange(r, this.#layout)));
+    if (options.keymap) void editor.setKeymap(options.keymap);
+    if (this.#focusQueued) {
+      editor.focus(this.#focusQueued.at);
+      this.#focusQueued = undefined;
+    }
+    if (this.#client) this.#attachServer();
+    else if (l.engine.state.kind === "ready") void this.#connect(l);
+    this.#refresh();
+  }
+
+  /** Switches the key bindings of the editor (the `keymap` attribute). */
+  setKeymap(keymap: Keymap): void {
+    this.#options.keymap = keymap;
+    void this.#editor?.setKeymap(keymap);
+  }
+
+  focus(options: FocusOptions & { at?: "start" | "end" } = {}): void {
+    if (this.#editor) {
+      this.#editor.focus(options.at);
+      return;
+    }
+    this.#focusQueued = options;
+    if (this.#host) void this.#needEditor().catch(() => {});
+  }
+
+  /** The editor, once made (for a host that wants CodeMirror's own view). */
+  get editor(): Editor | undefined {
+    return this.#editor;
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    // A pending save is not lost: it is written before the model goes.
+    void this.flush();
+    this.#disposed = true;
+    clearTimeout(this.#changeTimer);
+    clearTimeout(this.#saveTimer);
+    this.cancel();
+    this.#pageListeners?.();
+    this.#offEngine?.();
+    this.#offDiagnostics?.();
+    this.#release?.();
+    this.#editor?.destroy();
+    this.#editor = undefined;
+    this.#listeners.clear();
+  }
+}
+
+if (typeof Symbol.dispose === "symbol")
+  Object.defineProperty(PlaygroundModel.prototype, Symbol.dispose, {
+    value(this: PlaygroundModel) {
+      this.dispose();
+    },
+    configurable: true,
+    writable: true,
+  });
+
+/** Makes a playground. Nothing is fetched until it is asked for, apart from the package's manifest and grammar. */
+export function createPlayground(options: PlaygroundOptions): Playground {
+  return new PlaygroundModel(options);
+}
+
+export type { Manifest, Probe };
+export { codeRangesOverlap, checkItem };
