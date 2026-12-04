@@ -16,6 +16,14 @@
 #       copy (`npm_config_install_links'), which a store link would break:
 #       its imports would find no node_modules. A site's lock names the
 #       package `file:.playgrounds' (docs/guide.md).
+#   lib.npmWorkersOverrides pkgs
+#       The same with `packages.npm-workers' (D77): the package name
+#       `code-playgrounds' with only `/protocol' and `/worker'. For the
+#       node_modules a language's workers are built with, so that a change to
+#       the element, the Solid components or the stylesheet leaves the language
+#       package as it was (and its place in a binary cache). Anything else
+#       that imports the framework (the conformance kit, a site) uses
+#       `npmOverrides'.
 #   lib.mkNodeModules pkgs { npmRoot; }
 #       node_modules for a site, built with those: `npmRoot' holds the
 #       site's package.json and package-lock.json.
@@ -28,15 +36,17 @@
 let
   self = inputs.self;
 
-  npmOverrides =
-    pkgs:
+  overridesWith =
+    attr: pkgs:
     withSystem pkgs.stdenv.hostPlatform.system (
       { config, ... }:
       {
-        packageSourceOverrides."node_modules/code-playgrounds" = config.packages.npm;
+        packageSourceOverrides."node_modules/code-playgrounds" = config.packages.${attr};
         env.npm_config_install_links = "true";
       }
     );
+  npmOverrides = overridesWith "npm";
+  npmWorkersOverrides = overridesWith "npm-workers";
 
   mkNodeModules =
     pkgs:
@@ -108,6 +118,7 @@ in
   config.flake.lib = {
     inherit
       npmOverrides
+      npmWorkersOverrides
       mkNodeModules
       mkLanguageModule
       checkFlakeModule
