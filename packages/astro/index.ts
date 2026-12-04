@@ -1,18 +1,25 @@
 /**
- * The Astro integration (docs/plan.md §5):
+ * The Astro integration (docs/plan.md §5, D68):
  *
  *   import playgrounds from "<this repo>/packages/astro/index.ts";
  *   export default defineConfig({
  *     integrations: [playgrounds({ dir: process.env.PLAYGROUNDS, base: "/playgrounds/" })],
  *   });
  *
- * - Markdown: ```<language> playground fences become `<code-playground>`,
- *   with Sätteri, Astro 7's default Markdown processor (./satteri.ts), or the
- *   unified one (./remark.ts), whichever the site uses.
+ * - Markdown: ```<language> playground fences become `<code-playground>`.
+ *   The plugin joins the Markdown processor's own list: the unified
+ *   processor's `remarkPlugins`, Sätteri's `mdastPlugins` (./satteri.ts); only
+ *   where the processor has neither does it fall back to `markdown.remarkPlugins`.
  * - Build: copies the playgrounds directory (`packages.playgrounds`) into
- *   the output at `base`, writable, and appends its header rules to the
- *   output's `_headers` (created if absent). It adds no inline script or
- *   style, so a site's CSP-hash step is unaffected, whichever runs first.
+ *   the output at `base`, writable, renders its `headers.json` for the site's
+ *   own base (`url`) and appends the rules to the output's `_headers` (created
+ *   if absent), or for nginx and Caddy writes `headers/<file>` in the copy
+ *   (`host`). It then verifies the result as the host will serve it
+ *   (packages/build/verify.ts): a failure fails the build (`verify: "warn"`
+ *   only says it). It adds no inline script or style, so a site's CSP-hash
+ *   step is unaffected, whichever runs first.
+ * - CSP: with `security.csp` on, the hash of Solid's hydration script (which
+ *   `@astrojs/solid-js` injects and Astro does not hash) joins `scriptDirective.hashes`.
  * - Islands: a bundled page script (not inline) marks an `astro-island` whose
  *   server-rendered Run is pressed before it hydrates (`data-pg-pressed`);
  *   `<Playground>` runs once it has settled. The mark is on the island, which
@@ -22,11 +29,11 @@
  *   every fence with `precompute: "all"`, or an element written so) gets its
  *   outputs, run once under Node.js (packages/build/precompute.ts).
  *   `precompute: false` skips the step.
- * - Dev server: serves the directory at `base` (`astro dev`).
+ * - Dev server: serves the directory at `base` with its headers (`astro dev`,
+ *   packages/serve).
  * - Astro's own `base` (a site served at /sub/) prefixes the URLs only: the
- *   pages load /sub/playgrounds/…, the copy goes to <output>/playgrounds/.
- *   Build the playgrounds directory with that full URL base, so that its
- *   header rules name it.
+ *   pages load /sub/playgrounds/…, the copy goes to <output>/playgrounds/. The
+ *   directory has no base of its own, so its rules name the full URL.
  * - The site's own pages need `frame-src 'self'` and `connect-src 'self'`
  *   in their CSP: `pageAdditions()` and `mergeCsp()` from packages/headers.
  *
@@ -34,11 +41,22 @@
  * hooks' parameters are loose enough that Astro's own contexts fit them
  * (`astro check` over tests/consumer, in `checks.consumer`).
  */
-import { appendFile, chmod, cp, readdir, readFile, stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { appendFile, chmod, cp, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { extname, join, normalize } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { precomputeSite } from "../build/precompute.ts";
+import { verifySite } from "../build/verify.ts";
+import { report } from "../conformance/findings.ts";
+import {
+  type Host,
+  type RenderOptions,
+  renderFor,
+  rulesFor,
+  validateHeadersData,
+} from "../headers/index.ts";
+import { serveDirectory, toNodeHandler } from "../serve/index.ts";
 import { remarkPlaygrounds } from "./remark.ts";
 import { satteriPlaygrounds } from "./satteri.ts";
 
@@ -47,8 +65,16 @@ export interface Options {
   dir: string;
   /** Where the site serves it (default `/playgrounds/`). */
   base?: string;
-  /** Append the header rules to the output's `_headers` (default true). */
+  /** Render the header rules for the site (default true): `_headers`, or nginx's and Caddy's file. */
   headers?: boolean;
+  /** The host that serves the site (default `cloudflare`; `netlify` shares its `_headers`). */
+  host?: Host;
+  /** Who may frame the frame documents (default `'self'`). */
+  frameAncestors?: string;
+  /** `detach` removes `X-Frame-Options` from the frames (default `keep`). */
+  xFrameOptions?: "keep" | "detach";
+  /** Verify the built site as `host` serves it (default true); `"warn"` reports without failing. */
+  verify?: boolean | "warn";
   /**
    * Outputs computed at build time: for marked playgrounds (`true`, the
    * default), for every fence (`"all"`), or not at all (`false`).
@@ -60,7 +86,13 @@ interface SetupContext {
   injectScript?(stage: "page", content: string): void;
   config: {
     base?: string;
-    markdown?: { processor?: { name?: string; options?: { mdastPlugins?: unknown } } };
+    security?: { csp?: unknown };
+    markdown?: {
+      processor?: {
+        name?: string;
+        options?: { mdastPlugins?: unknown; remarkPlugins?: unknown };
+      };
+    };
   };
   updateConfig(config: never): unknown;
 }
@@ -89,82 +121,99 @@ export function joinBase(...parts: string[]): string {
   return inner.length ? `/${inner.join("/")}/` : "/";
 }
 
+/**
+ * The CSP hash of Solid's hydration script, the inline script
+ * `@astrojs/solid-js` puts in a page and Astro's CSP does not hash; undefined
+ * where `@solidjs/web` is not installed. It changes with `@solidjs/web`.
+ */
+export async function solidHydrationHash(): Promise<string | undefined> {
+  try {
+    const web = (await import("@solidjs/web")) as { generateHydrationScript?: () => string };
+    const script = /<script[^>]*>([\s\S]*)<\/script>/.exec(web.generateHydrationScript?.() ?? "");
+    return script?.[1] === undefined
+      ? undefined
+      : `sha256-${createHash("sha256").update(script[1]).digest("base64")}`;
+  } catch {
+    return undefined;
+  }
+}
+
 export default function playgrounds(options: Options) {
   const base = joinBase(options.base ?? "/playgrounds/");
   let url = base;
   return {
     name: "playgrounds",
     hooks: {
-      "astro:config:setup": ({ config, updateConfig, injectScript }: SetupContext) => {
+      "astro:config:setup": async ({ config, updateConfig, injectScript }: SetupContext) => {
         url = joinBase(config.base ?? "/", base);
         injectScript?.("page", PRESSED);
         const plugin = { dir: options.dir, base: url, precomputeAll: options.precompute === "all" };
         const processor = config.markdown?.processor;
         const mdast = processor?.options?.mdastPlugins;
-        // Sätteri's options are the processor's own, for integrations to extend.
+        const remark = processor?.options?.remarkPlugins;
+        // Each processor's options are its own, for integrations to extend.
         if (processor?.name === "satteri" && Array.isArray(mdast))
           (mdast as unknown[]).push(satteriPlaygrounds(plugin));
+        else if (processor?.name === "unified" && Array.isArray(remark))
+          (remark as unknown[]).push([remarkPlaygrounds, plugin]);
         else
           updateConfig({
             markdown: { remarkPlugins: [[remarkPlaygrounds, plugin]] },
           } as never);
+        if (config.security?.csp) {
+          const hash = await solidHydrationHash();
+          if (hash)
+            updateConfig({ security: { csp: { scriptDirective: { hashes: [hash] } } } } as never);
+        }
       },
       "astro:server:setup": ({ server }: ServerContext) => {
-        (server.middlewares.use as (handler: Handler) => unknown)(serve(options.dir, url));
+        const handle = toNodeHandler(serveDirectory(options.dir, { base: url }));
+        (server.middlewares.use as (handler: Handler) => unknown)(handle);
       },
       "astro:build:done": async ({ dir, logger }: BuildDoneContext) => {
+        const site = fileURLToPath(dir);
         if (options.precompute !== false) {
-          const done = await precomputeSite(fileURLToPath(dir), {
+          const done = await precomputeSite(site, {
             playgrounds: options.dir,
             ...(logger ? { warn: (m: string) => logger.warn(m) } : {}),
           });
           if (done.playgrounds > 0)
             logger?.info(`precomputed ${done.playgrounds} playgrounds on ${done.pages} pages`);
         }
-        await copyInto(options.dir, fileURLToPath(dir), base, options.headers ?? true);
+        const host = options.host ?? "cloudflare";
+        const render: RenderOptions = {
+          base: url,
+          ...(options.frameAncestors === undefined
+            ? {}
+            : { frameAncestors: options.frameAncestors }),
+          ...(options.xFrameOptions === undefined ? {} : { xFrameOptions: options.xFrameOptions }),
+        };
+        await copyInto(options.dir, site, base, options.headers ?? true, { ...render, host });
+        if (options.verify === false) return;
+        const findings = await verifySite(site, { ...render, host, directory: base });
+        const failed = findings.filter((f) => !f.ok);
+        if (failed.length === 0) logger?.info(`verified for ${host}: ${findings.length} checks`);
+        else if (options.verify === "warn") logger?.warn(report(failed));
+        else
+          throw new Error(
+            `the site does not serve the playgrounds as ${host} would:\n${report(failed)}`,
+          );
       },
     },
   };
 }
 
-const TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript",
-  ".mjs": "text/javascript",
-  ".json": "application/json",
-  ".wasm": "application/wasm",
-  ".css": "text/css",
-  ".svg": "image/svg+xml",
-};
-
-/** The dev server's handler: the playgrounds directory's files under `url`. */
-export function serve(dir: string, url: string): Handler {
-  return (request, response, next) => {
-    let path: string;
-    try {
-      path = decodeURIComponent((request.url ?? "/").split("?")[0] ?? "/");
-    } catch {
-      return next();
-    }
-    if (!path.startsWith(url)) return next();
-    const file = join(dir, normalize(path.slice(url.length)).replace(/^(\.\.[/\\])+/, ""));
-    readFile(file).then(
-      (body) => {
-        response.setHeader("Content-Type", TYPES[extname(file)] ?? "application/octet-stream");
-        response.setHeader("X-Content-Type-Options", "nosniff");
-        response.end(body);
-      },
-      () => next(),
-    );
-  };
-}
-
-/** Copies the playgrounds into a built site at `base`, and appends their headers. */
+/**
+ * Copies the playgrounds into a built site at `base`, and renders their
+ * headers for the site: `render.base` is the URL base (Astro's own base
+ * included), by default `base`.
+ */
 export async function copyInto(
   from: string,
   site: string,
   base: string,
   headers: boolean,
+  render: Partial<RenderOptions> & { host?: Host } = {},
 ): Promise<void> {
   const target = join(site, base);
   await cp(from, target, { recursive: true, dereference: true });
@@ -173,13 +222,20 @@ export async function copyInto(
   for (const entry of await readdir(target, { recursive: true, withFileTypes: true }))
     await chmod(join(entry.parentPath, entry.name), entry.isDirectory() ? 0o755 : 0o644);
   if (!headers) return;
-  const rules = await readFile(join(from, "headers", "_headers"), "utf8");
+  const { host = "cloudflare", ...options } = render;
+  const data = validateHeadersData(JSON.parse(await readFile(join(from, "headers.json"), "utf8")));
+  const text = renderFor(host, rulesFor(data, { ...options, base: options.base ?? base }));
+  if (host === "nginx" || host === "caddy") {
+    await mkdir(join(target, "headers"), { recursive: true });
+    await writeFile(join(target, "headers", host === "nginx" ? "nginx.conf" : "Caddyfile"), text);
+    return;
+  }
   const file = join(site, "_headers");
   const exists = await stat(file).catch(() => undefined);
   const separator = exists
     ? "\n# Playgrounds (packages/headers)\n"
     : "# Playgrounds (packages/headers)\n";
-  await appendFile(file, separator + rules);
+  await appendFile(file, separator + text);
 }
 
 export { remarkPlaygrounds } from "./remark.ts";

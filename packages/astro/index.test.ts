@@ -1,8 +1,11 @@
 import { chmod, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { copyInto, joinBase, remarkPlaygrounds, serve } from "./index.ts";
+import { echoDirectory } from "../build/fixtures.ts";
+import { verifySite } from "../build/verify.ts";
+import playgrounds, { copyInto, joinBase, remarkPlaygrounds, solidHydrationHash } from "./index.ts";
 
 /** A playgrounds directory with the echo language. */
 async function playgroundsDir(): Promise<string> {
@@ -100,15 +103,90 @@ describe("the remark plugin", () => {
 });
 
 describe("the build hook", () => {
-  it("copies the playgrounds under base and appends their headers", async () => {
-    const from = await playgroundsDir();
+  it("copies the playgrounds under base and appends their headers, rendered for the URL base", async () => {
+    const from = await echoDirectory();
     const site = await mkdtemp(join(tmpdir(), "pg-site-"));
     await writeFile(join(site, "_headers"), "/*\n  X-Frame-Options: DENY\n");
-    await copyInto(from, site, "/playgrounds/", true);
+    await copyInto(from, site, "/playgrounds/", true, { base: "/sub/playgrounds/" });
     expect(await readFile(join(site, "playgrounds", "index.json"), "utf8")).toContain('"echo"');
     const headers = await readFile(join(site, "_headers"), "utf8");
     expect(headers.startsWith("/*\n  X-Frame-Options: DENY\n")).toBe(true);
-    expect(headers).toContain("# Playgrounds (packages/headers)\n/playgrounds/frame/x.html");
+    expect(headers).toContain("# Playgrounds (packages/headers)\n/sub/playgrounds/frame/wasm/*");
+    expect(headers).not.toContain("X-Frame-Options: DENY\n  X-Frame");
+  });
+
+  it("renders nginx's file into the copy instead, and with the options", async () => {
+    const from = await echoDirectory();
+    const site = await mkdtemp(join(tmpdir(), "pg-site-"));
+    await copyInto(from, site, "/playgrounds/", true, {
+      host: "nginx",
+      frameAncestors: "'self' https://example.org",
+    });
+    const conf = await readFile(join(site, "playgrounds", "headers", "nginx.conf"), "utf8");
+    expect(conf).toContain("location ^~ /playgrounds/frame/wasm/");
+    expect(conf).toContain("frame-ancestors 'self' https://example.org");
+    await expect(stat(join(site, "_headers"))).rejects.toThrow();
+  });
+
+  it("builds a site that verifies, and fails the build when it does not", async () => {
+    const from = await echoDirectory();
+    const site = await mkdtemp(join(tmpdir(), "pg-site-"));
+    const hooks = playgrounds({ dir: from, precompute: false }).hooks;
+    const context = { dir: pathToFileURL(`${site}/`) };
+    await writeFile(join(site, "index.html"), "<p>no playground</p>");
+    await hooks["astro:build:done"](context);
+    expect((await verifySite(site, { base: "/playgrounds/" })).filter((f) => !f.ok)).toEqual([]);
+    // A site that turns the rules off has frames with the site's own policy.
+    const other = await mkdtemp(join(tmpdir(), "pg-site-"));
+    await writeFile(join(other, "_headers"), "/*\n  Content-Security-Policy: default-src 'none'\n");
+    await expect(
+      playgrounds({ dir: from, precompute: false, headers: false }).hooks["astro:build:done"]({
+        dir: pathToFileURL(`${other}/`),
+      }),
+    ).rejects.toThrow(/does not serve the playgrounds as cloudflare would/);
+    await expect(
+      playgrounds({ dir: from, precompute: false, headers: false, verify: "warn" }).hooks[
+        "astro:build:done"
+      ]({ dir: pathToFileURL(`${other}/`) }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("adds the hash of Solid's hydration script to a site with a CSP", async () => {
+    const hash = await solidHydrationHash();
+    expect(hash).toMatch(/^sha256-[A-Za-z0-9+/]{43}=$/);
+    const updates: unknown[] = [];
+    const hooks = playgrounds({ dir: await echoDirectory() }).hooks;
+    const setup = (config: object) =>
+      hooks["astro:config:setup"]({
+        config: {
+          markdown: { processor: { name: "unified", options: { remarkPlugins: [] } } },
+          ...config,
+        },
+        updateConfig: (c: unknown) => updates.push(c),
+      } as never);
+    await setup({});
+    expect(updates).toEqual([]);
+    await setup({ security: { csp: true } });
+    expect(updates).toEqual([{ security: { csp: { scriptDirective: { hashes: [hash] } } } }]);
+  });
+
+  it("joins the Markdown processor's own plugin list, and falls back to markdown.remarkPlugins", async () => {
+    const hooks = playgrounds({ dir: await echoDirectory() }).hooks;
+    const lists = { remarkPlugins: [] as unknown[], mdastPlugins: [] as unknown[] };
+    const updates: unknown[] = [];
+    for (const name of ["unified", "satteri"])
+      await hooks["astro:config:setup"]({
+        config: { markdown: { processor: { name, options: lists } } },
+        updateConfig: (c: unknown) => updates.push(c),
+      } as never);
+    expect(lists.remarkPlugins).toHaveLength(1);
+    expect(lists.mdastPlugins).toHaveLength(1);
+    expect(updates).toEqual([]);
+    await hooks["astro:config:setup"]({
+      config: {},
+      updateConfig: (c: unknown) => updates.push(c),
+    } as never);
+    expect(updates).toHaveLength(1);
   });
 });
 
@@ -125,33 +203,5 @@ describe("the integration's helpers", () => {
     const site = await mkdtemp(join(tmpdir(), "pg-site-"));
     await copyInto(from, site, "/playgrounds/", false);
     expect((await stat(join(site, "playgrounds", "index.json"))).mode & 0o200).toBe(0o200);
-  });
-
-  it("serves the directory under its URL on the dev server, and nothing outside it", async () => {
-    const handler = serve(await playgroundsDir(), "/sub/playgrounds/");
-    const call = (url: string) =>
-      new Promise<{ body?: string; type?: string; next?: boolean }>((resolve) => {
-        const headers: Record<string, string> = {};
-        handler(
-          { url } as never,
-          {
-            setHeader: (name: string, value: string) => {
-              headers[name] = value;
-            },
-            end: (body: Buffer) =>
-              resolve({
-                body: body.toString(),
-                ...(headers["Content-Type"] ? { type: headers["Content-Type"] } : {}),
-              }),
-          } as never,
-          () => resolve({ next: true }),
-        );
-      });
-    const index = await call("/sub/playgrounds/index.json");
-    expect(index.type).toBe("application/json");
-    expect(index.body).toContain('"echo"');
-    expect(await call("/other/index.json")).toEqual({ next: true });
-    expect(await call("/sub/playgrounds/../../../etc/passwd")).toEqual({ next: true });
-    expect(await call("/sub/playgrounds/%E0%A4%A")).toEqual({ next: true });
   });
 });
