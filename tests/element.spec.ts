@@ -182,7 +182,7 @@ test("in dark mode, a token set on an ancestor wins, and the active line is the 
   await expect(first.locator(".cm-content")).toContainText("echo");
   // Dark by `color-scheme`, which every browser here honours (Playwright's
   // Firefox does not emulate prefers-color-scheme).
-  await first.evaluate((e) => e.style.colorScheme = "dark");
+  await first.evaluate((e) => (e.style.colorScheme = "dark"));
   // A site's token on an ancestor of the element (CSSOM: no style attribute).
   await page.evaluate(() =>
     document.querySelector("main")?.style.setProperty("--pg-code-bg", "rgb(1, 2, 3)"),

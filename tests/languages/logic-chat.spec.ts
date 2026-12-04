@@ -7,7 +7,10 @@
 import { expect, test } from "@playwright/test";
 import { FULL, hasPackage } from "../sites.ts";
 
-test.skip(!hasPackage("logic"), "the logic package is not in the e2e directory (PLAYGROUND_PACKAGES)");
+test.skip(
+  !hasPackage("logic"),
+  "the logic package is not in the e2e directory (PLAYGROUND_PACKAGES)",
+);
 
 test.beforeEach(async ({ page }) => {
   await page.goto(`${FULL}/chat.html`);

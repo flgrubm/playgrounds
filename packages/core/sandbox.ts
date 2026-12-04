@@ -138,8 +138,7 @@ async function openFrameOnce(
     iframe.addEventListener("load", () => {
       if (answered) return;
       grace = setTimeout(
-        () =>
-          fail(`the sandbox frame was refused (${url})`),
+        () => fail(`the sandbox frame was refused (${url})`),
         options.loadGraceMs ?? 3_000,
       );
     });

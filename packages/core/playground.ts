@@ -335,7 +335,8 @@ function storageOf(option: StorageOption | undefined): Storage | undefined {
   if (typeof location !== "undefined" && /[?&]pg-storage=off(&|$)/.test(location.search))
     return undefined;
   if (typeof option === "object") return option;
-  if (option === "indexeddb") return typeof indexedDB === "undefined" ? undefined : browserStorage();
+  if (option === "indexeddb")
+    return typeof indexedDB === "undefined" ? undefined : browserStorage();
   if (option === "local") return globalThis.localStorage ? webStorage() : undefined;
   if (option === "session")
     return globalThis.sessionStorage ? webStorage({ store: globalThis.sessionStorage }) : undefined;

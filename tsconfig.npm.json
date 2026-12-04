@@ -26,5 +26,10 @@
     "packages/conformance/node-worker.ts",
     "packages/frame/world.ts"
   ],
-  "exclude": ["**/*.test.ts", "packages/protocol/write-schemas.ts", "packages/core/tokens-gen.ts", "packages/protocol/fixtures.ts"]
+  "exclude": [
+    "**/*.test.ts",
+    "packages/protocol/write-schemas.ts",
+    "packages/core/tokens-gen.ts",
+    "packages/protocol/fixtures.ts"
+  ]
 }
