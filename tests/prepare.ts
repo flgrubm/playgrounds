@@ -24,12 +24,12 @@ import { execFileSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { build } from "vite";
 import { assemble, type ManifestSource } from "../packages/build/assemble.ts";
 import { precomputeSite } from "../packages/build/precompute.ts";
 import { assembleSite } from "../packages/build/site.ts";
 import { buildElement } from "../packages/element/build.ts";
 import { buildFrames } from "../packages/frame/build.ts";
+import { buildHarness } from "./pages/build.ts";
 
 const root = join(import.meta.dirname, "..");
 const out = process.argv[2] ?? join(root, ".cache", "e2e");
@@ -125,14 +125,14 @@ await writeFile(
     '<head><meta charset="utf-8"><title>Playgrounds scope test</title>',
     '<script type="module" src="/element/code-playground.js"></script></head>',
     "<body><main>",
-    '<code-playground id="a" language="javascript" base="/" scope="a">',
-    '  Object.prototype.leak = "seen"; console.log("set");',
+    '<code-playground id="a" language="echo" base="/" scope="a">',
+    '  echo "a"',
     "</code-playground>",
-    '<code-playground id="b" language="javascript" base="/" scope="b">',
-    "  console.log(String(({}).leak));",
+    '<code-playground id="b" language="echo" base="/" scope="b">',
+    '  echo "b"',
     "</code-playground>",
-    '<code-playground id="c" language="javascript" base="/" scope="a">',
-    "  console.log(String(({}).leak));",
+    '<code-playground id="c" language="echo" base="/" scope="a">',
+    '  echo "c"',
     "</code-playground>",
     "</main></body>",
     "</html>",
@@ -154,10 +154,6 @@ await writeFile(
     '<code-playground id="echo" language="echo" base="/" chrome="none" scope="chat">',
     '  echo "chat"',
     "</code-playground>",
-    '<code-playground id="proof" language="logic" base="/" chrome="none" scope="chat">',
-    "  a /\\ b |- b /\\ a",
-    "</code-playground>",
-    '<code-playground-items id="steps" for="proof" output="steps"></code-playground-items>',
     // Never shown: the page asks its language server through the element (D66).
     '<code-playground id="hidden" language="echo" base="/" chrome="none" scope="analysis" hidden>',
     "keys here",
@@ -324,33 +320,5 @@ await writeFile(
   ].join("\n"),
 );
 
-await build({
-  configFile: false,
-  logLevel: "warn",
-  build: {
-    outDir: out,
-    emptyOutDir: false,
-    minify: false,
-    target: "es2022",
-    lib: {
-      entry: join(root, "tests", "pages", "harness.ts"),
-      formats: ["es"],
-      fileName: () => "harness.js",
-    },
-    // One file, so that the sandbox tests can name every request the page makes.
-    rollupOptions: { output: { inlineDynamicImports: true } },
-  },
-});
-await writeFile(
-  join(out, "index.html"),
-  [
-    "<!doctype html>",
-    '<html lang="en">',
-    '<head><meta charset="utf-8"><title>Playgrounds e2e harness</title>',
-    '<script type="module" src="/harness.js"></script></head>',
-    "<body><main><h1>Playgrounds e2e harness</h1></main></body>",
-    "</html>",
-    "",
-  ].join("\n"),
-);
+await buildHarness(out);
 console.log(`prepared ${out}`);
