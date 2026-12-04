@@ -3,7 +3,8 @@
 The reference of the three custom elements, generated from `packages/element/api.ts` (do not
 edit it by hand: `node packages/element/api.ts --write`). `code-playgrounds/element/define` defines
 them under these names; `code-playgrounds/element` exports the classes alone. How to use them is in
-the README; the look is in [styling.md](styling.md). A member that is not listed here is not
+the README; the look, with every custom property and how to add a stylesheet, is in
+[styling.md](styling.md). A member that is not listed here is not
 part of the API.
 
 Every element answers before its code has loaded: attributes and their properties work at once,
@@ -36,6 +37,7 @@ An editor for one language with a toolbar and its outputs. Its children are temp
 | `run-timeout` : `number` | Milliseconds before a run is stopped. |
 | `precompute` : `boolean` | Outputs computed at build time are in a `<template data-outputs>`. |
 | `outputs` : `string` | Deprecated: use `tabs`. |
+| `unstyled` : `boolean` | Leaves out the default look of this element and its editor; what function needs stays (docs/styling.md). |
 
 ### Properties
 
@@ -71,6 +73,7 @@ An editor for one language with a toolbar and its outputs. Its children are temp
 | `readOnly` : `boolean` | As the `readonly` attribute. |
 | `storageKey` : `string` | As the `storage-key` attribute. |
 | `runTimeout` : `number` | As the `run-timeout` attribute. |
+| `unstyled` : `boolean` | As the `unstyled` attribute. |
 
 ### Methods
 
@@ -128,6 +131,47 @@ An editor for one language with a toolbar and its outputs. Its children are temp
 | `fallback` | A fallback variant of the package runs. |
 | `edited` | The code differs from the original. |
 
+### Parts (`::part()`)
+
+| Part | Is |
+|---|---|
+| `root` | The outer container: restyle or re-lay it out here (`display: grid` puts the editor and the output side by side). |
+| `toolbar` | The toolbar. |
+| `language` | The language's name in the toolbar. |
+| `run` | The Run button. |
+| `stop` | The Stop button, while a run is in progress. |
+| `reset` | The Reset button. |
+| `examples` | The examples menu. |
+| `keymap` | The Vim keys checkbox and its label. |
+| `note` | A note in the toolbar (`JavaScript fallback`). |
+| `status` | A line of status: the engine's, a failure's, a run's progress. |
+| `editor` | The box that holds the editor, or the static code before the editor loads. |
+| `editor-view` | CodeMirror's own box, inside the editor: the editor's background and border. |
+| `editor-scroller` | The editor's scrolling area, gutters and lines. |
+| `editor-content` | The editor's lines. |
+| `editor-gutters` | The editor's gutters. |
+| `editor-line-numbers` | The line numbers' column. |
+| `editor-tooltip` | A tooltip: hover, diagnostics, completion. |
+| `prelude-toggle` | The button that folds the prelude. |
+| `tabs` | The row of tabs. |
+| `tab` | One tab. |
+| `output` | The selected output. |
+| `placeholder` | The text in an output that has not run. |
+| `item` | One item's container. |
+| `item-text` | A plain text item. |
+| `item-ansi` | Text with terminal colours. |
+| `item-code` | A highlighted code item. |
+| `item-tree` | A tree. |
+| `item-table` | A table. |
+| `item-diagnostics` | A list of diagnostics. |
+| `item-verdicts` | A list of verdicts. |
+| `item-graph` | A graph, drawn as SVG. |
+| `item-svg` | An SVG image. |
+| `item-custom` | An item the language's renderer draws. |
+| `actions` | The row of an item's action buttons. |
+| `action` | An item's action button. |
+| `graph-save` | A graph's download button. |
+
 ### Commands (`commandfor`)
 
 | Command | Meaning |
@@ -149,6 +193,7 @@ Shows one output of a `code-playground`, anywhere on the page. It finds the play
 | `output` : `string` | The output to show; the first by default. |
 | `controls` : `boolean` | A run button and the status. |
 | `chrome` : `string` | `full` or `none`. |
+| `unstyled` : `boolean` | Leaves out the default look; what function needs stays. |
 
 ### Properties
 
@@ -160,6 +205,7 @@ Shows one output of a `code-playground`, anywhere on the page. It finds the play
 | `output` : `string` | As the attribute. |
 | `controls` : `boolean` | As the attribute. |
 | `chrome` : `string` | As the attribute. |
+| `unstyled` : `boolean` | As the attribute. |
 
 ### Events
 
@@ -176,6 +222,34 @@ Shows one output of a `code-playground`, anywhere on the page. It finds the play
 | `stale` | It shows an earlier version of the code. |
 | `seeded` | It shows a seeded output. |
 
+### Parts (`::part()`)
+
+| Part | Is |
+|---|---|
+| `root` | The outer container. |
+| `output` | The output. |
+| `toolbar` | The toolbar, with `controls`. |
+| `title` | The output's title in the toolbar. |
+| `run` | The Run button. |
+| `refresh` | The Refresh button of an output that runs on demand. |
+| `stop` | The Stop button, while a run is in progress. |
+| `status` | A line of status. |
+| `placeholder` | The text in an output that has not run. |
+| `item` | One item's container. |
+| `item-text` | A plain text item. |
+| `item-ansi` | Text with terminal colours. |
+| `item-code` | A highlighted code item. |
+| `item-tree` | A tree. |
+| `item-table` | A table. |
+| `item-diagnostics` | A list of diagnostics. |
+| `item-verdicts` | A list of verdicts. |
+| `item-graph` | A graph, drawn as SVG. |
+| `item-svg` | An SVG image. |
+| `item-custom` | An item the language's renderer draws. |
+| `actions` | The row of an item's action buttons. |
+| `action` | An item's action button. |
+| `graph-save` | A graph's download button. |
+
 ## `<code-playground-items>`
 
 Draws output items: of a `code-playground` (by `for`), or the ones it is given in `items` or `snapshot`, with no model at all.
@@ -190,6 +264,7 @@ Draws output items: of a `code-playground` (by `for`), or the ones it is given i
 | `readonly` : `boolean` | Items offer no actions. |
 | `language` : `string` | The language whose renderers draw the items, with no playground. |
 | `base` : `string` | Where the packages are served from. |
+| `unstyled` : `boolean` | Leaves out the default look; what function needs stays. |
 
 ### Properties
 
@@ -204,6 +279,7 @@ Draws output items: of a `code-playground` (by `for`), or the ones it is given i
 | `readOnly` : `boolean` | As the `readonly` attribute. |
 | `language` : `string` | As the attribute. |
 | `base` : `string` | As the attribute. |
+| `unstyled` : `boolean` | As the attribute. |
 
 ### Events
 
@@ -220,3 +296,24 @@ Draws output items: of a `code-playground` (by `for`), or the ones it is given i
 | `bound` | It has a model. |
 | `live` | Its output follows the code. |
 | `stale` | It shows an earlier version of the code. |
+
+### Parts (`::part()`)
+
+| Part | Is |
+|---|---|
+| `root` | The outer container. |
+| `items` | The list of items. |
+| `item` | One item's container. |
+| `item-text` | A plain text item. |
+| `item-ansi` | Text with terminal colours. |
+| `item-code` | A highlighted code item. |
+| `item-tree` | A tree. |
+| `item-table` | A table. |
+| `item-diagnostics` | A list of diagnostics. |
+| `item-verdicts` | A list of verdicts. |
+| `item-graph` | A graph, drawn as SVG. |
+| `item-svg` | An SVG image. |
+| `item-custom` | An item the language's renderer draws. |
+| `actions` | The row of an item's action buttons. |
+| `action` | An item's action button. |
+| `graph-save` | A graph's download button. |

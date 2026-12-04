@@ -3742,6 +3742,81 @@ Reported by a static site on GitHub Pages. It ran `verify` as for Cloudflare, th
 - **Why:** one name and one verification for a host the sandbox design already allowed (D6),
   in place of a site deleting a file after the check.
 
+### D76. A native default look, and every part of it restylable (2026-12-04)
+
+Asked for by the author: the playground's input and output look modern, minimal, unopinionated
+and slick by default, and a site can restyle all of it. The look and the hooks are in
+`packages/solid/playground.css`, `packages/core/tokens.ts`, `packages/core/editor.ts` and
+`packages/core/styles.ts`; `docs/styling.md` is the reader's account.
+
+- **Native on any page.** `--pg-font` is the page's font, `--pg-fg` its text colour. The frame
+  is transparent: a surface of its own would be wrong on at least one of a white, a tinted and a
+  dark page, while a page's own background always fits it. Lines, tints and muted text are
+  `color-mix(in oklab, currentColor N%, transparent)` (border 16%, code background 4%, muted
+  62%), so they follow the page without configuration. Only what must be opaque has a surface
+  (`--pg-surface`: tooltips). A mix of a faded colour fades with it (a tint on an element whose
+  colour is already a mix is weaker): the editor's current line number is in full colour for
+  that reason.
+- **Calm syntax colours.** Seven hues at OKLCH lightness 0.49 (light) and 0.78 (dark), chroma
+  0.115 and 0.095, less saturated than the GitHub palette it replaces. Each is at least 4.5:1
+  against the worst code background (a cream page with the 4% tint, a dark page with it) in both
+  schemes; the ANSI 16 follow, plain and bright, and the greys, with the same check. Keywords are
+  purple, strings green, constants orange, functions blue, types cyan, parameters yellow;
+  `--pg-red` now means errors and deletions only. A page that sets no `color-scheme` on a dark
+  page gets the light scheme's syntax colours; the chrome and Run still read. Why not derive
+  the lightness from the text colour with relative colour syntax: it would make the scheme
+  unnecessary, but the brief and D11 keep `light-dark()`, and the hues stay explicit values.
+- **Minimal chrome.** One hairline (`--pg-border-width`), one radius (`--pg-radius`, 8px; the
+  inner, control and small radii are derived), no shadow, no gradient. Buttons are quiet text;
+  Run is the one filled button, on `--pg-accent` with `--pg-accent-fg`, a pair that reads on its
+  own whatever the page. Tabs are text with a 2px underline over the hairline below. Output is in
+  the code font. Focus is a 2px ring in a mix of the accent and the text colour. A hover
+  transition (120ms) exists only without `prefers-reduced-motion`.
+- **One scale, one edge.** `--pg-space-1`..`-6` (4 to 32px); `--pg-pad` (16px) is the left
+  edge of the toolbar's label, the line numbers and the output text, and the right edge mirrors
+  it. Line height 1.5. Coarse pointers: 44px controls and 16px code, as D34.
+- **Tokens.** Every value of the look is a token, the editor's and tooltips' included
+  (`--pg-editor-*`, `--pg-line-height`, `--pg-font-size-code`, `--pg-tooltip-*`, which were
+  outside the table). `Token.from` generalises `hue`: a token that is another by default. Every
+  existing name still works; new: `surface`, `hover`, `gutter`, `focus`, `selection`, `pad`,
+  `space-1..6`, `border-width`, `radius-inner`, `radius-control`, `radius-small`,
+  `control-height`, `font-size-ui`, `font-size-code`, `line-height`, `editor-*`, `tooltip-*`.
+  `font`'s default is `inherit` (no `--pgd-font`-style value can hold a CSS-wide keyword, so the
+  rule reads it through the root, and only items get the code font).
+- **Parts.** Every structural element has a `part` (listed per element in `api.ts`, which
+  generates `docs/elements.md` and the manifest's `cssParts` and `cssProperties`; a test holds
+  the documented names equal to the markup's). `root` is the outer container of all three
+  elements. The editor's insides (`editor-view`, `-scroller`, `-content`, `-gutters`,
+  `-line-numbers`, `-tooltip`, `prelude-toggle`) are set by CodeMirror's attribute facets where
+  they exist and by a small `MutationObserver` where not, and the editor's host exports them with
+  `exportparts`, so `::part()` reaches them from the page (one level suffices: the host sits in
+  the element's own root). Item kinds are `item-<kind>`; `item` is each item's container.
+- **A layer.** The default sheet is wrapped in `@layer code-playgrounds`, so a page's unlayered
+  rule wins without specificity. CodeMirror's base theme is not in a layer and cannot be put in
+  one, so the editor rules that must beat it are unlayered at its own specificity
+  (`.cm-editor .cm-x`), ordered after it; a page's added sheet comes later still.
+- **A whole stylesheet.** `addStyleSheet(sheet: CSSStyleSheet | string): () => void` and
+  `setDefaultStyles(on: boolean)`, in `packages/core/styles.ts`, exported by
+  `code-playgrounds/element`, `/solid` and `/core`; the `unstyled` attribute (and property) on each
+  element. Every shadow root (an element's, and the editor's nested one) adopts, in order, what
+  function needs (`required`: `:host { display: block }` and `.pg-sr`, cut from the marked block
+  of `playground.css` and the editor's own), the default look unless dropped, then the page's
+  sheets. A sheet added later reaches roots that exist. The registry lives under
+  `Symbol.for("code-playgrounds.styles")`, so two copies of the library share it; roots are held
+  by `WeakRef`. CodeMirror's own sheet, which it prepends, is left alone. Why constructed sheets:
+  no `<style>` element and no `style` attribute, so D6's policy holds. Solid's rest renders in
+  the light DOM, where the page's own CSS (and the layer) applies; the editor's root gets the
+  same registry.
+- **Width.** No default rule depends on the viewport; only `(pointer: coarse)` is queried. A rule
+  that depends on width must be a container query on the playground's own root, never a
+  viewport media query. The default does not set `container-type` (inline-size containment makes
+  an auto-sized flex or grid item collapse); a page sets it on the element, and a container
+  query then reaches `::part()` rules (`tests/styles.spec.ts`).
+- **Not changed:** class names, the markup's structure, language packages (the built `lua`
+  package is byte-identical with and without this change; a language's derivation path still
+  moves with any change to the framework's sources, because its node modules install the
+  framework's npm package), the security baseline.
+
 ## 4. Repository layout
 
 ```

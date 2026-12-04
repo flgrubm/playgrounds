@@ -20,6 +20,7 @@ Removed without a replacement of the same name:
 | `data-status`, `data-output` on the host | the same attributes on the pane inside the shadow root; CSS states `:state(running)`, `:state(stale)`, … on the host |
 | `el.items()`, `el.status()`, `el.declaredOutputs()` | `el.output(id)` (a snapshot with `items` and `status`), `el.outputs` |
 | `run` event detail `trigger: "user"` | `by` and `trigger` of the run |
+| the former blue-and-GitHub colours | the default look changed (D76): transparent frame, hairlines mixed from the text colour, calmer syntax colours, quiet buttons. Keywords, strings and the like use other hues now (`--pg-red` is errors and deletions only). To keep a former colour, set its token (`--pg-accent: #0969da`, `--pg-token-keyword: #cf222e`, `--pg-bg: #fff`, `--pg-code-bg: #f6f8fa`, `--pg-border: #d0d7de`); [styling.md](styling.md) lists them all |
 | `data-theme` on an ancestor | `color-scheme` (`light dark` follows the system); see [styling.md](styling.md) |
 | `playgrounds/core/*` imports | `code-playgrounds/core`, `code-playgrounds/element`, `code-playgrounds/highlight`, `code-playgrounds/items` |
 | imports from `playgrounds/*` (the npm package's former name) | `code-playgrounds/*`; the `playgrounds` command keeps its name |

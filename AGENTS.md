@@ -47,6 +47,9 @@ Done (decisions in `docs/plan.md`, by number):
 - Engines on a remote the site operates (D71): the wire, `stdioEndpoint()`, `packages/remote`
   (AGPL-3.0-or-later), the jail, `nixosModules.default`, `checks.remote-vm`. Not built: the
   page's side (S2), native engines (S4).
+- A native default look and every part restylable (D76): tokens for every value, a `part` per
+  element, the default in the cascade layer `code-playgrounds`, `addStyleSheet()`,
+  `setDefaultStyles()` and `unstyled`.
 - Licences by part (D73): protocol layer MIT OR Apache-2.0, templates 0BSD, REUSE 3.3.
 - The name and the split (D72): the languages, the demo site and their checks moved to
   `playgroundkit/languages`. What couples the two is listed there.

@@ -128,8 +128,10 @@ bindings, `readonly`, `label` (the editor's accessible name), `start="edit"` or
 `start="focus"` to start the language server on the reader's first edit or focus, not only on
 Run, or `storage="indexeddb"` or `storage="local"` (localStorage) to keep the reader's edits
 in this browser (`storage-key` names them; by default the page and the `share` name); `share`
-also names the element in share links. Restyle it with `--pg-*` custom properties and
-`::part()`; colours follow the page's `color-scheme` (docs/styling.md). In the editor, Escape then Tab
+also names the element in share links. Its default look is native to the page (the page's font and text
+colour); restyle it with `--pg-*` custom properties, `::part()`, a stylesheet added to every
+playground with `addStyleSheet()`, or `unstyled` and your own from nothing; colours follow the
+page's `color-scheme` (docs/styling.md). In the editor, Escape then Tab
 leaves it, and Ctrl/⌘+I reads the type at the cursor.
 
 Hidden code before the reader's, such as imports or a running example's definitions, goes
