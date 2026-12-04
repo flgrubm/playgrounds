@@ -1,0 +1,1051 @@
+{
+  "schemaVersion": "2.1.0",
+  "readme": "",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "element/index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "CodePlayground",
+          "description": "An editor for one language with a toolbar and its outputs. Its children are templates for `code`, `setup`, `prelude`, `tests` and `example`s (`<template data-code>`, …). It makes a model (`playground`) that the other two elements can show.",
+          "customElement": true,
+          "tagName": "code-playground",
+          "superclass": {
+            "name": "HTMLElement"
+          },
+          "attributes": [
+            {
+              "name": "language",
+              "type": {
+                "text": "string"
+              },
+              "description": "The language package: a name from the package index, or an alias."
+            },
+            {
+              "name": "base",
+              "type": {
+                "text": "string"
+              },
+              "description": "Where the packages are served from; the default is beside the built element."
+            },
+            {
+              "name": "scope",
+              "type": {
+                "text": "string"
+              },
+              "description": "Playgrounds with one scope share one engine and its state."
+            },
+            {
+              "name": "chrome",
+              "type": {
+                "text": "string"
+              },
+              "description": "`none` is the editor alone, with no toolbar, tabs or outputs."
+            },
+            {
+              "name": "tabs",
+              "type": {
+                "text": "string"
+              },
+              "description": "The outputs the tabs show: ids separated by spaces, `all` (default) or `none`."
+            },
+            {
+              "name": "live",
+              "type": {
+                "text": "string"
+              },
+              "description": "Which outputs follow the code: `shown` (default), `all`, `none`, or ids."
+            },
+            {
+              "name": "toolbar",
+              "type": {
+                "text": "string"
+              },
+              "description": "The toolbar's items, from `run stop reset examples keymap`, separated by spaces."
+            },
+            {
+              "name": "readonly",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "The reader cannot edit."
+            },
+            {
+              "name": "keymap",
+              "type": {
+                "text": "string"
+              },
+              "description": "`vim` for Vim's key bindings; otherwise the default."
+            },
+            {
+              "name": "start",
+              "type": {
+                "text": "string"
+              },
+              "description": "`edit` or `focus` starts the language server on the reader's first edit or focus, not only on Run."
+            },
+            {
+              "name": "label",
+              "type": {
+                "text": "string"
+              },
+              "description": "The accessible name of the editor."
+            },
+            {
+              "name": "disable",
+              "type": {
+                "text": "string"
+              },
+              "description": "Editor features to turn off, separated by spaces: `semantic-tokens`, `signature-help`, `inlay-hints`, `completion`, `hover`."
+            },
+            {
+              "name": "share",
+              "type": {
+                "text": "string"
+              },
+              "description": "A name under which `#<name>=…` in the address pre-fills this playground."
+            },
+            {
+              "name": "storage",
+              "type": {
+                "text": "string"
+              },
+              "description": "Where edits are kept: `none` (default), `local`, `session`, `indexeddb`."
+            },
+            {
+              "name": "storage-key",
+              "type": {
+                "text": "string"
+              },
+              "description": "The key edits are kept under; by default the page and the share name."
+            },
+            {
+              "name": "run-timeout",
+              "type": {
+                "text": "number"
+              },
+              "description": "Milliseconds before a run is stopped."
+            },
+            {
+              "name": "precompute",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Outputs computed at build time are in a `<template data-outputs>`."
+            },
+            {
+              "name": "outputs",
+              "type": {
+                "text": "string"
+              },
+              "description": "Deprecated: use `tabs`."
+            }
+          ],
+          "members": [
+            {
+              "kind": "field",
+              "name": "code",
+              "type": {
+                "text": "string"
+              },
+              "description": "The program."
+            },
+            {
+              "kind": "field",
+              "name": "setup",
+              "type": {
+                "text": "string"
+              },
+              "description": "Code run before the program, not shown."
+            },
+            {
+              "kind": "field",
+              "name": "prelude",
+              "type": {
+                "text": "string"
+              },
+              "description": "Code shown before the program."
+            },
+            {
+              "kind": "field",
+              "name": "tests",
+              "type": {
+                "text": "string"
+              },
+              "description": "Checks run with the program."
+            },
+            {
+              "kind": "field",
+              "name": "examples",
+              "type": {
+                "text": "Example[]"
+              },
+              "description": "The page's own examples; the package's are `packageExamples()`."
+            },
+            {
+              "kind": "field",
+              "name": "live",
+              "type": {
+                "text": "Live"
+              },
+              "description": "As the attribute."
+            },
+            {
+              "kind": "field",
+              "name": "storage",
+              "type": {
+                "text": "StorageOption"
+              },
+              "description": "As the attribute."
+            },
+            {
+              "kind": "field",
+              "name": "playground",
+              "type": {
+                "text": "Playground | undefined"
+              },
+              "description": "The model; undefined until the element has made it."
+            },
+            {
+              "kind": "field",
+              "name": "state",
+              "type": {
+                "text": "PlaygroundState"
+              },
+              "description": "`engine`, `server`, `editor`: `loading` before the chunk."
+            },
+            {
+              "kind": "field",
+              "name": "outputs",
+              "type": {
+                "text": "OutputInfo[]"
+              },
+              "description": "The package's outputs."
+            },
+            {
+              "kind": "field",
+              "name": "diagnostics",
+              "type": {
+                "text": "Diagnostic[]"
+              },
+              "description": "The language server's current diagnostics."
+            },
+            {
+              "kind": "field",
+              "name": "selection",
+              "type": {
+                "text": "Range | undefined"
+              },
+              "description": "The editor's selection."
+            },
+            {
+              "kind": "field",
+              "name": "marked",
+              "type": {
+                "text": "Range[]"
+              },
+              "description": "Ranges marked with `mark()`."
+            },
+            {
+              "kind": "field",
+              "name": "linked",
+              "type": {
+                "text": "Range[]"
+              },
+              "description": "Ranges linked to a hovered item."
+            },
+            {
+              "kind": "field",
+              "name": "ready",
+              "type": {
+                "text": "Promise<void>"
+              },
+              "description": "Settles when the model is made and its stored code loaded."
+            },
+            {
+              "kind": "field",
+              "name": "language",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the attribute."
+            },
+            {
+              "kind": "field",
+              "name": "base",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the `base` attribute."
+            },
+            {
+              "kind": "field",
+              "name": "scope",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the `scope` attribute."
+            },
+            {
+              "kind": "field",
+              "name": "chrome",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the `chrome` attribute."
+            },
+            {
+              "kind": "field",
+              "name": "tabs",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the `tabs` attribute."
+            },
+            {
+              "kind": "field",
+              "name": "toolbar",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the `toolbar` attribute."
+            },
+            {
+              "kind": "field",
+              "name": "keymap",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the `keymap` attribute."
+            },
+            {
+              "kind": "field",
+              "name": "start",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the `start` attribute."
+            },
+            {
+              "kind": "field",
+              "name": "label",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the `label` attribute."
+            },
+            {
+              "kind": "field",
+              "name": "disable",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the `disable` attribute."
+            },
+            {
+              "kind": "field",
+              "name": "share",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the `share` attribute."
+            },
+            {
+              "kind": "field",
+              "name": "precompute",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "As the `precompute` attribute."
+            },
+            {
+              "kind": "field",
+              "name": "readOnly",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "As the `readonly` attribute."
+            },
+            {
+              "kind": "field",
+              "name": "storageKey",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the `storage-key` attribute."
+            },
+            {
+              "kind": "field",
+              "name": "runTimeout",
+              "type": {
+                "text": "number"
+              },
+              "description": "As the `run-timeout` attribute."
+            },
+            {
+              "kind": "method",
+              "name": "run",
+              "description": "Runs, and resolves with the run's result.",
+              "return": {
+                "type": {
+                  "text": "(output?: string | string[], options?: RunOptions) => Promise<RunInfo>"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "act",
+              "description": "An item's action (a proof step, for example).",
+              "return": {
+                "type": {
+                  "text": "(output: string, item: number, action: string) => Promise<void>"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "activate",
+              "description": "Starts the engine and the editor now.",
+              "return": {
+                "type": {
+                  "text": "() => Promise<void>"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "insertText",
+              "description": "Inserts at the cursor.",
+              "return": {
+                "type": {
+                  "text": "(text: string) => Promise<void>"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "hover",
+              "description": "The language server's hover.",
+              "return": {
+                "type": {
+                  "text": "(offset: number) => Promise<Hover | null>"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "inlayHints",
+              "description": "The language server's inlay hints.",
+              "return": {
+                "type": {
+                  "text": "(range?: Range) => Promise<InlayHint[]>"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "reset",
+              "description": "Restores the original code.",
+              "return": {
+                "type": {
+                  "text": "() => Promise<void>"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "shareLink",
+              "description": "An address that pre-fills the playground with the code.",
+              "return": {
+                "type": {
+                  "text": "() => Promise<string>"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "flush",
+              "description": "Writes the code to storage now.",
+              "return": {
+                "type": {
+                  "text": "() => Promise<void>"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "clearStored",
+              "description": "Forgets the stored code.",
+              "return": {
+                "type": {
+                  "text": "() => Promise<void>"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "openKey",
+              "description": "Switches to the code stored under another key.",
+              "return": {
+                "type": {
+                  "text": "(key: string) => Promise<void>"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "packageExamples",
+              "description": "The package's examples.",
+              "return": {
+                "type": {
+                  "text": "() => Promise<Example[]>"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "mark",
+              "description": "Marks ranges of the code.",
+              "return": {
+                "type": {
+                  "text": "(ranges: Range[]) => void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "link",
+              "description": "Links ranges as an item does.",
+              "return": {
+                "type": {
+                  "text": "(ranges: Range[]) => void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "seed",
+              "description": "Shows an output from outside: one a build computed.",
+              "return": {
+                "type": {
+                  "text": "(snapshot: RunSnapshot) => void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "stop",
+              "description": "Stops a run.",
+              "return": {
+                "type": {
+                  "text": "() => void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "cancel",
+              "description": "Cancels pending work.",
+              "return": {
+                "type": {
+                  "text": "() => void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "applyChanges",
+              "description": "Applies remote changes to the code.",
+              "return": {
+                "type": {
+                  "text": "(changes: Change[]) => void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "focus",
+              "description": "Focuses the editor.",
+              "return": {
+                "type": {
+                  "text": "(options?: FocusOptions) => void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "output",
+              "description": "An output's last result: idle until it ran.",
+              "return": {
+                "type": {
+                  "text": "(id: string) => RunInfo"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "isLive",
+              "description": "Whether the output follows the code.",
+              "return": {
+                "type": {
+                  "text": "(id: string) => boolean"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "isStale",
+              "description": "Whether the output shows an earlier version of the code.",
+              "return": {
+                "type": {
+                  "text": "(id: string) => boolean"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "tokens",
+              "description": "The grammar's tokens of the code.",
+              "return": {
+                "type": {
+                  "text": "() => Token[]"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "progressOf",
+              "description": "An output's progress.",
+              "return": {
+                "type": {
+                  "text": "(id: string) => Progress"
+                }
+              }
+            }
+          ],
+          "events": [
+            {
+              "name": "playground-change",
+              "type": {
+                "text": "{ changes, code, by }"
+              },
+              "description": "The code changed; `by` is who changed it."
+            },
+            {
+              "name": "playground-state",
+              "type": {
+                "text": "PlaygroundState"
+              },
+              "description": "The engine, server or editor changed state."
+            },
+            {
+              "name": "playground-items",
+              "type": {
+                "text": "ItemsDetail"
+              },
+              "description": "An output's items changed."
+            },
+            {
+              "name": "playground-diagnostics",
+              "type": {
+                "text": "Diagnostic[]"
+              },
+              "description": "The diagnostics changed."
+            },
+            {
+              "name": "playground-link",
+              "type": {
+                "text": "{ ranges }"
+              },
+              "description": "Ranges were linked or unlinked."
+            }
+          ],
+          "cssStates": [
+            {
+              "name": "loading",
+              "description": "The package is loading."
+            },
+            {
+              "name": "failed",
+              "description": "The package or the engine failed."
+            },
+            {
+              "name": "idle",
+              "description": "The package is loaded; the engine has not started."
+            },
+            {
+              "name": "activating",
+              "description": "The engine is loading or starting."
+            },
+            {
+              "name": "ready",
+              "description": "The engine is ready."
+            },
+            {
+              "name": "restarting",
+              "description": "The engine is restarting."
+            },
+            {
+              "name": "running",
+              "description": "A run is in progress."
+            },
+            {
+              "name": "stale",
+              "description": "An output shows an earlier version of the code."
+            },
+            {
+              "name": "server-starting",
+              "description": "The language server is starting."
+            },
+            {
+              "name": "server-ready",
+              "description": "The language server is ready."
+            },
+            {
+              "name": "fallback",
+              "description": "A fallback variant of the package runs."
+            },
+            {
+              "name": "edited",
+              "description": "The code differs from the original."
+            }
+          ]
+        },
+        {
+          "kind": "class",
+          "name": "CodePlaygroundOutput",
+          "description": "Shows one output of a `code-playground`, anywhere on the page. It finds the playground by `for` (an id in the same tree) or by its `playground` property.",
+          "customElement": true,
+          "tagName": "code-playground-output",
+          "superclass": {
+            "name": "HTMLElement"
+          },
+          "attributes": [
+            {
+              "name": "for",
+              "type": {
+                "text": "string"
+              },
+              "description": "The id of the `code-playground` to show."
+            },
+            {
+              "name": "output",
+              "type": {
+                "text": "string"
+              },
+              "description": "The output to show; the first by default."
+            },
+            {
+              "name": "controls",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "A run button and the status."
+            },
+            {
+              "name": "chrome",
+              "type": {
+                "text": "string"
+              },
+              "description": "`full` or `none`."
+            }
+          ],
+          "members": [
+            {
+              "kind": "field",
+              "name": "playground",
+              "type": {
+                "text": "Playground | Element"
+              },
+              "description": "The model or its element."
+            },
+            {
+              "kind": "field",
+              "name": "snapshot",
+              "type": {
+                "text": "RunInfo"
+              },
+              "description": "What is shown."
+            },
+            {
+              "kind": "field",
+              "name": "htmlFor",
+              "type": {
+                "text": "string"
+              },
+              "description": "As `for`."
+            },
+            {
+              "kind": "field",
+              "name": "output",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the attribute."
+            },
+            {
+              "kind": "field",
+              "name": "controls",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "As the attribute."
+            },
+            {
+              "kind": "field",
+              "name": "chrome",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the attribute."
+            }
+          ],
+          "events": [
+            {
+              "name": "playground-bind",
+              "type": {
+                "text": "{ playground }"
+              },
+              "description": "It found, or lost, its model."
+            },
+            {
+              "name": "playground-render",
+              "type": {
+                "text": "{ width, height }"
+              },
+              "description": "Its content's size changed."
+            }
+          ],
+          "cssStates": [
+            {
+              "name": "bound",
+              "description": "It has a model."
+            },
+            {
+              "name": "stale",
+              "description": "It shows an earlier version of the code."
+            },
+            {
+              "name": "seeded",
+              "description": "It shows a seeded output."
+            }
+          ]
+        },
+        {
+          "kind": "class",
+          "name": "CodePlaygroundItems",
+          "description": "Draws output items: of a `code-playground` (by `for`), or the ones it is given in `items` or `snapshot`, with no model at all.",
+          "customElement": true,
+          "tagName": "code-playground-items",
+          "superclass": {
+            "name": "HTMLElement"
+          },
+          "attributes": [
+            {
+              "name": "for",
+              "type": {
+                "text": "string"
+              },
+              "description": "The id of the `code-playground` to show."
+            },
+            {
+              "name": "output",
+              "type": {
+                "text": "string"
+              },
+              "description": "The output to show."
+            },
+            {
+              "name": "chrome",
+              "type": {
+                "text": "string"
+              },
+              "description": "`full` or `none`."
+            },
+            {
+              "name": "readonly",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Items offer no actions."
+            },
+            {
+              "name": "language",
+              "type": {
+                "text": "string"
+              },
+              "description": "The language whose renderers draw the items, with no playground."
+            },
+            {
+              "name": "base",
+              "type": {
+                "text": "string"
+              },
+              "description": "Where the packages are served from."
+            }
+          ],
+          "members": [
+            {
+              "kind": "field",
+              "name": "playground",
+              "type": {
+                "text": "Playground | Element"
+              },
+              "description": "The model or its element."
+            },
+            {
+              "kind": "field",
+              "name": "snapshot",
+              "type": {
+                "text": "RunInfo"
+              },
+              "description": "What to draw."
+            },
+            {
+              "kind": "field",
+              "name": "items",
+              "type": {
+                "text": "Item[]"
+              },
+              "description": "What to draw, as bare items."
+            },
+            {
+              "kind": "field",
+              "name": "htmlFor",
+              "type": {
+                "text": "string"
+              },
+              "description": "As `for`."
+            },
+            {
+              "kind": "field",
+              "name": "output",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the attribute."
+            },
+            {
+              "kind": "field",
+              "name": "chrome",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the attribute."
+            },
+            {
+              "kind": "field",
+              "name": "readOnly",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "As the `readonly` attribute."
+            },
+            {
+              "kind": "field",
+              "name": "language",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the attribute."
+            },
+            {
+              "kind": "field",
+              "name": "base",
+              "type": {
+                "text": "string"
+              },
+              "description": "As the attribute."
+            }
+          ],
+          "events": [
+            {
+              "name": "playground-bind",
+              "type": {
+                "text": "{ playground }"
+              },
+              "description": "It found, or lost, its model."
+            },
+            {
+              "name": "playground-render",
+              "type": {
+                "text": "{ width, height }"
+              },
+              "description": "Its content's size changed."
+            }
+          ],
+          "cssStates": [
+            {
+              "name": "empty",
+              "description": "There is nothing to draw."
+            },
+            {
+              "name": "bound",
+              "description": "It has a model."
+            },
+            {
+              "name": "live",
+              "description": "Its output follows the code."
+            },
+            {
+              "name": "stale",
+              "description": "It shows an earlier version of the code."
+            }
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "CodePlayground",
+          "declaration": {
+            "name": "CodePlayground",
+            "module": "element/index.js"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "CodePlaygroundOutput",
+          "declaration": {
+            "name": "CodePlaygroundOutput",
+            "module": "element/index.js"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "CodePlaygroundItems",
+          "declaration": {
+            "name": "CodePlaygroundItems",
+            "module": "element/index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "code-playground",
+          "declaration": {
+            "name": "CodePlayground",
+            "module": "element/index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "code-playground-output",
+          "declaration": {
+            "name": "CodePlaygroundOutput",
+            "module": "element/index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "code-playground-items",
+          "declaration": {
+            "name": "CodePlaygroundItems",
+            "module": "element/index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

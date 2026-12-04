@@ -50,6 +50,7 @@ const manifest = {
   license: repo.license,
   repository: repo.repository,
   type: "module",
+  customElements: "./element/custom-elements.json",
   sideEffects: ["*.css", "./element/define.js"],
   bin: { playgrounds: "./build/cli.js" },
   exports: {
@@ -68,6 +69,7 @@ const manifest = {
     "./precompute": "./build/precompute.js",
     "./exercises": "./conformance/exercises.js",
     "./worker": "./worker/index.js",
+    "./testing": "./testing/index.js",
   },
   peerDependencies: pick(shared),
   dependencies: pick((name) => !shared(name)),
@@ -76,6 +78,10 @@ await writeFile(join(dir, "package.json"), `${JSON.stringify(manifest, null, 2)}
 await copyFile(
   join(root, "packages", "solid", "playground.css"),
   join(dir, "solid", "playground.css"),
+);
+await copyFile(
+  join(root, "packages", "element", "custom-elements.json"),
+  join(dir, "element", "custom-elements.json"),
 );
 await copyFile(join(root, "LICENSE"), join(dir, "LICENSE"));
 await writeFile(

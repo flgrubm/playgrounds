@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { fallback, TOKENS, withDefaults, withReference } from "./tokens.ts";
+import { fallback, TOKENS } from "./tokens.ts";
+import { withDefaults, withReference } from "./tokens-gen.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 const read = (file: string) => readFileSync(join(root, file), "utf8");

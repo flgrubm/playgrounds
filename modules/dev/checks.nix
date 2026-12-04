@@ -7,7 +7,8 @@
 #   element-size   the elements' downloads (brotli) within packages/element/size-budget.json
 #   lint        biome lint, from biome.json
 #   deadnix     no unused nix bindings or arguments
-#   docs        every language under languages/ is in README.md's table
+#   docs        docs/elements.md has a section per element, docs/styling.md its table
+#   docs-languages   every language under languages/ is in README.md's table
 #               (`nix build .#<id>`) and in docs/guide.md's table of routes,
 #               the two lists that drift when a language is added
 #   remote-sources   no language name in the remote, the wire, the hosted world
@@ -62,6 +63,9 @@
         # The TypeScript and JSON of the language packages, not their OCaml.
         (lib.fileset.fileFilter (f: f.hasExt "ts" || f.hasExt "json") ../../languages)
         ../../schemas
+        # Generated documents that tests hold equal to their source.
+        ../../docs/elements.md
+        ../../docs/styling.md
         ../../tests
         ../../vitest.config.ts
         ../../playwright.config.ts
@@ -104,13 +108,24 @@
           touch $out
         '';
 
-        docs =
+        # The reference has a section per element; api.test.ts holds its content
+        # equal to packages/element/api.ts.
+        docs = pkgs.runCommand "check-docs" { } ''
+          fail=0
+          for tag in code-playground code-playground-output code-playground-items; do
+            grep -qF "## \`<$tag>\`" ${../../docs/elements.md} || { echo "docs/elements.md: no section for <$tag>"; fail=1; }
+          done
+          grep -qF "tokens:begin" ${../../docs/styling.md} || { echo "docs/styling.md: no token table"; fail=1; }
+          [ $fail = 0 ] && touch $out
+        '';
+
+        docs-languages =
           let
             ids = lib.attrNames (
               lib.filterAttrs (_: type: type == "directory") (builtins.readDir ../../languages)
             );
           in
-          pkgs.runCommand "check-docs" { } ''
+          pkgs.runCommand "check-docs-languages" { } ''
             fail=0
             for id in ${lib.escapeShellArgs ids}; do
               grep -qF ".#$id" ${../../README.md} || { echo "README.md: no row for $id (nix build .#$id)"; fail=1; }

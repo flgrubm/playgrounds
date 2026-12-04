@@ -3160,7 +3160,7 @@ left a choice. Sections are added as the layers land.
 **Tokens** (layer 5).
 - `core/tokens.ts` is the one list of design tokens. `playground.css`'s defaults (between
   markers), the editor's fallbacks and the table in `docs/styling.md` come from it
-  (`node packages/core/tokens.ts --write`; `tokens.test.ts` holds the files equal to it).
+  (`node packages/core/tokens-gen.ts --write`; `tokens.test.ts` holds the files equal to it).
 - Colours are `light-dark()` and follow the element's `color-scheme`, which the page sets
   (`light dark` follows the system; none is light). `[data-theme]` and the media-query blocks are
   gone. A "plain light value, then `light-dark()`" fallback does not work for custom properties

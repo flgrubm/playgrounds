@@ -1,0 +1,429 @@
+/**
+ * The elements' public API as documentation data (docs/plan.md D69): the one
+ * source of `docs/elements.md` and of the Custom Elements Manifest
+ * (`custom-elements.json`, which editors and documentation tools read).
+ * `api.test.ts` holds the names equal to what `specs.ts` implements and the
+ * committed files equal to what is generated here:
+ *
+ *   node packages/element/api.ts --write
+ */
+import { codePlayground, codePlaygroundItems, codePlaygroundOutput } from "./specs.ts";
+
+export interface Member {
+  name: string;
+  /** TypeScript type of a property, or the signature of a method. */
+  type: string;
+  description: string;
+}
+
+export interface ElementApi {
+  tag: string;
+  className: string;
+  summary: string;
+  attributes: Member[];
+  properties: Member[];
+  methods: Member[];
+  events: Member[];
+  /** `:state()` names. */
+  states: Member[];
+  /** Values of `commandfor` buttons' `command`. */
+  commands: Member[];
+}
+
+const m = (name: string, type: string, description: string): Member => ({
+  name,
+  type,
+  description,
+});
+
+export const API: ElementApi[] = [
+  {
+    tag: "code-playground",
+    className: "CodePlayground",
+    summary:
+      "An editor for one language with a toolbar and its outputs. Its children are templates for `code`, `setup`, `prelude`, `tests` and `example`s (`<template data-code>`, …). It makes a model (`playground`) that the other two elements can show.",
+    attributes: [
+      m("language", "string", "The language package: a name from the package index, or an alias."),
+      m(
+        "base",
+        "string",
+        "Where the packages are served from; the default is beside the built element.",
+      ),
+      m("scope", "string", "Playgrounds with one scope share one engine and its state."),
+      m("chrome", "string", "`none` is the editor alone, with no toolbar, tabs or outputs."),
+      m(
+        "tabs",
+        "string",
+        "The outputs the tabs show: ids separated by spaces, `all` (default) or `none`.",
+      ),
+      m(
+        "live",
+        "string",
+        "Which outputs follow the code: `shown` (default), `all`, `none`, or ids.",
+      ),
+      m(
+        "toolbar",
+        "string",
+        "The toolbar's items, from `run stop reset examples keymap`, separated by spaces.",
+      ),
+      m("readonly", "boolean", "The reader cannot edit."),
+      m("keymap", "string", "`vim` for Vim's key bindings; otherwise the default."),
+      m(
+        "start",
+        "string",
+        "`edit` or `focus` starts the language server on the reader's first edit or focus, not only on Run.",
+      ),
+      m("label", "string", "The accessible name of the editor."),
+      m(
+        "disable",
+        "string",
+        "Editor features to turn off, separated by spaces: `semantic-tokens`, `signature-help`, `inlay-hints`, `completion`, `hover`.",
+      ),
+      m(
+        "share",
+        "string",
+        "A name under which `#<name>=…` in the address pre-fills this playground.",
+      ),
+      m(
+        "storage",
+        "string",
+        "Where edits are kept: `none` (default), `local`, `session`, `indexeddb`.",
+      ),
+      m(
+        "storage-key",
+        "string",
+        "The key edits are kept under; by default the page and the share name.",
+      ),
+      m("run-timeout", "number", "Milliseconds before a run is stopped."),
+      m(
+        "precompute",
+        "boolean",
+        "Outputs computed at build time are in a `<template data-outputs>`.",
+      ),
+      m("outputs", "string", "Deprecated: use `tabs`."),
+    ],
+    properties: [
+      m("code", "string", "The program."),
+      m("setup", "string", "Code run before the program, not shown."),
+      m("prelude", "string", "Code shown before the program."),
+      m("tests", "string", "Checks run with the program."),
+      m("examples", "Example[]", "The page's own examples; the package's are `packageExamples()`."),
+      m("live", "Live", "As the attribute."),
+      m("storage", "StorageOption", "As the attribute."),
+      m(
+        "playground",
+        "Playground | undefined",
+        "The model; undefined until the element has made it.",
+      ),
+      m("state", "PlaygroundState", "`engine`, `server`, `editor`: `loading` before the chunk."),
+      m("outputs", "OutputInfo[]", "The package's outputs."),
+      m("diagnostics", "Diagnostic[]", "The language server's current diagnostics."),
+      m("selection", "Range | undefined", "The editor's selection."),
+      m("marked", "Range[]", "Ranges marked with `mark()`."),
+      m("linked", "Range[]", "Ranges linked to a hovered item."),
+      m("ready", "Promise<void>", "Settles when the model is made and its stored code loaded."),
+      m("language", "string", "As the attribute."),
+      m("base", "string", "As the `base` attribute."),
+      m("scope", "string", "As the `scope` attribute."),
+      m("chrome", "string", "As the `chrome` attribute."),
+      m("tabs", "string", "As the `tabs` attribute."),
+      m("toolbar", "string", "As the `toolbar` attribute."),
+      m("keymap", "string", "As the `keymap` attribute."),
+      m("start", "string", "As the `start` attribute."),
+      m("label", "string", "As the `label` attribute."),
+      m("disable", "string", "As the `disable` attribute."),
+      m("share", "string", "As the `share` attribute."),
+      m("precompute", "boolean", "As the `precompute` attribute."),
+      m("readOnly", "boolean", "As the `readonly` attribute."),
+      m("storageKey", "string", "As the `storage-key` attribute."),
+      m("runTimeout", "number", "As the `run-timeout` attribute."),
+    ],
+    methods: [
+      m(
+        "run",
+        "(output?: string | string[], options?: RunOptions) => Promise<RunInfo>",
+        "Runs, and resolves with the run's result.",
+      ),
+      m(
+        "act",
+        "(output: string, item: number, action: string) => Promise<void>",
+        "An item's action (a proof step, for example).",
+      ),
+      m("activate", "() => Promise<void>", "Starts the engine and the editor now."),
+      m("insertText", "(text: string) => Promise<void>", "Inserts at the cursor."),
+      m("hover", "(offset: number) => Promise<Hover | null>", "The language server's hover."),
+      m(
+        "inlayHints",
+        "(range?: Range) => Promise<InlayHint[]>",
+        "The language server's inlay hints.",
+      ),
+      m("reset", "() => Promise<void>", "Restores the original code."),
+      m(
+        "shareLink",
+        "() => Promise<string>",
+        "An address that pre-fills the playground with the code.",
+      ),
+      m("flush", "() => Promise<void>", "Writes the code to storage now."),
+      m("clearStored", "() => Promise<void>", "Forgets the stored code."),
+      m(
+        "openKey",
+        "(key: string) => Promise<void>",
+        "Switches to the code stored under another key.",
+      ),
+      m("packageExamples", "() => Promise<Example[]>", "The package's examples."),
+      m("mark", "(ranges: Range[]) => void", "Marks ranges of the code."),
+      m("link", "(ranges: Range[]) => void", "Links ranges as an item does."),
+      m(
+        "seed",
+        "(snapshot: RunSnapshot) => void",
+        "Shows an output from outside: one a build computed.",
+      ),
+      m("stop", "() => void", "Stops a run."),
+      m("cancel", "() => void", "Cancels pending work."),
+      m("applyChanges", "(changes: Change[]) => void", "Applies remote changes to the code."),
+      m("focus", "(options?: FocusOptions) => void", "Focuses the editor."),
+      m("output", "(id: string) => RunInfo", "An output's last result: idle until it ran."),
+      m("isLive", "(id: string) => boolean", "Whether the output follows the code."),
+      m(
+        "isStale",
+        "(id: string) => boolean",
+        "Whether the output shows an earlier version of the code.",
+      ),
+      m("tokens", "() => Token[]", "The grammar's tokens of the code."),
+      m("progressOf", "(id: string) => Progress", "An output's progress."),
+    ],
+    events: [
+      m("playground-change", "{ changes, code, by }", "The code changed; `by` is who changed it."),
+      m("playground-state", "PlaygroundState", "The engine, server or editor changed state."),
+      m("playground-items", "ItemsDetail", "An output's items changed."),
+      m("playground-diagnostics", "Diagnostic[]", "The diagnostics changed."),
+      m("playground-link", "{ ranges }", "Ranges were linked or unlinked."),
+    ],
+    states: [
+      m("loading", "", "The package is loading."),
+      m("failed", "", "The package or the engine failed."),
+      m("idle", "", "The package is loaded; the engine has not started."),
+      m("activating", "", "The engine is loading or starting."),
+      m("ready", "", "The engine is ready."),
+      m("restarting", "", "The engine is restarting."),
+      m("running", "", "A run is in progress."),
+      m("stale", "", "An output shows an earlier version of the code."),
+      m("server-starting", "", "The language server is starting."),
+      m("server-ready", "", "The language server is ready."),
+      m("fallback", "", "A fallback variant of the package runs."),
+      m("edited", "", "The code differs from the original."),
+    ],
+    commands: [
+      m("--run", "", "Runs."),
+      m("--activate", "", "Activates."),
+      m("--stop", "", "Stops."),
+      m("--reset", "", "Resets."),
+    ],
+  },
+  {
+    tag: "code-playground-output",
+    className: "CodePlaygroundOutput",
+    summary:
+      "Shows one output of a `code-playground`, anywhere on the page. It finds the playground by `for` (an id in the same tree) or by its `playground` property.",
+    attributes: [
+      m("for", "string", "The id of the `code-playground` to show."),
+      m("output", "string", "The output to show; the first by default."),
+      m("controls", "boolean", "A run button and the status."),
+      m("chrome", "string", "`full` or `none`."),
+    ],
+    properties: [
+      m("playground", "Playground | Element", "The model or its element."),
+      m("snapshot", "RunInfo", "What is shown."),
+      m("htmlFor", "string", "As `for`."),
+      m("output", "string", "As the attribute."),
+      m("controls", "boolean", "As the attribute."),
+      m("chrome", "string", "As the attribute."),
+    ],
+    methods: [],
+    events: [
+      m("playground-bind", "{ playground }", "It found, or lost, its model."),
+      m("playground-render", "{ width, height }", "Its content's size changed."),
+    ],
+    states: [
+      m("bound", "", "It has a model."),
+      m("stale", "", "It shows an earlier version of the code."),
+      m("seeded", "", "It shows a seeded output."),
+    ],
+    commands: [],
+  },
+  {
+    tag: "code-playground-items",
+    className: "CodePlaygroundItems",
+    summary:
+      "Draws output items: of a `code-playground` (by `for`), or the ones it is given in `items` or `snapshot`, with no model at all.",
+    attributes: [
+      m("for", "string", "The id of the `code-playground` to show."),
+      m("output", "string", "The output to show."),
+      m("chrome", "string", "`full` or `none`."),
+      m("readonly", "boolean", "Items offer no actions."),
+      m("language", "string", "The language whose renderers draw the items, with no playground."),
+      m("base", "string", "Where the packages are served from."),
+    ],
+    properties: [
+      m("playground", "Playground | Element", "The model or its element."),
+      m("snapshot", "RunInfo", "What to draw."),
+      m("items", "Item[]", "What to draw, as bare items."),
+      m("htmlFor", "string", "As `for`."),
+      m("output", "string", "As the attribute."),
+      m("chrome", "string", "As the attribute."),
+      m("readOnly", "boolean", "As the `readonly` attribute."),
+      m("language", "string", "As the attribute."),
+      m("base", "string", "As the attribute."),
+    ],
+    methods: [],
+    events: [
+      m("playground-bind", "{ playground }", "It found, or lost, its model."),
+      m("playground-render", "{ width, height }", "Its content's size changed."),
+    ],
+    states: [
+      m("empty", "", "There is nothing to draw."),
+      m("bound", "", "It has a model."),
+      m("live", "", "Its output follows the code."),
+      m("stale", "", "It shows an earlier version of the code."),
+    ],
+    commands: [],
+  },
+];
+
+/** The names `specs.ts` implements for a tag, by kind. */
+export function implemented(tag: string) {
+  const spec = [codePlayground, codePlaygroundOutput, codePlaygroundItems].find(
+    (s) => s.tag === tag,
+  );
+  if (!spec) throw new Error(`no element ${tag}`);
+  return {
+    attributes: [...spec.attributes],
+    properties: [
+      ...new Set([
+        ...spec.reflected.map((r) => r.name),
+        ...Object.keys(spec.early),
+        ...(spec.lazy ?? []),
+      ]),
+    ],
+    methods: [...spec.waits, ...spec.queued, ...Object.keys(spec.answers)],
+  };
+}
+
+/** The Custom Elements Manifest (schema 2.1.0). */
+export function manifest(): object {
+  return {
+    schemaVersion: "2.1.0",
+    readme: "",
+    modules: [
+      {
+        kind: "javascript-module",
+        path: "element/index.js",
+        declarations: API.map((e) => ({
+          kind: "class",
+          name: e.className,
+          description: e.summary,
+          customElement: true,
+          tagName: e.tag,
+          superclass: { name: "HTMLElement" },
+          attributes: e.attributes.map((a) => ({
+            name: a.name,
+            type: { text: a.type },
+            description: a.description,
+          })),
+          members: [
+            ...e.properties.map((p) => ({
+              kind: "field",
+              name: p.name,
+              type: { text: p.type },
+              description: p.description,
+            })),
+            ...e.methods.map((p) => ({
+              kind: "method",
+              name: p.name,
+              description: p.description,
+              return: { type: { text: p.type } },
+            })),
+          ],
+          events: e.events.map((v) => ({
+            name: v.name,
+            type: { text: v.type },
+            description: v.description,
+          })),
+          cssStates: e.states.map((s) => ({ name: s.name, description: s.description })),
+        })),
+        exports: [
+          ...API.map((e) => ({
+            kind: "js",
+            name: e.className,
+            declaration: { name: e.className, module: "element/index.js" },
+          })),
+          ...API.map((e) => ({
+            kind: "custom-element-definition",
+            name: e.tag,
+            declaration: { name: e.className, module: "element/index.js" },
+          })),
+        ],
+      },
+    ],
+  };
+}
+
+const table = (rows: Member[], head: [string, string]) =>
+  rows.length === 0
+    ? ""
+    : `| ${head[0]} | ${head[1]} |\n|---|---|\n${rows
+        .map(
+          (r) =>
+            `| \`${r.name}\`${r.type ? ` : \`${r.type.replaceAll("|", "\\|")}\`` : ""} | ${r.description} |`,
+        )
+        .join("\n")}\n`;
+
+/** `docs/elements.md`. */
+export function markdown(): string {
+  const parts = [
+    `# Elements
+
+The reference of the three custom elements, generated from \`packages/element/api.ts\` (do not
+edit it by hand: \`node packages/element/api.ts --write\`). \`playgrounds/element/define\` defines
+them under these names; \`playgrounds/element\` exports the classes alone. How to use them is in
+the README; the look is in [styling.md](styling.md). A member that is not listed here is not
+part of the API.
+
+Every element answers before its code has loaded: attributes and their properties work at once,
+\`queued\` methods (\`mark\`, \`seed\`, \`stop\`, …) run when the implementation arrives, and the
+others return a promise that waits for it.
+`,
+  ];
+  for (const e of API) {
+    parts.push(`\n## \`<${e.tag}>\`\n\n${e.summary}\n`);
+    const sections: [string, Member[], [string, string]][] = [
+      ["Attributes", e.attributes, ["Attribute", "Meaning"]],
+      ["Properties", e.properties, ["Property", "Meaning"]],
+      ["Methods", e.methods, ["Method", "Meaning"]],
+      ["Events", e.events, ["Event", "Meaning"]],
+      ["States (`:state()`)", e.states, ["State", "Meaning"]],
+      ["Commands (`commandfor`)", e.commands, ["Command", "Meaning"]],
+    ];
+    for (const [title, rows, head] of sections)
+      if (rows.length > 0) parts.push(`\n### ${title}\n\n${table(rows, head)}`);
+  }
+  return parts.join("");
+}
+
+if (import.meta.main) {
+  const { readFileSync, writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const root = join(import.meta.dirname, "..", "..");
+  const files: [string, string][] = [
+    ["docs/elements.md", markdown()],
+    ["packages/element/custom-elements.json", `${JSON.stringify(manifest(), null, 2)}\n`],
+  ];
+  for (const [file, text] of files) {
+    const path = join(root, file);
+    if (process.argv.includes("--write")) writeFileSync(path, text);
+    else if (readFileSync(path, "utf8") !== text) {
+      console.error(`${file} is not what api.ts generates: run it with --write`);
+      process.exitCode = 1;
+    }
+  }
+}

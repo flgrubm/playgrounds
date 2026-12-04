@@ -13,6 +13,7 @@
     "packages/solid",
     "packages/headers",
     "packages/worker",
+    "packages/testing",
     "packages/astro",
     "packages/serve",
     "packages/build/index.ts",
@@ -25,5 +26,5 @@
     "packages/conformance/node-worker.ts",
     "packages/frame/world.ts"
   ],
-  "exclude": ["**/*.test.ts", "packages/protocol/write-schemas.ts", "packages/protocol/fixtures.ts"]
+  "exclude": ["**/*.test.ts", "packages/protocol/write-schemas.ts", "packages/core/tokens-gen.ts", "packages/protocol/fixtures.ts"]
 }
