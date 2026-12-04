@@ -17,9 +17,10 @@ def results(machine, command, timeout=900):
 
 def nothing_left(label):
     """No process of a jail, no cgroup of one."""
-    server.fail("pgrep -x bwrap")
-    server.fail("pgrep -x syscall-probe")
-    server.fail("pgrep -f '[h]ostile.cjs'")
+    # A jail's last process may still be going down when the session's close arrives.
+    server.wait_until_succeeds("! pgrep -x bwrap")
+    server.wait_until_succeeds("! pgrep -x syscall-probe")
+    server.wait_until_succeeds("! pgrep -f '[h]ostile.cjs'")
     left = server.succeed(f"ls {UNIT_CGROUP}").split()
     assert not [name for name in left if name.startswith("jail-")], f"{label}: cgroups left: {left}"
 

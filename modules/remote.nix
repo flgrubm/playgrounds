@@ -52,6 +52,12 @@ in
     { config, pkgs, ... }:
     {
       packages = {
+        remote-world = pkgs.runCommand "playgrounds-remote-world" { } ''
+          cp -r ${worldSource} $out
+        '';
+      }
+      # The jail is Linux's: no seccomp or cgroups elsewhere.
+      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
         remote-seccomp =
           pkgs.runCommandCC "playgrounds-seccomp.bpf"
             {
@@ -62,10 +68,6 @@ in
               $CC -Wall -Werror -O2 ${../packages/remote/jail/seccomp-gen.c} -lseccomp -o gen
               ./gen $out
             '';
-
-        remote-world = pkgs.runCommand "playgrounds-remote-world" { } ''
-          cp -r ${worldSource} $out
-        '';
 
         remote =
           pkgs.runCommand "playgrounds-remote"

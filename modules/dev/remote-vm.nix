@@ -139,14 +139,14 @@
           (builtins.readFile (vm + "/test.py"));
     in
     {
-      checks.remote-vm = pkgs.testers.runNixOSTest {
-        name = "remote-vm";
-        # A builder without kvm refuses the check instead of skipping it.
-        requiredFeatures.kvm = true;
-        nodes = {
-          server =
-            { config, ... }:
-            {
+      # Linux only: the jail is, and a NixOS machine runs on its builder.
+      checks = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+        remote-vm = pkgs.testers.runNixOSTest {
+          name = "remote-vm";
+          # A builder without kvm refuses the check instead of skipping it.
+          requiredFeatures.kvm = true;
+          nodes = {
+            server = {
               imports = [
                 common
                 self.nixosModules.default
@@ -196,11 +196,12 @@
               };
             };
 
-          client = {
-            imports = [ common ];
+            client = {
+              imports = [ common ];
+            };
           };
+          testScript = script;
         };
-        testScript = script;
       };
     };
 }
