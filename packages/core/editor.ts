@@ -76,6 +76,7 @@ import { checkChanges, diffText, type TextChange } from "./changes.ts";
 import type { Highlighter, Token } from "./highlight.ts";
 import { ROLES } from "./highlight.ts";
 import { hintText, inlayHintsExtension, requestHints } from "./inlay-hints.ts";
+import { fallback } from "./tokens.ts";
 import { semanticTokensExtension } from "./semantic-tokens.ts";
 import { type Prefix, type PrefixLayout, prefixLayout } from "./prefix.ts";
 
@@ -307,38 +308,8 @@ export function textmate(highlighter: Highlighter, language: string): Extension 
   ];
 }
 
-/** The light defaults, for an editor outside a `.pg` (which sets `--pgd-*`). */
-const LIGHT: Record<string, string> = {
-  fg: "#1f2328",
-  bg: "#ffffff",
-  border: "#d0d7de",
-  font: "system-ui, sans-serif",
-  "code-bg": "#f6f8fa",
-  muted: "#6e7781",
-  accent: "#0969da",
-  error: "#cf222e",
-  warning: "#9a6700",
-  info: "#0969da",
-  "active-line": "rgba(127, 127, 127, 0.08)",
-  linked: "rgba(212, 167, 44, 0.35)",
-  marked: "rgba(9, 105, 218, 0.18)",
-  radius: "6px",
-  "font-mono": "ui-monospace, monospace",
-  "token-keyword": "#cf222e",
-  "token-string": "#0a3069",
-  "token-string-expression": "#0a3069",
-  "token-comment": "#6e7781",
-  "token-constant": "#0550ae",
-  "token-parameter": "#953800",
-  "token-function": "#8250df",
-  "token-punctuation": "inherit",
-  "token-link": "#0969da",
-  "token-inserted": "#116329",
-  "token-deleted": "#82071e",
-  "token-changed": "#953800",
-};
-/** A token: the site's `--pg-*`, else playground.css's default, else the light one. */
-const v = (name: string) => `var(--pg-${name}, var(--pgd-${name}, ${LIGHT[name] ?? "inherit"}))`;
+/** A token: the site's `--pg-*`, else playground.css's default, else the plain one (tokens.ts). */
+const v = fallback;
 
 /**
  * The editor's own styles, in the shadow root, on the page's design tokens.

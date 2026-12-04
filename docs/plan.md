@@ -3157,6 +3157,21 @@ left a choice. Sections are added as the layers land.
   queries (a model without an editor answers `null` to `hover()` and has no diagnostics). They
   are the seam S2 needs (D71); `Engine.#start` and `Launcher` are where they go.
 
+**Tokens** (layer 5).
+- `core/tokens.ts` is the one list of design tokens. `playground.css`'s defaults (between
+  markers), the editor's fallbacks and the table in `docs/styling.md` come from it
+  (`node packages/core/tokens.ts --write`; `tokens.test.ts` holds the files equal to it).
+- Colours are `light-dark()` and follow the element's `color-scheme`, which the page sets
+  (`light dark` follows the system; none is light). `[data-theme]` and the media-query blocks are
+  gone. A "plain light value, then `light-dark()`" fallback does not work for custom properties
+  (an unsupported value is not dropped), so the fallback is `light-dark()` alone.
+- Seven hues (`--pg-red` … `--pg-purple`) are the base of error, warning, ok, info, accent, the
+  keyword, constant, function, parameter, link, inserted, deleted, changed colours and ANSI 1–6;
+  setting a hue recolours them, setting a derived token only that one. Dark error is now the red
+  hue's, not a separate shade.
+- A `light-dark()` custom property stays unresolved, so drawn SVG items and renderer frames read
+  a colour through a probe's computed `color` (`tokenAt`, `core/svg.ts`).
+
 ### D70. The flake: a partition for the inputs, one engine vocabulary, sources without IFD (2026-12-04)
 The Nix half of the API overhaul (a project's lock, the engines' arguments, the vendoring
 of crates, the Haskell and Koka engines).

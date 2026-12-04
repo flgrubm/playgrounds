@@ -21,6 +21,7 @@ import {
   union,
   unknown,
 } from "../protocol/schema.ts";
+import { tokenAt } from "./svg.ts";
 
 const height = object(
   { type: literal("height"), value: number({ minimum: 0, maximum: 4000 }) },
@@ -59,13 +60,9 @@ export const TOKENS = [
 ] as const;
 
 export function tokensOf(element: Element): Record<string, string> {
-  const style = getComputedStyle(element);
   const out: Record<string, string> = {};
   for (const name of TOKENS) {
-    // The site's token, else playground.css's default (`--pgd-*`).
-    const value = (
-      style.getPropertyValue(name) || style.getPropertyValue(name.replace("--pg-", "--pgd-"))
-    ).trim();
+    const value = tokenAt(element, name.replace("--pg-", ""));
     if (value) out[name] = value.slice(0, 200);
   }
   return out;

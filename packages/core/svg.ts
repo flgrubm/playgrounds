@@ -36,13 +36,27 @@ export function themeSvg(
   return color ? themed.replace(/\bcurrentColor\b/gi, escapeValue(color)) : themed;
 }
 
-/** `themeSvg` with the values computed for `element`: `--pg-<name>`, else the default `--pgd-<name>`. */
-export function themeSvgFor(svg: string, element: Element): string {
+/**
+ * The value of design token `name` (without `--pg-`) at `element`: the page's
+ * `--pg-<name>`, else the default `--pgd-<name>`. A `light-dark()` default stays
+ * unresolved in a custom property, so a colour is read back through a probe's
+ * computed `color`.
+ */
+export function tokenAt(element: Element, name: string): string {
   const style = getComputedStyle(element);
-  return themeSvg(
-    svg,
-    (name) =>
-      style.getPropertyValue(`--pg-${name}`).trim() || style.getPropertyValue(`--pgd-${name}`),
-    style.color,
+  const raw = (
+    style.getPropertyValue(`--pg-${name}`).trim() || style.getPropertyValue(`--pgd-${name}`).trim()
   );
+  if (!raw.includes("light-dark(")) return raw;
+  const probe = element.ownerDocument.createElement("span");
+  probe.style.color = `var(--pg-${name}, var(--pgd-${name}))`;
+  element.append(probe);
+  const color = getComputedStyle(probe).color;
+  probe.remove();
+  return color || raw;
+}
+
+/** `themeSvg` with the values computed for `element`. */
+export function themeSvgFor(svg: string, element: Element): string {
+  return themeSvg(svg, (name) => tokenAt(element, name), getComputedStyle(element).color);
 }

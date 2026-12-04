@@ -156,7 +156,7 @@ test("an SVG item takes the page's colours, and follows a theme change", async (
     });
   // The light theme's foreground (#1f2328), not the SVG's fallback.
   await expect.poll(pixel).toBe("rgb(31, 35, 40)");
-  await el.evaluate((e) => e.setAttribute("data-theme", "dark"));
+  await el.evaluate((e) => e.style.colorScheme = "dark");
   // The dark theme's (#e6edf3).
   await expect.poll(pixel).toBe("rgb(230, 237, 243)");
 });
