@@ -1,20 +1,29 @@
 /// <reference types="vite/client" />
 /**
  * What the three element implementations share (docs/plan.md D69): the
- * constructed stylesheet, events on the host, `playground-render`, and states
+ * constructed stylesheets, events on the host, `playground-render`, and states
  * for CSS (`:state(name)`).
  */
+import { adoptStyles, sheetOf } from "../core/styles.ts";
 import css from "../solid/playground.css?raw";
 
-let sheet: CSSStyleSheet | undefined;
+/** What function needs, from `playground.css`: it stays when a page drops the default look. */
+const required = `:host { display: block; }\n:host([hidden]) { display: none; }\n${css.slice(
+  css.indexOf("/* required:begin */"),
+  css.indexOf("/* required:end */"),
+)}`;
 
-/** The stylesheet every shadow root adopts: no `<style>` element, so no page policy is involved. */
-export function stylesheet(): CSSStyleSheet {
-  if (!sheet) {
-    sheet = new CSSStyleSheet();
-    sheet.replaceSync(css);
-  }
-  return sheet;
+let sheets: { required: CSSStyleSheet; defaults: CSSStyleSheet } | undefined;
+
+/**
+ * Gives a shadow root its stylesheets (docs/plan.md D76): what function needs,
+ * the default look unless the host has `unstyled` or the page turned it off,
+ * and the sheets the page added. Constructed stylesheets: no `<style>` element,
+ * so no page policy is involved.
+ */
+export function adoptElementStyles(root: ShadowRoot, host: HTMLElement): void {
+  sheets ??= { required: sheetOf(required), defaults: sheetOf(css) };
+  adoptStyles(root, { ...sheets, unstyled: () => host.hasAttribute("unstyled") });
 }
 
 /** A bubbling, composed event on the host. */

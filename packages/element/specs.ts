@@ -30,6 +30,7 @@ export const codePlayground: ShellSpec = {
     "run-timeout",
     "precompute",
     "outputs",
+    "unstyled",
   ],
   reflected: [
     { name: "language", attribute: "language" },
@@ -47,6 +48,7 @@ export const codePlayground: ShellSpec = {
     { name: "storageKey", attribute: "storage-key" },
     { name: "runTimeout", attribute: "run-timeout" },
     { name: "precompute", attribute: "precompute", boolean: true },
+    { name: "unstyled", attribute: "unstyled", boolean: true },
   ],
   early: {
     code: codeOf,
@@ -93,12 +95,13 @@ export const codePlayground: ShellSpec = {
 
 export const codePlaygroundOutput: ShellSpec = {
   tag: "code-playground-output",
-  attributes: ["for", "output", "controls", "chrome"],
+  attributes: ["for", "output", "controls", "chrome", "unstyled"],
   reflected: [
     { name: "htmlFor", attribute: "for" },
     { name: "output", attribute: "output" },
     { name: "controls", attribute: "controls", boolean: true },
     { name: "chrome", attribute: "chrome" },
+    { name: "unstyled", attribute: "unstyled", boolean: true },
   ],
   early: {
     playground: none,
@@ -113,7 +116,7 @@ export const codePlaygroundOutput: ShellSpec = {
 
 export const codePlaygroundItems: ShellSpec = {
   tag: "code-playground-items",
-  attributes: ["for", "output", "chrome", "readonly", "language", "base"],
+  attributes: ["for", "output", "chrome", "readonly", "language", "base", "unstyled"],
   reflected: [
     { name: "htmlFor", attribute: "for" },
     { name: "output", attribute: "output" },
@@ -121,6 +124,7 @@ export const codePlaygroundItems: ShellSpec = {
     { name: "readOnly", attribute: "readonly", boolean: true },
     { name: "language", attribute: "language" },
     { name: "base", attribute: "base" },
+    { name: "unstyled", attribute: "unstyled", boolean: true },
   ],
   early: {
     playground: none,

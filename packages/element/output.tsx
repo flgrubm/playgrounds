@@ -5,12 +5,13 @@
  * that `for` names in the pane's own root. Loaded by the shell.
  */
 import { render } from "@solidjs/web";
+import { refreshStyles } from "../core/styles.ts";
 import type { Playground as Model } from "../core/playground.ts";
 import type { OutputSnapshot } from "../protocol/index.ts";
 import { trackPlayground } from "../solid/create-playground.ts";
 import { PlaygroundOutput } from "../solid/PlaygroundOutput.tsx";
 import { resolveTarget, watchModels } from "./bind.ts";
-import { fire, setStates, stylesheet, watchSize } from "./common.ts";
+import { adoptElementStyles, fire, setStates, watchSize } from "./common.ts";
 import { idleSnapshot } from "./early.ts";
 import type { Factory, Implementation } from "./shell.ts";
 
@@ -53,7 +54,7 @@ class OutputImpl implements Implementation {
     this.#bound = wanted;
     this.#boundOutput = output;
     const root = this.#host.shadowRoot ?? this.#host.attachShadow({ mode: "open" });
-    root.adoptedStyleSheets = [stylesheet()];
+    adoptElementStyles(root, this.#host);
     const mount = document.createElement("div");
     root.replaceChildren(mount);
     const chrome = this.#attr("chrome") === "none" ? "none" : "full";
@@ -61,7 +62,7 @@ class OutputImpl implements Implementation {
     this.#unmount = render(() => {
       const pg = trackPlayground(wanted);
       return (
-        <div class="pg pg-pane">
+        <div class="pg pg-pane" part="root">
           <PlaygroundOutput playground={pg} output={output} controls={controls} chrome={chrome} />
         </div>
       );
@@ -115,6 +116,10 @@ class OutputImpl implements Implementation {
   moved(): void {}
 
   attribute(name: string, value: string | null): void {
+    if (name === "unstyled") {
+      refreshStyles();
+      return;
+    }
     this.#attrs.set(name, value);
     if (this.#host.isConnected) this.#rebind();
   }

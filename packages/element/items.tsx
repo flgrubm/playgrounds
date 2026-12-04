@@ -7,11 +7,12 @@
 import { render } from "@solidjs/web";
 import { createSignal } from "solid-js";
 import type { Playground as Model } from "../core/playground.ts";
+import { refreshStyles } from "../core/styles.ts";
 import type { ItemsDetail, OutputSnapshot } from "../protocol/index.ts";
 import { trackPlayground } from "../solid/create-playground.ts";
 import { PlaygroundItems } from "../solid/PlaygroundItems.tsx";
 import { resolveTarget, watchModels } from "./bind.ts";
-import { fire, setStates, stylesheet, watchSize } from "./common.ts";
+import { adoptElementStyles, fire, setStates, watchSize } from "./common.ts";
 import type { Factory, Implementation } from "./shell.ts";
 
 type Shown = OutputSnapshot | ItemsDetail;
@@ -62,7 +63,7 @@ class ItemsImpl implements Implementation {
     this.#unmount?.();
     this.#stopSize?.();
     const root = this.#host.shadowRoot ?? this.#host.attachShadow({ mode: "open" });
-    root.adoptedStyleSheets = [stylesheet()];
+    adoptElementStyles(root, this.#host);
     const mount = document.createElement("div");
     root.replaceChildren(mount);
     const target = this.#bound;
@@ -125,7 +126,11 @@ class ItemsImpl implements Implementation {
 
   moved(): void {}
 
-  attribute(): void {
+  attribute(name: string): void {
+    if (name === "unstyled") {
+      refreshStyles();
+      return;
+    }
     this.#readProps();
     if (this.#host.isConnected) this.#rebind();
     this.#sync();

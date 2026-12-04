@@ -7,6 +7,7 @@
  *
  *   node packages/element/api.ts --write
  */
+import { ALL, plainOf } from "../core/tokens.ts";
 import { codePlayground, codePlaygroundItems, codePlaygroundOutput } from "./specs.ts";
 
 export interface Member {
@@ -26,6 +27,8 @@ export interface ElementApi {
   events: Member[];
   /** `:state()` names. */
   states: Member[];
+  /** `::part()` names (docs/plan.md D76). */
+  parts: Member[];
   /** Values of `commandfor` buttons' `command`. */
   commands: Member[];
 }
@@ -35,6 +38,24 @@ const m = (name: string, type: string, description: string): Member => ({
   type,
   description,
 });
+
+/** The parts every element's items have (docs/plan.md D76). */
+const itemParts = (): Member[] => [
+  m("item", "", "One item's container."),
+  m("item-text", "", "A plain text item."),
+  m("item-ansi", "", "Text with terminal colours."),
+  m("item-code", "", "A highlighted code item."),
+  m("item-tree", "", "A tree."),
+  m("item-table", "", "A table."),
+  m("item-diagnostics", "", "A list of diagnostics."),
+  m("item-verdicts", "", "A list of verdicts."),
+  m("item-graph", "", "A graph, drawn as SVG."),
+  m("item-svg", "", "An SVG image."),
+  m("item-custom", "", "An item the language's renderer draws."),
+  m("actions", "", "The row of an item's action buttons."),
+  m("action", "", "An item's action button."),
+  m("graph-save", "", "A graph's download button."),
+];
 
 export const API: ElementApi[] = [
   {
@@ -105,6 +126,11 @@ export const API: ElementApi[] = [
         "Outputs computed at build time are in a `<template data-outputs>`.",
       ),
       m("outputs", "string", "Deprecated: use `tabs`."),
+      m(
+        "unstyled",
+        "boolean",
+        "Leaves out the default look of this element and its editor; what function needs stays (docs/styling.md).",
+      ),
     ],
     properties: [
       m("code", "string", "The program."),
@@ -141,6 +167,7 @@ export const API: ElementApi[] = [
       m("readOnly", "boolean", "As the `readonly` attribute."),
       m("storageKey", "string", "As the `storage-key` attribute."),
       m("runTimeout", "number", "As the `run-timeout` attribute."),
+      m("unstyled", "boolean", "As the `unstyled` attribute."),
     ],
     methods: [
       m(
@@ -217,6 +244,39 @@ export const API: ElementApi[] = [
       m("fallback", "", "A fallback variant of the package runs."),
       m("edited", "", "The code differs from the original."),
     ],
+    parts: [
+      m(
+        "root",
+        "",
+        "The outer container: restyle or re-lay it out here (`display: grid` puts the editor and the output side by side).",
+      ),
+      m("toolbar", "", "The toolbar."),
+      m("language", "", "The language's name in the toolbar."),
+      m("run", "", "The Run button."),
+      m("stop", "", "The Stop button, while a run is in progress."),
+      m("reset", "", "The Reset button."),
+      m("examples", "", "The examples menu."),
+      m("keymap", "", "The Vim keys checkbox and its label."),
+      m("note", "", "A note in the toolbar (`JavaScript fallback`)."),
+      m("status", "", "A line of status: the engine's, a failure's, a run's progress."),
+      m("editor", "", "The box that holds the editor, or the static code before the editor loads."),
+      m(
+        "editor-view",
+        "",
+        "CodeMirror's own box, inside the editor: the editor's background and border.",
+      ),
+      m("editor-scroller", "", "The editor's scrolling area, gutters and lines."),
+      m("editor-content", "", "The editor's lines."),
+      m("editor-gutters", "", "The editor's gutters."),
+      m("editor-line-numbers", "", "The line numbers' column."),
+      m("editor-tooltip", "", "A tooltip: hover, diagnostics, completion."),
+      m("prelude-toggle", "", "The button that folds the prelude."),
+      m("tabs", "", "The row of tabs."),
+      m("tab", "", "One tab."),
+      m("output", "", "The selected output."),
+      m("placeholder", "", "The text in an output that has not run."),
+      ...itemParts(),
+    ],
     commands: [
       m("--run", "", "Runs."),
       m("--activate", "", "Activates."),
@@ -234,6 +294,7 @@ export const API: ElementApi[] = [
       m("output", "string", "The output to show; the first by default."),
       m("controls", "boolean", "A run button and the status."),
       m("chrome", "string", "`full` or `none`."),
+      m("unstyled", "boolean", "Leaves out the default look; what function needs stays."),
     ],
     properties: [
       m("playground", "Playground | Element", "The model or its element."),
@@ -242,6 +303,7 @@ export const API: ElementApi[] = [
       m("output", "string", "As the attribute."),
       m("controls", "boolean", "As the attribute."),
       m("chrome", "string", "As the attribute."),
+      m("unstyled", "boolean", "As the attribute."),
     ],
     methods: [],
     events: [
@@ -252,6 +314,18 @@ export const API: ElementApi[] = [
       m("bound", "", "It has a model."),
       m("stale", "", "It shows an earlier version of the code."),
       m("seeded", "", "It shows a seeded output."),
+    ],
+    parts: [
+      m("root", "", "The outer container."),
+      m("output", "", "The output."),
+      m("toolbar", "", "The toolbar, with `controls`."),
+      m("title", "", "The output's title in the toolbar."),
+      m("run", "", "The Run button."),
+      m("refresh", "", "The Refresh button of an output that runs on demand."),
+      m("stop", "", "The Stop button, while a run is in progress."),
+      m("status", "", "A line of status."),
+      m("placeholder", "", "The text in an output that has not run."),
+      ...itemParts(),
     ],
     commands: [],
   },
@@ -267,6 +341,7 @@ export const API: ElementApi[] = [
       m("readonly", "boolean", "Items offer no actions."),
       m("language", "string", "The language whose renderers draw the items, with no playground."),
       m("base", "string", "Where the packages are served from."),
+      m("unstyled", "boolean", "Leaves out the default look; what function needs stays."),
     ],
     properties: [
       m("playground", "Playground | Element", "The model or its element."),
@@ -278,6 +353,7 @@ export const API: ElementApi[] = [
       m("readOnly", "boolean", "As the `readonly` attribute."),
       m("language", "string", "As the attribute."),
       m("base", "string", "As the attribute."),
+      m("unstyled", "boolean", "As the attribute."),
     ],
     methods: [],
     events: [
@@ -289,6 +365,11 @@ export const API: ElementApi[] = [
       m("bound", "", "It has a model."),
       m("live", "", "Its output follows the code."),
       m("stale", "", "It shows an earlier version of the code."),
+    ],
+    parts: [
+      m("root", "", "The outer container."),
+      m("items", "", "The list of items."),
+      ...itemParts(),
     ],
     commands: [],
   },
@@ -354,6 +435,12 @@ export function manifest(): object {
             description: v.description,
           })),
           cssStates: e.states.map((s) => ({ name: s.name, description: s.description })),
+          cssParts: e.parts.map((p) => ({ name: p.name, description: p.description })),
+          cssProperties: ALL.map((t) => ({
+            name: `--pg-${t.name}`,
+            description: t.doc,
+            default: plainOf(t),
+          })),
         })),
         exports: [
           ...API.map((e) => ({
@@ -390,7 +477,8 @@ export function markdown(): string {
 The reference of the three custom elements, generated from \`packages/element/api.ts\` (do not
 edit it by hand: \`node packages/element/api.ts --write\`). \`code-playgrounds/element/define\` defines
 them under these names; \`code-playgrounds/element\` exports the classes alone. How to use them is in
-the README; the look is in [styling.md](styling.md). A member that is not listed here is not
+the README; the look, with every custom property and how to add a stylesheet, is in
+[styling.md](styling.md). A member that is not listed here is not
 part of the API.
 
 Every element answers before its code has loaded: attributes and their properties work at once,
@@ -406,6 +494,7 @@ others return a promise that waits for it.
       ["Methods", e.methods, ["Method", "Meaning"]],
       ["Events", e.events, ["Event", "Meaning"]],
       ["States (`:state()`)", e.states, ["State", "Meaning"]],
+      ["Parts (`::part()`)", e.parts, ["Part", "Is"]],
       ["Commands (`commandfor`)", e.commands, ["Command", "Meaning"]],
     ];
     for (const [title, rows, head] of sections)

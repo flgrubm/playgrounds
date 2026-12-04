@@ -15,9 +15,10 @@ import {
   type StorageOption,
 } from "../core/playground.ts";
 import type { Storage as PgStorage } from "../core/storage.ts";
+import { refreshStyles } from "../core/styles.ts";
 import { Playground, type ToolbarItem } from "../solid/Playground.tsx";
 import { announce } from "./bind.ts";
-import { fire, setStates, stylesheet, words } from "./common.ts";
+import { adoptElementStyles, fire, setStates, words } from "./common.ts";
 import { codeOf, exampleTemplates, idleSnapshot, initialState, templateText } from "./early.ts";
 import type { Factory, Implementation } from "./shell.ts";
 import { warnOnce } from "./shell.ts";
@@ -277,7 +278,7 @@ class CodePlaygroundImpl implements Implementation {
   #mount(): void {
     const model = this.#model as Model;
     const root = this.#host.shadowRoot ?? this.#host.attachShadow({ mode: "open" });
-    root.adoptedStyleSheets = [stylesheet()];
+    adoptElementStyles(root, this.#host);
     const mount = document.createElement("div");
     root.replaceChildren(mount);
     const [tabs] = this.#tabs;
@@ -339,6 +340,9 @@ class CodePlaygroundImpl implements Implementation {
   attribute(name: string, value: string | null): void {
     const model = this.#model;
     switch (name) {
+      case "unstyled":
+        refreshStyles();
+        return;
       case "chrome":
         this.#chrome[1](value === "none" ? "none" : "full");
         return;
