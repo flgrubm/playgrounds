@@ -3596,9 +3596,15 @@ whole repository).
 - **The input lock is the framework's own.** `nix/inputs/` keeps `nixpkgs`, `flake-parts`,
   `devshell`, `treefmt-nix`, `rust-overlay` and `crane` (the Rust template needs the last
   two); the languages' inputs moved at the same revisions.
-- **The logo generator lives here.** `docs/logo/make.py` writes the three logos
-  (`code-playgrounds.svg`, `playgroundkit.svg`, `languages.svg`) with JetBrains Mono from
-  nixpkgs, run as a flake app.
+- **The logo generator lives here.** `docs/logo/make.py` draws the three marks
+  (`code-playgrounds.svg`, `playgroundkit.svg`, `languages.svg`), their horizontal lockups
+  (`<name>-horizontal.svg`, and `-horizontal-dark.svg` for dark backgrounds) and the social
+  previews, with JetBrains Mono from nixpkgs, run as a flake app (`nix run .#logos`);
+  `checks.logos` fails when a committed file differs from what it draws.
+- **The mark is a brace riding a skateboard** (palette Navy lime: navy, lime, orange), the
+  author's choice of 2026-12-04. The org's mark reverses the colours; the languages' mark has
+  `{`, `(` and `[` riding one board. Why: reverse image searches found the earlier `{▶}`, and
+  most marks made of one glyph or letter, already in use; this one matched nothing close.
 
 **What couples the two.** The `languages` flake input `code-playgrounds` (its lock names a
 revision of this repository); the `file:.playgrounds` link, an `npm install` of this
