@@ -1,4 +1,65 @@
-# Migrating to the new elements
+# Migrating
+
+## The name Paidia (D104)
+
+The project, its packages, elements, command and Nix names are Paidia's now. Nothing keeps the
+old names working: change them all at once, then rebuild the built directory (its `index.json`
+changed too).
+
+| Before | Now |
+|---|---|
+| `github:playgroundkit/code-playgrounds`, `github.com/playgroundkit/…` | `github:paidia-dev/paidia`, `github.com/paidia-dev/…` |
+| `playgroundkit/languages`, `playgroundkit.github.io` | `paidia-dev/languages`, `paidia-dev.github.io` |
+| the Cachix cache `playgroundkit` | `paidia`, key `paidia.cachix.org-1:8nN9nLJeh2GZU7xmBZT16aSqcBaI2wGMNZHVew72TIM=` |
+| the npm package `code-playgrounds`, imports `code-playgrounds/…` | `paidia`, `paidia/…` |
+| `@code-playgrounds/protocol`, `/worker`, `/remote` | `@paidia/protocol`, `/worker`, `/remote` |
+| `lib.mkLanguageNpm`'s default name `@playgroundkit/<id>` | `@paidia/lang-<id>` |
+| `<code-playground>`, `<code-playground-output>`, `<code-playground-items>` (and in CSS selectors) | `<paidia-playground>`, `<paidia-output>`, `<paidia-items>` |
+| `CodePlayground`, `CodePlaygroundOutput`, `CodePlaygroundItems`, `CodePlaygroundElement`, … | `PaidiaPlayground`, `PaidiaOutput`, `PaidiaItems`, `PaidiaPlaygroundElement`, … |
+| the command `playgrounds` (`playgrounds check`, `site`, `serve`, …) | `paidia` (`paidia check`, …) |
+| the cascade layer `code-playgrounds` (`.static`, `.themes`) | `paidia` (`paidia.static`, `paidia.themes`) |
+| `virtual:code-playgrounds` (Astro) | `virtual:paidia` |
+| the default base `/playgrounds/` | `/paidia/` |
+| the link directory `.playgrounds` (`file:.playgrounds`, `.playgrounds-protocol`, `.playgrounds-worker`) | `.paidia` (`file:.paidia`, …) |
+| the flake input `playgrounds` in the docs, `inputs.playgrounds` | `paidia`, `inputs.paidia` |
+| `perSystem.playgrounds.languages`, `.engines`, `.base`, `.site`, … | `perSystem.paidia.…` |
+| `services.playgrounds-remote`, the unit `playgrounds-remote.service`, `bin/playgrounds-remote` | `services.paidia-remote`, `paidia-remote.service`, `bin/paidia-remote` |
+| `PLAYGROUNDS_SECCOMP`, `PLAYGROUNDS_BWRAP` | `PAIDIA_SECCOMP`, `PAIDIA_BWRAP` |
+| `index.json`'s `"playgrounds": 2`; the wire's `playgrounds: 1`, `playgrounds-remote.1`, `"playgrounds-remote"` | `"paidia": 2`; `paidia: 1`, `paidia-remote.1`, `"paidia-remote"` (rebuild; a remote and its pages move together) |
+| the store's database `playgrounds` and key prefix `playgrounds:` | `paidia`, `paidia:`; edits saved under the old names are not read |
+| the root `package.json`'s `playgrounds.version` | `paidia.version` |
+
+The rewrite, in a project's root (GNU sed; review the diff):
+
+```sh
+sed -i -E \
+  -e 's#github(:|\.com/)playgroundkit/code-playgrounds#github\1paidia-dev/paidia#g' \
+  -e 's#playgroundkit/languages#paidia-dev/languages#g' \
+  -e 's#playgroundkit\.github\.io#paidia-dev.github.io#g' \
+  -e 's#playgroundkit\.cachix\.org-1:[A-Za-z0-9+/=]+#paidia.cachix.org-1:8nN9nLJeh2GZU7xmBZT16aSqcBaI2wGMNZHVew72TIM=#g' \
+  -e 's#playgroundkit\.cachix\.org#paidia.cachix.org#g' \
+  -e 's#@playgroundkit/#@paidia/lang-#g' \
+  -e 's#@code-playgrounds/#@paidia/#g' \
+  -e 's#code-playgrounds([/@"]|\.(static|themes))#paidia\1#g' \
+  -e 's#(virtual:|@layer )code-playgrounds#\1paidia#g' \
+  -e 's#code-playground-output#paidia-output#g; s#code-playground-items#paidia-items#g' \
+  -e 's#code-playground([^-s.]|$)#paidia-playground\1#g' \
+  -e 's#CodePlaygroundOutput#PaidiaOutput#g; s#CodePlaygroundItems#PaidiaItems#g' \
+  -e 's#CodePlayground#PaidiaPlayground#g' \
+  -e 's#(file:|/)\.playgrounds#\1.paidia#g' \
+  -e 's#(inputs\.|perSystem\.)playgrounds\b#\1paidia#g' \
+  -e 's#\bplaygrounds\.(languages|engines|base|precompress|site|host|custom|languagePackages)#paidia.\1#g' \
+  -e 's#playgrounds-remote#paidia-remote#g; s#PLAYGROUNDS_(SECCOMP|BWRAP)#PAIDIA_\1#g' \
+  -e 's#\bplaygrounds (check|exercises|precompute|compose|engines|worker|headers|verify|serve|theme|frames|site)\b#paidia \1#g' \
+  -e 's#/playgrounds/#/paidia/#g' \
+  $(rg -l -i 'playgroundkit|code-playground|playgrounds')
+```
+
+By hand: the flake's `outputs = { playgrounds, … }` argument and a link directory named in
+ignore lists (`.playgrounds` in `.gitignore`, Biome, treefmt, `tsconfig.json`); re-link
+`nix build .#npm` to `.paidia` and run `npm install` (the lock only).
+
+## The new elements
 
 The old names below still work for one release. Each warns once in the console; remove it
 before the next release.
