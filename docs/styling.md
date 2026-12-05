@@ -387,6 +387,7 @@ Solid, `lang` is a prop of the components.
 import { registerLocale } from "code-playgrounds/i18n";
 import de from "code-playgrounds/locales/de"; // a catalogue: { $lang: "de", run: "Ausführen", … }
 registerLocale(de); // the whole page, shared by copies of the library
+configure({ messages: { pt: { run: "Executar" } } }); // the same, from a bare object by tag
 document.querySelector("code-playground").messages = { run: "Los" }; // one element, partial
 ```
 

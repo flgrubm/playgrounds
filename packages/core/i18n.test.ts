@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { checkCatalogue, english, messageKeys } from "../protocol/messages.ts";
+import { configure } from "./config.ts";
 import {
   clearLocales,
   createTranslator,
@@ -251,6 +252,12 @@ describe("registering", () => {
     registerLocale({ $lang: "fr" });
     expect(heard).toHaveBeenCalledTimes(1);
     expect(() => registerLocale({} as never)).toThrow(/\$lang/);
+  });
+
+  test("configure({ messages }) registers catalogues by tag", () => {
+    configure({ messages: { de: { run: "Los" }, "pt-BR": { run: "Executar" } } });
+    expect(registeredLocales().sort()).toEqual(["de", "pt-BR"]);
+    expect(createTranslator("de")("run")).toBe("Los");
   });
 
   test("is shared by copies of the library (a symbol on globalThis)", () => {

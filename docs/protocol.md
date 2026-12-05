@@ -32,6 +32,14 @@ is `blobs/<sha256>.<ext>` beside `index.json`, named by the hash of the stored b
 its own), and the host fetches it from there. `index.json` lists the packages, `frames` and
 `blobs`; a package's path holds the manifest, grammar and examples.
 
+`index.json` may also list `messages`, the catalogues of the host's own words (docs/plan.md D81;
+not part of a package): an object from a language tag (`de`, `pt-BR`) to `{ path, hash }`, where
+`path` is relative to `index.json` (`messages/de.js`) and `hash` the sha256 of that file. The
+file is `export default` followed by one JSON object and `;`: a flat record from a key to a
+text, with `$lang` its language (`Messages` in `packages/protocol/messages.ts`; a key it lacks is
+English). The host reads the file as text, checks the hash, parses the JSON and never runs it.
+A package is not involved: the host's words are the site's, a package's titles its manifest's.
+
 **No file in the built package is larger than 25 MiB** (26 214 400 bytes). Why: Cloudflare
 Workers static assets refuse a larger file, so a site that serves the package from there could
 not deploy it. `mkLanguage` (`assemble`) stores a larger file as parts: `<path>.part0`,

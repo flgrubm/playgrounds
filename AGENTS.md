@@ -121,10 +121,10 @@ depends on (D72 lists it) needs that repository's lock moved.
 |---|---|
 | `flake.nix`, `modules/` | the Nix flake, one concern per module (dendritic). The files directly in `modules/` need only nixpkgs and flake-parts (`lib`, `flakeModules.default`, the frame, the element, the npm package, the test harness); `modules/templates/` (the templates' packages) and `modules/dev/` (dev shell, formatter, checks) are the partition `full` |
 | `nix/inputs/` | the partition's inputs (`flake.nix`) and their lock; everything but nixpkgs and flake-parts: the formatter, the dev shell, the Rust toolchain (D70) |
-| `packages/protocol/` | the manifest, JSON-RPC and `playground/*`: types and validators; the pure-data layer (items, snapshots, Markdown, ANSI, `composeDocument`). MIT OR Apache-2.0 (D73) |
-| `packages/core/` | the framework-free host: engine, frame host, client, router, editor, highlighting, registry, the model's snapshot store (`store.ts`, D79) |
+| `packages/protocol/` | the manifest, JSON-RPC and `playground/*`: types and validators; the pure-data layer (items, snapshots, Markdown, ANSI, `composeDocument`); `messages.ts`, the message catalogue type and English. MIT OR Apache-2.0 (D73) |
+| `packages/core/` | the framework-free host: engine, frame host, client, router, editor, highlighting, registry, the model's snapshot store (`store.ts`, D79), `i18n.ts` (language, catalogues, translator) |
 | `packages/frame/` | the sandbox frame and the worker's world |
-| `packages/solid/` | the Solid front end: `createPlayground()`, `<Playground>`, item components, `playground.css` |
+| `packages/solid/` | the Solid front end: `createPlayground()`, `<Playground>` (its toolbar items one file each in `toolbar/`), item components, `messages.ts` (the translator), `playground.css` |
 | `packages/element/` | the three custom elements as shells (`specs.ts`, `shell.ts`) and their implementations, `api.ts` (the documented API: `docs/elements.md`, `custom-elements.json`), `upgrade.ts` and `static.css` (the static view, D80), the entries and their size budget |
 | `packages/testing/` | `code-playgrounds/testing`: a test server for a built directory and a handle on a playground, for browser tests from any project |
 | `packages/worker/` | `serve()` and `stdioEndpoint()`, for workers written in TypeScript. MIT OR Apache-2.0 (D73) |
@@ -137,6 +137,7 @@ depends on (D72 lists it) needs that repository's lock moved.
 | `tests/` | the Playwright specs on the echo fixture and test packages, their harness page (`pages/`, built as `packages.test-harness`), and `consumer/` (an Astro site that installs the npm package) |
 | `schemas/` | JSON Schemas generated from `packages/protocol`. MIT OR Apache-2.0 (D73) |
 | `changes/`, `.github/workflows/release.yml` | change fragments for the release notes; the release workflow (written, never run, D82) |
+| `biome-plugins/` | Biome GritQL rules: no literal text in the view (D81) |
 | `docs/` | `plan.md`, `protocol.md`, `guide.md` (adding a language), `elements.md` and `styling.md` (generated), `migrating.md`, `hosts.md` (serving a built directory), `remote.md` (engines on a server), `logo/` (the marks, and `make.py`, which writes them) |
 | `templates/typescript/`, `templates/rust/` | the λ-calculus: complete packages (`lambda-template`, `lambda-template-rust`), the templates for new languages. 0BSD (D73) |
 | `changes/` | one fragment per visible change, `changes/<slug>.md` (`changes/README.md`); the release folds them into the notes |

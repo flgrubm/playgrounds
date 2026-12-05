@@ -27,6 +27,7 @@ import { join } from "node:path";
 import { assemble, type ManifestSource } from "../packages/build/assemble.ts";
 import { precomputeSite } from "../packages/build/precompute.ts";
 import { assembleSite } from "../packages/build/site.ts";
+import { german, pseudoRtl } from "../packages/core/testing-locales.ts";
 import { buildElement } from "../packages/element/build.ts";
 import { buildFrames } from "../packages/frame/build.ts";
 import { buildThemeBuilder } from "../packages/themes/builder/build.ts";
@@ -71,7 +72,13 @@ if (built) {
   }
 }
 // The directory at the root, as `lib.mkPlaygrounds pkgs { packages; }` builds it: no base.
-await assembleSite({ out, frames, element, packages: dirs });
+// Message catalogues for the translation tests (D81): a few German texts, and a pseudo
+// right-to-left language. Tests only; no catalogue is published.
+const catalogues = join(parts, "messages");
+await mkdir(catalogues, { recursive: true });
+for (const catalogue of [german, pseudoRtl()])
+  await writeFile(join(catalogues, `${catalogue.$lang}.json`), JSON.stringify(catalogue));
+await assembleSite({ out, frames, element, packages: dirs, messages: catalogues });
 await writeFile(
   join(out, "element.html"),
   [
@@ -111,6 +118,34 @@ await writeFile(
     '  echo "keys"',
     "</code-playground>",
     '<button id="after" type="button">After</button>',
+    "</main></body>",
+    "</html>",
+    "",
+  ].join("\n"),
+);
+
+// Languages: the page's `lang`, an ancestor's, a catalogue from the built directory, and
+// right to left (D81).
+await writeFile(
+  join(out, "i18n.html"),
+  [
+    "<!doctype html>",
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><title>Playgrounds language test</title>',
+    '<script type="module" src="/element/code-playground.js"></script></head>',
+    "<body><main>",
+    '<code-playground id="page" language="echo" base="/">',
+    '  echo "page"',
+    "</code-playground>",
+    '<div lang="de"><code-playground id="de" language="echo" base="/">',
+    '  echo "de"',
+    "</code-playground></div>",
+    '<div lang="ar-XB" dir="rtl"><code-playground id="ar" language="echo" base="/">',
+    '  echo "ar"',
+    "</code-playground></div>",
+    '<code-playground id="own" lang="fr" language="echo" base="/">',
+    '  echo "own"',
+    "</code-playground>",
     "</main></body>",
     "</html>",
     "",

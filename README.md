@@ -149,6 +149,13 @@ stable function; the listener gets no argument and runs at most once per microta
 `static`, `mounted`, `active`, `running` or `ended`. `createPlayground({ load })` says when
 `attach()` makes the editor: `eager` (default), `visible`, `idle` or `click`.
 
+**Other languages.** Every word of the controls and messages is a key of a catalogue; English
+is built in. A playground speaks its own `lang`, else an ancestor's, else `<html lang>` (watched;
+never the browser's language). `registerLocale(catalogue)` from `code-playgrounds/i18n` adds a
+language for the page, `el.messages = { run: "Go" }` overrides texts for one element, and
+`playgrounds site --messages <dir>` puts catalogues in the built directory for the elements to
+fetch. The format, the keys and right-to-left are in [docs/styling.md](docs/styling.md#strings-and-languages).
+
 A page that draws its own controls and outputs (a chat, say) uses `chrome="none"`, the editor
 alone, with `run()`, `stop()` and the events; `<code-playground-items for="p1" output="run">`
 draws the items it keeps, buttons included; `itemsToMarkdown(items)` gives a readable copy.
@@ -228,7 +235,8 @@ Its exports: `code-playgrounds` (the framework-free model, an alias of `/core`);
 (`<Playground>`, a headless `createPlayground()`) and `/solid/playground.css`; `code-playgrounds/themes/<name>.css` (theme presets);
 `code-playgrounds/astro` (the integration); `code-playgrounds/element` and `/element/define`;
 `code-playgrounds/highlight`; `code-playgrounds/items`; `code-playgrounds/core` and
-`/protocol`; `code-playgrounds/headers`; `code-playgrounds/serve` (`serveDirectory`, a built
+`/protocol`; `code-playgrounds/i18n` (`registerLocale`, `createTranslator`) and
+`code-playgrounds/locales/<language>` (a message catalogue to register); `code-playgrounds/headers`; `code-playgrounds/serve` (`serveDirectory`, a built
 directory with its headers); `code-playgrounds/build` (`assembleSite`, `verifySite`),
 `/precompute` and `/exercises`; `code-playgrounds/worker` (`serve()`, for a language's worker);
 `code-playgrounds/testing` (a server and a handle for browser tests, docs/guide.md);

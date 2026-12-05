@@ -2,6 +2,9 @@
  * What a page sets once (docs/plan.md D69): where its playgrounds are served.
  * A module of its own, so that setting it loads nothing else.
  */
+import type { Catalogue } from "../protocol/messages.ts";
+import { registerLocale } from "./i18n.ts";
+
 /**
  * Where playgrounds are served when nothing says (D69): beside the element's
  * module in a built directory (the build defines `__PLAYGROUNDS_BUILT__`), else
@@ -10,9 +13,17 @@
 declare const __PLAYGROUNDS_BUILT__: boolean | undefined;
 let configured: string | undefined;
 
-/** Sets what a page needs once: the default base of its playgrounds. */
-export function configure(options: { base?: string | URL }): void {
+/**
+ * Sets what a page needs once: the default base of its playgrounds, and message
+ * catalogues by language tag (`{ de: { run: "Ausführen" } }`, D81).
+ */
+export function configure(options: {
+  base?: string | URL;
+  messages?: Record<string, Omit<Catalogue, "$lang">>;
+}): void {
   if (options.base !== undefined) configured = String(options.base);
+  for (const [$lang, texts] of Object.entries(options.messages ?? {}))
+    registerLocale({ ...texts, $lang });
 }
 
 /** The default base: configured, else beside the built element, else `/playgrounds/`. */

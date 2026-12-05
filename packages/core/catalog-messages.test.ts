@@ -1,0 +1,78 @@
+import { createHash } from "node:crypto";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { Catalog } from "./catalog.ts";
+
+const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+
+/** A fetch that serves an index and the files given. */
+function serve(files: Record<string, string>, index: unknown) {
+  const fetched: string[] = [];
+  vi.stubGlobal("fetch", async (url: URL | string) => {
+    const path = new URL(String(url)).pathname;
+    fetched.push(path);
+    const body = path.endsWith("/index.json") ? JSON.stringify(index) : files[path];
+    return body === undefined
+      ? new Response("no", { status: 404 })
+      : new Response(body, { status: 200 });
+  });
+  return fetched;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+const text = 'export default {"$lang":"de","run":"Ausführen"};\n';
+
+describe("Catalog.messages", () => {
+  test("reads a listed catalogue as data, once, matching the tag in any case", async () => {
+    const fetched = serve(
+      { "/pg/messages/de.js": text },
+      { messages: { de: { path: "messages/de.js", hash: sha(text) } } },
+    );
+    const catalog = new Catalog("http://x.test/pg/");
+    expect(await catalog.messages("DE")).toEqual({ $lang: "de", run: "Ausführen" });
+    await catalog.messages("de");
+    expect(fetched.filter((p) => p.endsWith("de.js"))).toHaveLength(1);
+  });
+
+  test("is undefined for a language the index does not list", async () => {
+    serve({}, { messages: { de: { path: "messages/de.js", hash: sha(text) } } });
+    expect(await new Catalog("http://x.test/pg/").messages("fr")).toBeUndefined();
+    serve({}, {});
+    expect(await new Catalog("http://x.test/pg/").messages("de")).toBeUndefined();
+  });
+
+  test("refuses a file whose hash is not the listed one, and never runs it", async () => {
+    const tampered = 'export default {"$lang":"de"};globalThis.__ran = true;\n';
+    serve(
+      { "/pg/messages/de.js": tampered },
+      { messages: { de: { path: "messages/de.js", hash: sha(text) } } },
+    );
+    await expect(new Catalog("http://x.test/pg/").messages("de")).rejects.toThrow(/sha256/);
+    expect((globalThis as { __ran?: boolean }).__ran).toBeUndefined();
+  });
+
+  test("refuses a catalogue that is not sound, and a file that is not found", async () => {
+    const bad = 'export default {"$lang":"de","nope":"x"};\n';
+    serve(
+      { "/pg/messages/de.js": bad },
+      {
+        messages: {
+          de: { path: "messages/de.js", hash: sha(bad) },
+          fr: { path: "messages/fr.js", hash: "00" },
+        },
+      },
+    );
+    const catalog = new Catalog("http://x.test/pg/");
+    await expect(catalog.messages("de")).rejects.toThrow(/nope: no such key/);
+    await expect(catalog.messages("fr")).rejects.toThrow(/HTTP 404/);
+  });
+
+  test("refuses text that is not an export of JSON", async () => {
+    const code = "export default (() => ({ $lang: 'de' }))();\n";
+    serve(
+      { "/pg/messages/de.js": code },
+      { messages: { de: { path: "messages/de.js", hash: sha(code) } } },
+    );
+    await expect(new Catalog("http://x.test/pg/").messages("de")).rejects.toThrow();
+  });
+});
