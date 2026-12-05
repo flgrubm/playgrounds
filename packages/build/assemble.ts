@@ -160,6 +160,29 @@ export async function assemble(dir: string, source: ManifestSource): Promise<Man
           ),
         }
       : {}),
+    // Translation files and the project's sources are fetched by the page too (D84).
+    ...(source.l10n
+      ? {
+          l10n: Object.fromEntries(
+            await Promise.all(
+              Object.entries(source.l10n).map(async ([tag, l]) => [
+                tag,
+                { ...l, hash: await hashOf(l.path) },
+              ]),
+            ),
+          ),
+        }
+      : {}),
+    ...(source.project?.files
+      ? {
+          project: {
+            ...source.project,
+            files: await Promise.all(
+              source.project.files.map(async (f) => ({ ...f, hash: await hashOf(f.source) })),
+            ),
+          },
+        }
+      : {}),
     workers: await Promise.all(
       source.workers.map(async (w) => ({
         ...w,

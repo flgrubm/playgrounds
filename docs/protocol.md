@@ -92,6 +92,8 @@ added without a new version.
 | `retired?` | ids of outputs that are gone: a host that holds stored snapshots drops those of these outputs (§5.1, `replaces`) |
 | `examples` | `{ name, path, expected?, expectedOutputs?, status?, setup?, prelude?, tests? }`. The conformance kit runs each and compares the text (text, ANSI and code items) of every output that runs on Run, in order, with `expected`; each output's printed text (`itemsToText`, §5.3), whatever its triggers, with its file in `expectedOutputs` (`{ <output id>: path }`); and each Run output's status with `status` (default `ok`; `error` for an example that shows an error). `setup`, `prelude` and `tests` are the example's hidden parts, as a page gives its own: the kit composes the document as a host does (§4.2) and sends `firstLine` and the tests. |
 | `renderers?` | `{ kind, module, hash? }` for each kind of your own (§5.4); `hash` as for the grammar |
+| `project?` | `{ main?, files? }`: what a reader downloads as the project. `main` names the file the reader's code is saved as (default: `main` and the first extension). Each of `files` is `{ path, source, hash? }`: a file of the package, saved under `path` (a `Cargo.toml` beside the code). At most 256, no path twice, none equal to `main`. `assemble` writes each `hash` (sha256, hex). Never `setup` or `tests`: the page's author hid them. |
+| `l10n?` | `{ <language tag>: { path, hash? } }`: translated strings, one JSON file of the package for each language (at most 64). The file is `{ name?, description?, outputs?: { <output id>: { title?, options?: { <option id>: { title?, values?: { <value id>: string } } } } }, examples?: { <example name>: string } }`, schema `schemas/l10n.v1.json`. A host reads the file for its page's language when it shows the package; a missing string stays English. What a program or compiler prints is never translated. |
 
 ## 3. Workers
 
@@ -121,6 +123,10 @@ added without a new version.
   - `module?`: a module worker, instead of classic. Chromium does not start a module
     worker from the frame's `blob:` URL (Firefox and WebKit do), so prefer a classic script:
     bundle to one file and load asynchronously; the world queues early messages.
+  - `features?`: the host features this variant uses, by the names of §4.1 (`input`: it asks
+    the reader for a line while it runs, which a fallback variant without it does not). The
+    host still chooses by `probes`; the list says what the variant does with the features the
+    host names, and a host that does not know it ignores it.
   - `policy`:
     - `wasm` if it compiles WebAssembly;
     - `eval` if it also evaluates JavaScript at run time (a js_of_ocaml toplevel, a compiler
@@ -217,6 +223,31 @@ plus, from the worker that serves `outputs`:
 
 The conformance kit checks that these equal the manifest's.
 
+**Features.** Each side may add a list of the optional additions it understands (§7.1):
+
+```json
+// the host, in the params
+"experimental": { "playground": { "version": 1, "kinds": [ … ], "features": ["input"] } }
+// the worker, in the result
+"experimental": { "playground": { "version": 1, "outputs": [ … ], "features": ["steps"] } }
+```
+
+A name is letters and digits (`fileProgress`), a list holds each name once and at most 64. A
+side sends nothing whose feature the other did not name: an old host names none and gets
+version 1 as it was, and an old worker names none and is asked nothing new. A name a side
+does not know is ignored, and a list that is not valid counts as none. The host names `input`
+and `fileProgress`; the worker `steps`, `viewRange`, `inspect`, `files` and `snapshots`. A
+feature is named only once the side implements it. The additions of §7.1 that a package or an
+output declares (`takes`, `options`, `follow`, `project`, `l10n`) need no feature: the
+declaration is the offer.
+
+**The page's language.** The params also carry LSP's own `locale` (an IETF tag such as `de`
+or `pt-BR`): the language the page shows its interface in, as its element resolves it (the
+element's `lang`, else an ancestor's, else `<html lang>`, else `en`). A worker that has
+messages in several languages may answer in it, and may ignore it; a tag that is not a
+language tag is not sent. One connection serves every playground of the language on the page,
+so the playground that starts it decides. What a program prints is not translated.
+
 ### 4.2 Documents
 
 Each playground on a page is one document: `playground:///<id>/<name><extension>`. The
@@ -292,6 +323,9 @@ restores.
 | `timeoutMs?` | the host's limit (§4.4) |
 | `kinds` | the item kinds it may produce |
 | `replaces?` | ids this output had before. A host that holds snapshots stored under one of them maps them to this output; ids the manifest lists as `retired` are dropped. Neither may be a declared id. |
+| `takes?` | `["stdin"]`, `["argv"]` or both: the output reads the reader's input text, and the program's arguments. The host sends `produce.stdin` and `produce.argv` only to an output that lists them (§5.2). |
+| `options?` | the reader's choices for this output, at most 8: `{ id, title, values: { id, title }[], default? }`. `values` has two to sixteen entries, ids `[a-z][a-z0-9-]*` (at most 32 characters), none twice; `default` is one of them (default: the first). The host shows each as a choice and sends the chosen value as `produce.options[id]` (§5.2); the worker gets the default when the host sends none. |
+| `follow?` | `"cursor"`, for an output with `needs`: while it is live, the host produces it again when the cursor rests, as for a demand output that moves. A host that does not know it produces on demand, as before. An output with `follow` and no `needs` is refused. |
 
 **What runs when.** An output is *live* when a tab shows it, a pane or a bound items element
 shows it, or the page's `live` setting names it (`all`: every `change` and `demand` output;
@@ -324,9 +358,19 @@ params: {
   context?: { name: string; text: string; role: "prelude" | "setup" | "tests" }[];
   args?: unknown;                       // the page's parameters for this run (a seed, a count)
   firstLine?: number;                   // the line (from 0) where the reader's code starts
+  stdin?: string;                       // the reader's input text, at most 1 MiB; output `takes` it
+  argv?: string[];                      // the program's arguments, at most 64 of 4 KiB each; output `takes` it
+  options?: { [option: string]: string }; // option id → value id; the output declares them
 }
 result: { status: "ok" | "error"; items?: Item[] }
 ```
+
+- **`stdin`, `argv` and `options`** carry what the output declared (`takes`, `options`, §5.1).
+  The host sends `stdin` only to an output that takes `stdin`, `argv` only to one that takes
+  `argv` (already split into arguments: the worker never parses a shell line), and in `options`
+  only the declared ids with declared values. Sizes are in UTF-8 bytes. A worker answers
+  anything else with `InvalidParams` (-32602). `stdin` is data: the program reads it as its
+  standard input, and it is never a command. An absent option means its default.
 
 - **`args`**, when present, are the page's parameters for this run, passed through as the page
   gave them (`el.run(output, { args })`): read what your outputs understand, ignore the rest.
@@ -541,6 +585,23 @@ colours, if your server offers them.
   this change cannot run a package built after it. The schema accepts `encoding: "gzip"` only.
   A second encoding is a new value of the same field and needs the host to know it first; a
   change to what the existing fields mean is version 2.
+
+### 7.1 Additions to version 1
+
+Every addition is optional and stays inside version 1 (`manifest` is still `1`). One that
+needs the other side's help is named in a `features` list (§4.1); one a package declares needs
+none. Each later addition adds its row.
+
+| Addition | Shape | Negotiated by | An old host | An old package |
+|---|---|---|---|---|
+| features lists | `features?: string[]` in `experimental.playground`, both sides (§4.1) | itself | names none, gets version 1 | names none, is asked nothing new |
+| page language | LSP's `initialize.locale` | standard | does not send it | ignores it |
+| input up front | `outputs[].takes?: ("stdin" \| "argv")[]`; `produce.stdin`, `produce.argv` (§5.1, §5.2) | declared | sends none | ignores them |
+| output options | `outputs[].options?`; `produce.options` (§5.1, §5.2) | declared | shows none, sends none: the worker uses the defaults | ignores `options` |
+| follow the cursor | `outputs[].follow?: "cursor"` (§5.1) | declared | produces on demand, as before | ignores it |
+| project | manifest `project?` (§2) | declared | offers no project files | ignores it |
+| translations | manifest `l10n?` and its files (§2) | declared | shows English | ignores it |
+| variant features | `variants[].features?` (§3) | declared | ignores it | ignores it |
 
 ## 8. The wire to a remote
 

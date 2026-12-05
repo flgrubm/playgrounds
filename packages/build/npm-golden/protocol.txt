@@ -5,6 +5,7 @@ REUSE.toml
 ansi.js
 blobs.js
 directory.js
+features.js
 framing.js
 index.js
 items.js
@@ -23,6 +24,7 @@ schemas/capabilities.v1.json
 schemas/item.v1.json
 schemas/items.v1.json
 schemas/kinds.v1.json
+schemas/l10n.v1.json
 schemas/manifest.v1.json
 schemas/produce.v1.json
 schemas/progress.v1.json

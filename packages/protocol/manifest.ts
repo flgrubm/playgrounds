@@ -22,6 +22,7 @@ import {
   string,
   tuple,
 } from "./schema.ts";
+import { featureList, isLocaleTag } from "./features.ts";
 import { customKind, outputDecl } from "./outputs.ts";
 
 /** A package's id, and every alias: what a code fence names. */
@@ -156,6 +157,13 @@ export const variant = refine(
     policy: oneOf(POLICIES),
     /** A module worker (`type: "module"`), or classic. */
     module: optional(boolean()),
+    /**
+     * Host features this variant uses (D84; `input`: it asks the reader for a
+     * line while it runs, which a variant without it does not). The host picks
+     * the variant by probes as before; the list says what the variant does
+     * with the features the host names.
+     */
+    features: optional(featureList(16)),
   }),
   (v) => {
     if (!v.files.some((f) => f.path === v.entry))
@@ -209,6 +217,64 @@ export const workerDecl = refine(
       : "a worker needs at least one variant or a remote",
 );
 export type WorkerDecl = Infer<typeof workerDecl>;
+
+const sha256Field = string({ pattern: /^[0-9a-f]{64}$/ });
+
+/**
+ * The files of the project a reader downloads (D84): `main` names the file the
+ * reader's code is saved as (default `main` and the first extension), and
+ * each of `files` is a file of the package, saved under `path`.
+ */
+export const projectDecl = refine(
+  object({
+    main: optional(packagePath),
+    files: optional(
+      array(
+        object({
+          path: packagePath,
+          /** A file of the package. */
+          source: packagePath,
+          /** sha256 of the source, hex: `assemble` writes it. */
+          hash: optional(sha256Field),
+        }),
+        { maxItems: 256 },
+      ),
+    ),
+  }),
+  (p) => {
+    const paths = (p.files ?? []).map((f) => f.path);
+    if (new Set(paths).size !== paths.length) return "two project files share a path";
+    if (p.main !== undefined && paths.includes(p.main))
+      return "main is also the path of a project file";
+    return undefined;
+  },
+);
+export type ProjectDecl = Infer<typeof projectDecl>;
+
+/** A translated catalogue's file, JSON (D84): the strings of the manifest the package's reader sees. */
+export const l10nFile = object({
+  name: optional(string({ maxLength: 64 })),
+  description: optional(string({ maxLength: 500 })),
+  /** By output id: its title, and its options' titles and values'. */
+  outputs: optional(
+    record(
+      object({
+        title: optional(string({ maxLength: 64 })),
+        options: optional(
+          record(
+            object({
+              title: optional(string({ maxLength: 64 })),
+              values: optional(record(string({ maxLength: 64 }))),
+            }),
+          ),
+        ),
+      }),
+    ),
+  ),
+  /** By the example's name in the manifest. */
+  examples: optional(record(string({ maxLength: 100 }))),
+});
+export type L10nFile = Infer<typeof l10nFile>;
 
 const bracketPair = tuple([string({ maxLength: 8 }), string({ maxLength: 8 })]);
 
@@ -298,6 +364,13 @@ export const manifestSchema = refine(
         }),
       ),
     ),
+    /** What a reader downloads as the project (D84). */
+    project: optional(projectDecl),
+    /**
+     * Translated names and titles by locale (D84): `path` is a JSON file of
+     * the package (`l10nFile`), fetched when its locale is wanted.
+     */
+    l10n: optional(record(object({ path: packagePath, hash: optional(sha256Field) }))),
     /** SPDX expression for the package's contents; the frame credits it. */
     license: string({ minLength: 1, maxLength: 200 }),
   }),
@@ -317,6 +390,10 @@ export const manifestSchema = refine(
     for (const o of m.outputs)
       for (const old of o.replaces ?? [])
         if (known.has(old)) return `output ${o.id} replaces ${old}, which is still declared`;
+    const locales = Object.keys(m.l10n ?? {});
+    if (locales.length > 64) return "more than 64 l10n locales";
+    const bad = locales.find((l) => !isLocaleTag(l));
+    if (bad !== undefined) return `l10n: ${JSON.stringify(bad)} is not a language tag`;
     return undefined;
   },
 );

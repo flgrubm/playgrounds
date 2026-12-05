@@ -34,6 +34,14 @@
               }
             ]
           }
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9]{0,31}$"
+          },
+          "maxItems": 64
         }
       },
       "required": [
@@ -115,6 +123,68 @@
                   "pattern": "^[a-z][a-z0-9-]{0,63}$"
                 },
                 "maxItems": 16
+              },
+              "takes": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "stdin",
+                    "argv"
+                  ]
+                },
+                "maxItems": 2
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,31}$"
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "values": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title"
+                        ]
+                      },
+                      "maxItems": 16
+                    },
+                    "default": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,31}$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "values"
+                  ]
+                },
+                "maxItems": 8
+              },
+              "follow": {
+                "const": "cursor"
               }
             },
             "required": [
@@ -124,6 +194,14 @@
               "kinds"
             ]
           }
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9]{0,31}$"
+          },
+          "maxItems": 64
         }
       },
       "required": [

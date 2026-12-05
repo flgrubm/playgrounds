@@ -14,10 +14,12 @@
  */
 import {
   applyChanges,
+  checkRunInputs,
   encodeFrame,
   ErrorCodes,
   FrameDecoder,
   failure,
+  hostNegotiation,
   type Id,
   isNotification,
   isRequest,
@@ -25,6 +27,7 @@ import {
   METHODS,
   notification,
   type OutputDecl,
+  optionValues,
   PROTOCOL_VERSION,
   parseMessage,
   type ProduceParams,
@@ -65,6 +68,14 @@ export interface CompletionItem {
   deprecated?: boolean;
 }
 
+/** What the host said at `initialize` (D84). */
+export interface HostInfo {
+  /** The features the host named: a worker asks for nothing it did not. */
+  features: readonly string[];
+  /** The language the page shows its interface in (LSP's `initialize.locale`), if it gave one. */
+  locale?: string;
+}
+
 export interface ProduceContext {
   document: Document;
   trigger: Trigger;
@@ -77,6 +88,20 @@ export interface ProduceContext {
    * a hidden setup and prelude (D62); 0 if the document is the code.
    */
   firstLine: number;
+  /**
+   * The reader's input text, for an output that `takes` `stdin` (D84); absent
+   * if the host sent none.
+   */
+  stdin?: string;
+  /** The program's arguments, for an output that `takes` `argv` (D84). */
+  argv?: string[];
+  /**
+   * The reader's choices: one value for each of the output's options, the
+   * default where the host sent none (D84). Empty for an output without options.
+   */
+  options: Record<string, string>;
+  /** What the host named at `initialize`. */
+  host: HostInfo;
   /** Stream items now, as `playground/items`. */
   emit(items: Item[]): void;
   /**
@@ -90,7 +115,10 @@ export interface ProduceContext {
 }
 
 export interface ActionContext
-  extends Omit<ProduceContext, "trigger" | "range" | "context" | "firstLine"> {
+  extends Omit<
+    ProduceContext,
+    "trigger" | "range" | "context" | "firstLine" | "stdin" | "argv" | "options"
+  > {
   item: string;
   action: string;
   args: unknown;
@@ -104,6 +132,12 @@ export interface Server {
   version?: string;
   /** The outputs, exactly as in the manifest. */
   outputs?: OutputDecl[];
+  /**
+   * Features to name (D84): the additions this worker understands, from
+   * `WORKER_FEATURES`. Left out of the capability when empty, so a worker that
+   * names none is as version 1 was.
+   */
+  features?: string[];
   /** More LSP server capabilities (hover and completion are set when handled). */
   capabilities?: Record<string, unknown>;
   /** Diagnostics of a document, published after each open and change. */
@@ -183,6 +217,7 @@ export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): voi
   const running = new Map<Id, AbortController>();
   const send = (message: object) => endpoint.post(JSON.stringify(message));
   let initialized = false;
+  let host: HostInfo = { features: [] };
 
   const publish = async (document: Document) => {
     if (!server.diagnose) return;
@@ -211,6 +246,8 @@ export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): voi
   const handle = async (method: string, params: unknown, id: Id, signal: AbortSignal) => {
     if (method === "initialize") {
       initialized = true;
+      host = hostNegotiation(params);
+      const features = [...new Set(server.features ?? [])];
       const capabilities: Record<string, unknown> = {
         textDocumentSync: 1,
         ...(server.hover ? { hoverProvider: true } : {}),
@@ -220,7 +257,11 @@ export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): voi
       if (server.outputs)
         capabilities["experimental"] = {
           ...(capabilities["experimental"] as object | undefined),
-          playground: { version: PROTOCOL_VERSION, outputs: server.outputs },
+          playground: {
+            version: PROTOCOL_VERSION,
+            outputs: server.outputs,
+            ...(features.length > 0 ? { features } : {}),
+          },
         };
       return {
         capabilities,
@@ -254,6 +295,10 @@ export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): voi
         const p = params as ProduceParams;
         const run = own(server.produce, p.output);
         if (!run) throw new RpcError(ErrorCodes.InvalidParams, `no output ${p.output}`);
+        // Inputs only for what the output declares (D84); without outputs given, nothing to check against.
+        const decl = server.outputs?.find((o) => o.id === p.output);
+        const refused = decl ? checkRunInputs(decl, p) : undefined;
+        if (refused) throw new RpcError(ErrorCodes.InvalidParams, refused);
         const produced = await run({
           document: doc(p),
           trigger: p.trigger,
@@ -261,6 +306,10 @@ export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): voi
           context: p.context ?? [],
           ...(p.args === undefined ? {} : { args: p.args }),
           firstLine: p.firstLine ?? 0,
+          ...(p.stdin === undefined ? {} : { stdin: p.stdin }),
+          ...(p.argv === undefined ? {} : { argv: p.argv }),
+          options: decl ? optionValues(decl, p.options) : { ...p.options },
+          host,
           emit,
           step,
           signal,
@@ -275,6 +324,7 @@ export function serve(server: Server, endpoint: Endpoint = scopeEndpoint()): voi
           item: p.item,
           action: p.action,
           args: p.args,
+          host,
           emit,
           step,
           signal,

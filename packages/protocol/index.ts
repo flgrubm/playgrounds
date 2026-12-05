@@ -9,6 +9,7 @@
 export * from "./ansi.ts";
 export * from "./blobs.ts";
 export * from "./directory.ts";
+export * from "./features.ts";
 export * from "./framing.ts";
 export * from "./items.ts";
 export * from "./jsonrpc.ts";

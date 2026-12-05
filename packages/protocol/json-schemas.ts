@@ -5,7 +5,7 @@
  * For implementers in other languages, and for editors that validate a
  * manifest as it is written.
  */
-import { manifestSchema } from "./manifest.ts";
+import { l10nFile, manifestSchema } from "./manifest.ts";
 import {
   actionParams,
   clientCapability,
@@ -26,6 +26,7 @@ const BASE = "https://playgrounds.invalid/schemas/";
 export function jsonSchemas(): Record<string, JsonSchema> {
   return {
     "manifest.v1.json": document(`${BASE}manifest.v1.json`, manifestSchema, DEFS),
+    "l10n.v1.json": document(`${BASE}l10n.v1.json`, l10nFile),
     "item.v1.json": document(`${BASE}item.v1.json`, item, DEFS),
     "kinds.v1.json": document(`${BASE}kinds.v1.json`, object(KINDS), DEFS),
     "produce.v1.json": document(

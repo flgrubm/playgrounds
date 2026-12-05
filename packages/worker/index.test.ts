@@ -142,3 +142,130 @@ describe("serve", () => {
     expect(out[0]).toMatchObject({ id: 1 });
   });
 });
+
+describe("negotiation and run inputs (D84)", () => {
+  const outputs = [
+    {
+      id: "run",
+      title: "Run",
+      triggers: ["run" as const],
+      kinds: ["text/plain"],
+      takes: ["stdin" as const, "argv" as const],
+      options: [
+        {
+          id: "mode",
+          title: "Mode",
+          values: [
+            { id: "fast", title: "Fast" },
+            { id: "slow", title: "Slow" },
+          ],
+        },
+      ],
+    },
+    { id: "plain", title: "Plain", triggers: ["run" as const], kinds: ["text/plain"] },
+  ];
+
+  function begin(features?: string[]) {
+    const out: Record<string, unknown>[] = [];
+    const seen: Record<string, unknown>[] = [];
+    let receive: (text: string) => void = () => {};
+    const handler = (ctx: unknown) => {
+      seen.push(ctx as Record<string, unknown>);
+      return "ok" as const;
+    };
+    serve(
+      {
+        name: "toy",
+        outputs,
+        ...(features ? { features } : {}),
+        produce: { run: handler, plain: handler },
+      },
+      {
+        post: (m) => out.push(JSON.parse(m) as Record<string, unknown>),
+        listen: (h) => {
+          receive = h;
+        },
+      },
+    );
+    const send = (message: object) => receive(JSON.stringify(message));
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    const produce = (id: number, output: string, extra: object = {}) =>
+      send({
+        jsonrpc: "2.0",
+        id,
+        method: "playground/produce",
+        params: { output, textDocument: { uri }, trigger: "run", ...extra },
+      });
+    const init = (params: object = {}) =>
+      send({ jsonrpc: "2.0", id: 1, method: "initialize", params });
+    send({
+      jsonrpc: "2.0",
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, languageId: "toy", version: 1, text: "" } },
+    });
+    return { out, seen, send, tick, produce, init };
+  }
+
+  const capability = (out: Record<string, unknown>[]) =>
+    (
+      out[0] as {
+        result: { capabilities: { experimental: { playground: Record<string, unknown> } } };
+      }
+    ).result.capabilities.experimental.playground;
+
+  it("names no features unless the server gives some", async () => {
+    const a = begin();
+    a.init();
+    await a.tick();
+    expect(capability(a.out)).not.toHaveProperty("features");
+    const b = begin(["steps", "steps", "inspect"]);
+    b.init();
+    await b.tick();
+    expect(capability(b.out)["features"]).toEqual(["steps", "inspect"]);
+  });
+
+  it("hands the output the inputs, the options with defaults, and what the host named", async () => {
+    const { out, seen, tick, produce, init } = begin();
+    init({
+      locale: "de",
+      capabilities: {
+        experimental: { playground: { version: 1, kinds: [], features: ["input"] } },
+      },
+    });
+    produce(2, "run", { stdin: "hi\n", argv: ["-n", "3"], options: {} });
+    produce(3, "run", { options: { mode: "slow" } });
+    produce(4, "plain");
+    await tick();
+    expect(seen[0]).toMatchObject({
+      stdin: "hi\n",
+      argv: ["-n", "3"],
+      options: { mode: "fast" },
+      host: { features: ["input"], locale: "de" },
+    });
+    expect(seen[1]).toMatchObject({ options: { mode: "slow" } });
+    expect(seen[1]).not.toHaveProperty("stdin");
+    expect(seen[2]).toMatchObject({ options: {} });
+    expect(out.filter((m) => "result" in m)).toHaveLength(4);
+  });
+
+  it("serves an old host: no params, no features", async () => {
+    const { seen, tick, produce, init } = begin();
+    init();
+    produce(2, "run");
+    await tick();
+    expect(seen[0]).toMatchObject({ options: { mode: "fast" }, host: { features: [] } });
+  });
+
+  it("refuses inputs the output does not declare, with InvalidParams", async () => {
+    const { out, seen, tick, produce, init } = begin();
+    init();
+    produce(2, "plain", { stdin: "x" });
+    produce(3, "plain", { argv: [] });
+    produce(4, "run", { options: { mode: "medium" } });
+    produce(5, "run", { options: { other: "fast" } });
+    await tick();
+    expect(seen).toHaveLength(0);
+    for (const id of [2, 3, 4, 5])
+      expect(out.find((m) => m["id"] === id)).toMatchObject({ error: { code: -32602 } });
+  });
+});

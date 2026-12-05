@@ -17,15 +17,24 @@
  *   $/cancelRequest      notification  LSP's own, on produce and action
  */
 import {
+  featureList,
+  isLocaleTag,
+  localeTag,
+  MAX_FEATURES,
+  RUN_INPUT_LIMITS,
+} from "./features.ts";
+import {
   array,
   boolean,
   type Infer,
+  is,
   lazy,
   literal,
   number,
   object,
   oneOf,
   optional,
+  record,
   refine,
   type Schema,
   string,
@@ -137,6 +146,38 @@ export type KindData<K extends KnownKind> = Infer<(typeof KINDS)[K]>;
 
 export const kind = union([oneOf(Object.keys(KINDS) as KnownKind[]), customKind]);
 
+const choiceId = string({ pattern: /^[a-z][a-z0-9-]{0,31}$/ });
+
+/**
+ * A choice the reader makes for an output (D84): `values` as a segmented
+ * control, sent as `produce.options[id]`. A host that does not know options
+ * shows none and sends none, so the worker gets its own default.
+ */
+export const outputOption = refine(
+  object({
+    id: choiceId,
+    title: string({ minLength: 1, maxLength: 64 }),
+    values: array(object({ id: choiceId, title: string({ minLength: 1, maxLength: 64 }) }), {
+      maxItems: 16,
+    }),
+    /** A value id; default: the first value. */
+    default: optional(choiceId),
+  }),
+  (o) => {
+    if (o.values.length < 2) return "an option needs at least two values";
+    const ids = o.values.map((v) => v.id);
+    if (new Set(ids).size !== ids.length) return "two values share an id";
+    if (o.default !== undefined && !ids.includes(o.default))
+      return `default ${o.default} is not one of the values`;
+    return undefined;
+  },
+);
+export type OutputOption = Infer<typeof outputOption>;
+
+/** What a run may take up front (D84): the reader's input text, and the program's arguments. */
+export const TAKES = ["stdin", "argv"] as const;
+export type Takes = (typeof TAKES)[number];
+
 export const outputDecl = refine(
   object({
     id: outputId,
@@ -158,11 +199,31 @@ export const outputDecl = refine(
      * one of them maps them to this output (D67).
      */
     replaces: optional(array(outputId, { maxItems: 16 })),
+    /**
+     * What a run takes up front (D84): `stdin` text and `argv` strings, sent as
+     * `produce.stdin` and `produce.argv` only to an output that lists them.
+     */
+    takes: optional(array(oneOf(TAKES), { maxItems: 2 })),
+    /** The reader's choices for this output (D84), sent as `produce.options`. */
+    options: optional(array(outputOption, { maxItems: 8 })),
+    /**
+     * `cursor` (D84, with `needs`): the host produces it again while it is live
+     * and the cursor rests. A host that does not know it produces on demand.
+     */
+    follow: optional(literal("cursor")),
   }),
   (o) => {
     if (o.triggers.length === 0) return "triggers is empty: an output needs at least one";
     if (o.needs !== undefined && !o.triggers.includes("demand"))
       return "needs belongs to a demand output: add demand to triggers";
+    if (o.follow !== undefined && o.needs === undefined)
+      return "follow belongs to an output that needs a position or selection: add needs";
+    if (o.takes && new Set(o.takes).size !== o.takes.length)
+      return "takes names a kind of input twice";
+    if (o.options) {
+      const ids = o.options.map((x) => x.id);
+      if (new Set(ids).size !== ids.length) return "two options share an id";
+    }
     return undefined;
   },
 );
@@ -221,21 +282,88 @@ export const contextFile = object({
 });
 export type ContextFile = Infer<typeof contextFile>;
 
-export const produceParams = object({
-  output: outputId,
-  textDocument: object({ uri: string({ maxLength: 2048 }) }),
-  trigger: oneOf(TRIGGERS),
-  range: optional(range),
-  context: optional(array(contextFile)),
-  /** The page's parameters for this run (a seed, a count), passed through as given (D52). */
-  args: optional(unknown()),
-  /**
-   * Where the reader's code starts in the document: the line (from 0) after the hidden setup
-   * and prelude the host put before it (D49). Absent: the document is the code (D62).
-   */
-  firstLine: optional(number({ integer: true, minimum: 0 })),
-});
+const utf8Bytes = (text: string) => new TextEncoder().encode(text).length;
+
+export const produceParams = refine(
+  object({
+    output: outputId,
+    textDocument: object({ uri: string({ maxLength: 2048 }) }),
+    trigger: oneOf(TRIGGERS),
+    range: optional(range),
+    context: optional(array(contextFile)),
+    /** The page's parameters for this run (a seed, a count), passed through as given (D52). */
+    args: optional(unknown()),
+    /**
+     * Where the reader's code starts in the document: the line (from 0) after the hidden setup
+     * and prelude the host put before it (D49). Absent: the document is the code (D62).
+     */
+    firstLine: optional(number({ integer: true, minimum: 0 })),
+    /**
+     * The reader's input text (D84), at most 1 MiB; only for an output that `takes`
+     * `stdin`.
+     */
+    stdin: optional(string({ maxLength: RUN_INPUT_LIMITS.stdinBytes })),
+    /**
+     * The program's arguments (D84), at most 64 of 4 KiB each, already split; only
+     * for an output that `takes` `argv`.
+     */
+    argv: optional(
+      array(string({ maxLength: RUN_INPUT_LIMITS.argvItemBytes }), {
+        maxItems: RUN_INPUT_LIMITS.argvItems,
+      }),
+    ),
+    /**
+     * The reader's choices (D84): an option's id and the id of one of its values;
+     * only for an output that declares options.
+     */
+    options: optional(record(choiceId)),
+  }),
+  (p) => {
+    if (p.stdin !== undefined && utf8Bytes(p.stdin) > RUN_INPUT_LIMITS.stdinBytes)
+      return `stdin is longer than ${RUN_INPUT_LIMITS.stdinBytes} bytes`;
+    if (p.argv?.some((a) => utf8Bytes(a) > RUN_INPUT_LIMITS.argvItemBytes))
+      return `an argument is longer than ${RUN_INPUT_LIMITS.argvItemBytes} bytes`;
+    if (p.options && Object.keys(p.options).length > 8) return "more than 8 options";
+    return undefined;
+  },
+);
 export type ProduceParams = Infer<typeof produceParams>;
+
+/**
+ * What the output declares against what a run sends (D84): `stdin` and `argv`
+ * only to an output that takes them, `options` only its own ids and values.
+ * The host checks before it sends, the worker SDK on receiving.
+ */
+export function checkRunInputs(
+  decl: OutputDecl,
+  params: { stdin?: unknown; argv?: unknown; options?: unknown },
+): string | undefined {
+  if (params.stdin !== undefined && !decl.takes?.includes("stdin"))
+    return `output ${decl.id} does not take stdin`;
+  if (params.argv !== undefined && !decl.takes?.includes("argv"))
+    return `output ${decl.id} does not take argv`;
+  if (params.options === undefined) return undefined;
+  if (typeof params.options !== "object" || params.options === null)
+    return "options is not an object";
+  for (const [id, value] of Object.entries(params.options)) {
+    const option = decl.options?.find((o) => o.id === id);
+    if (!option) return `output ${decl.id} has no option ${id}`;
+    if (!option.values.some((v) => v.id === value))
+      return `option ${id} of ${decl.id} has no value ${String(value)}`;
+  }
+  return undefined;
+}
+
+/** Each of the output's options with its value: the one given, else its default, else its first. */
+export function optionValues(
+  decl: OutputDecl,
+  given: Record<string, string> = {},
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const o of decl.options ?? [])
+    out[o.id] = given[o.id] ?? o.default ?? (o.values[0] as { id: string }).id;
+  return out;
+}
 
 export const produceResult = object({
   status: oneOf(["ok", "error"] as const),
@@ -275,17 +403,64 @@ export type ActionParams = Infer<typeof actionParams>;
 
 export const releaseParams = object({ refs: array(string({ maxLength: 256 })) });
 
-/** `initialize`'s `capabilities.experimental.playground`, from the host. */
+/**
+ * `initialize`'s `capabilities.experimental.playground`, from the host.
+ * `features` (D84) lists the additions the host understands (`HOST_FEATURES`);
+ * absent means none.
+ */
 export const clientCapability = object({
   version: literal(PROTOCOL_VERSION),
   kinds: array(kind),
+  features: optional(featureList(MAX_FEATURES)),
 });
+export type ClientCapability = Infer<typeof clientCapability>;
 
-/** `InitializeResult.capabilities.experimental.playground`, from the server. */
+/**
+ * `InitializeResult.capabilities.experimental.playground`, from the server.
+ * `features` (D84) lists the additions the worker understands
+ * (`WORKER_FEATURES`); absent means none.
+ */
 export const serverCapability = object({
   version: literal(PROTOCOL_VERSION),
   outputs: array(outputDecl),
+  features: optional(featureList(MAX_FEATURES)),
 });
+export type ServerCapability = Infer<typeof serverCapability>;
+
+/**
+ * The parts of `initialize`'s params the protocol reads (D84): the host's
+ * playground capability, and LSP's own `locale`, the language the page shows
+ * its interface in. Other keys are LSP's.
+ */
+export const initializeParams = object({
+  locale: optional(localeTag),
+  capabilities: optional(
+    object({ experimental: optional(object({ playground: optional(clientCapability) })) }),
+  ),
+});
+
+const playgroundOf = (value: unknown): unknown =>
+  (value as { capabilities?: { experimental?: { playground?: unknown } } } | null | undefined)
+    ?.capabilities?.experimental?.playground;
+
+/**
+ * The features the host named in `initialize`'s params, and its locale. A list
+ * that is not valid counts as none: nothing is sent that was not named.
+ */
+export function hostNegotiation(params: unknown): { features: string[]; locale?: string } {
+  const out: { features: string[]; locale?: string } = { features: [] };
+  const locale = (params as { locale?: unknown } | null | undefined)?.locale;
+  if (isLocaleTag(locale)) out.locale = locale;
+  const features = (playgroundOf(params) as { features?: unknown } | undefined)?.features;
+  if (features !== undefined && is(featureList(MAX_FEATURES), features)) out.features = features;
+  return out;
+}
+
+/** The features the worker named in its `initialize` result; none if the list is not valid. */
+export function workerFeatures(result: unknown): string[] {
+  const features = (playgroundOf(result) as { features?: unknown } | undefined)?.features;
+  return features !== undefined && is(featureList(MAX_FEATURES), features) ? features : [];
+}
 
 /** The definitions `lazy` refers to, for the JSON Schema documents. */
 export const DEFS: Record<string, Schema<unknown>> = { Tree: treeNode() };
