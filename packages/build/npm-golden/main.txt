@@ -28,6 +28,7 @@ build/verify.js
 cdn/element/PlaygroundOutput-HASH.js
 cdn/element/catalog-HASH.js
 cdn/element/changes-HASH.js
+cdn/element/chunks.json
 cdn/element/code-playground-HASH.js
 cdn/element/code-playground.js
 cdn/element/common-HASH.js
@@ -41,6 +42,7 @@ cdn/element/highlight.js
 cdn/element/index.js
 cdn/element/items-HASH.js
 cdn/element/items.js
+cdn/element/loader.js
 cdn/element/lsp-HASH.js
 cdn/element/lsp-session-HASH.js
 cdn/element/marked.esm-HASH.js
@@ -55,6 +57,11 @@ cdn/element/shells-HASH.js
 cdn/element/snapshot-HASH.js
 cdn/element/static.css
 cdn/element/upgrade-HASH.js
+cdn/embed.js
+cdn/frames/eval/HASH.html
+cdn/frames/plain/HASH.html
+cdn/frames/render/HASH.html
+cdn/frames/wasm/HASH.html
 conformance/exercises.js
 conformance/findings.js
 conformance/index.js
@@ -83,6 +90,7 @@ core/editor/tokens.js
 core/encoding.js
 core/engine.js
 core/flush.js
+core/frames.js
 core/graph.js
 core/hash.js
 core/highlight.js
