@@ -62,6 +62,10 @@ let
     ../packages/core
     ../packages/frame/world.ts
     ../packages/conformance
+    # `playgrounds theme' (D83): the preset code, not the builder page or the generated CSS.
+    ../packages/themes/theme.ts
+    ../packages/themes/presets.ts
+    ../packages/themes/values.ts
   ];
   withoutTests = lib.fileset.fileFilter (
     f: lib.hasSuffix ".test.ts" f.name || f.name == "fixtures"
