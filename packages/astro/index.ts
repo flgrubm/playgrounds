@@ -6,7 +6,7 @@
  *     integrations: [playgrounds({ dir: process.env.PLAYGROUNDS, base: "/playgrounds/" })],
  *   });
  *
- * - Markdown: ```<language> playground fences become `<code-playground>`.
+ * - Markdown: ```<language> playground fences become `<paidia-playground>`.
  *   The plugin joins the Markdown processor's own list: the unified
  *   processor's `remarkPlugins`, Sätteri's `mdastPlugins` (./satteri.ts); only
  *   where the processor has neither does it fall back to `markdown.remarkPlugins`.
@@ -25,7 +25,7 @@
  *   `<Playground>` runs once it has settled. The mark is on the island, which
  *   a later island's render keeps (D61).
  * - Outputs computed at build time (D41): after the build, each
- *   `<code-playground precompute>` (a fence with `precompute` in its meta,
+ *   `<paidia-playground precompute>` (a fence with `precompute` in its meta,
  *   every fence with `precompute: "all"`, or an element written so) gets its
  *   outputs, run once under Node.js (packages/build/precompute.ts).
  *   `precompute: false` skips the step.

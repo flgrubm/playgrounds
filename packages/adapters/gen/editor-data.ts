@@ -19,7 +19,7 @@ const markdown = (value: string) => ({ kind: "markdown", value });
 
 /** The values of an attribute that a list of words documents, for completion. */
 const VALUES: Record<string, Record<string, string[]>> = {
-  "code-playground": {
+  "paidia-playground": {
     keymap: ["vim"],
     start: ["edit", "focus"],
     storage: ["none", "local", "session", "indexeddb"],
@@ -27,8 +27,8 @@ const VALUES: Record<string, Record<string, string[]>> = {
     live: ["shown", "all", "none"],
     tabs: ["all", "none"],
   },
-  "code-playground-output": { chrome: ["full", "none"] },
-  "code-playground-items": { chrome: ["full", "none"] },
+  "paidia-output": { chrome: ["full", "none"] },
+  "paidia-items": { chrome: ["full", "none"] },
 };
 
 const attributesOf = (tag: string) =>

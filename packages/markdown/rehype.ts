@@ -1,6 +1,6 @@
 /**
  * A rehype plugin (`code-playgrounds/rehype`; docs/plan.md D86): a
- * `<pre><code class="language-x">` becomes a `<code-playground>` when its
+ * `<pre><code class="language-x">` becomes a `<paidia-playground>` when its
  * meta says `playground`. For HTML a generator already wrote, and for the
  * unified pipeline after `remark-rehype`, which keeps a fence's meta in the
  * `code` element's `data.meta`. HTML with no meta can say it in
@@ -58,7 +58,7 @@ export function rehypePlaygrounds(options: MarkdownOptions) {
     const document = fences.document();
     const visit = (node: Node) => {
       node.children?.forEach((child, i) => {
-        if (child.type === "element" && child.tagName === "code-playground") return;
+        if (child.type === "element" && child.tagName === "paidia-playground") return;
         const code =
           child.type === "element" && child.tagName === "pre"
             ? child.children?.find((c) => c.type === "element" && c.tagName === "code")

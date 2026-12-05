@@ -70,7 +70,7 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
 1. Add the package to a site with `playgrounds.languages.<id>.package`. In `playgroundkit/languages`,
    wire it in as that repository's `docs/guide.md` ("In this repository") lists: the module,
    `packages.playgrounds`, the site, the e2e packages and a spec, the docs.
-2. Open a page with `<code-playground language="<id>">`. Run, hover, and introduce an
+2. Open a page with `<paidia-playground language="<id>">`. Run, hover, and introduce an
    error. Try Chromium, Firefox and WebKit. A language's own project tests it in a browser with
    `code-playgrounds/testing` (docs/guide.md, "Browser tests of your package").
 

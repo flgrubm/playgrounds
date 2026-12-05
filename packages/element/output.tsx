@@ -1,7 +1,7 @@
 /**
- * `<code-playground-output>`'s implementation (docs/plan.md D40, D69): one
+ * `<paidia-output>`'s implementation (docs/plan.md D40, D69): one
  * output of a playground, wherever it is placed. The playground is the
- * `playground` property (an element or a model), else the `<code-playground>`
+ * `playground` property (an element or a model), else the `<paidia-playground>`
  * that `for` names in the pane's own root. Loaded by the shell.
  */
 import { render } from "@solidjs/web";

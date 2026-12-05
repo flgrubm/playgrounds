@@ -9,8 +9,8 @@ import type { ShellSpec } from "./shell.ts";
 const none = () => undefined;
 const empty = () => [];
 
-export const codePlayground: ShellSpec = {
-  tag: "code-playground",
+export const paidiaPlayground: ShellSpec = {
+  tag: "paidia-playground",
   attributes: [
     "language",
     "base",
@@ -93,11 +93,11 @@ export const codePlayground: ShellSpec = {
     tokens: empty,
     progressOf: () => ({}),
   },
-  load: () => import("./code-playground.tsx").then((m) => m.create),
+  load: () => import("./playground.tsx").then((m) => m.create),
 };
 
-export const codePlaygroundOutput: ShellSpec = {
-  tag: "code-playground-output",
+export const paidiaOutput: ShellSpec = {
+  tag: "paidia-output",
   attributes: ["for", "output", "controls", "chrome", "unstyled"],
   reflected: [
     { name: "htmlFor", attribute: "for" },
@@ -118,8 +118,8 @@ export const codePlaygroundOutput: ShellSpec = {
   load: () => import("./output.tsx").then((m) => m.create),
 };
 
-export const codePlaygroundItems: ShellSpec = {
-  tag: "code-playground-items",
+export const paidiaItems: ShellSpec = {
+  tag: "paidia-items",
   attributes: ["for", "output", "chrome", "readonly", "language", "base", "unstyled"],
   reflected: [
     { name: "htmlFor", attribute: "for" },

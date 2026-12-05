@@ -1,6 +1,6 @@
 /**
  * A chat's code block (docs/plan.md D65): the editor alone (`chrome="none"`),
- * run and stopped by the page, its outputs drawn by `<code-playground-items>`
+ * run and stopped by the page, its outputs drawn by `<paidia-items>`
  * with working buttons, static code coloured by `highlight()` with the
  * editor's classes, the editor's geometry set by tokens, and items as
  * Markdown. And D66: the language server's answers without a visible
@@ -51,7 +51,7 @@ test("highlight() colours static code with the editor's classes, and loads no en
   page,
 }) => {
   const html = await page.evaluate(async () => {
-    const element = (await import("/element/code-playground.js" as string)) as {
+    const element = (await import("/element/highlight.js" as string)) as {
       highlight(language: string, code: string, options: { base: string }): Promise<string>;
     };
     const out = await element.highlight("echo", 'echo "x"\nShout', { base: "/" });
@@ -130,7 +130,7 @@ test("stop() ends the engine now, and the next run starts it again", async ({ pa
 
 test("items as Markdown, from the element's module", async ({ page }) => {
   const md = await page.evaluate(async () => {
-    const element = (await import("/element/code-playground.js" as string)) as {
+    const element = (await import("/element/items.js" as string)) as {
       itemsToMarkdown(items: unknown[]): string;
     };
     return element.itemsToMarkdown([
@@ -189,7 +189,7 @@ test("the language server answers through an element never shown", async ({ page
 
 test("highlightRanges() gives the editor's classes as ranges", async ({ page }) => {
   const ranges = await page.evaluate(async () => {
-    const element = (await import("/element/code-playground.js" as string)) as {
+    const element = (await import("/element/highlight.js" as string)) as {
       highlightRanges(
         language: string,
         code: string,
@@ -213,7 +213,7 @@ test("the host types into an editor just begun, and focuses it", async ({ page }
       insertText(text: string, options?: { at?: "end" | "cursor" }): Promise<boolean>;
       focus(options?: { at?: "start" | "end" }): void;
     };
-    const el = document.createElement("code-playground") as El;
+    const el = document.createElement("paidia-playground") as El;
     el.setAttribute("language", "echo");
     el.setAttribute("base", "/");
     el.setAttribute("chrome", "none");
@@ -304,9 +304,9 @@ test("a playground removed with its panes in one subtree takes them along quietl
   await page.evaluate(async () => {
     const box = document.createElement("div");
     box.innerHTML = [
-      '<code-playground id="gone" language="echo" base="/" chrome="none" scope="gone">echo</code-playground>',
-      '<code-playground-items for="gone" output="run"></code-playground-items>',
-      '<code-playground-output for="gone" output="run"></code-playground-output>',
+      '<paidia-playground id="gone" language="echo" base="/" chrome="none" scope="gone">echo</paidia-playground>',
+      '<paidia-items for="gone" output="run"></paidia-items>',
+      '<paidia-output for="gone" output="run"></paidia-output>',
     ].join("");
     document.querySelector("main")?.append(box);
     const gone = box.firstElementChild as HTMLElement & { state: { editor: string } };

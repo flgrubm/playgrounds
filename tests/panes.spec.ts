@@ -1,7 +1,7 @@
 /**
- * Outputs as panes of their own (docs/plan.md D40): `<code-playground-output>`
+ * Outputs as panes of their own (docs/plan.md D40): `<paidia-output>`
  * before and after its playground, with and without controls, styled on its
- * own; `tabs="none"` and a list of outputs on `<code-playground>`.
+ * own; `tabs="none"` and a list of outputs on `<paidia-playground>`.
  */
 import { expect, test } from "@playwright/test";
 import { FULL } from "./sites.ts";

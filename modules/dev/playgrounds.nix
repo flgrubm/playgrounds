@@ -257,7 +257,7 @@ in
             ! grep -qP '^	-' "$dir/headers/Caddyfile"
             ! grep -v '^\(/chat/playgrounds/\|  \)' "$dir/headers/_headers"
             # A sibling decodes to its file; the headers have none.
-            for f in index.json headers.json element/code-playground.js "$path"manifest.json $(cd "$dir" && echo blobs/*.js); do
+            for f in index.json headers.json element/define.js "$path"manifest.json $(cd "$dir" && echo blobs/*.js); do
               brotli -dc "$dir/$f.br" | cmp - "$dir/$f"
             done
             [ -z "$(find "$dir/headers" -name '*.br')" ]

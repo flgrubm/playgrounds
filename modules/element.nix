@@ -1,7 +1,7 @@
 # The custom element (packages/element, docs/plan.md D10):
 #
-#   packages.element   code-playground.js, one ES module with Solid, the
-#                      core and the editor inside
+#   packages.element   the elements' directory: define.js, the other entries
+#                      and their chunks (packages/element/build.ts)
 {
   perSystem =
     { config, lib, ... }:

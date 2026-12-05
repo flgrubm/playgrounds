@@ -16,11 +16,11 @@
 export { configure } from "../core/config.ts";
 export { addStyleSheet, setDefaultStyles } from "../core/styles.ts";
 import { defineOnce } from "./shell.ts";
-import { CodePlayground, CodePlaygroundItems, CodePlaygroundOutput } from "./shells.ts";
+import { PaidiaPlayground, PaidiaItems, PaidiaOutput } from "./shells.ts";
 
-defineOnce("code-playground", CodePlayground);
-defineOnce("code-playground-output", CodePlaygroundOutput);
-defineOnce("code-playground-items", CodePlaygroundItems);
+defineOnce("paidia-playground", PaidiaPlayground);
+defineOnce("paidia-output", PaidiaOutput);
+defineOnce("paidia-items", PaidiaItems);
 
 // `data-upgrade` on the script that loads this file: wrap the page's plain code blocks (D80).
 for (const script of document.querySelectorAll<HTMLScriptElement>("script[data-upgrade]"))

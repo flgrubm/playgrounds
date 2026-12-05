@@ -4,11 +4,11 @@
  * files. The element upgrades what this writes, and the page reads well
  * before it does, and without it:
  *
- *   <code-playground language="python" id="area" markers="{2}">
+ *   <paidia-playground language="python" id="area" markers="{2}">
  *     <pre class="pg-static"><code>…</code></pre>
  *     <template data-outputs>[…]</template>
  *     <div slot="output-run" class="pg-static-output">…</div>
- *   </code-playground>
+ *   </paidia-playground>
  *
  * The code is coloured by the tokens of a highlighter the caller passes
  * (`Highlighter.tokenize` of `code-playgrounds/highlight`), marked as
@@ -134,10 +134,10 @@ export function renderStatic(input: StaticInput, options: StaticOptions = {}): s
           .join("");
 
   return (
-    `<code-playground${attrs}>` +
+    `<paidia-playground${attrs}>` +
     `<pre class="pg-static"><code>${codeHtml(input.code, { tokens, lines: marks.lines, words: marks.words })}</code></pre>` +
     templates +
     outputs +
-    "</code-playground>"
+    "</paidia-playground>"
   );
 }

@@ -1,7 +1,7 @@
 /**
  * A markdown-it plugin (`code-playgrounds/markdown-it`; docs/plan.md D86), for
  * VitePress, Eleventy and anything else on markdown-it: a fence whose info
- * string says `playground` becomes a `<code-playground>` for its language, in
+ * string says `playground` becomes a `<paidia-playground>` for its language, in
  * the notation of docs/fences.md.
  *
  *   md.use(playgroundsPlugin, { dir, base: "/playgrounds/" })

@@ -1,6 +1,6 @@
 /**
  * Outputs computed at build time (docs/plan.md D41): for each
- * `<code-playground precompute>` in a built site's HTML, runs its code once
+ * `<paidia-playground precompute>` in a built site's HTML, runs its code once
  * under Node.js, with the package's own workers (the conformance kit's
  * host), and writes the outputs into the element as
  * `<template data-outputs>{ "<output>": [items…] }</template>`. The element
@@ -79,7 +79,7 @@ export function outputsTemplate(outputs: Outputs): string {
   return `<template data-outputs>${json}</template>`;
 }
 
-const ELEMENT = /<code-playground\b([^>]*)>([\s\S]*?)<\/code-playground>/gi;
+const ELEMENT = /<paidia-playground\b([^>]*)>([\s\S]*?)<\/paidia-playground>/gi;
 
 /** A child template's text, as the element reads it (`data-prelude`, `data-setup`). */
 function templateText(inner: string, role: string): string | undefined {
@@ -110,7 +110,7 @@ const attr = (attrs: string, name: string) =>
     .find((v) => v !== undefined);
 
 /**
- * The page with each `<code-playground precompute>` given its outputs, by
+ * The page with each `<paidia-playground precompute>` given its outputs, by
  * `compute(language, parts)` (the element's setup, prelude and code, which
  * the language's manifest composes into a document); elements that have
  * them already, or for which `compute` gives none, stay as they are.
@@ -134,8 +134,8 @@ export async function precomputePage(
     if (!outputs || Object.keys(outputs).length === 0) continue;
     const start = match.index ?? 0;
     out +=
-      html.slice(at, start + whole.length - "</code-playground>".length) + outputsTemplate(outputs);
-    at = start + whole.length - "</code-playground>".length;
+      html.slice(at, start + whole.length - "</paidia-playground>".length) + outputsTemplate(outputs);
+    at = start + whole.length - "</paidia-playground>".length;
   }
   return out + html.slice(at);
 }
@@ -379,7 +379,7 @@ export class Precomputer {
   }
 }
 
-/** Every `.html` file under `site`, `<code-playground precompute>` given its outputs. */
+/** Every `.html` file under `site`, `<paidia-playground precompute>` given its outputs. */
 export async function precomputeSite(
   site: string,
   options: PrecomputeOptions,
@@ -393,7 +393,7 @@ export async function precomputeSite(
       if (!entry.isFile() || !entry.name.endsWith(".html")) continue;
       const file = join(entry.parentPath, entry.name);
       const html = await readFile(file, "utf8");
-      if (!/<code-playground\b[^>]*\sprecompute/i.test(html)) continue;
+      if (!/<paidia-playground\b[^>]*\sprecompute/i.test(html)) continue;
       let filled = 0;
       const next = await precomputePage(html, async (language, parts) => {
         const outputs = await precomputer.compute(language, parts);

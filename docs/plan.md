@@ -33,7 +33,7 @@ same-origin engines, by the sandbox frame; Koka's SharedArrayBuffer stdin (D7).
 ```
 page (any site, its own CSP)                      sandboxed frame, one per language per page
 ┌──────────────────────────────────────────┐       <iframe sandbox="allow-scripts" src=".../frame/<policy>.<hash>.html">
-│ <code-playground> or Solid <Playground>  │       opaque origin, no network, its own CSP
+│ <paidia-playground> or Solid <Playground>│       opaque origin, no network, its own CSP
 │   editor: CodeMirror 6 in a shadow root  │       ┌──────────────────────────────────────────┐
 │   output panes, driven by the manifest   │       │ frame script: checks every message,      │
 │ core:                                    │ Port  │ starts the package's workers from Blobs, │
@@ -355,7 +355,7 @@ fallback" with the reason.
   - Written to Solid's rules: read props, never destructure; components
     run once; `<Show>`/`<For>`.
   - Renders a static shell on the server; workers and the editor start in `onSettled`.
-- **`<code-playground>`**: the Solid UI with Solid bundled inside, as a custom element with a
+- **`<paidia-playground>`**: the Solid UI with Solid bundled inside, as a custom element with a
   shadow root, for any page, apps included.
   - Attributes: `language`, `src` (a package base URL), `output`, `readonly`, `storage-key`.
   - The code is the element's text content, so it is readable and indexable before upgrade.
@@ -1372,7 +1372,7 @@ compiles to WebAssembly.
 Answers O7 and the rest of O12.
 
 - **Vim's key bindings, as an option.** `keymap: "vim"` in `createEditor`,
-  `createPlayground` and `<Playground>`, and `keymap="vim"` on `<code-playground>`;
+  `createPlayground` and `<Playground>`, and `keymap="vim"` on `<paidia-playground>`;
   `Editor.setKeymap` and a change of the attribute switch them live. `@replit/codemirror-vim`
   6.4.0 (MIT) loads on first use, as its own chunk, at the highest precedence so that normal
   mode takes its keys first. Ctrl/⌘+Enter still runs. Why in the core: a site cannot add a
@@ -1456,7 +1456,7 @@ is (D35), from the npm package and the Astro integration. §6 step 7.
   the guide and the protocol, from `docs/`. Every language; no template and no
   test package.
 - **No island, no inline script or style.** The pages use the element (fences, and
-  `<code-playground>` written by the language pages); stylesheets are files
+  `<paidia-playground>` written by the language pages); stylesheets are files
   (`inlineStylesheets: "never"`). So the policy is a plain header in `public/_headers`,
   `default-src 'none'` with `'self'` for scripts, styles, frames and connections; the
   integration appends the frames' rules after it.
@@ -1681,7 +1681,7 @@ For a host that stores each playground's code and last outputs in a collaborativ
 (Yjs or the like), where several readers edit one playground and one reader's run shows for
 all. Asked for by such a host, approved by the author 2026-12-02.
 
-- **Events on `<code-playground>`**, each a bubbling, composed CustomEvent:
+- **Events on `<paidia-playground>`**, each a bubbling, composed CustomEvent:
   - `playground-change` `{ changes, text }`: each local transaction (typing, Reset), never a
     remote one. `changes` is `{ from, to, insert }[]` against the text before it, sorted and
     not overlapping, as CodeMirror's `iterChanges` gives them; `text` is the text after.
@@ -1770,7 +1770,7 @@ graphs lost edges, and its SVG charts could not follow the site's theme.
 The author's wish: a playground's outputs are panes each site arranges and styles as it likes;
 the tab view stays as the default.
 
-- **`<code-playground-output for="<id>" output="<output id>" [controls]>`** shows one output
+- **`<paidia-output for="<id>" output="<output id>" [controls]>`** shows one output
   of the playground with that id, in the same document or shadow root, wherever it is placed.
   It binds once that playground is connected, before or after the pane in the page, empties
   when the playground goes, and binds again when it comes back. `controls` adds the output's
@@ -1778,7 +1778,7 @@ the tab view stays as the default.
 - **Styled on its own:** the pane is an element of the page (its class, id and `--pg-*`
   tokens), and reflects `data-output` and `data-status` (`idle`, `running`, `ok`, `error`,
   `timeout`, `failed`) for the page's CSS; inside, `::part(output|toolbar|title|run|status)`.
-- **`outputs` on `<code-playground>`** (and `<Playground outputs>`): which outputs its tabs
+- **`outputs` on `<paidia-playground>`** (and `<Playground outputs>`): which outputs its tabs
   show: `tabs` (all, the default), `none`, or ids (`outputs="run lines"`). The Run button
   stays; its results show in the panes.
 - **One implementation.** `<PlaygroundOutput>` (Solid) shows one output: status, items, links
@@ -1795,7 +1795,7 @@ the tab view stays as the default.
 Five additions the author chose, after D39 and D40.
 
 - **Outputs computed at build time.** `packages/build/precompute.ts` finds each
-  `<code-playground precompute>` in a built site's HTML, runs its code once under Node.js with
+  `<paidia-playground precompute>` in a built site's HTML, runs its code once under Node.js with
   the package's own workers (the conformance kit's host, one session per package for the whole
   site, a fresh document per block), and writes the outputs into the element as
   `<template data-outputs>{ "<output>": [items…] }</template>`. The element seeds them before
@@ -2400,7 +2400,7 @@ example's definitions) that does not crowd the editor, shown on request.
   is the reader's code alone, offsets counted from it. Positions the package gives
   (diagnostics, an item's `source`, links) are the document's, and the editor shows them in
   place; a diagnostics item shows its line counted from the code, or "prelude".
-- **Declared as:** on `<code-playground>`, child templates `<template data-prelude>`,
+- **Declared as:** on `<paidia-playground>`, child templates `<template data-prelude>`,
   `<template data-setup>` (and `<template data-tests>`, a `tests` context file for a check
   output), whose text is no part of the element's code. In Markdown, a fence marked `prelude`,
   `setup` or `tests` instead of `playground` attaches to the next playground fence of its
@@ -2835,7 +2835,7 @@ of its language, and write it where its author can read it.
   scope, and the language server sees all their documents. Playgrounds whose authors do not
   trust each other must not share a scope. The sandbox (D5, D6) keeps code from the page, its
   origin and the network; it does not keep two playgrounds of one engine apart.
-- **`scope`:** an attribute of `<code-playground>`, a prop of `<Playground>`, an option of
+- **`scope`:** an attribute of `<paidia-playground>`, a prop of `<Playground>`, an option of
   `createPlayground()`; any string. Playgrounds share an engine only when language, base and
   scope are all equal (`registry(base, scope)`). Without it, nothing changes.
 - **Engines end:** a playground holds its language while it lives (`Registry.hold`); when the
@@ -2922,7 +2922,7 @@ and the outputs as the chat's own tabs.
   editor's `pg-t-*` classes, from the package's grammar alone (no engine: D5). The element's
   directory ships `playground.css`, whose rules colour them inside `.pg-code` (or `.pg`), with
   the same tokens and light and dark defaults as the editor.
-- **`<code-playground-items>`:** a list of items a page holds (its `items` property, as
+- **`<paidia-items>`:** a list of items a page holds (its `items` property, as
   `playground-items` gives them, each checked as `seed` checks), drawn as an output pane
   draws them. With `for` and `output`, its buttons act through that playground, whose events
   bring the new items, and its parts link to the editor; without, the buttons are off.
@@ -3201,8 +3201,8 @@ left a choice. Sections are added as the layers land.
   (`run`, `activate`, `hover`, …), `answers` members answer from what is known (`output(id)` is
   idle, `state` is `loading`), `lazy` properties are promises (`ready`), and a property set
   before the upgrade is taken over. States go to `ElementInternals.states`. The implementation
-  (`code-playground.tsx`, `output.tsx`, `items.tsx`) is a chunk loaded with the first instance.
-- **`<code-playground>`** makes its model from its attributes and children at its first
+  (`playground.tsx`, `output.tsx`, `items.tsx`) is a chunk loaded with the first instance.
+- **`<paidia-playground>`** makes its model from its attributes and children at its first
   connection and keeps it across a move. Disconnecting detaches the editor and, after 30 s,
   drops the model, keeping the code. Changing `language`, `base` or `scope` makes a new model
   with the code as it is; every other attribute is `model.update()`. `language` is the
@@ -3213,9 +3213,9 @@ left a choice. Sections are added as the layers land.
   `{ output: items }` record. Commands `--run`, `--activate`, `--stop` and `--reset` come from
   `command` events; a button press is the reader's action. There is no `playground-ready`:
   `state.editor` says it.
-- **Views.** `<code-playground-output>` and `<code-playground-items>` find a model by the
+- **Views.** `<paidia-output>` and `<paidia-items>` find a model by the
   `playground` property (an element or a model) or by `for`, an id in their own root; a
-  `<code-playground>` announces its model when it makes or drops one and every view re-binds.
+  `<paidia-playground>` announces its model when it makes or drops one and every view re-binds.
   They fire `playground-bind` and `playground-render` (a `ResizeObserver` on their content).
   The pane's `data-output` and `data-status` are set on the `.pg-output` inside the shadow root
   (a hook for CSS and tests), no longer on the host.
@@ -3229,8 +3229,7 @@ left a choice. Sections are added as the layers land.
   `Highlighter`, no engine and no Solid), `items.js` (`validateItems`, `validateSnapshot`,
   `toStorable`, `applyItems`, `itemsToText`, `itemsToMarkdown`, `graphSvg(item)`; no DOM), and
   hashed chunks beside them: the playground, the editor, the language-server client, the item
-  views, Vim's bindings, `layoutGraph`. `code-playground.js` is `define.js` plus the other
-  entries' exports, for the old script tag. The npm package's entries are named: `core`,
+  views, Vim's bindings, `layoutGraph`. The npm package's entries are named: `core`,
   `element`, `element/define`, `highlight`, `items`; `core/*` is gone.
 - `packages/element/sizes.ts` measures the files and what each entry and each lazy chunk loads;
   `checks.element-size` holds them under `size-budget.json` (ceilings about 15 % above what is
@@ -3271,8 +3270,8 @@ left a choice. Sections are added as the layers land.
   (`ready`, `run`, `output`, `setCode`, `diagnostics`, events). It reads only the directory it
   serves, so a language's own repository tests with it (docs/guide.md). The e2e harness starts
   its servers from it.
-- The old names (`outputs`, `storage="browser"`, `seed(output, items)`, `run(output, args)`,
-  `code-playground.js`) work for one release and warn once; `docs/migrating.md` lists them and
+- The old names (`outputs`, `storage="browser"`, `seed(output, items)`, `run(output, args)`)
+  work for one release and warn once; `docs/migrating.md` lists them and
   what was removed.
 - The editor now keeps italic, bold and underline, and the stylesheet has a rule for each token
   class (bug 9). Bugs 5 to 8 and 10 to 12 of the specification were fixed where the model and the
@@ -3538,7 +3537,7 @@ The author decided the name and the split. The GitHub repository is
 redirects to it.
 
 **The name.** The project is `code-playgrounds`. Why: the name says what the thing is, matches
-the `<code-playground>` element, and is free on npm and GitHub.
+the `<paidia-playground>` element, and is free on npm and GitHub.
 
 - **Renamed:** the npm package, unscoped (`code-playgrounds`, not a scope), and every entry
   under it (`code-playgrounds/core`, `/element`, `/element/define`, `/highlight`, `/items`,
@@ -3556,8 +3555,8 @@ the `<code-playground>` element, and is free on npm and GitHub.
   - `index.json`'s `"playgrounds": 2` key, the directories inside a built directory (`/playgrounds/`
     as the default base), the remote wire's `playgrounds: 1` handshake field and its subprotocol
     `playgrounds-remote.1`;
-  - the `--pg-*` custom properties, the element names (`<code-playground>`,
-    `<code-playground-output>`, `<code-playground-items>`), the `playground-*` events and the
+  - the `--pg-*` custom properties, the element names (`<paidia-playground>`,
+    `<paidia-output>`, `<paidia-items>`), the `playground-*` events and the
     protocol's `playground/*` methods;
   - the link directory `.playgrounds` that a site's lock uses for the npm package (a
     git-ignored build input, `file:.playgrounds`) and the consuming flake's input name
@@ -3812,7 +3811,7 @@ and slick by default, and a site can restyle all of it. The look and the hooks a
   one, so the editor rules that must beat it are unlayered at its own specificity
   (`.cm-editor .cm-x`), ordered after it; a page's added sheet comes later still.
   **Containment is outside the layer.** Static code (Solid's `pre.pg-static`, the copy a build
-  writes beside `<code-playground>`) and items sit in the page's own DOM, and an unlayered rule of
+  writes beside `<paidia-playground>`) and items sit in the page's own DOM, and an unlayered rule of
   the page beats a layer whatever its specificity: a reset's `pre { white-space: pre }` made the
   code push a 320px page sideways. `.pg` (`min-width: 0`, `max-width: 100%`, `overflow: clip`),
   `.pg-static` and `.pg-item` (`min-width: 0`, `max-width: 100%`, `overflow-x: auto`; not the
@@ -4202,7 +4201,7 @@ A playground is readable before any script runs. Its code is the page's `<pre><c
 element reads it and draws its UI in the shadow root, and the `<pre>` is hidden by the shadow
 root having no slot.
 
-- **Three forms.** Wrap (`<code-playground><pre><code>…`), `attach` (the `<pre>` just before an
+- **Three forms.** Wrap (`<paidia-playground><pre><code>…`), `attach` (the `<pre>` just before an
   empty element; the element never moves or edits it, `static.css` hides it once mounted) and
   `upgrade(selector?, { language?, base?, known?, root? })` or `data-upgrade` on the script of
   `define.js`. `<template data-code>` and plain text still work. A `language-x` class of the
@@ -4591,7 +4590,7 @@ the Markdown processors that write it. Part of D78.
   holding its line feed, a label as `data-pg-label`, a word as `<mark class="pg-word-mark">`;
   the text of the result is the code, so the element still reads its code from the `<pre>`.
 - **`code-playgrounds/static`** (`packages/static`): `renderStatic(input, options)` writes the
-  wrap form: `<code-playground language … ><pre class="pg-static"><code>…</code></pre>`, the
+  wrap form: `<paidia-playground language … ><pre class="pg-static"><code>…</code></pre>`, the
   part templates, `<template data-outputs>` (JSON with `<`, `>`, `&` escaped; snapshots
   validated with `validateSnapshot`) and a `<div slot="output-<id>" class="pg-static-output">` per output.
   Departure from the sketch: it is **synchronous** and takes the colours as `highlight(language,
@@ -4644,7 +4643,7 @@ Part of D78.
   deadlocks on its own top-level `await`. The printed files are excluded from Biome and treefmt (the
   printer's text is the format), and `tsc` checks them.
 - **The elements' interfaces** (`generated/elements.ts`) give each element a TypeScript interface
-  (`CodePlaygroundElement`, typed `addEventListener`), an attribute interface, an event map and the
+  (`PaidiaPlaygroundElement`, typed `addEventListener`), an attribute interface, an event map and the
   `HTMLElementTagNameMap` entry, and re-export every type they use (`PlaygroundModel` is the model's
   `Playground`, whose name the component takes). The documented types are mapped to the real ones in
   `gen/model.ts`; an unmapped name prints as `unknown`. `insertText` is documented as returning
@@ -4835,8 +4834,8 @@ packages/
   headers/                headers as data, rendered for _headers, nginx and Caddy (none: D75)
   serve/                  serveDirectory: a built directory served with its headers (D68)
   solid/                  createPlayground, <Playground>, item components, playground.css
-  element/                <code-playground>, -output and -items: shells that load their code with
-                          the first instance; the API as data (D69); the loader and the embed
+  element/                <paidia-playground>, <paidia-output> and <paidia-items>: shells that
+                          load their code with the first instance; the API as data (D69); the loader and the embed
                           (D88; the loader MIT OR Apache-2.0)
   adapters/               the generators printed from the API, and the React and Preact
                           wrappers (D87; the wrappers MIT OR Apache-2.0)
@@ -4884,7 +4883,7 @@ or Haskell are not planned.
   site's.
 
 **A remark plugin** turns fenced blocks labelled with a package alias, with a `playground`
-meta, into `<code-playground>`, highlighted at build time with the same grammar.
+meta, into `<paidia-playground>`, highlighted at build time with the same grammar.
 
 Built 2026-11-30 as `packages/astro`, typed structurally so the repository needs no `astro`
 package. It appends its rules to the output's `_headers` instead of `public/_headers`.

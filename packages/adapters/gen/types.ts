@@ -1,6 +1,6 @@
 /**
  * The JSX and framework types of the bare elements (docs/plan.md D87): what a
- * site's type checker needs to accept `<code-playground language="x">` in React,
+ * site's type checker needs to accept `<paidia-playground language="x">` in React,
  * Preact, Solid, Vue templates and Svelte. Printed from the elements' API;
  * the files import the generated interfaces (`packages/element/generated/elements.ts`).
  */

@@ -125,13 +125,13 @@ test("data-upgrade wraps a block and takes only what the allowlist names", async
   const requested: string[] = [];
   page.on("request", (request) => requested.push(request.url()));
   await page.goto(`${FULL}/upgrade.html`);
-  const first = page.locator("code-playground", { has: page.locator("#plain") });
+  const first = page.locator("paidia-playground", { has: page.locator("#plain") });
   await expect(first.locator(".cm-editor")).toBeVisible();
   await expect(first.locator(".cm-content")).toContainText('echo "upgraded"');
 
   const attributes = await page.evaluate(() =>
     Object.fromEntries(
-      [...(document.querySelector("code-playground") as HTMLElement).attributes].map((a) => [
+      [...(document.querySelector("paidia-playground") as HTMLElement).attributes].map((a) => [
         a.name,
         a.value,
       ]),
@@ -152,7 +152,7 @@ test("data-upgrade wraps a block and takes only what the allowlist names", async
   // The page's nodes moved into the element and are the same nodes.
   expect(
     await page.evaluate(() => document.getElementById("plain-pre")?.parentElement?.localName),
-  ).toBe("code-playground");
+  ).toBe("paidia-playground");
   expect(await page.locator("#plain").getAttribute("data-pg-src")).toBe("/evil.js");
 
   // Nothing was fetched from a `data-pg-src`, and no remote was named.
@@ -165,7 +165,7 @@ test("data-upgrade wraps a block and takes only what the allowlist names", async
     ).toBe("main");
 
   // An id that is taken or built in (`location`) is dropped: the page's `window` stays whole.
-  const taken = page.locator("code-playground", { has: page.locator("#taken") });
+  const taken = page.locator("paidia-playground", { has: page.locator("#taken") });
   expect(await taken.getAttribute("id")).toBeNull();
   expect(await page.evaluate(() => typeof window.location.href)).toBe("string");
 });
@@ -200,7 +200,7 @@ test("upgrade() reads a selector and options, skips what it did before, and is a
   expect(result.again).toBe(0);
   expect(result.attributes[0]).toEqual(["language", "tabs"]);
   expect(result.attributes[2]).toEqual(["language"]);
-  await expect(page.locator("code-playground").first().locator(".cm-editor")).toBeVisible();
+  await expect(page.locator("paidia-playground").first().locator(".cm-editor")).toBeVisible();
 });
 
 test("an output a build wrote stays visible when the element mounts, and nothing moves (D86)", async ({

@@ -3,14 +3,14 @@
 // Do not edit: `node packages/adapters/gen/write.ts --write`.
 
 import type { JSX } from "@solidjs/web";
-import type { CodePlaygroundElement, CodePlaygroundAttributes, CodePlaygroundOutputElement, CodePlaygroundOutputAttributes, CodePlaygroundItemsElement, CodePlaygroundItemsAttributes } from "./elements.js";
+import type { PaidiaPlaygroundElement, PaidiaPlaygroundAttributes, PaidiaOutputElement, PaidiaOutputAttributes, PaidiaItemsElement, PaidiaItemsAttributes } from "./elements.js";
 
 declare module "@solidjs/web" {
   namespace JSX {
     interface IntrinsicElements {
-      "code-playground": JSX.HTMLAttributes<CodePlaygroundElement> & CodePlaygroundAttributes;
-      "code-playground-output": JSX.HTMLAttributes<CodePlaygroundOutputElement> & CodePlaygroundOutputAttributes;
-      "code-playground-items": JSX.HTMLAttributes<CodePlaygroundItemsElement> & CodePlaygroundItemsAttributes;
+      "paidia-playground": JSX.HTMLAttributes<PaidiaPlaygroundElement> & PaidiaPlaygroundAttributes;
+      "paidia-output": JSX.HTMLAttributes<PaidiaOutputElement> & PaidiaOutputAttributes;
+      "paidia-items": JSX.HTMLAttributes<PaidiaItemsElement> & PaidiaItemsAttributes;
     }
   }
 }

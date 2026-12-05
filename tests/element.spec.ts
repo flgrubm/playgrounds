@@ -1,5 +1,5 @@
 /**
- * `<code-playground>` on a page under the strict policy: the static code
+ * `<paidia-playground>` on a page under the strict policy: the static code
  * before activation, a Run button that names the download, one engine (one
  * frame) shared by two playgrounds, outputs, and the second editor's
  * diagnostics once the first activated the language.

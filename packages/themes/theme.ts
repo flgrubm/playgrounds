@@ -159,7 +159,7 @@ export function resolveAll(values: Values, scheme: "light" | "dark"): Record<str
   return out;
 }
 
-const HOSTS = ["code-playground", "code-playground-output", "code-playground-items"];
+const HOSTS = ["paidia-playground", "paidia-output", "paidia-items"];
 const SCOPED = [".pg", ".pg-code", ".pg-static"];
 
 function block(selector: string, values: Values, names: readonly string[]): string {

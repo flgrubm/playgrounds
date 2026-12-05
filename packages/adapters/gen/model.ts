@@ -5,7 +5,7 @@
  * properties that need a script, the ones that are children, the events.
  */
 import { API, type ElementApi, type Member } from "../../element/api.ts";
-import { codePlayground, codePlaygroundItems, codePlaygroundOutput } from "../../element/specs.ts";
+import { paidiaPlayground, paidiaItems, paidiaOutput } from "../../element/specs.ts";
 
 /** A name of the API's documented types, the type it is, and where it comes from (a package specifier, or a path from `packages/element/generated/`; none: printed in `elements.ts` itself). */
 const TYPES: Record<string, { name: string; from?: string }> = {
@@ -117,7 +117,7 @@ export interface ElementModel {
   className: string;
   /** The component: `Playground`. */
   component: string;
-  /** The element's interface: `CodePlaygroundElement`. */
+  /** The element's interface: `PaidiaPlaygroundElement`. */
   element: string;
   summary: string;
   attributes: AttributeProp[];
@@ -138,15 +138,15 @@ export interface ElementModel {
 }
 
 const SPECS = {
-  "code-playground": codePlayground,
-  "code-playground-output": codePlaygroundOutput,
-  "code-playground-items": codePlaygroundItems,
+  "paidia-playground": paidiaPlayground,
+  "paidia-output": paidiaOutput,
+  "paidia-items": paidiaItems,
 } as const;
 
 const COMPONENT: Record<string, string> = {
-  "code-playground": "Playground",
-  "code-playground-output": "PlaygroundOutput",
-  "code-playground-items": "PlaygroundItems",
+  "paidia-playground": "Playground",
+  "paidia-output": "PlaygroundOutput",
+  "paidia-items": "PlaygroundItems",
 };
 
 /** Properties that are text a `<template>` child holds, and `examples`. */

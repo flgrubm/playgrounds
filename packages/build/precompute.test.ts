@@ -71,9 +71,9 @@ describe("outputs computed at build time", () => {
     const seen: string[] = [];
     const page = await precomputePage(
       [
-        '<code-playground language="echo" precompute>\n  echo "a"\n    b\n</code-playground>',
-        '<code-playground language="echo">echo "skip"</code-playground>',
-        "<code-playground language='echo' precompute>x<template data-outputs>{}</template></code-playground>",
+        '<paidia-playground language="echo" precompute>\n  echo "a"\n    b\n</paidia-playground>',
+        '<paidia-playground language="echo">echo "skip"</paidia-playground>',
+        "<paidia-playground language='echo' precompute>x<template data-outputs>{}</template></paidia-playground>",
       ].join("\n"),
       async (language, parts) => {
         seen.push(`${language}:${parts.code}`);
@@ -82,7 +82,7 @@ describe("outputs computed at build time", () => {
     );
     expect(seen).toEqual(['echo:echo "a"\n  b']);
     expect(page.match(/<template data-outputs>/g)).toHaveLength(2);
-    expect(page).toContain('echo "skip"</code-playground>');
+    expect(page).toContain('echo "skip"</paidia-playground>');
   });
 
   it.each([
@@ -95,8 +95,8 @@ describe("outputs computed at build time", () => {
       const site = await mkdtemp(join(tmpdir(), "site-"));
       await writeFile(
         join(site, "index.html"),
-        '<main><code-playground language="echo" base="/" precompute>\n  echo "built"\n</code-playground>' +
-          '<code-playground language="missing" precompute>x</code-playground></main>',
+        '<main><paidia-playground language="echo" base="/" precompute>\n  echo "built"\n</paidia-playground>' +
+          '<paidia-playground language="missing" precompute>x</paidia-playground></main>',
       );
       const warnings: string[] = [];
       const done = await precomputeSite(site, {
@@ -124,7 +124,7 @@ describe("outputs computed at build time", () => {
     const site = await mkdtemp(join(tmpdir(), "site-"));
     await writeFile(
       join(site, "index.html"),
-      '<code-playground language="e" base="/" precompute><template data-setup>s</template>c</code-playground>',
+      '<paidia-playground language="e" base="/" precompute><template data-setup>s</template>c</paidia-playground>',
     );
     await precomputeSite(site, { playgrounds: dir, timeoutMs: 10_000 });
     const html = await readFile(join(site, "index.html"), "utf8");

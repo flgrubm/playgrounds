@@ -18,7 +18,7 @@ describe("files printed from the elements' API (docs/plan.md D87)", () => {
       for (const a of e.attributes) expect(a.attribute.length).toBeGreaterThan(0);
       for (const v of e.events) expect(v.prop).toMatch(/^on[A-Z]/);
     }
-    const playground = elements().find((e) => e.tag === "code-playground");
+    const playground = elements().find((e) => e.tag === "paidia-playground");
     expect(playground?.events.map((v) => v.prop)).toContain("onCodeChange");
     expect(playground?.attributes.map((a) => a.prop)).toContain("readOnly");
     expect(playground?.attributes.map((a) => a.prop)).toContain("storageKey");

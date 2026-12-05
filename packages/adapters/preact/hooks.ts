@@ -6,7 +6,7 @@
 import type { RefObject } from "preact";
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "preact/hooks";
 import type {
-  CodePlaygroundElement,
+  PaidiaPlaygroundElement,
   PlaygroundModel,
   PlaygroundSnapshot,
 } from "../../element/generated/elements.ts";
@@ -49,7 +49,7 @@ export function usePlaygroundState<T>(
 
 /** The model of a `<Playground>` once the element has made it; `undefined` before, and on the server. */
 export function useElementPlayground(
-  ref: RefObject<CodePlaygroundElement | null>,
+  ref: RefObject<PaidiaPlaygroundElement | null>,
 ): PlaygroundModel | undefined {
   const [playground, setPlayground] = useState<PlaygroundModel | undefined>();
   useEffect(() => {

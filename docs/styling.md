@@ -23,7 +23,7 @@ Set any `--pg-<name>` on an element or on an ancestor (a stylesheet, `:root`, a 
 :root {
   color-scheme: light dark; /* follow the reader's system */
 }
-code-playground {
+paidia-playground {
   --pg-accent: rebeccapurple;
   --pg-radius: 2px;
   --pg-font-mono: "Berkeley Mono", monospace;
@@ -174,7 +174,7 @@ the element:
 <link rel="stylesheet" href="/themes/all.css">
 <html data-pg-theme="nord">
   …
-  <div class="pg-theme-gruvbox"><code-playground …></code-playground></div>
+  <div class="pg-theme-gruvbox"><paidia-playground …></paidia-playground></div>
 ```
 
 `[data-pg-theme="<name>"]` and the class `.pg-theme-<name>` set the preset for their subtree, so a
@@ -218,14 +218,14 @@ Every structural element has a `part` name. From the page, `::part()` reaches it
 element's shadow root:
 
 ```css
-code-playground::part(toolbar) {
+paidia-playground::part(toolbar) {
   border-bottom: 0;
 }
-code-playground::part(run) {
+paidia-playground::part(run) {
   border-radius: 999px;
 }
 /* The root container: lay the playground out as you like. */
-code-playground::part(root) {
+paidia-playground::part(root) {
   display: grid;
   grid-template-columns: 1fr 1fr;
 }
@@ -244,7 +244,7 @@ Manifest (`cssParts`, with `cssProperties` for the tokens). In short:
 | `tabs`, `tab`, `output`, `placeholder` | the outputs |
 | `item`, `item-text`, `item-ansi`, `item-code`, `item-tree`, `item-table`, `item-diagnostics`, `item-verdicts`, `item-graph`, `item-svg`, `item-custom`, `actions`, `action`, `graph-save` | items |
 
-A part can be styled from a state: `code-playground:state(running)::part(run) { … }`.
+A part can be styled from a state: `paidia-playground:state(running)::part(run) { … }`.
 
 ## Adding a stylesheet
 
@@ -268,7 +268,7 @@ exports `addStyleSheet()`, `setDefaultStyles()` and `configure()`:
 ```html
 <script type="module">
   import { addStyleSheet } from "/playgrounds/element/define.js";
-  addStyleSheet("code-playground { --pg-radius: 0 }");
+  addStyleSheet("paidia-playground { --pg-radius: 0 }");
 </script>
 ```
 
@@ -291,7 +291,7 @@ it. To override those, write CodeMirror's own selector (`.cm-editor .cm-gutters`
 `.cm-gutters`); a later sheet wins a tie. Tokens and `::part()` need none of this.
 
 `element/static.css` is the layer `code-playgrounds.static`: it draws the page's own
-`<pre><code>` in a `<code-playground>` (or an `attach`ed `<pre>`) in the final box of the playground,
+`<pre><code>` in a `<paidia-playground>` (or an `attach`ed `<pre>`) in the final box of the playground,
 the toolbar's place included, until the element is `:state(mounted)`. It reads the same
 tokens (`--pg-*`) with the defaults as fallbacks, and your unlayered rules win over it.
 
@@ -313,7 +313,7 @@ The classes in the sheets are the `.pg-*` names the markup carries (`.pg`, `.pg-
 back):
 
 ```html
-<code-playground language="python" unstyled></code-playground>
+<paidia-playground language="python" unstyled></paidia-playground>
 ```
 
 What function needs stays: screen-reader text stays hidden (`.pg-sr`), the element is a block,
@@ -354,15 +354,15 @@ playground's container, not the viewport. Make the element a container and re-la
 parts:
 
 ```css
-code-playground {
+paidia-playground {
   container-type: inline-size;
 }
 @container (min-width: 720px) {
-  code-playground::part(root) {
+  paidia-playground::part(root) {
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
-  code-playground::part(toolbar) {
+  paidia-playground::part(toolbar) {
     grid-column: 1 / -1;
   }
 }
@@ -389,7 +389,7 @@ import { registerLocale } from "code-playgrounds/i18n";
 import de from "code-playgrounds/locales/de"; // a catalogue: { $lang: "de", run: "Ausführen", … }
 registerLocale(de); // the whole page, shared by copies of the library
 configure({ messages: { pt: { run: "Executar" } } }); // the same, from a bare object by tag
-document.querySelector("code-playground").messages = { run: "Los" }; // one element, partial
+document.querySelector("paidia-playground").messages = { run: "Los" }; // one element, partial
 ```
 
 **From the built directory.** `playgrounds site --messages <dir>` (or `assembleSite({ messages })`)
@@ -487,7 +487,7 @@ The table is generated from `packages/protocol/messages.ts`
 ### Match a site: square and flat
 
 ```css
-code-playground {
+paidia-playground {
   --pg-radius: 0;
   --pg-font: "IBM Plex Sans", system-ui, sans-serif;
   --pg-font-mono: "IBM Plex Mono", monospace;
@@ -501,32 +501,32 @@ code-playground {
 ### Editor beside the output, no frame
 
 ```css
-code-playground {
+paidia-playground {
   container-type: inline-size;
 }
-code-playground::part(root) {
+paidia-playground::part(root) {
   border: 0;
   border-radius: 0;
 }
 @container (min-width: 760px) {
-  code-playground::part(root) {
+  paidia-playground::part(root) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-rows: auto auto 1fr;
     column-gap: 24px;
   }
-  code-playground::part(toolbar),
-  code-playground::part(status) {
+  paidia-playground::part(toolbar),
+  paidia-playground::part(status) {
     grid-column: 1 / -1;
   }
-  code-playground::part(editor) {
+  paidia-playground::part(editor) {
     grid-row: 3;
   }
-  code-playground::part(tabs),
-  code-playground::part(output) {
+  paidia-playground::part(tabs),
+  paidia-playground::part(output) {
     grid-column: 2;
   }
-  code-playground::part(tabs) {
+  paidia-playground::part(tabs) {
     grid-row: 3;
     align-self: start;
   }

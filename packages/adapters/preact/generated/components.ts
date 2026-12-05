@@ -5,7 +5,7 @@
 import { createElement } from "preact";
 import type { ComponentChildren, Ref, VNode } from "preact";
 import { useCallback, useLayoutEffect, useRef } from "preact/hooks";
-import type { CodePlaygroundElement, CodePlaygroundEventMap, CodePlaygroundOutputElement, CodePlaygroundOutputEventMap, CodePlaygroundItemsElement, CodePlaygroundItemsEventMap, CodeRange, Diagnostic, ExampleItem, Hover, InlayHint, Item, Live, MessageOverrides, OutputDecl, OutputSnapshot, PlaygroundEventMap, PlaygroundModel, PlaygroundSnapshot, PlaygroundState, RangeInput, RunInfo, RunOptions, StorageOption, TextChange, Token } from "../../../element/generated/elements.ts";
+import type { PaidiaPlaygroundElement, PaidiaPlaygroundEventMap, PaidiaOutputElement, PaidiaOutputEventMap, PaidiaItemsElement, PaidiaItemsEventMap, CodeRange, Diagnostic, ExampleItem, Hover, InlayHint, Item, Live, MessageOverrides, OutputDecl, OutputSnapshot, PlaygroundEventMap, PlaygroundModel, PlaygroundSnapshot, PlaygroundState, RangeInput, RunInfo, RunOptions, StorageOption, TextChange, Token } from "../../../element/generated/elements.ts";
 
 /** The props every element takes. `style` is left out: the page's policy refuses a `style` attribute. */
 export interface HostProps {
@@ -244,7 +244,7 @@ export interface PlaygroundProps extends HostProps {
 }
 
 const playgroundSpec: Spec = {
-  tag: "code-playground",
+  tag: "paidia-playground",
   attributes: {
     language: "language",
     base: "base",
@@ -283,7 +283,7 @@ const playgroundSpec: Spec = {
 };
 
 export function Playground(
-  props: PlaygroundProps & { ref?: Ref<CodePlaygroundElement> },
+  props: PlaygroundProps & { ref?: Ref<PaidiaPlaygroundElement> },
 ): VNode {
   const first = useRef(props.defaultCode);
   const code = props.code ?? first.current;
@@ -291,7 +291,7 @@ export function Playground(
 }
 
 export interface PlaygroundOutputProps extends HostProps {
-  /** The id of the `code-playground` to show. */
+  /** The id of the `paidia-playground` to show. */
   htmlFor?: string;
   /** The output to show; the first by default. */
   output?: string;
@@ -314,7 +314,7 @@ export interface PlaygroundOutputProps extends HostProps {
 }
 
 const playgroundOutputSpec: Spec = {
-  tag: "code-playground-output",
+  tag: "paidia-output",
   attributes: {
     htmlFor: "for",
     output: "output",
@@ -335,13 +335,13 @@ const playgroundOutputSpec: Spec = {
 };
 
 export function PlaygroundOutput(
-  props: PlaygroundOutputProps & { ref?: Ref<CodePlaygroundOutputElement> },
+  props: PlaygroundOutputProps & { ref?: Ref<PaidiaOutputElement> },
 ): VNode {
   return useHost(playgroundOutputSpec, props, props.ref, [props.children]);
 }
 
 export interface PlaygroundItemsProps extends HostProps {
-  /** The id of the `code-playground` to show. */
+  /** The id of the `paidia-playground` to show. */
   htmlFor?: string;
   /** The output to show. */
   output?: string;
@@ -372,7 +372,7 @@ export interface PlaygroundItemsProps extends HostProps {
 }
 
 const playgroundItemsSpec: Spec = {
-  tag: "code-playground-items",
+  tag: "paidia-items",
   attributes: {
     htmlFor: "for",
     output: "output",
@@ -395,9 +395,9 @@ const playgroundItemsSpec: Spec = {
 };
 
 export function PlaygroundItems(
-  props: PlaygroundItemsProps & { ref?: Ref<CodePlaygroundItemsElement> },
+  props: PlaygroundItemsProps & { ref?: Ref<PaidiaItemsElement> },
 ): VNode {
   return useHost(playgroundItemsSpec, props, props.ref, [props.children]);
 }
 
-export type { CodePlaygroundElement, CodePlaygroundEventMap, CodePlaygroundOutputElement, CodePlaygroundOutputEventMap, CodePlaygroundItemsElement, CodePlaygroundItemsEventMap };
+export type { PaidiaPlaygroundElement, PaidiaPlaygroundEventMap, PaidiaOutputElement, PaidiaOutputEventMap, PaidiaItemsElement, PaidiaItemsEventMap };

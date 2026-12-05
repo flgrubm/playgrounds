@@ -81,7 +81,7 @@ describe("the remark plugin", () => {
     expect(first?.value).toContain(
       '<script type="module" src="/playgrounds/element/define.js"></script>',
     );
-    expect(first?.value).toContain('<code-playground language="echo" base="/playgrounds/">');
+    expect(first?.value).toContain('<paidia-playground language="echo" base="/playgrounds/">');
     expect(first?.value).toContain('<span class="pg-t-keyword">echo</span>');
     expect(first?.value).toContain("&lt;b&gt;");
     expect(first?.value).not.toMatch(/style=/);

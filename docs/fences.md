@@ -53,10 +53,10 @@ plugin passes that option. `upgrade()` and `data-upgrade` drop them too.
 
 ```html
 <script type="module" src="/playgrounds/element/define.js"></script>   <!-- once per page -->
-<code-playground language="python" base="/playgrounds/" id="area" title="Area" markers="{2} ins={3} &quot;math&quot;" precompute>
+<paidia-playground language="python" base="/playgrounds/" id="area" title="Area" markers="{2} ins={3} &quot;math&quot;" precompute>
   <pre class="pg-static"><code>…</code></pre>
   <template data-setup>…</template>        <!-- a part fence before it -->
-</code-playground>
+</paidia-playground>
 ```
 
 The code is coloured by the language's grammar (`pg-t-*` classes, no `style` attributes) and

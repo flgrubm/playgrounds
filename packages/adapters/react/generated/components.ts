@@ -5,7 +5,7 @@
 
 import { createElement, forwardRef, useCallback, useLayoutEffect, useRef } from "react";
 import type { ForwardRefExoticComponent, ReactElement, ReactNode, Ref, RefAttributes } from "react";
-import type { CodePlaygroundElement, CodePlaygroundEventMap, CodePlaygroundOutputElement, CodePlaygroundOutputEventMap, CodePlaygroundItemsElement, CodePlaygroundItemsEventMap, CodeRange, Diagnostic, ExampleItem, Hover, InlayHint, Item, Live, MessageOverrides, OutputDecl, OutputSnapshot, PlaygroundEventMap, PlaygroundModel, PlaygroundSnapshot, PlaygroundState, RangeInput, RunInfo, RunOptions, StorageOption, TextChange, Token } from "../../../element/generated/elements.ts";
+import type { PaidiaPlaygroundElement, PaidiaPlaygroundEventMap, PaidiaOutputElement, PaidiaOutputEventMap, PaidiaItemsElement, PaidiaItemsEventMap, CodeRange, Diagnostic, ExampleItem, Hover, InlayHint, Item, Live, MessageOverrides, OutputDecl, OutputSnapshot, PlaygroundEventMap, PlaygroundModel, PlaygroundSnapshot, PlaygroundState, RangeInput, RunInfo, RunOptions, StorageOption, TextChange, Token } from "../../../element/generated/elements.ts";
 
 /** The props every element takes. `style` is left out: the page's policy refuses a `style` attribute. */
 export interface HostProps {
@@ -244,7 +244,7 @@ export interface PlaygroundProps extends HostProps {
 }
 
 const playgroundSpec: Spec = {
-  tag: "code-playground",
+  tag: "paidia-playground",
   attributes: {
     language: "language",
     base: "base",
@@ -283,15 +283,15 @@ const playgroundSpec: Spec = {
 };
 
 export const Playground: ForwardRefExoticComponent<
-  PlaygroundProps & RefAttributes<CodePlaygroundElement>
-> = forwardRef<CodePlaygroundElement, PlaygroundProps>(function Playground(props, ref) {
+  PlaygroundProps & RefAttributes<PaidiaPlaygroundElement>
+> = forwardRef<PaidiaPlaygroundElement, PlaygroundProps>(function Playground(props, ref) {
   const first = useRef(props.defaultCode);
   const code = props.code ?? first.current;
   return useHost(playgroundSpec, props, ref, [props.children, ...(props.children === undefined ? staticView(props.language, code) : []), ...template("setup", props.setup), ...template("prelude", props.prelude), ...template("tests", props.tests), ...examples(props.examples)]);
 });
 
 export interface PlaygroundOutputProps extends HostProps {
-  /** The id of the `code-playground` to show. */
+  /** The id of the `paidia-playground` to show. */
   htmlFor?: string;
   /** The output to show; the first by default. */
   output?: string;
@@ -314,7 +314,7 @@ export interface PlaygroundOutputProps extends HostProps {
 }
 
 const playgroundOutputSpec: Spec = {
-  tag: "code-playground-output",
+  tag: "paidia-output",
   attributes: {
     htmlFor: "for",
     output: "output",
@@ -335,13 +335,13 @@ const playgroundOutputSpec: Spec = {
 };
 
 export const PlaygroundOutput: ForwardRefExoticComponent<
-  PlaygroundOutputProps & RefAttributes<CodePlaygroundOutputElement>
-> = forwardRef<CodePlaygroundOutputElement, PlaygroundOutputProps>(function PlaygroundOutput(props, ref) {
+  PlaygroundOutputProps & RefAttributes<PaidiaOutputElement>
+> = forwardRef<PaidiaOutputElement, PlaygroundOutputProps>(function PlaygroundOutput(props, ref) {
   return useHost(playgroundOutputSpec, props, ref, [props.children]);
 });
 
 export interface PlaygroundItemsProps extends HostProps {
-  /** The id of the `code-playground` to show. */
+  /** The id of the `paidia-playground` to show. */
   htmlFor?: string;
   /** The output to show. */
   output?: string;
@@ -372,7 +372,7 @@ export interface PlaygroundItemsProps extends HostProps {
 }
 
 const playgroundItemsSpec: Spec = {
-  tag: "code-playground-items",
+  tag: "paidia-items",
   attributes: {
     htmlFor: "for",
     output: "output",
@@ -395,9 +395,9 @@ const playgroundItemsSpec: Spec = {
 };
 
 export const PlaygroundItems: ForwardRefExoticComponent<
-  PlaygroundItemsProps & RefAttributes<CodePlaygroundItemsElement>
-> = forwardRef<CodePlaygroundItemsElement, PlaygroundItemsProps>(function PlaygroundItems(props, ref) {
+  PlaygroundItemsProps & RefAttributes<PaidiaItemsElement>
+> = forwardRef<PaidiaItemsElement, PlaygroundItemsProps>(function PlaygroundItems(props, ref) {
   return useHost(playgroundItemsSpec, props, ref, [props.children]);
 });
 
-export type { CodePlaygroundElement, CodePlaygroundEventMap, CodePlaygroundOutputElement, CodePlaygroundOutputEventMap, CodePlaygroundItemsElement, CodePlaygroundItemsEventMap };
+export type { PaidiaPlaygroundElement, PaidiaPlaygroundEventMap, PaidiaOutputElement, PaidiaOutputEventMap, PaidiaItemsElement, PaidiaItemsEventMap };

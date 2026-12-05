@@ -2,7 +2,7 @@
  * One output of a playground, on its own (docs/plan.md D40, D69): its status
  * and items, and with `controls` its title and buttons. `<Playground>`'s tab
  * view shows the selected output with it; a site places any output anywhere
- * with it, or with `<code-playground-output>`.
+ * with it, or with `<paidia-output>`.
  *
  * Showing an output makes it live (`follow`): per the table of what runs
  * when, a `change` or `demand` output is produced once the engine is ready

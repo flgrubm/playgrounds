@@ -4,8 +4,8 @@
  * implementation chunk with its first instance.
  */
 import { makeShell } from "./shell.ts";
-import { codePlayground, codePlaygroundItems, codePlaygroundOutput } from "./specs.ts";
+import { paidiaPlayground, paidiaItems, paidiaOutput } from "./specs.ts";
 
-export const CodePlayground = makeShell(codePlayground);
-export const CodePlaygroundOutput = makeShell(codePlaygroundOutput);
-export const CodePlaygroundItems = makeShell(codePlaygroundItems);
+export const PaidiaPlayground = makeShell(paidiaPlayground);
+export const PaidiaOutput = makeShell(paidiaOutput);
+export const PaidiaItems = makeShell(paidiaItems);

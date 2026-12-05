@@ -77,7 +77,7 @@ test("hostile item data stays inert in the page", async ({ page }) => {
     "html",
     "head",
     "body",
-    "code-playground",
+    "paidia-playground",
     "pre",
     "code",
     "mark",

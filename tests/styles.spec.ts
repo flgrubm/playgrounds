@@ -13,7 +13,7 @@ import { FULL } from "./sites.ts";
 const make = (page: Page, id: string, attributes: Record<string, string> = {}) =>
   page.evaluate(
     ([id, attributes]) => {
-      const el = document.createElement("code-playground");
+      const el = document.createElement("paidia-playground");
       el.id = id;
       el.setAttribute("language", "echo");
       el.setAttribute("base", "/");
@@ -98,7 +98,7 @@ test("a ::part rule of the page reaches the editor's insides", async ({ page }) 
   await page.evaluate(() => {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(
-      "code-playground::part(editor-content) { padding-top: 33px } code-playground::part(run) { background-color: rgb(1, 2, 3) } code-playground::part(root) { display: grid }",
+      "paidia-playground::part(editor-content) { padding-top: 33px } paidia-playground::part(run) { background-color: rgb(1, 2, 3) } paidia-playground::part(root) { display: grid }",
     );
     document.adoptedStyleSheets = [sheet];
   });
@@ -151,7 +151,7 @@ test("a page's container query reaches a part: the playground can be re-laid out
   await page.evaluate(() => {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(
-      "code-playground { container-type: inline-size } @container (min-width: 600px) { code-playground::part(root) { display: grid } }",
+      "paidia-playground { container-type: inline-size } @container (min-width: 600px) { paidia-playground::part(root) { display: grid } }",
     );
     document.adoptedStyleSheets = [sheet];
   });

@@ -1,6 +1,6 @@
 // A Preact page that uses `code-playgrounds/preact`: the server renders it, the client hydrates it.
 import {
-  type CodePlaygroundElement,
+  type PaidiaPlaygroundElement,
   Playground,
   PlaygroundOutput,
   useElementPlayground,
@@ -14,7 +14,7 @@ const MESSAGES = { runSized: "Go ({name}, {size})" };
 export function App() {
   const [code, setCode] = useState('echo "preact"');
   const [events, setEvents] = useState<string[]>([]);
-  const ref = useRef<CodePlaygroundElement>(null);
+  const ref = useRef<PaidiaPlaygroundElement>(null);
   const model = useElementPlayground(ref);
   const phase = usePlaygroundState(model, (s) => s.phase);
   const heard = (name: string) => () => setEvents((list) => [...list, name]);

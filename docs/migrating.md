@@ -5,8 +5,7 @@ before the next release.
 
 | Before | Now |
 |---|---|
-| `<script src=".../element/code-playground.js">` | `.../element/define.js` (the old file still defines the elements and re-exports the entries) |
-| `outputs="…"` on `<code-playground>` | `tabs="…"` |
+| `outputs="…"` on `<paidia-playground>` | `tabs="…"` |
 | `storage="browser"` | `storage="indexeddb"` |
 | `id="x"` as the share name | `share="x"` (`id` is an ordinary id) |
 | `el.seed(output, items)` | `el.seed(snapshot)`, a snapshot from `output(id)` or a build |
@@ -16,6 +15,7 @@ Removed without a replacement of the same name:
 
 | Before | Now |
 |---|---|
+| `<script src=".../element/code-playground.js">`, the one file with every entry's exports | `.../element/define.js` registers the elements; import from `index.js`, `highlight.js` or `items.js` beside it |
 | `playground-ready` event | `state.editor === "ready"` (the `playground-state` event, or `playground(page).ready()` in tests) |
 | `data-status`, `data-output` on the host | the same attributes on the pane inside the shadow root; CSS states `:state(running)`, `:state(stale)`, … on the host |
 | `el.items()`, `el.status()`, `el.declaredOutputs()` | `el.output(id)` (a snapshot with `items` and `status`), `el.outputs` |

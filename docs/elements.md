@@ -16,7 +16,7 @@ is a camelCase prop (`storageKey`, `readOnly`, `htmlFor`), `code`, `setup`, `pre
 
 `upgrade(selector?, options?)` (from `code-playgrounds/element`; or `data-upgrade="<selector>"` on the
 script that loads `define.js`) wraps plain `<pre><code class="language-x">` blocks, the default
-selector, in a `<code-playground>`. A block gives the element its text, its `language-x` class
+selector, in a `<paidia-playground>`. A block gives the element its text, its `language-x` class
 and these `data-pg-*` attributes only: `id`, `depends-on`, `markers` (lines and plain text; a
 `/regex/` is dropped), `argv`, `title`, `label`, `tabs`. It never gives `src`, `integrity`,
 `remote`, `base`, `scope`, `storage`, `storage-key`, `share` or `load`, and only a language the
@@ -26,7 +26,7 @@ Every element answers before its code has loaded: attributes and their propertie
 `queued` methods (`mark`, `seed`, `stop`, …) run when the implementation arrives, and the
 others return a promise that waits for it.
 
-## `<code-playground>`
+## `<paidia-playground>`
 
 An editor for one language with a toolbar and its outputs. The code is a `<pre><code>` child (the static view: text a reader and a crawler have with scripts off, which `static.css` draws in the editor's box and the element never changes), the `<pre>` before it with `attach`, a `<template data-code>` or plain text; a `class="language-x"` on the `<code>` names the language. Its other children are templates for `setup`, `prelude`, `tests` and `example`s (`<template data-setup>`, …). It makes a model (`playground`) that the other two elements can show.
 
@@ -201,15 +201,15 @@ An editor for one language with a toolbar and its outputs. The code is a `<pre><
 | `--stop` | Stops. |
 | `--reset` | Resets. |
 
-## `<code-playground-output>`
+## `<paidia-output>`
 
-Shows one output of a `code-playground`, anywhere on the page. It finds the playground by `for` (an id in the same tree) or by its `playground` property.
+Shows one output of a `paidia-playground`, anywhere on the page. It finds the playground by `for` (an id in the same tree) or by its `playground` property.
 
 ### Attributes
 
 | Attribute | Meaning |
 |---|---|
-| `for` : `string` | The id of the `code-playground` to show. |
+| `for` : `string` | The id of the `paidia-playground` to show. |
 | `output` : `string` | The output to show; the first by default. |
 | `controls` : `boolean` | A run button and the status. |
 | `chrome` : `string` | `full` or `none`. |
@@ -271,15 +271,15 @@ Shows one output of a `code-playground`, anywhere on the page. It finds the play
 | `action` | An item's action button. |
 | `graph-save` | A graph's download button. |
 
-## `<code-playground-items>`
+## `<paidia-items>`
 
-Draws output items: of a `code-playground` (by `for`), or the ones it is given in `items` or `snapshot`, with no model at all.
+Draws output items: of a `paidia-playground` (by `for`), or the ones it is given in `items` or `snapshot`, with no model at all.
 
 ### Attributes
 
 | Attribute | Meaning |
 |---|---|
-| `for` : `string` | The id of the `code-playground` to show. |
+| `for` : `string` | The id of the `paidia-playground` to show. |
 | `output` : `string` | The output to show. |
 | `chrome` : `string` | `full` or `none`. |
 | `readonly` : `boolean` | Items offer no actions. |

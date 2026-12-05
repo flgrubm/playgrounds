@@ -5,14 +5,13 @@
  * engine and no Solid), `<out>/items.js` (items without a DOM) and `<out>/loader.js`
  * (`defineFrom()`, D88), with each element's implementation, the
  * editor, the language server client and the item views as chunks beside
- * them; `<out>/code-playground.js`, which defines the elements and re-exports
- * the other entries' exports (the old name of the one file); and `<out>/playground.css`, the
+ * them; `<out>/playground.css`, the
  * stylesheet a page links to colour `highlight()`'s HTML (D65); and
  * `<out>/static.css`, the static view's sheet (D80). Last, each lazy `import()` is
  * wrapped in the loader's guard and `<out>/chunks.json` lists every module's
  * SHA-384 and static imports (chunks.ts, D88).
  */
-import { copyFile, writeFile } from "node:fs/promises";
+import { copyFile } from "node:fs/promises";
 import { join } from "node:path";
 import solid from "@solidjs/vite-plugin";
 import { build } from "vite";
@@ -50,10 +49,6 @@ export async function buildElement(out: string): Promise<void> {
       },
     },
   });
-  await writeFile(
-    join(out, "code-playground.js"),
-    'import "./define.js";\nexport * from "./index.js";\nexport * from "./highlight.js";\nexport { itemsToMarkdown } from "./items.js";\n',
-  );
   await copyFile(
     join(import.meta.dirname, "..", "solid", "playground.css"),
     join(out, "playground.css"),

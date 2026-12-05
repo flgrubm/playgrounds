@@ -409,7 +409,7 @@
   .pg-items {
     padding: var(--pg-space-3, var(--pgd-space-3)) var(--pg-pad, var(--pgd-pad));
   }
-  /* An output on its own (`<code-playground-output>`, `<PlaygroundOutput>`, D40): its toolbar bleeds to the frame. */
+  /* An output on its own (`<paidia-output>`, `<PlaygroundOutput>`, D40): its toolbar bleeds to the frame. */
   .pg-output > .pg-pane-toolbar {
     margin: calc(-1 * var(--pg-space-3, var(--pgd-space-3)))
       calc(-1 * var(--pg-pad, var(--pgd-pad))) var(--pg-space-3, var(--pgd-space-3));

@@ -141,7 +141,7 @@ test("a Run pressed on a later island before it hydrates is kept on the island, 
 test("a Markdown fence becomes a playground that runs", async ({ page }) => {
   const found = violations(page);
   await page.goto(`${SITE}/fence/`);
-  const element = page.locator("code-playground").first();
+  const element = page.locator("paidia-playground").first();
   await expect(element.locator(".pg-run")).toBeVisible();
   await element.locator(".pg-run").click();
   await expect(element.locator(".pg-output")).toContainText('echo "fence"');
@@ -151,7 +151,7 @@ test("a Markdown fence becomes a playground that runs", async ({ page }) => {
 test("a precompute fence shows outputs computed when the site was built", async ({ page }) => {
   const found = violations(page);
   await page.goto(`${SITE}/fence/`);
-  const element = page.locator("code-playground").nth(1);
+  const element = page.locator("paidia-playground").nth(1);
   await expect(element.locator(".pg-output")).toContainText('echo "computed at build time"');
   expect(await page.locator("iframe").count()).toBe(0);
   expect(found, found.join("\n")).toEqual([]);
@@ -163,7 +163,7 @@ test.describe("the Astro component", () => {
 
     test("renders the static view at build time: code and marks", async ({ page }) => {
       await page.goto(`${SITE}/component/`);
-      const element = page.locator("code-playground");
+      const element = page.locator("paidia-playground");
       await expect(element).toHaveAttribute("id", "comp");
       await expect(element.locator("pre.pg-static")).toContainText('echo "one"');
       await expect(element.locator("mark.pg-line-mark")).toContainText('echo "two"');
@@ -174,7 +174,7 @@ test.describe("the Astro component", () => {
   test("the element upgrades it and runs", async ({ page }) => {
     const found = violations(page);
     await page.goto(`${SITE}/component/`);
-    const element = page.locator("code-playground");
+    const element = page.locator("paidia-playground");
     await expect(element.locator(".pg-run")).toBeVisible();
     await element.locator(".pg-run").click();
     await expect(element.locator(".pg-output")).toContainText("two");

@@ -136,7 +136,7 @@ function register(name: string, options: PageOptions): string {
     '<html lang="en"><head><meta charset="utf-8"><title>embed</title>',
     `<script type="module" crossorigin="anonymous" integrity="${embedIntegrity()}" src="${CDN}/code-playgrounds/cdn/embed.js" data-sources="${CDN}/${options.language}/cdn/ ${hash}" ${options.attributes ?? ""}></script>`,
     "</head><body><main>",
-    `<code-playground id="p" language="${options.language}">${options.code ?? 'echo "hi"'}</code-playground>`,
+    `<paidia-playground id="p" language="${options.language}">${options.code ?? 'echo "hi"'}</paidia-playground>`,
     "</main></body></html>",
   ].join("\n");
   pages.set(`/${name}`, { html, ...(options.csp ? { csp: options.csp } : {}) });
@@ -171,9 +171,9 @@ test("`data-upgrade` turns a plain code block into a playground", async ({ page 
     ].join("\n"),
   });
   await page.goto(`${SITE}/upgrade`);
-  await expect(page.locator("code-playground")).toHaveCount(1);
-  await page.locator("code-playground .pg-run").click();
-  await expect(page.locator("code-playground .pg-output")).toContainText('hello, echo "up"');
+  await expect(page.locator("paidia-playground")).toHaveCount(1);
+  await page.locator("paidia-playground .pg-run").click();
+  await expect(page.locator("paidia-playground .pg-output")).toContainText('hello, echo "up"');
 });
 
 test("several data-sources are merged, each pinned by its own hash", async ({ page }) => {
@@ -182,8 +182,8 @@ test("several data-sources are merged, each pinned by its own hash", async ({ pa
       "<!doctype html>",
       '<html lang="en"><head><meta charset="utf-8"><title>embed</title>',
       `<script type="module" crossorigin="anonymous" integrity="${embedIntegrity()}" src="${CDN}/code-playgrounds/cdn/embed.js" data-sources="${CDN}/echo/cdn/ ${indexIntegrity("echo")} ${CDN}/escape/cdn/ ${indexIntegrity("escape")}"></script>`,
-      '</head><body><code-playground id="a" language="echo">echo "one"</code-playground>',
-      '<code-playground id="b" language="escape">go</code-playground></body></html>',
+      '</head><body><paidia-playground id="a" language="echo">echo "one"</paidia-playground>',
+      '<paidia-playground id="b" language="escape">go</paidia-playground></body></html>',
     ].join("\n"),
   });
   await page.goto(`${SITE}/two`);
@@ -197,15 +197,15 @@ test("a tampered chunk of the first graph runs nothing and defines nothing", asy
   tampered.set("/element/shells-", PAYLOAD);
   await page.goto(register("tamper-chunk", { language: "echo" }));
   await page.waitForTimeout(1500);
-  expect(await page.evaluate(() => customElements.get("code-playground"))).toBeUndefined();
+  expect(await page.evaluate(() => customElements.get("paidia-playground"))).toBeUndefined();
   expect(await pwned(page)).toBeUndefined();
 });
 
 test("a tampered lazy chunk is refused before it is fetched into the page", async ({ page }) => {
-  tampered.set("/element/code-playground-", PAYLOAD);
+  tampered.set("/element/playground-", PAYLOAD);
   await page.goto(register("tamper-lazy", { language: "echo" }));
   await page.waitForTimeout(1500);
-  expect(await page.evaluate(() => customElements.get("code-playground") !== undefined)).toBe(true);
+  expect(await page.evaluate(() => customElements.get("paidia-playground") !== undefined)).toBe(true);
   expect(await pwned(page)).toBeUndefined();
   await expect(page.locator("#p .pg-run")).toHaveCount(0);
 });

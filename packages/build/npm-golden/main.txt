@@ -29,8 +29,6 @@ cdn/element/PlaygroundOutput-HASH.js
 cdn/element/catalog-HASH.js
 cdn/element/changes-HASH.js
 cdn/element/chunks.json
-cdn/element/code-playground-HASH.js
-cdn/element/code-playground.js
 cdn/element/common-HASH.js
 cdn/element/config-HASH.js
 cdn/element/dagre.esm-HASH.js
@@ -48,6 +46,7 @@ cdn/element/lsp-session-HASH.js
 cdn/element/marked.esm-HASH.js
 cdn/element/negotiation-HASH.js
 cdn/element/output-HASH.js
+cdn/element/playground-HASH.js
 cdn/element/playground.css
 cdn/element/protocol-HASH.js
 cdn/element/rolldown-runtime-HASH.js

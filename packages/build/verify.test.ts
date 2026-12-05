@@ -31,7 +31,7 @@ async function site(
   const data = JSON.parse(await readFile(join(dir, "headers.json"), "utf8")) as HeadersData;
   const parts = {
     headers: `/*\n  Content-Security-Policy: ${PAGE_POLICY}\n  X-Frame-Options: DENY\n${toHeadersFile(rulesFor(data, { base: "/playgrounds/" }))}`,
-    page: `<!doctype html><meta http-equiv="content-security-policy" content="${PAGE_POLICY.replaceAll("'", "&#39;")}"><code-playground language="echo">x</code-playground>`,
+    page: `<!doctype html><meta http-equiv="content-security-policy" content="${PAGE_POLICY.replaceAll("'", "&#39;")}"><paidia-playground language="echo">x</paidia-playground>`,
     dir,
     root,
   };
@@ -175,7 +175,7 @@ describe("a host that sends no headers", () => {
 
   it("fails a page with no meta policy, or with one after another element", async () => {
     const without = await bare((parts) => {
-      parts.page = '<!doctype html><code-playground language="echo">x</code-playground>';
+      parts.page = '<!doctype html><paidia-playground language="echo">x</paidia-playground>';
     });
     expect((await failures(without, none)).map((f) => f.check)).toEqual(["page /page/"]);
     const late = await bare((parts) => {

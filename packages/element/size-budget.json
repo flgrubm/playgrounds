@@ -5,7 +5,7 @@
   "loader.js": 1500,
   "embed.js": 8000,
   "chunks": {
-    "code-playground": 126000,
+    "playground": 126000,
     "output": 121000,
     "items": 121000,
     "editor": 272000,

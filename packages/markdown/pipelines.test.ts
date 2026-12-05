@@ -63,7 +63,7 @@ const FIXTURE = [
 /** Each playground element and the script, as the page holds them. */
 const elements = (html: string) =>
   [
-    ...html.matchAll(/(?:<script[^>]*><\/script>\n?)?<code-playground[\s\S]*?<\/code-playground>/g),
+    ...html.matchAll(/(?:<script[^>]*><\/script>\n?)?<paidia-playground[\s\S]*?<\/paidia-playground>/g),
   ].map((m) => m[0].trim());
 
 async function viaRemark(options: { dir: string; base: string }) {
@@ -111,7 +111,7 @@ describe("the three pipelines", () => {
     const [one, two] = elements(await viaRemark(options));
     expect(one).toContain('<script type="module" src="/playgrounds/element/define.js"></script>');
     expect(one).toContain(
-      '<code-playground language="echo" base="/playgrounds/" id="first" title="A &amp; B" markers="{2} ins={1} &quot;world&quot;">',
+      '<paidia-playground language="echo" base="/playgrounds/" id="first" title="A &amp; B" markers="{2} ins={1} &quot;world&quot;">',
     );
     // Lines are marked, a word is marked, and the regex is not read.
     expect(one).toContain('<mark class="pg-line-mark">');
@@ -123,7 +123,7 @@ describe("the three pipelines", () => {
     // The second: no script, its own flags, no setup.
     expect(two).not.toContain("<script");
     expect(two).toContain(
-      '<code-playground language="echo" base="/playgrounds/" depends-on="first" readonly precompute>',
+      '<paidia-playground language="echo" base="/playgrounds/" depends-on="first" readonly precompute>',
     );
     expect(two).not.toContain("<template");
   });

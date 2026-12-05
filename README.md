@@ -9,7 +9,7 @@ Code playgrounds that run in the reader's browser: an editor with language-serve
 a Run button, and outputs such as the program's output, an intermediate form, a tree or a
 graph. Any language can plug in through one interface.
 
-**Status:** the protocol, the sandbox, the editor and the `<code-playground>` element work,
+**Status:** the protocol, the sandbox, the editor and the `<paidia-playground>` element work,
 tested in Chromium, Firefox and WebKit (`docs/plan.md` §6).
 
 **Languages.** This repository is the framework and holds no real language. The ready-made
@@ -29,7 +29,7 @@ framework, with the flake module that puts them on a site (`docs/plan.md` D72,
 - **Nothing large loads early.** Highlighting works at once. The engine downloads when the
   reader activates a playground, on a button that says how much.
 - **One engine per language per page,** shared by every playground on it.
-- **Any site.** A `<code-playground>` element for any page; Solid components for Solid sites;
+- **Any site.** A `<paidia-playground>` element for any page; Solid components for Solid sites;
   an Astro integration; response headers for Cloudflare, Netlify, nginx and Caddy, and a
   mode for hosts that send none, such as GitHub Pages (docs/hosts.md).
 
@@ -92,9 +92,9 @@ On a page:
 
 ```html
 <script type="module" src="/playgrounds/element/define.js"></script>
-<code-playground language="my-language">
+<paidia-playground language="my-language">
   print("Hello")
-</code-playground>
+</paidia-playground>
 ```
 
 The code can be a `<pre><code>`, the static view: the text is in the page for a reader, a crawler
@@ -104,10 +104,10 @@ the editor moves nothing. The element reads it and never changes it.
 
 ```html
 <link rel="stylesheet" href="/playgrounds/element/static.css">
-<code-playground language="my-language"><pre><code>print("Hello")</code></pre></code-playground>
+<paidia-playground language="my-language"><pre><code>print("Hello")</code></pre></paidia-playground>
 
 <pre><code>print("Hello")</code></pre>      <!-- attach: the <pre> just before the element -->
-<code-playground attach language="my-language"></code-playground>
+<paidia-playground attach language="my-language"></paidia-playground>
 ```
 
 A page of plain Markdown output needs no markup: `upgrade("pre > code[class*='language-']")`
@@ -202,7 +202,7 @@ language for the page, `el.messages = { run: "Go" }` overrides texts for one ele
 fetch. The format, the keys and right-to-left are in [docs/styling.md](docs/styling.md#strings-and-languages).
 
 A page that draws its own controls and outputs (a chat, say) uses `chrome="none"`, the editor
-alone, with `run()`, `stop()` and the events; `<code-playground-items for="p1" output="run">`
+alone, with `run()`, `stop()` and the events; `<paidia-items for="p1" output="run">`
 draws the items it keeps, buttons included; `itemsToMarkdown(items)` gives a readable copy.
 `highlight(language, code)` from `code-playgrounds/highlight` colours static code as the editor does
 (link `element/playground.css` and put it in a `.pg-code` element), and `--pg-line-height`,
@@ -244,11 +244,11 @@ them after the reader's code and shows a verdict for each. In OCaml (a package o
 `playgroundkit/languages`):
 
 ```html
-<code-playground language="ocaml" share="double" storage="local" start="edit">
+<paidia-playground language="ocaml" share="double" storage="local" start="edit">
   <template data-setup>let square x = x * x</template>
   <template data-tests>let () = Check.equal "double 2" ~expected:4 (fun () -> double 2)</template>
   let double x = (* your code *) 0
-</code-playground>
+</paidia-playground>
 ```
 
 In Solid, the same are `<Playground setup="…" prelude="…" context={[{ name: "tests", text,
@@ -256,7 +256,7 @@ role: "tests" }]}>`. `lib.checkExercises` checks a site's own exercises in its b
 (docs/guide.md).
 
 Outputs can live anywhere on the page, each styled on its own: `tabs="none"` (or a list of
-ids) on `<code-playground>` limits its tabs, and `<code-playground-output for="p1"
+ids) on `<paidia-playground>` limits its tabs, and `<paidia-output for="p1"
 output="run" controls>` shows one output where it is placed (docs/plan.md D40).
 
 A host that keeps code and outputs in a shared document listens for `playground-change`,
@@ -329,7 +329,7 @@ installs it from the store:
 4. Add `precompute` to a fence (` ```my-language playground precompute `), or `precompute: "all"` to
    the integration's options, and its outputs are computed when the site builds: readers see
    them before any engine downloads. Other static sites run
-   `node packages/build/precompute.ts <site> <playgrounds>` on `<code-playground precompute>`
+   `node packages/build/precompute.ts <site> <playgrounds>` on `<paidia-playground precompute>`
    elements (docs/plan.md D41).
 
 `tests/consumer` is such a site, built by `checks.consumer` and run in three browsers. A site
@@ -382,7 +382,7 @@ A site's own cells and exercises are checked against a built package with
 `lib.checkExercises` or `playgrounds exercises <package> <dir> [--mode gaps]` (`docs/guide.md`,
 "Checking a site's cells and exercises"). `playgrounds compose` prints the document a host sends
 for a playground's hidden parts, and `playgrounds precompute` fills a built site's
-`<code-playground precompute>` elements.
+`<paidia-playground precompute>` elements.
 
 A package's workers can run on a remote the site operates instead of in the reader's browser
 (`docs/protocol.md` §3.2, §8; `docs/plan.md` D71). `playgrounds engines <package> <dir>` writes

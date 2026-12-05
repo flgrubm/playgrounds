@@ -8,7 +8,7 @@
  *
  *   const server = await startTestServer({ dir: "dist" });        // a built directory
  *   await page.goto(`${server.url}/index.html`);
- *   const p = playground(page);                                   // the first <code-playground>
+ *   const p = playground(page);                                   // the first <paidia-playground>
  *   await p.ready();
  *   await p.setCode('print "hi"');
  *   const run = await p.run("run");
@@ -66,8 +66,8 @@ export interface PlaygroundHandle {
 
 const DEFAULT_TIMEOUT = 30_000;
 
-/** A handle on the `<code-playground>` that `selector` finds first (default: the page's first). */
-export function playground(page: BrowserPage, selector = "code-playground"): PlaygroundHandle {
+/** A handle on the `<paidia-playground>` that `selector` finds first (default: the page's first). */
+export function playground(page: BrowserPage, selector = "paidia-playground"): PlaygroundHandle {
   const call = (method: string, ...args: unknown[]) =>
     page.evaluate(
       async ([sel, name, rest]: [string, string, unknown[]]) => {

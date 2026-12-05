@@ -112,7 +112,7 @@ let
     pkgs: directory:
     pkgs.runCommand "check-playgrounds" { nativeBuildInputs = [ pkgs.jq ]; } ''
       dir=${directory}
-      for f in index.json headers.json element/code-playground.js; do
+      for f in index.json headers.json element/define.js; do
         [ -s "$dir/$f" ] || { echo "missing $f" >&2; exit 1; }
       done
       jq -e '.playgrounds == 2 and .blobs == "blobs/"' "$dir/index.json" >/dev/null \

@@ -8,7 +8,7 @@
 #   packages.consumer-site  the built site, after `astro check'; tests/consumer.spec.ts runs it in
 #                           three browsers (E2E_CONSUMER, modules/dev/e2e.nix)
 #   checks.consumer         the island's static shell, the Markdown fence as
-#                           <code-playground>, a precompute fence's outputs
+#                           <paidia-playground>, a precompute fence's outputs
 #                           computed at build time, the CSP meta element, no
 #                           style attribute and no inline script on the Markdown
 #                           page, the playgrounds directory at /playgrounds/,
@@ -103,7 +103,7 @@
         fail() { echo "consumer: $*" >&2; exit 1; }
         grep -q 'class="pg' $site/index.html || fail "no playground shell in the island's page"
         grep -q 'island' $site/index.html || fail "the island's code is not in the page"
-        grep -q '<code-playground' $site/fence/index.html || fail "the fence did not become <code-playground>"
+        grep -q '<paidia-playground' $site/fence/index.html || fail "the fence did not become <paidia-playground>"
         grep -q '<template data-outputs>' $site/fence/index.html || fail "the precompute fence got no outputs at build time"
         grep -q 'content-security-policy' $site/index.html || fail "no CSP meta element"
         [ -f $site/playgrounds/index.json ] || fail "no playgrounds directory at /playgrounds/"
@@ -140,7 +140,7 @@
         fail() { echo "frameworks: $*" >&2; exit 1; }
         for page in react preact; do
           html=$site/$page/index.html
-          grep -q '<code-playground ' $html || fail "$page: no element in the server's HTML"
+          grep -q '<paidia-playground ' $html || fail "$page: no element in the server's HTML"
           grep -q 'language-echo' $html || fail "$page: the code is not in the server's HTML"
           grep -q '<template data-setup' $html || fail "$page: the setup is not a template child"
           grep -qi 'content-security-policy' $html || fail "$page: no policy"

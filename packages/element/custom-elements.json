@@ -8,10 +8,10 @@
       "declarations": [
         {
           "kind": "class",
-          "name": "CodePlayground",
+          "name": "PaidiaPlayground",
           "description": "An editor for one language with a toolbar and its outputs. The code is a `<pre><code>` child (the static view: text a reader and a crawler have with scripts off, which `static.css` draws in the editor's box and the element never changes), the `<pre>` before it with `attach`, a `<template data-code>` or plain text; a `class=\"language-x\"` on the `<code>` names the language. Its other children are templates for `setup`, `prelude`, `tests` and `example`s (`<template data-setup>`, …). It makes a model (`playground`) that the other two elements can show.",
           "customElement": true,
-          "tagName": "code-playground",
+          "tagName": "paidia-playground",
           "superclass": {
             "name": "HTMLElement"
           },
@@ -1339,10 +1339,10 @@
         },
         {
           "kind": "class",
-          "name": "CodePlaygroundOutput",
-          "description": "Shows one output of a `code-playground`, anywhere on the page. It finds the playground by `for` (an id in the same tree) or by its `playground` property.",
+          "name": "PaidiaOutput",
+          "description": "Shows one output of a `paidia-playground`, anywhere on the page. It finds the playground by `for` (an id in the same tree) or by its `playground` property.",
           "customElement": true,
-          "tagName": "code-playground-output",
+          "tagName": "paidia-output",
           "superclass": {
             "name": "HTMLElement"
           },
@@ -1352,7 +1352,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "The id of the `code-playground` to show."
+              "description": "The id of the `paidia-playground` to show."
             },
             {
               "name": "output",
@@ -2008,10 +2008,10 @@
         },
         {
           "kind": "class",
-          "name": "CodePlaygroundItems",
-          "description": "Draws output items: of a `code-playground` (by `for`), or the ones it is given in `items` or `snapshot`, with no model at all.",
+          "name": "PaidiaItems",
+          "description": "Draws output items: of a `paidia-playground` (by `for`), or the ones it is given in `items` or `snapshot`, with no model at all.",
           "customElement": true,
-          "tagName": "code-playground-items",
+          "tagName": "paidia-items",
           "superclass": {
             "name": "HTMLElement"
           },
@@ -2021,7 +2021,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "The id of the `code-playground` to show."
+              "description": "The id of the `paidia-playground` to show."
             },
             {
               "name": "output",
@@ -2693,49 +2693,49 @@
       "exports": [
         {
           "kind": "js",
-          "name": "CodePlayground",
+          "name": "PaidiaPlayground",
           "declaration": {
-            "name": "CodePlayground",
+            "name": "PaidiaPlayground",
             "module": "element/index.js"
           }
         },
         {
           "kind": "js",
-          "name": "CodePlaygroundOutput",
+          "name": "PaidiaOutput",
           "declaration": {
-            "name": "CodePlaygroundOutput",
+            "name": "PaidiaOutput",
             "module": "element/index.js"
           }
         },
         {
           "kind": "js",
-          "name": "CodePlaygroundItems",
+          "name": "PaidiaItems",
           "declaration": {
-            "name": "CodePlaygroundItems",
+            "name": "PaidiaItems",
             "module": "element/index.js"
           }
         },
         {
           "kind": "custom-element-definition",
-          "name": "code-playground",
+          "name": "paidia-playground",
           "declaration": {
-            "name": "CodePlayground",
+            "name": "PaidiaPlayground",
             "module": "element/index.js"
           }
         },
         {
           "kind": "custom-element-definition",
-          "name": "code-playground-output",
+          "name": "paidia-output",
           "declaration": {
-            "name": "CodePlaygroundOutput",
+            "name": "PaidiaOutput",
             "module": "element/index.js"
           }
         },
         {
           "kind": "custom-element-definition",
-          "name": "code-playground-items",
+          "name": "paidia-items",
           "declaration": {
-            "name": "CodePlaygroundItems",
+            "name": "PaidiaItems",
             "module": "element/index.js"
           }
         }

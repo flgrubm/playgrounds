@@ -93,7 +93,7 @@ test.describe("on a page with a reset", () => {
 
       test("the element's static code does not push the page sideways", async ({ page }) => {
         await page.goto(`${FULL}/reset.html`);
-        const code = page.locator("code-playground pre.pg-static");
+        const code = page.locator("paidia-playground pre.pg-static");
         if (scripts) await expect(page.locator("#echo .pg-run")).toBeVisible();
         else {
           await expect(code).toBeVisible();

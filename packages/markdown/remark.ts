@@ -1,6 +1,6 @@
 /**
  * A remark plugin (`code-playgrounds/remark`; docs/plan.md D86): a fenced
- * code block whose meta says `playground` becomes a `<code-playground>` for
+ * code block whose meta says `playground` becomes a `<paidia-playground>` for
  * its language, in the notation of docs/fences.md. For unified, MDX,
  * Docusaurus, Starlight and Astro's unified processor (Sätteri's is
  * `packages/astro/satteri.ts`):

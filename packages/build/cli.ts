@@ -25,7 +25,7 @@
  *       The worker's browser variant under Node, JSON-RPC with LSP framing on
  *       stdin and stdout: what a remote starts for a hosted worker.
  *   playgrounds precompute <site-dir> <playgrounds-dir>
- *       Fills each `<code-playground precompute>` of a built site.
+ *       Fills each `<paidia-playground precompute>` of a built site.
  *   playgrounds headers <dir> --base <base> --for cloudflare|netlify|nginx|caddy
  *                       [--frame-ancestors <sources>] [--x-frame-options keep|detach]
  *       The header file for a playgrounds directory served under `<base>`

@@ -17,8 +17,8 @@ export interface ExampleItem {
 /** One change of the code: it replaces `from` to `to` of the text before the change with `insert`. */
 export type TextChange = Parameters<PlaygroundModel["applyChanges"]>[0][number];
 
-/** The attributes of `<code-playground>`, as markup spells them. */
-export interface CodePlaygroundAttributes {
+/** The attributes of `<paidia-playground>`, as markup spells them. */
+export interface PaidiaPlaygroundAttributes {
   /** The language package: a name from the package index, or an alias. */
   "language"?: string;
   /** Where the packages are served from; the default is beside the built element. */
@@ -59,7 +59,7 @@ export interface CodePlaygroundAttributes {
   "unstyled"?: boolean;
 }
 
-export interface CodePlaygroundEventMap {
+export interface PaidiaPlaygroundEventMap {
   /** The code changed; `by` is who changed it. */
   "playground-change": CustomEvent<PlaygroundEventMap["playground-change"]["detail"]>;
   /** The engine, server or editor changed state. */
@@ -72,11 +72,11 @@ export interface CodePlaygroundEventMap {
   "playground-link": CustomEvent<PlaygroundEventMap["playground-link"]["detail"]>;
 }
 
-/** The properties of `<code-playground>` a page may set. */
-export type CodePlaygroundProperties = Partial<Pick<CodePlaygroundElement, "code" | "setup" | "prelude" | "tests" | "examples" | "live" | "storage" | "messages" | "language" | "base" | "scope" | "chrome" | "tabs" | "toolbar" | "keymap" | "start" | "label" | "disable" | "share" | "precompute" | "readOnly" | "storageKey" | "runTimeout" | "unstyled" | "attach">>;
+/** The properties of `<paidia-playground>` a page may set. */
+export type PaidiaPlaygroundProperties = Partial<Pick<PaidiaPlaygroundElement, "code" | "setup" | "prelude" | "tests" | "examples" | "live" | "storage" | "messages" | "language" | "base" | "scope" | "chrome" | "tabs" | "toolbar" | "keymap" | "start" | "label" | "disable" | "share" | "precompute" | "readOnly" | "storageKey" | "runTimeout" | "unstyled" | "attach">>;
 
 /** An editor for one language with a toolbar and its outputs. The code is a `<pre><code>` child (the static view: text a reader and a crawler have with scripts off, which `static.css` draws in the editor's box and the element never changes), the `<pre>` before it with `attach`, a `<template data-code>` or plain text; a `class="language-x"` on the `<code>` names the language. Its other children are templates for `setup`, `prelude`, `tests` and `example`s (`<template data-setup>`, …). It makes a model (`playground`) that the other two elements can show. */
-export interface CodePlaygroundElement extends HTMLElement {
+export interface PaidiaPlaygroundElement extends HTMLElement {
   /** The program. */
   code: string;
   /** Code run before the program, not shown. */
@@ -191,9 +191,9 @@ export interface CodePlaygroundElement extends HTMLElement {
   tokens(): Token[];
   /** An output's progress. */
   progressOf(id: string): { step?: string; since?: number };
-  addEventListener<K extends keyof CodePlaygroundEventMap>(
+  addEventListener<K extends keyof PaidiaPlaygroundEventMap>(
     type: K,
-    listener: (this: CodePlaygroundElement, event: CodePlaygroundEventMap[K]) => unknown,
+    listener: (this: PaidiaPlaygroundElement, event: PaidiaPlaygroundEventMap[K]) => unknown,
     options?: boolean | AddEventListenerOptions,
   ): void;
   addEventListener(
@@ -201,9 +201,9 @@ export interface CodePlaygroundElement extends HTMLElement {
     listener: EventListenerOrEventListenerObject,
     options?: boolean | AddEventListenerOptions,
   ): void;
-  removeEventListener<K extends keyof CodePlaygroundEventMap>(
+  removeEventListener<K extends keyof PaidiaPlaygroundEventMap>(
     type: K,
-    listener: (this: CodePlaygroundElement, event: CodePlaygroundEventMap[K]) => unknown,
+    listener: (this: PaidiaPlaygroundElement, event: PaidiaPlaygroundEventMap[K]) => unknown,
     options?: boolean | EventListenerOptions,
   ): void;
   removeEventListener(
@@ -213,9 +213,9 @@ export interface CodePlaygroundElement extends HTMLElement {
   ): void;
 }
 
-/** The attributes of `<code-playground-output>`, as markup spells them. */
-export interface CodePlaygroundOutputAttributes {
-  /** The id of the `code-playground` to show. */
+/** The attributes of `<paidia-output>`, as markup spells them. */
+export interface PaidiaOutputAttributes {
+  /** The id of the `paidia-playground` to show. */
   "for"?: string;
   /** The output to show; the first by default. */
   "output"?: string;
@@ -227,18 +227,18 @@ export interface CodePlaygroundOutputAttributes {
   "unstyled"?: boolean;
 }
 
-export interface CodePlaygroundOutputEventMap {
+export interface PaidiaOutputEventMap {
   /** It found, or lost, its model. */
   "playground-bind": CustomEvent<{ playground: PlaygroundModel | Element | null }>;
   /** Its content's size changed. */
   "playground-render": CustomEvent<{ width: number; height: number }>;
 }
 
-/** The properties of `<code-playground-output>` a page may set. */
-export type CodePlaygroundOutputProperties = Partial<Pick<CodePlaygroundOutputElement, "playground" | "messages" | "htmlFor" | "output" | "controls" | "chrome" | "unstyled">>;
+/** The properties of `<paidia-output>` a page may set. */
+export type PaidiaOutputProperties = Partial<Pick<PaidiaOutputElement, "playground" | "messages" | "htmlFor" | "output" | "controls" | "chrome" | "unstyled">>;
 
-/** Shows one output of a `code-playground`, anywhere on the page. It finds the playground by `for` (an id in the same tree) or by its `playground` property. */
-export interface CodePlaygroundOutputElement extends HTMLElement {
+/** Shows one output of a `paidia-playground`, anywhere on the page. It finds the playground by `for` (an id in the same tree) or by its `playground` property. */
+export interface PaidiaOutputElement extends HTMLElement {
   /** The model or its element. */
   playground: PlaygroundModel | Element;
   /** Texts for this element only, over the page's catalogues: a partial `Messages` (`{ run: "Go" }`). The language is the element's own `lang`, else an ancestor's across shadow roots, else `<html lang>`, else English (docs/styling.md, strings). */
@@ -255,9 +255,9 @@ export interface CodePlaygroundOutputElement extends HTMLElement {
   chrome: string;
   /** As the attribute. */
   unstyled: boolean;
-  addEventListener<K extends keyof CodePlaygroundOutputEventMap>(
+  addEventListener<K extends keyof PaidiaOutputEventMap>(
     type: K,
-    listener: (this: CodePlaygroundOutputElement, event: CodePlaygroundOutputEventMap[K]) => unknown,
+    listener: (this: PaidiaOutputElement, event: PaidiaOutputEventMap[K]) => unknown,
     options?: boolean | AddEventListenerOptions,
   ): void;
   addEventListener(
@@ -265,9 +265,9 @@ export interface CodePlaygroundOutputElement extends HTMLElement {
     listener: EventListenerOrEventListenerObject,
     options?: boolean | AddEventListenerOptions,
   ): void;
-  removeEventListener<K extends keyof CodePlaygroundOutputEventMap>(
+  removeEventListener<K extends keyof PaidiaOutputEventMap>(
     type: K,
-    listener: (this: CodePlaygroundOutputElement, event: CodePlaygroundOutputEventMap[K]) => unknown,
+    listener: (this: PaidiaOutputElement, event: PaidiaOutputEventMap[K]) => unknown,
     options?: boolean | EventListenerOptions,
   ): void;
   removeEventListener(
@@ -277,9 +277,9 @@ export interface CodePlaygroundOutputElement extends HTMLElement {
   ): void;
 }
 
-/** The attributes of `<code-playground-items>`, as markup spells them. */
-export interface CodePlaygroundItemsAttributes {
-  /** The id of the `code-playground` to show. */
+/** The attributes of `<paidia-items>`, as markup spells them. */
+export interface PaidiaItemsAttributes {
+  /** The id of the `paidia-playground` to show. */
   "for"?: string;
   /** The output to show. */
   "output"?: string;
@@ -295,18 +295,18 @@ export interface CodePlaygroundItemsAttributes {
   "unstyled"?: boolean;
 }
 
-export interface CodePlaygroundItemsEventMap {
+export interface PaidiaItemsEventMap {
   /** It found, or lost, its model. */
   "playground-bind": CustomEvent<{ playground: PlaygroundModel | Element | null }>;
   /** Its content's size changed. */
   "playground-render": CustomEvent<{ width: number; height: number }>;
 }
 
-/** The properties of `<code-playground-items>` a page may set. */
-export type CodePlaygroundItemsProperties = Partial<Pick<CodePlaygroundItemsElement, "playground" | "messages" | "snapshot" | "items" | "htmlFor" | "output" | "chrome" | "readOnly" | "language" | "base" | "unstyled">>;
+/** The properties of `<paidia-items>` a page may set. */
+export type PaidiaItemsProperties = Partial<Pick<PaidiaItemsElement, "playground" | "messages" | "snapshot" | "items" | "htmlFor" | "output" | "chrome" | "readOnly" | "language" | "base" | "unstyled">>;
 
-/** Draws output items: of a `code-playground` (by `for`), or the ones it is given in `items` or `snapshot`, with no model at all. */
-export interface CodePlaygroundItemsElement extends HTMLElement {
+/** Draws output items: of a `paidia-playground` (by `for`), or the ones it is given in `items` or `snapshot`, with no model at all. */
+export interface PaidiaItemsElement extends HTMLElement {
   /** The model or its element. */
   playground: PlaygroundModel | Element;
   /** Texts for this element only, over the page's catalogues: a partial `Messages` (`{ run: "Go" }`). The language is the element's own `lang`, else an ancestor's across shadow roots, else `<html lang>`, else English (docs/styling.md, strings). */
@@ -329,9 +329,9 @@ export interface CodePlaygroundItemsElement extends HTMLElement {
   base: string;
   /** As the attribute. */
   unstyled: boolean;
-  addEventListener<K extends keyof CodePlaygroundItemsEventMap>(
+  addEventListener<K extends keyof PaidiaItemsEventMap>(
     type: K,
-    listener: (this: CodePlaygroundItemsElement, event: CodePlaygroundItemsEventMap[K]) => unknown,
+    listener: (this: PaidiaItemsElement, event: PaidiaItemsEventMap[K]) => unknown,
     options?: boolean | AddEventListenerOptions,
   ): void;
   addEventListener(
@@ -339,9 +339,9 @@ export interface CodePlaygroundItemsElement extends HTMLElement {
     listener: EventListenerOrEventListenerObject,
     options?: boolean | AddEventListenerOptions,
   ): void;
-  removeEventListener<K extends keyof CodePlaygroundItemsEventMap>(
+  removeEventListener<K extends keyof PaidiaItemsEventMap>(
     type: K,
-    listener: (this: CodePlaygroundItemsElement, event: CodePlaygroundItemsEventMap[K]) => unknown,
+    listener: (this: PaidiaItemsElement, event: PaidiaItemsEventMap[K]) => unknown,
     options?: boolean | EventListenerOptions,
   ): void;
   removeEventListener(
@@ -353,8 +353,8 @@ export interface CodePlaygroundItemsElement extends HTMLElement {
 
 declare global {
   interface HTMLElementTagNameMap {
-    "code-playground": CodePlaygroundElement;
-    "code-playground-output": CodePlaygroundOutputElement;
-    "code-playground-items": CodePlaygroundItemsElement;
+    "paidia-playground": PaidiaPlaygroundElement;
+    "paidia-output": PaidiaOutputElement;
+    "paidia-items": PaidiaItemsElement;
   }
 }

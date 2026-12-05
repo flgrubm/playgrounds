@@ -8,7 +8,7 @@
 export { configure } from "../core/config.ts";
 export { diagnoseSandbox } from "../core/sandbox.ts";
 export { addStyleSheet, setDefaultStyles } from "../core/styles.ts";
-export { CodePlayground, CodePlaygroundItems, CodePlaygroundOutput } from "./shells.ts";
+export { PaidiaPlayground, PaidiaItems, PaidiaOutput } from "./shells.ts";
 export type { UpgradeOptions } from "./upgrade.ts";
 
 /**

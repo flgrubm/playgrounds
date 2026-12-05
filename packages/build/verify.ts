@@ -363,7 +363,7 @@ const metaPagesCheck: Check = async ({ site, base, prefix, dir, host }) => {
   for (const file of await walk(site)) {
     if (!file.endsWith(".html") || (base !== "/" && join(site, file).startsWith(dir))) continue;
     const html = await readFile(join(site, file), "utf8");
-    if (!/<code-playground\b/i.test(html)) continue;
+    if (!/<paidia-playground\b/i.test(html)) continue;
     pages++;
     const path = `${prefix}${file}`.replace(/\/index\.html$/, "/").replace(/\.html$/, "");
     const csp = firstMetaPolicy(html);
@@ -499,7 +499,7 @@ const pagesCheck: Check = async ({ site, base, prefix, dir, host, data }) => {
   for (const file of await walk(site)) {
     if (!file.endsWith(".html") || (base !== "/" && join(site, file).startsWith(dir))) continue;
     const html = await readFile(join(site, file), "utf8");
-    if (!/<code-playground\b/i.test(html)) continue;
+    if (!/<paidia-playground\b/i.test(html)) continue;
     pages++;
     const path = `${prefix}${file}`.replace(/\/index\.html$/, "/").replace(/\.html$/, "");
     const policies = [

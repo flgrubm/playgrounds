@@ -15,7 +15,7 @@ interface Logged {
 }
 
 /**
- * Makes `<code-playground>` elements on host.html, logging their events in
+ * Makes `<paidia-playground>` elements on host.html, logging their events in
  * `window.events`. `code` is set as a property before connecting; the text
  * inside is what the element would otherwise read.
  */
@@ -27,7 +27,7 @@ async function make(
     const w = window as unknown as { events: Logged[] };
     w.events ??= [];
     for (const { id, code, seeds } of elements) {
-      const el = document.createElement("code-playground") as HTMLElement & {
+      const el = document.createElement("paidia-playground") as HTMLElement & {
         code: string;
         seed(snapshot: unknown): void;
       };
@@ -329,7 +329,7 @@ test("activate() starts the engine and the editor's language server, and runs no
   await page.goto(`${FULL}/host.html`);
   // Called before the element connects: it waits for it.
   const done = page.evaluate(async () => {
-    const el = document.createElement("code-playground") as HTMLElement & {
+    const el = document.createElement("paidia-playground") as HTMLElement & {
       activate(): Promise<void>;
       code: string;
     };
@@ -387,7 +387,7 @@ test("the old names work for one release and warn once (docs/migrating.md)", asy
   await page.goto(`${FULL}/host.html`);
   await page.evaluate(() => {
     for (const id of ["a", "b"]) {
-      const el = document.createElement("code-playground");
+      const el = document.createElement("paidia-playground");
       el.id = id;
       el.setAttribute("language", "echo");
       el.setAttribute("base", "/");

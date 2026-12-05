@@ -3,17 +3,17 @@
  * until :state(mounted). Sizes are playground.css's. --_bar: toolbar height.
  */
 @layer code-playgrounds.static {
-  code-playground {
+  paidia-playground {
     display: block;
     min-width: 0;
     max-width: 100%;
   }
-  code-playground[attach]:not(:state(mounted)),
-  pre:has(+ code-playground[attach]:state(mounted)) {
+  paidia-playground[attach]:not(:state(mounted)),
+  pre:has(+ paidia-playground[attach]:state(mounted)) {
     display: none;
   }
-  code-playground:not(:state(mounted)),
-  pre:has(+ code-playground[attach]:not(:state(mounted))) {
+  paidia-playground:not(:state(mounted)),
+  pre:has(+ paidia-playground[attach]:not(:state(mounted))) {
     --_bar: calc(
       2 *
       var(--pg-space-2, var(--pgd-space-2, 8px)) +
@@ -31,8 +31,8 @@
     );
   }
   @media (pointer: coarse) {
-    code-playground:not(:state(mounted)),
-    pre:has(+ code-playground[attach]:not(:state(mounted))) {
+    paidia-playground:not(:state(mounted)),
+    pre:has(+ paidia-playground[attach]:not(:state(mounted))) {
       --_bar: calc(
         2 *
         var(--pg-space-2, var(--pgd-space-2, 8px)) +
@@ -42,13 +42,13 @@
     }
   }
   /* The frame and the toolbar's place. */
-  code-playground:not(:state(mounted)):not([chrome="none"]) {
+  paidia-playground:not(:state(mounted)):not([chrome="none"]) {
     box-sizing: border-box;
     overflow: clip;
     border: var(--_line);
     border-radius: var(--pg-radius, var(--pgd-radius, 8px));
   }
-  code-playground:not(:state(mounted)):not([chrome="none"])::before {
+  paidia-playground:not(:state(mounted)):not([chrome="none"])::before {
     content: "";
     display: block;
     height: var(--_bar);
@@ -56,8 +56,8 @@
     box-sizing: border-box;
   }
   /* The code, as `.pg-static` draws it. */
-  code-playground:not(:state(mounted)) > pre,
-  pre:has(+ code-playground[attach]:not(:state(mounted))) {
+  paidia-playground:not(:state(mounted)) > pre,
+  pre:has(+ paidia-playground[attach]:not(:state(mounted))) {
     margin: 0;
     min-width: 0;
     max-width: 100%;
@@ -82,17 +82,17 @@
     line-height: var(--pg-line-height, var(--pgd-line-height, 1.5));
     white-space: pre-wrap;
   }
-  code-playground:not(:state(mounted)) > pre > code {
+  paidia-playground:not(:state(mounted)) > pre > code {
     font: inherit;
   }
   /* An attached block carries the frame and the toolbar's place itself. */
-  pre:has(+ code-playground[attach]:not(:state(mounted))) {
+  pre:has(+ paidia-playground[attach]:not(:state(mounted))) {
     border: var(--_line);
     border-radius: var(--pg-radius, var(--pgd-radius, 8px));
     background:
       linear-gradient(var(--_code-bg), var(--_code-bg)) 0 var(--_bar) / 100% 100% no-repeat;
   }
-  pre:has(+ code-playground[attach]:not(:state(mounted)))::before {
+  pre:has(+ paidia-playground[attach]:not(:state(mounted)))::before {
     content: "";
     display: block;
     box-sizing: border-box;
@@ -129,13 +129,13 @@
     font-size: 0.85em;
   }
   /* The copy of an output, where the pane will draw it: its tab row, then the pane's padding and items. */
-  code-playground:not(:state(mounted)) > .pg-static-output {
+  paidia-playground:not(:state(mounted)) > .pg-static-output {
     padding: var(--pg-space-3, var(--pgd-space-3, 12px)) var(--pg-pad, var(--pgd-pad, 16px));
     border-top: var(--_line);
     --_tabs: calc(1.5em + 3px);
     min-height: calc(var(--_tabs) + 1px + var(--pg-space-6, var(--pgd-space-6, 32px)));
   }
-  code-playground:not(:state(mounted)) > .pg-static-output::before {
+  paidia-playground:not(:state(mounted)) > .pg-static-output::before {
     content: "";
     display: block;
     height: var(--_tabs);

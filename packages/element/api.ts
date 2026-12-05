@@ -10,7 +10,7 @@
  *   node packages/adapters/gen/write.ts --write
  */
 import { ALL, plainOf } from "../core/tokens.ts";
-import { codePlayground, codePlaygroundItems, codePlaygroundOutput } from "./specs.ts";
+import { paidiaPlayground, paidiaItems, paidiaOutput } from "./specs.ts";
 
 export interface Member {
   name: string;
@@ -64,8 +64,8 @@ const itemParts = (): Member[] => [
 
 export const API: ElementApi[] = [
   {
-    tag: "code-playground",
-    className: "CodePlayground",
+    tag: "paidia-playground",
+    className: "PaidiaPlayground",
     summary:
       'An editor for one language with a toolbar and its outputs. The code is a `<pre><code>` child (the static view: text a reader and a crawler have with scripts off, which `static.css` draws in the editor\'s box and the element never changes), the `<pre>` before it with `attach`, a `<template data-code>` or plain text; a `class="language-x"` on the `<code>` names the language. Its other children are templates for `setup`, `prelude`, `tests` and `example`s (`<template data-setup>`, …). It makes a model (`playground`) that the other two elements can show.',
     attributes: [
@@ -303,12 +303,12 @@ export const API: ElementApi[] = [
     ],
   },
   {
-    tag: "code-playground-output",
-    className: "CodePlaygroundOutput",
+    tag: "paidia-output",
+    className: "PaidiaOutput",
     summary:
-      "Shows one output of a `code-playground`, anywhere on the page. It finds the playground by `for` (an id in the same tree) or by its `playground` property.",
+      "Shows one output of a `paidia-playground`, anywhere on the page. It finds the playground by `for` (an id in the same tree) or by its `playground` property.",
     attributes: [
-      m("for", "string", "The id of the `code-playground` to show."),
+      m("for", "string", "The id of the `paidia-playground` to show."),
       m("output", "string", "The output to show; the first by default."),
       m("controls", "boolean", "A run button and the status."),
       m("chrome", "string", "`full` or `none`."),
@@ -349,12 +349,12 @@ export const API: ElementApi[] = [
     commands: [],
   },
   {
-    tag: "code-playground-items",
-    className: "CodePlaygroundItems",
+    tag: "paidia-items",
+    className: "PaidiaItems",
     summary:
-      "Draws output items: of a `code-playground` (by `for`), or the ones it is given in `items` or `snapshot`, with no model at all.",
+      "Draws output items: of a `paidia-playground` (by `for`), or the ones it is given in `items` or `snapshot`, with no model at all.",
     attributes: [
-      m("for", "string", "The id of the `code-playground` to show."),
+      m("for", "string", "The id of the `paidia-playground` to show."),
       m("output", "string", "The output to show."),
       m("chrome", "string", "`full` or `none`."),
       m("readonly", "boolean", "Items offer no actions."),
@@ -397,7 +397,7 @@ export const API: ElementApi[] = [
 
 /** The names `specs.ts` implements for a tag, by kind. */
 export function implemented(tag: string) {
-  const spec = [codePlayground, codePlaygroundOutput, codePlaygroundItems].find(
+  const spec = [paidiaPlayground, paidiaOutput, paidiaItems].find(
     (s) => s.tag === tag,
   );
   if (!spec) throw new Error(`no element ${tag}`);
@@ -510,7 +510,7 @@ is a camelCase prop (\`storageKey\`, \`readOnly\`, \`htmlFor\`), \`code\`, \`set
 
 \`upgrade(selector?, options?)\` (from \`code-playgrounds/element\`; or \`data-upgrade="<selector>"\` on the
 script that loads \`define.js\`) wraps plain \`<pre><code class="language-x">\` blocks, the default
-selector, in a \`<code-playground>\`. A block gives the element its text, its \`language-x\` class
+selector, in a \`<paidia-playground>\`. A block gives the element its text, its \`language-x\` class
 and these \`data-pg-*\` attributes only: \`id\`, \`depends-on\`, \`markers\` (lines and plain text; a
 \`/regex/\` is dropped), \`argv\`, \`title\`, \`label\`, \`tabs\`. It never gives \`src\`, \`integrity\`,
 \`remote\`, \`base\`, \`scope\`, \`storage\`, \`storage-key\`, \`share\` or \`load\`, and only a language the

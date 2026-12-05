@@ -1,7 +1,7 @@
 /**
  * How the view elements find their playground (docs/plan.md D69): by the
- * `playground` property (a `<code-playground>` or a model; it wins) or by
- * `for`, an id in the view's own root. A `<code-playground>` announces its
+ * `playground` property (a `<paidia-playground>` or a model; it wins) or by
+ * `for`, an id in the view's own root. A `<paidia-playground>` announces its
  * model when it makes or drops one, and every view re-binds.
  */
 import type { Playground } from "../core/playground.ts";
@@ -9,14 +9,14 @@ import type { Playground } from "../core/playground.ts";
 const models = new WeakMap<Element, Playground>();
 const views = new Set<() => void>();
 
-/** A `<code-playground>` made, replaced or dropped its model. */
+/** A `<paidia-playground>` made, replaced or dropped its model. */
 export function announce(element: Element, model: Playground | undefined): void {
   if (model) models.set(element, model);
   else models.delete(element);
   for (const rebind of [...views]) rebind();
 }
 
-/** The model of a `<code-playground>`, once it has one. */
+/** The model of a `<paidia-playground>`, once it has one. */
 export function modelOf(element: Element): Playground | undefined {
   return models.get(element);
 }

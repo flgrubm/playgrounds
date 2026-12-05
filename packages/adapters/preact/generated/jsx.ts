@@ -3,14 +3,14 @@
 // Do not edit: `node packages/adapters/gen/write.ts --write`.
 
 import type { HTMLAttributes } from "preact";
-import type { CodePlaygroundElement, CodePlaygroundAttributes, CodePlaygroundOutputElement, CodePlaygroundOutputAttributes, CodePlaygroundItemsElement, CodePlaygroundItemsAttributes } from "../../../element/generated/elements.ts";
+import type { PaidiaPlaygroundElement, PaidiaPlaygroundAttributes, PaidiaOutputElement, PaidiaOutputAttributes, PaidiaItemsElement, PaidiaItemsAttributes } from "../../../element/generated/elements.ts";
 
 declare module "preact" {
   namespace JSX {
     interface IntrinsicElements {
-      "code-playground": HTMLAttributes<CodePlaygroundElement> & CodePlaygroundAttributes;
-      "code-playground-output": HTMLAttributes<CodePlaygroundOutputElement> & CodePlaygroundOutputAttributes;
-      "code-playground-items": HTMLAttributes<CodePlaygroundItemsElement> & CodePlaygroundItemsAttributes;
+      "paidia-playground": HTMLAttributes<PaidiaPlaygroundElement> & PaidiaPlaygroundAttributes;
+      "paidia-output": HTMLAttributes<PaidiaOutputElement> & PaidiaOutputAttributes;
+      "paidia-items": HTMLAttributes<PaidiaItemsElement> & PaidiaItemsAttributes;
     }
   }
 }

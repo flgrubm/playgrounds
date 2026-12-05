@@ -22,12 +22,12 @@ describe("renderStatic", () => {
       { base: "/p/" },
     );
     expect(html).toBe(
-      '<code-playground language="echo" base="/p/" id="x" readonly markers="{2} &quot;a&quot;">' +
+      '<paidia-playground language="echo" base="/p/" id="x" readonly markers="{2} &quot;a&quot;">' +
         '<pre class="pg-static"><code><mark class="pg-word-mark">a</mark>\n<mark class="pg-line-mark">b</mark></code></pre>' +
         `<template data-outputs>${JSON.stringify([snapshot]).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e")}</template>` +
         '<div slot="output-run" class="pg-static-output">' +
         '<pre class="pg-item pg-item-text">&lt;script&gt;x&lt;/script&gt;</pre></div>' +
-        "</code-playground>",
+        "</paidia-playground>",
     );
   });
 
@@ -41,7 +41,7 @@ describe("renderStatic", () => {
       { attributes: { keymap: 'v"im', "Bad Name": "x" } },
     );
     expect(html).toBe(
-      '<code-playground language="echo" title="a&quot;b" keymap="v&quot;im"><pre class="pg-static"><code>x</code></pre></code-playground>',
+      '<paidia-playground language="echo" title="a&quot;b" keymap="v&quot;im"><pre class="pg-static"><code>x</code></pre></paidia-playground>',
     );
   });
 

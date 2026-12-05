@@ -2,7 +2,7 @@
 
 > In-browser code playgrounds as a framework: language packages (a manifest, a TextMate
 > grammar, workers speaking LSP plus `playground/*` methods) run sandboxed in the reader's
-> browser. A page uses them through the `<code-playground>` element or the Solid front end. The
+> browser. A page uses them through the `<paidia-playground>` element or the Solid front end. The
 > ready-made languages (OCaml, OxCaml, Koka, Haskell, Python and more) are in
 > [playgroundkit/languages](https://github.com/playgroundkit/languages).
 

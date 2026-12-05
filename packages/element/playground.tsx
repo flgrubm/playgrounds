@@ -1,5 +1,5 @@
 /**
- * `<code-playground>`'s implementation (docs/plan.md D69): a `Playground`
+ * `<paidia-playground>`'s implementation (docs/plan.md D69): a `Playground`
  * model made from the element's attributes and children, the Solid UI in a
  * shadow root, and the model's events and state on the element. Loaded by the
  * shell with the first instance.
@@ -59,7 +59,7 @@ function liveOf(value: string | null): Live {
   return list;
 }
 
-class CodePlaygroundImpl implements Implementation {
+class PaidiaPlaygroundImpl implements Implementation {
   readonly #host: HTMLElement;
   readonly #states: Set<string> | undefined;
   #model: Model | undefined;
@@ -564,4 +564,4 @@ class CodePlaygroundImpl implements Implementation {
   }
 }
 
-export const create: Factory = (host, states) => new CodePlaygroundImpl(host, states);
+export const create: Factory = (host, states) => new PaidiaPlaygroundImpl(host, states);

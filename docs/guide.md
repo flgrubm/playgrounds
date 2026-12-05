@@ -229,7 +229,7 @@ perSystem = { inputs', ... }: {
 On a page:
 
 ```html
-<code-playground language="my-language">your example</code-playground>
+<paidia-playground language="my-language">your example</paidia-playground>
 ```
 
 `playgrounds.languages.<name>` is one language of the directory: `package` (a package from
@@ -345,7 +345,7 @@ import { playground } from "code-playgrounds/testing";
 
 test("runs", async ({ page }) => {
   await page.goto("http://127.0.0.1:4310/index.html");
-  const p = playground(page); // the page's first <code-playground>; or playground(page, "#id")
+  const p = playground(page); // the page's first <paidia-playground>; or playground(page, "#id")
   await p.ready();
   await p.setCode('print("hi")');
   expect((await p.run("run")).status).toBe("ok");

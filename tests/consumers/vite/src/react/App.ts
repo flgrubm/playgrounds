@@ -5,7 +5,7 @@ import {
   PlaygroundOutput,
   usePlaygroundState,
   useElementPlayground,
-  type CodePlaygroundElement,
+  type PaidiaPlaygroundElement,
 } from "code-playgrounds/react";
 import { createElement as h, useRef, useState } from "react";
 
@@ -14,7 +14,7 @@ const MESSAGES = { runSized: "Go ({name}, {size})" };
 export function App() {
   const [code, setCode] = useState('echo "react"');
   const [events, setEvents] = useState<string[]>([]);
-  const ref = useRef<CodePlaygroundElement>(null);
+  const ref = useRef<PaidiaPlaygroundElement>(null);
   const model = useElementPlayground(ref);
   const phase = usePlaygroundState(model, (s) => s.phase);
   const heard = (name: string) => () => setEvents((list) => [...list, name]);

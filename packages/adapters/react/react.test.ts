@@ -17,7 +17,7 @@ describe("the React wrappers, rendered on a server (docs/plan.md D87)", () => {
         "data-x": "1",
       }),
     );
-    expect(html).toContain("<code-playground");
+    expect(html).toContain("<paidia-playground");
     expect(html).toContain('language="python"');
     expect(html).toContain('readonly=""');
     expect(html).toContain('storage-key="k"');
@@ -80,9 +80,9 @@ describe("the React wrappers, rendered on a server (docs/plan.md D87)", () => {
       renderToString(
         createElement(PlaygroundOutput, { htmlFor: "p", output: "run", controls: true }),
       ),
-    ).toBe('<code-playground-output for="p" output="run" controls=""></code-playground-output>');
+    ).toBe('<paidia-output for="p" output="run" controls=""></paidia-output>');
     expect(renderToString(createElement(PlaygroundItems, { language: "python" }))).toBe(
-      '<code-playground-items language="python"></code-playground-items>',
+      '<paidia-items language="python"></paidia-items>',
     );
   });
 });

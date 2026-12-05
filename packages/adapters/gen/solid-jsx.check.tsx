@@ -3,13 +3,13 @@ import "../../element/generated/solid.d.ts";
 
 export const accepted = (
   <>
-    <code-playground language="python" readonly storage-key="k" />
-    <code-playground-output for="p" output="run" controls />
-    <code-playground-items language="python" />
+    <paidia-playground language="python" readonly storage-key="k" />
+    <paidia-output for="p" output="run" controls />
+    <paidia-items language="python" />
   </>
 );
 
 // @ts-expect-error: `language` is text
-export const wrong = <code-playground language={1} />;
+export const wrong = <paidia-playground language={1} />;
 // @ts-expect-error: not an element of this package
-export const unknown = <code-playground-nothing />;
+export const unknown = <paidia-nothing />;

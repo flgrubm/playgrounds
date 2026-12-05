@@ -1,5 +1,5 @@
 /**
- * `<code-playground-items>`'s implementation (docs/plan.md D65, D69): items a
+ * `<paidia-items>`'s implementation (docs/plan.md D65, D69): items a
  * page holds, drawn as a pane draws them. Given a snapshot (an `ItemsDetail`
  * or a stored one) or plain items; its buttons act only while the snapshot is
  * live in the bound playground. Loaded by the shell.

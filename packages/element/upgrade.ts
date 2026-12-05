@@ -6,7 +6,7 @@
  *   upgrade("pre > code[class*='language-']");
  *
  * The text stays where it is, visible and indexable, in the `<pre>` that is
- * wrapped in a `<code-playground>`: this is the only place an element's code
+ * wrapped in a `<paidia-playground>`: this is the only place an element's code
  * changes the page's nodes. Markdown output can hold text from untrusted
  * authors, so it gives the element very little (docs/plan.md D80):
  *
@@ -151,7 +151,7 @@ export function allowedAttributes(pre: Element, code: Element | null): Record<st
 }
 
 /**
- * Wraps each matching block in a `<code-playground>`: the block's `<pre>`
+ * Wraps each matching block in a `<paidia-playground>`: the block's `<pre>`
  * moves into it unchanged. Blocks already in a playground and languages the
  * base does not have are left alone, so it can run again. Resolves with the
  * elements it made.
@@ -165,8 +165,7 @@ export async function upgrade(
   for (const match of root.querySelectorAll(selector)) {
     const pre = match instanceof HTMLPreElement ? match : match.parentElement;
     if (!(pre instanceof HTMLPreElement)) continue;
-    if (pre.closest("code-playground, code-playground-output, code-playground-items, template"))
-      continue;
+    if (pre.closest("paidia-playground, paidia-output, paidia-items, template")) continue;
     if (blocks.some((b) => b.pre === pre)) continue;
     const code = pre.querySelector(":scope > code");
     const given =
@@ -189,8 +188,8 @@ export async function upgrade(
     if (!checks.has(language)) checks.set(language, Promise.resolve(known(language)));
     if (!(await checks.get(language))) continue;
     // The page may have changed while the index loaded.
-    if (!pre.isConnected || pre.closest("code-playground")) continue;
-    const element = document.createElement("code-playground");
+    if (!pre.isConnected || pre.closest("paidia-playground")) continue;
+    const element = document.createElement("paidia-playground");
     element.setAttribute("language", language);
     for (const [name, value] of Object.entries(allowedAttributes(pre, code)))
       element.setAttribute(name, value);

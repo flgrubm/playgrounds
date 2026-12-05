@@ -3,16 +3,16 @@
 // Do not edit: `node packages/adapters/gen/write.ts --write`.
 
 import type { DetailedHTMLProps, HTMLAttributes } from "react";
-import type { CodePlaygroundElement, CodePlaygroundAttributes, CodePlaygroundOutputElement, CodePlaygroundOutputAttributes, CodePlaygroundItemsElement, CodePlaygroundItemsAttributes } from "../../../element/generated/elements.ts";
+import type { PaidiaPlaygroundElement, PaidiaPlaygroundAttributes, PaidiaOutputElement, PaidiaOutputAttributes, PaidiaItemsElement, PaidiaItemsAttributes } from "../../../element/generated/elements.ts";
 
 type Tag<E extends HTMLElement, A> = DetailedHTMLProps<HTMLAttributes<E>, E> & A;
 
 declare module "react" {
   namespace JSX {
     interface IntrinsicElements {
-      "code-playground": Tag<CodePlaygroundElement, CodePlaygroundAttributes>;
-      "code-playground-output": Tag<CodePlaygroundOutputElement, CodePlaygroundOutputAttributes>;
-      "code-playground-items": Tag<CodePlaygroundItemsElement, CodePlaygroundItemsAttributes>;
+      "paidia-playground": Tag<PaidiaPlaygroundElement, PaidiaPlaygroundAttributes>;
+      "paidia-output": Tag<PaidiaOutputElement, PaidiaOutputAttributes>;
+      "paidia-items": Tag<PaidiaItemsElement, PaidiaItemsAttributes>;
     }
   }
 }

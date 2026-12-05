@@ -125,7 +125,7 @@ in
         # equal to packages/element/api.ts.
         docs = pkgs.runCommand "check-docs" { } ''
           fail=0
-          for tag in code-playground code-playground-output code-playground-items; do
+          for tag in paidia-playground paidia-output paidia-items; do
             grep -qF "## \`<$tag>\`" ${../../docs/elements.md} || { echo "docs/elements.md: no section for <$tag>"; fail=1; }
           done
           grep -qF "tokens:begin" ${../../docs/styling.md} || { echo "docs/styling.md: no token table"; fail=1; }

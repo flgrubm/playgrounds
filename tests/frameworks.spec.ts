@@ -31,18 +31,18 @@ for (const framework of ["react", "preact"] as const) {
 
     test("the server's HTML holds the code, the setup and the example", async ({ request }) => {
       const html = await (await request.get(url)).text();
-      expect(html).toContain("<code-playground ");
+      expect(html).toContain("<paidia-playground ");
       expect(html).toMatch(/<pre><code class="language-echo">echo (&quot;|")/);
       expect(html).toContain(framework);
       expect(html).toContain("<template data-setup");
       expect(html).toContain("data-example");
-      expect(html).toContain("<code-playground-output ");
+      expect(html).toContain("<paidia-output ");
     });
 
     test("hydration logs no warning, and the wrapper takes over", async ({ page }) => {
       const found = problems(page);
       await page.goto(url);
-      const element = page.locator("code-playground");
+      const element = page.locator("paidia-playground");
       // The elements' definition loads after hydration; the editor mounts.
       await expect(element.locator(".pg-run")).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("data-hydrated", "");
@@ -55,7 +55,7 @@ for (const framework of ["react", "preact"] as const) {
     test("the controlled code round-trips, from the page and from the reader", async ({ page }) => {
       const found = problems(page);
       await page.goto(url);
-      const element = page.locator("code-playground");
+      const element = page.locator("paidia-playground");
       await expect(element.locator(".cm-content")).toContainText(code);
       // The page writes: the editor shows it.
       await page.locator("#set").click();
@@ -77,7 +77,7 @@ for (const framework of ["react", "preact"] as const) {
     test("each event reaches its handler, and the output element follows", async ({ page }) => {
       const found = problems(page);
       await page.goto(url);
-      const element = page.locator("code-playground");
+      const element = page.locator("paidia-playground");
       const events = page.locator("#events li");
       await expect(element.locator(".pg-run")).toBeVisible();
       await page.locator("#run").click();
@@ -88,7 +88,7 @@ for (const framework of ["react", "preact"] as const) {
       await element.locator(".cm-content").click();
       await page.keyboard.type("x");
       await expect(events.filter({ hasText: /^code$/ }).first()).toBeAttached();
-      await expect(page.locator("code-playground-output .pg-output")).toContainText(framework);
+      await expect(page.locator("paidia-output .pg-output")).toContainText(framework);
       expect(found, found.join("\n")).toEqual([]);
     });
   });
