@@ -4,6 +4,15 @@ LICENSES/GPL-3.0-or-later.txt
 LICENSES/MIT.txt
 README.md
 REUSE.toml
+adapters/preact/generated/components.js
+adapters/preact/generated/jsx.js
+adapters/preact/hooks.js
+adapters/preact/index.js
+adapters/react/generated/components.js
+adapters/react/generated/jsx.js
+adapters/react/hooks.js
+adapters/react/index.js
+adapters/react/server.js
 astro/Playground.astro
 astro/index.js
 astro/satteri.js
@@ -106,7 +115,9 @@ core/styles.js
 core/svg.js
 core/tokens.js
 element/custom-elements.json
+element/html-custom-data.json
 element/static.css
+element/web-types.json
 frame/messages.js
 frame/render.js
 frame/world.js
