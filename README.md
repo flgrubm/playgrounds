@@ -279,6 +279,8 @@ elements' files alone (`cdn/element/*`, which the package's exports point into),
 Its exports: `code-playgrounds` (the framework-free model, an alias of `/core`); `code-playgrounds/solid`
 (`<Playground>`, a headless `createPlayground()`) and `/solid/playground.css`; `code-playgrounds/themes/<name>.css` (theme presets);
 `code-playgrounds/astro` (the integration) and `/astro/Playground.astro`; `code-playgrounds/static` (`renderStatic`, `itemsToHtml`: a playground as HTML, no DOM); `code-playgrounds/remark`, `/rehype`, `/markdown-it` and `/vite` (Markdown and Vite plugins, docs/fences.md); `code-playgrounds/element` and `/element/define`;
+`code-playgrounds/loader` (`defineFrom()`: the elements from a CDN, each file checked by hash) and
+`/embed` (the one script for a page with no build);
 `code-playgrounds/highlight`; `code-playgrounds/items`; `code-playgrounds/core` and
 `/protocol`; `code-playgrounds/i18n` (`registerLocale`, `createTranslator`) and
 `code-playgrounds/locales/<language>` (a message catalogue to register); `code-playgrounds/headers`; `code-playgrounds/serve` (`serveDirectory`, a built
@@ -437,7 +439,7 @@ are in `LICENSES/`):
 | Part | Licence |
 |---|---|
 | `packages/protocol`, `packages/worker`, `schemas/`: the protocol layer a worker or a server links | MIT OR Apache-2.0 |
-| `packages/adapters/react`, `packages/adapters/preact` (the framework wrappers) and `packages/element/generated` (the elements' TypeScript types): a site of any licence uses them; they import the elements by package name only | MIT OR Apache-2.0 |
+| `packages/adapters/react`, `packages/adapters/preact` (the framework wrappers), `packages/element/generated` (the elements' TypeScript types) and `packages/element/loader.ts` (`code-playgrounds/loader`): a site of any licence uses them; they import the elements by package name only, the loader nothing of the framework | MIT OR Apache-2.0 |
 | `README.md`, `CONTRIBUTING.md`, `llms.txt`, `docs/*.md`: the documentation, whose snippets go into sites, server configurations and language packages | MIT OR Apache-2.0 |
 | `templates/`, the conformance kit's echo fixture: made to be copied | 0BSD |
 | `packages/remote`: the engine server | AGPL-3.0-or-later |

@@ -94,12 +94,14 @@ Done (decisions in `docs/plan.md`, by number):
      Apache-2.0**, through `REUSE.toml`, so its snippets can be copied anywhere.
    - `templates/` and `packages/conformance/fixtures/echo`: **0BSD**, same
      header rule (copy a neighbour's).
-   - `packages/adapters/react`, `packages/adapters/preact` and `packages/element/generated`: **MIT OR
-     Apache-2.0** (D87), each file with the header of its neighbours (printed files get it from the
-     generator). They import the elements by package name only (`code-playgrounds/element/define`,
-     `code-playgrounds/loader`, `code-playgrounds/core` for types) and never a GPL file by a relative
-     path; Biome's `noRestrictedImports` enforces it. The generators in `packages/adapters/gen` read
-     the GPL element description and are GPL.
+   - `packages/adapters/react`, `packages/adapters/preact`, `packages/element/generated` (D87) and
+     `packages/element/loader.ts` (D88): **MIT OR Apache-2.0**, each file with the header of its
+     neighbours (printed files get it from the generator). The wrappers import the elements by
+     package name only (`code-playgrounds/element/define`, `code-playgrounds/loader`,
+     `code-playgrounds/core` for types) and never a GPL file by a relative path; Biome's
+     `noRestrictedImports` enforces it. The loader imports nothing of the framework: it declares
+     its own types. The generators in `packages/adapters/gen` read the GPL element description and
+     are GPL.
    - `packages/remote`: **AGPL-3.0-or-later** (its own `LICENSE`, an SPDX header in each file; a
      network service owes its source to its users). Keep it out of the `code-playgrounds` npm
      package.

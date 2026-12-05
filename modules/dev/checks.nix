@@ -19,11 +19,12 @@
 #   remote-license   the AGPL's SPDX header on every file of packages/remote,
 #               and its LICENSE
 #
-# Elsewhere: claude-hooks (claude-hooks.nix), e2e (e2e.nix), consumer
-# (consumer.nix), remote-vm (remote-vm.nix, needs kvm), playgrounds,
-# playgrounds-nested, flake-module, flake-module-names and flake-module-merge
-# (playgrounds.nix), echo-conformance (language-lib.nix), and the templates'
-# own (modules/templates/<id>.nix). The languages' checks, D1's among them (no
+# Elsewhere: claude-hooks (claude-hooks.nix), e2e and embed (e2e.nix),
+# consumer and frameworks (consumer.nix), npm (npm.nix), remote-vm
+# (remote-vm.nix, needs kvm), playgrounds, playgrounds-nested, flake-module,
+# flake-module-names and flake-module-merge (playgrounds.nix),
+# echo-conformance (language-lib.nix), and the templates' own
+# (modules/templates/<id>.nix). The languages' checks, D1's among them (no
 # language name in the core, the frame or the remote), are in the languages
 # repository (docs/plan.md D72).
 { config, ... }:

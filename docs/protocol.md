@@ -608,6 +608,7 @@ none. Each later addition adds its row.
 | project | manifest `project?` (§2) | declared | offers no project files | ignores it |
 | translations | manifest `l10n?` and its files (§2) | declared | shows English | ignores it |
 | variant features | `variants[].features?` (§3) | declared | ignores it | ignores it |
+| manifest hash | `index.json` entries' `hash?`, the sha256 of `manifest.json` (§1) | declared | does not check the manifest | has none: the host reads the manifest unchecked, as before |
 
 ## 8. The wire to a remote
 

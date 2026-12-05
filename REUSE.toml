@@ -25,22 +25,23 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 path = [
   "packages/protocol/**",
   "packages/worker/**",
-  "packages/element/loader.ts",
   "schemas/**",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 The code-playgrounds contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
-# The framework wrappers, their JSX and element types, and what they print: permissive, so a
-# site of any licence may use them. They import the elements by package name only
-# (`code-playgrounds/element/define`, the loader) and carry an SPDX header; the generators
-# in `gen/` read the GPL element description and stay GPL.
+# The framework wrappers, their JSX and element types, what they print, and the loader that
+# takes the elements from a CDN: permissive, so a site of any licence may use them. The wrappers
+# import the elements by package name only (`code-playgrounds/element/define`, the loader), the
+# loader nothing of the framework; each carries an SPDX header. The generators in `gen/` read
+# the GPL element description and stay GPL.
 [[annotations]]
 path = [
   "packages/adapters/react/**",
   "packages/adapters/preact/**",
   "packages/element/generated/**",
+  "packages/element/loader.ts",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 The code-playgrounds contributors"

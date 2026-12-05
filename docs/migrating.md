@@ -69,6 +69,5 @@ its rows here as it lands: a `sed` line a site or a language can run.
 
 | Before | Now | `sed` |
 |---|---|---|
-| (filled in by the work packages) | | |
 | `sanitize` imported from `core/lsp.ts` (internal; the library client module) | `core/sanitize.ts`, so the session does not load the client; no alias is left | none: change the import path by hand |
 | `assemble` stores a file over 25 MiB as parts of 24 MiB | a file over 16 MiB, as parts of at most 16 MiB; `--part-bytes <size>` or `mkLanguage { partBytes }` says another size, so a package with a file between 16 and 25 MiB gets a new manifest | |

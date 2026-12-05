@@ -1411,7 +1411,9 @@ Answers O6. `packages.npm` is the npm package `code-playgrounds`, for sites that
   `/items`, `/serve`, `/build`, `/precompute`, `/exercises`, `/worker` and `/testing`; the
   list is in `packages/build/npm.ts`; D82 adds `.`, `/custom-elements.json` and the scoped
   packages `@code-playgrounds/protocol`, `/worker` and `/remote` (the first two are what
-  `code-playgrounds/protocol` and `/worker` re-export now). `code-playgrounds/worker`: `serve()` for a language's
+  `code-playgrounds/protocol` and `/worker` re-export now); D86 adds `/static`, `/remark`,
+  `/rehype`, `/markdown-it`, `/vite` and `/astro/Playground.astro`, D87 the wrappers and editor
+  data, D88 `/loader` and `/embed`. `code-playgrounds/worker`: `serve()` for a language's
   worker in TypeScript, so a
   project outside this repository can build one from the template (`docs/guide.md` §2).
   `tsc -p tsconfig.npm.json` compiles `packages/` to JavaScript with types; the Solid
@@ -3695,6 +3697,8 @@ keeps its own licence and says so in `REUSE.toml`.
 - **Added by D87 (2026-12-05).** The framework wrappers (`packages/adapters/react`, `preact`) and
   the printed element types (`packages/element/generated`) are MIT OR Apache-2.0; they import the
   elements by package name only.
+- **Added by D88 (2026-12-05).** The loader (`packages/element/loader.ts`,
+  `code-playgrounds/loader`) is MIT OR Apache-2.0; it imports nothing of the framework.
 
 **Contributions.** Inbound is outbound per directory: a contribution is under the licence of
 the part it changes, with a Developer Certificate of Origin (`Signed-off-by`), in
@@ -4464,7 +4468,8 @@ validators in `packages/protocol/features.ts`, `outputs.ts` and `manifest.ts`; p
   (D81), only if it is a language tag. `PlaygroundOptions.locale` sets it; the elements pass
   `resolveLanguage(host)`; the playground that starts a language's client decides, since one
   connection serves all of that language's playgrounds (`withLocale` rewrites the `initialize`
-  request, so the editor's client needs no change and a restart replays it).
+  request, so the editor's client needs no change and a restart replays it). The session (D85)
+  puts it in its own `initialize`.
 - **The model.** `RunOptions.stdin`, `argv`, `options` go only to the outputs that declare them
   (`run()` over several outputs must not fail for one that takes nothing); `workerFeatures`
   lists what the worker named; `Engine.negotiated` holds both sides' features and the locale,
@@ -4824,27 +4829,36 @@ packages/
   worker/                 serve() and stdioEndpoint(), for workers written in TypeScript;
                           MIT OR Apache-2.0 (D73)
   remote/                 the supervisor that runs a site's engines (D71); AGPL-3.0-or-later
-  build/                  assemble (a manifest), site (a playgrounds directory), verify (a built
-                          site), precompute, engines (an engines directory), and cli (the
-                          `playgrounds` command)
+  build/                  assemble (a manifest), site (a playgrounds directory), npm-language (a
+                          language as an npm package, D88), verify (a built site), precompute,
+                          engines (an engines directory), and cli (the `playgrounds` command)
   headers/                headers as data, rendered for _headers, nginx and Caddy (none: D75)
   serve/                  serveDirectory: a built directory served with its headers (D68)
   solid/                  createPlayground, <Playground>, item components, playground.css
   element/                <code-playground>, -output and -items: shells that load their code with
-                          the first instance; the API as data (D69)
+                          the first instance; the API as data (D69); the loader and the embed
+                          (D88; the loader MIT OR Apache-2.0)
+  adapters/               the generators printed from the API, and the React and Preact
+                          wrappers (D87; the wrappers MIT OR Apache-2.0)
+  markdown/               the remark, rehype, markdown-it and Vite plugins over one fence
+                          transform (D86)
+  static/                 renderStatic: a playground as HTML, no DOM (D86)
+  themes/                 the theme presets, their CSS and the builder (D83)
   testing/                code-playgrounds/testing: a test server and a handle on a playground (D69)
-  astro/                  the Astro integration and its remark plugin
+  astro/                  the Astro integration, its Sätteri plugin and Playground.astro (D86)
   conformance/            the conformance kit and its echo fixture (0BSD, D73)
 templates/typescript/     the λ-calculus on serve(): the template for a server in TypeScript
                           (package `lambda-template`); 0BSD (D73)
 templates/rust/           the same in Rust: the template for a server built to WebAssembly
                           (package `lambda-template-rust`); 0BSD (D73)
 tests/consumer/           an Astro site that installs the npm package, as a consumer would
+tests/consumers/vite/     React and Preact pages rendered on a server and hydrated (D87)
 schemas/                  JSON Schemas generated from packages/protocol; MIT OR Apache-2.0 (D73)
 LICENSES/, REUSE.toml     the licence texts and the licence of each path (D73)
 tests/                    Playwright specs, their harness page and test packages
-docs/                     plan.md, protocol.md, guide.md (adding a language), elements.md and
-                          styling.md (generated), migrating.md, hosts.md, remote.md, logo/
+docs/                     plan.md, protocol.md, fences.md, guide.md (adding a language),
+                          elements.md and styling.md (generated), migrating.md, hosts.md,
+                          remote.md, logo/
                           (the logos and make.py, which writes them)
 private/                  notes about the projects that use this one (git-ignored)
 ```

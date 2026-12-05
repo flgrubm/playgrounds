@@ -14,6 +14,7 @@ on this repository, read AGENTS.md.
 
 - [docs/elements.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/elements.md): the three elements, their attributes, properties, methods and events
 - [docs/styling.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/styling.md): the default look, its design tokens, parts, theme presets (`themes/<name>.css`, `playgrounds theme`), adding a stylesheet (`addStyleSheet`), starting from nothing (`unstyled`), and languages (message catalogues, `registerLocale`, right to left)
+- [docs/fences.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/fences.md): the notation of a Markdown code fence (marked lines and words, ids, titles) that the Markdown plugins and `renderStatic` read
 - [docs/hosts.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/hosts.md): serving a built directory with its headers, per host, and for a host that sends no headers (GitHub Pages)
 - [docs/remote.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/remote.md): running engines on a server of the site's own (the page's side is not built yet)
 - [docs/migrating.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/migrating.md): the old names and what replaces them
@@ -33,7 +34,7 @@ on this repository, read AGENTS.md.
 
 ## Licences
 
-- [README.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/README.md): the protocol layer (`packages/protocol`, `packages/worker`, `schemas/`) and the documentation are MIT OR Apache-2.0, the templates 0BSD, `packages/remote` AGPL-3.0-or-later, the rest GPL-3.0-or-later (section "Licence")
+- [README.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/README.md): the protocol layer (`packages/protocol`, `packages/worker`, `schemas/`), the framework wrappers, the elements' generated types, the loader and the documentation are MIT OR Apache-2.0, the templates 0BSD, `packages/remote` AGPL-3.0-or-later, the rest GPL-3.0-or-later (section "Licence")
 
 ## Optional
 
