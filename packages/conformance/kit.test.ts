@@ -399,4 +399,77 @@ describe("the kit's checks of D67", () => {
     });
     expect(report(await checkPackage(dir, options))).not.toContain("FAIL");
   });
+
+  describe("the additions of D84", () => {
+    it("checks each declaration the package makes", async () => {
+      const findings = await checkPackage(await echo(), options);
+      expect(report(findings)).not.toContain("FAIL");
+      const checks = findings.map((f) => f.check);
+      for (const name of [
+        "server:js: features",
+        "server:js: run takes stdin and argv",
+        "server:js: run option mode=as-is",
+        "server:js: run option mode=upper",
+        "server:js: graph follows the cursor (start)",
+        "server:js: graph follows the cursor (end)",
+        "l10n de",
+      ])
+        expect(checks).toContain(name);
+    });
+
+    it("fails an output that refuses the input it declared it takes", async () => {
+      const dir = await echo((s) =>
+        s.replace(
+          "if (m.params.stdin !== undefined) text",
+          'if (m.params.stdin !== undefined) return send({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "no stdin" } }); text',
+        ),
+      );
+      expect(report(await checkPackage(dir, options))).toMatch(
+        /FAIL server:js: run takes stdin and argv: .*no stdin/,
+      );
+    });
+
+    it("fails a value of an option that the worker cannot produce", async () => {
+      const dir = await echo((s) =>
+        s.replace(
+          'm.params.options.mode === "upper"',
+          'm.params.options.mode === "upper" && (function () { throw new Error("boom"); })()',
+        ),
+      );
+      expect(report(await checkPackage(dir, options))).toMatch(
+        /FAIL server:js: run option mode=upper/,
+      );
+    });
+
+    it("fails a features list that is not one, and counts none as fine", async () => {
+      const dir = await echo((s) => s.replace("features: []", 'features: ["a", "a"]'));
+      expect(report(await checkPackage(dir, options))).toMatch(/FAIL server:js: features/);
+    });
+
+    it("fails a translation that names what the manifest does not declare", async () => {
+      const dir = await echo();
+      await writeFile(
+        join(dir, "l10n", "de.json"),
+        JSON.stringify({
+          outputs: { gone: { title: "x" }, run: { options: { mode: { values: { odd: "y" } } } } },
+          examples: { nope: "z" },
+        }),
+      );
+      const source = JSON.parse(await readFile(join(dir, "source.json"), "utf8")) as ManifestSource;
+      await assemble(dir, source);
+      const text = report(await checkPackage(dir, options));
+      expect(text).toMatch(/FAIL l10n de: output gone is not declared/);
+      expect(text).toContain("option mode of run has no value odd");
+      expect(text).toContain('example "nope" is not declared');
+    });
+
+    it("fails a project source or translation changed after assembly", async () => {
+      const dir = await echo();
+      await writeFile(join(dir, "project", "README.txt"), "changed");
+      await writeFile(join(dir, "l10n", "de.json"), "{}");
+      const text = report(await checkPackage(dir, options));
+      expect(text).toContain("FAIL file project/README.txt");
+      expect(text).toContain("FAIL file l10n/de.json");
+    });
+  });
 });

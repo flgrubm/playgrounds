@@ -23,9 +23,9 @@ function diagnostics(uri) {
   send({ jsonrpc: "2.0", method: "textDocument/publishDiagnostics", params: { uri: uri, diagnostics: out } });
 }
 var OUTPUTS = [
-  { id: "run", title: "Output", triggers: ["run"], kinds: ["text/plain", "text/x-ansi"] },
+  { id: "run", title: "Output", triggers: ["run"], takes: ["stdin", "argv"], options: [{ id: "mode", title: "Mode", values: [{ id: "as-is", title: "As is" }, { id: "upper", title: "Upper case" }] }], kinds: ["text/plain", "text/x-ansi"] },
   { id: "lines", title: "Lines", triggers: ["change"], kinds: ["application/vnd.playground.table+json", "application/vnd.playground.diagnostics+json"] },
-  { id: "graph", title: "Graph", triggers: ["demand"], kinds: ["application/vnd.playground.graph+json"] },
+  { id: "graph", title: "Graph", triggers: ["demand"], needs: "position", follow: "cursor", kinds: ["application/vnd.playground.graph+json"] },
   { id: "rich", title: "Rich", triggers: ["demand"], kinds: ["text/html", "application/vnd.echo.shout+json"] },
 ];
 addEventListener("message", function (event) {
@@ -46,7 +46,7 @@ addEventListener("message", function (event) {
       jsonrpc: "2.0",
       id: m.id,
       result: {
-        capabilities: { textDocumentSync: 1, hoverProvider: true, completionProvider: {}, signatureHelpProvider: {}, definitionProvider: true,semanticTokensProvider: { legend: { tokenTypes: ["type"], tokenModifiers: [] }, full: true }, inlayHintProvider: true, experimental: { playground: { version: 1, outputs: OUTPUTS } } },
+        capabilities: { textDocumentSync: 1, hoverProvider: true, completionProvider: {}, signatureHelpProvider: {}, definitionProvider: true,semanticTokensProvider: { legend: { tokenTypes: ["type"], tokenModifiers: [] }, full: true }, inlayHintProvider: true, experimental: { playground: { version: 1, outputs: OUTPUTS, features: [] } } },
         serverInfo: { name: "echo" },
       },
     });
@@ -86,11 +86,16 @@ addEventListener("message", function (event) {
     return send({ jsonrpc: "2.0", id: m.id, result: { uri: m.params.textDocument.uri, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } } } });
   if (m.method === "playground/produce") {
     var text = documents[m.params.textDocument.uri];
-    if (m.params.output === "run")
+    if (m.params.output === "run") {
+      // Input up front (docs/protocol.md §5.2): the mode is the reader's choice; stdin and argv follow the text.
+      if (m.params.options && m.params.options.mode === "upper") text = text.toUpperCase();
+      if (m.params.stdin !== undefined) text += m.params.stdin;
+      if (m.params.argv !== undefined) text += m.params.argv.join(" ");
       return started.then(function (greeting) {
         send({ jsonrpc: "2.0", method: "playground/items", params: { request: m.id, items: [{ kind: "text/plain", data: greeting }] } });
         send({ jsonrpc: "2.0", id: m.id, result: { status: "ok", items: [{ kind: "text/x-ansi", data: { stream: "stdout", text: text } }] } });
       });
+    }
     if (m.params.output === "rich")
       return send({
         jsonrpc: "2.0",

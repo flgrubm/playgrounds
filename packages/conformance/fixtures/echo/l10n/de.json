@@ -1,0 +1,15 @@
+{
+  "name": "Echo",
+  "outputs": {
+    "run": {
+      "title": "Ausgabe",
+      "options": {
+        "mode": {
+          "title": "Modus",
+          "values": { "as-is": "Unverändert", "upper": "Großbuchstaben" }
+        }
+      }
+    }
+  },
+  "examples": { "world": "Welt" }
+}

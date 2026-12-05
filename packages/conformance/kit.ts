@@ -44,6 +44,7 @@ import {
   ErrorCodes,
   formatIssues,
   type Item,
+  l10nFile,
   itemsToText,
   type Manifest,
   manifestSchema,
@@ -52,6 +53,7 @@ import {
   type ProduceResult,
   REMOTE_PROTOCOL,
   remoteSpecSchema,
+  serverCapability,
   sha256Hex,
   streamedItems,
   type Trigger,
@@ -233,6 +235,9 @@ export async function checkPackage(dir: string, options: KitOptions = {}): Promi
       options.update === undefined ? [e.expected, ...Object.values(e.expectedOutputs ?? {})] : [];
     for (const extra of [e.setup, e.prelude, e.tests, ...expected]) if (extra) paths.add(extra);
   }
+  // The files `project` and `l10n` name (D84).
+  for (const f of manifest.project?.files ?? []) paths.add(f.source);
+  for (const l of Object.values(manifest.l10n ?? {})) paths.add(l.path);
   let filesOk = true;
   for (const worker of manifest.workers)
     for (const variant of worker.variants)
@@ -289,10 +294,12 @@ export async function checkPackage(dir: string, options: KitOptions = {}): Promi
       note(`file ${path}`, false, "missing");
     }
   }
-  // The grammar and renderer modules the page fetches itself, by their hashes (D51).
+  // The grammar, renderer modules, project sources and translations the page fetches itself, by their hashes (D51, D84).
   const hashed = [
     { path: manifest.grammar.path, hash: manifest.grammar.hash },
     ...(manifest.renderers ?? []).map((r) => ({ path: r.module, hash: r.hash })),
+    ...(manifest.project?.files ?? []).map((f) => ({ path: f.source, hash: f.hash })),
+    ...Object.values(manifest.l10n ?? {}).map((l) => ({ path: l.path, hash: l.hash })),
   ];
   for (const { path, hash } of hashed) {
     if (hash === undefined) continue;
@@ -335,6 +342,8 @@ export async function checkPackage(dir: string, options: KitOptions = {}): Promi
     note("grammar", false, String(error));
   }
 
+  await checkTranslations(dir, manifest, note);
+
   if (options.remote) {
     await checkRemote(dir, manifest, options, options.remote, note);
     return findings;
@@ -371,6 +380,52 @@ export async function checkPackage(dir: string, options: KitOptions = {}): Promi
     await checkVariant(dir, manifest, chosen, label, options, note);
   }
   return findings;
+}
+
+/**
+ * The `l10n` files (D84): each is a catalogue (`l10nFile`), and names only outputs, options,
+ * values and examples the manifest declares, so a translation never points at nothing.
+ */
+async function checkTranslations(
+  dir: string,
+  manifest: Manifest,
+  note: (check: string, ok: boolean, message?: string) => void,
+): Promise<void> {
+  for (const [tag, entry] of Object.entries(manifest.l10n ?? {})) {
+    const check = `l10n ${tag}`;
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await readFile(join(dir, entry.path), "utf8"));
+    } catch (error) {
+      note(check, false, `${entry.path}: ${String(error)}`);
+      continue;
+    }
+    const result = validate(l10nFile, raw);
+    if (!result.ok) {
+      note(check, false, formatIssues(result.issues));
+      continue;
+    }
+    const problems: string[] = [];
+    for (const [id, o] of Object.entries(result.value.outputs ?? {})) {
+      const decl = manifest.outputs.find((d) => d.id === id);
+      if (!decl) {
+        problems.push(`output ${id} is not declared`);
+        continue;
+      }
+      for (const [optionId, option] of Object.entries(o.options ?? {})) {
+        const declared = decl.options?.find((x) => x.id === optionId);
+        if (!declared) problems.push(`output ${id} has no option ${optionId}`);
+        else
+          for (const value of Object.keys(option.values ?? {}))
+            if (!declared.values.some((v) => v.id === value))
+              problems.push(`option ${optionId} of ${id} has no value ${value}`);
+      }
+    }
+    for (const name of Object.keys(result.value.examples ?? {}))
+      if (!manifest.examples.some((e) => e.name === name))
+        problems.push(`example ${JSON.stringify(name)} is not declared`);
+    note(check, problems.length === 0, problems.length === 0 ? undefined : problems.join("; "));
+  }
 }
 
 /**
@@ -486,14 +541,18 @@ async function checkVariant(
         capabilities?: {
           hoverProvider?: unknown;
           completionProvider?: unknown;
-          experimental?: { playground?: { version?: unknown; outputs?: unknown } };
+          experimental?: {
+            playground?: { version?: unknown; outputs?: unknown; features?: unknown };
+          };
         };
       }>(
         "initialize",
         {
           processId: null,
           rootUri: null,
-          capabilities: { experimental: { playground: { version: 1, kinds: [] } } },
+          // The kit names no host features and gives the locale a page would (D84).
+          locale: "en",
+          capabilities: { experimental: { playground: { version: 1, kinds: [], features: [] } } },
         },
         { timeoutMs: patience },
       )
@@ -513,6 +572,17 @@ async function checkVariant(
         "the playground capability's outputs differ from the manifest's",
       );
     else note(at("initialize"), true);
+    // The worker's features, if it names any (D84): a list of distinct names.
+    if (playground?.features !== undefined) {
+      const named = validate(serverCapability, playground);
+      note(
+        at("features"),
+        named.ok,
+        named.ok
+          ? `names ${(playground.features as string[]).join(", ") || "none"}`
+          : formatIssues(named.issues),
+      );
+    }
     client.notify("initialized", {});
 
     let version = 0;
@@ -749,13 +819,18 @@ async function checkVariant(
       hidden: {
         firstLine?: number;
         context?: { name: string; text: string; role: "tests" }[];
+        /** The run's inputs (D84), as the host sends them. */
+        inputs?: { stdin?: string; argv?: string[]; options?: Record<string, string> };
+        /** Where the caret is, for an output that needs a position: the start by default. */
+        caret?: "start" | "end";
       } = {},
     ) => {
       const lines = text.split("\n");
       const start = { line: 0, character: 0 };
       const end = { line: lines.length - 1, character: (lines.at(-1) ?? "").length };
-      // `selection` gets the whole text; `position` an empty range at its start (the caret).
-      const range = output.needs === "position" ? { start, end: start } : { start, end };
+      // `selection` gets the whole text; `position` an empty range at the caret.
+      const caret = hidden.caret === "end" ? end : start;
+      const range = output.needs === "position" ? { start: caret, end: caret } : { start, end };
       const pending = client.request<ProduceResult>(
         METHODS.produce,
         {
@@ -765,6 +840,7 @@ async function checkVariant(
           ...(output.needs ? { range } : {}),
           ...(hidden.firstLine ? { firstLine: hidden.firstLine } : {}),
           ...(hidden.context ? { context: hidden.context } : {}),
+          ...hidden.inputs,
         },
         { timeoutMs: patience },
       );
@@ -900,6 +976,68 @@ async function checkVariant(
           );
         } catch (error) {
           note(check, false, String(error));
+        }
+      }
+    }
+
+    // 5c. What outputs declare beyond version 1 (D84): each is produced as a host would ask.
+    const sample = manifest.examples[0];
+    if (sample) {
+      // The sample's document, composed as a host composes it.
+      const [setup, prelude, tests] = await Promise.all([
+        read(sample.setup),
+        read(sample.prelude),
+        read(sample.tests),
+      ]);
+      const doc = composeDocument({ setup, prelude, code: (await read(sample.path)) ?? "" }, manifest);
+      const uri = open("additions", doc.text);
+      const base = {
+        firstLine: doc.firstLine,
+        ...(tests === undefined
+          ? {}
+          : {
+              context: [
+                {
+                  name: `tests${manifest.extensions[0] ?? ""}`,
+                  text: tests,
+                  role: "tests" as const,
+                },
+              ],
+            }),
+      };
+      const answer = async (
+        check: string,
+        output: OutputDecl,
+        trigger: Trigger,
+        extra: { inputs?: Record<string, unknown>; caret?: "start" | "end" } = {},
+      ) => {
+        try {
+          await produce(output, uri, trigger, doc.text, { ...base, ...extra } as never);
+          note(at(check), true);
+        } catch (error) {
+          note(at(check), false, String(error));
+        }
+      };
+      for (const output of manifest.outputs) {
+        const trigger = output.triggers[0] as Trigger;
+        // takes: a line of input and an argument, as a reader would give them.
+        if (output.takes)
+          await answer(`${output.id} takes ${output.takes.join(" and ")}`, output, trigger, {
+            inputs: {
+              ...(output.takes.includes("stdin") ? { stdin: "conformance\n" } : {}),
+              ...(output.takes.includes("argv") ? { argv: ["conformance"] } : {}),
+            },
+          });
+        // options: every value of every option, one at a time, the rest at their defaults.
+        for (const option of output.options ?? [])
+          for (const value of option.values)
+            await answer(`${output.id} option ${option.id}=${value.id}`, output, trigger, {
+              inputs: { options: { [option.id]: value.id } },
+            });
+        // follow: asked again at another caret, as a host does when the cursor moves.
+        if (output.follow) {
+          await answer(`${output.id} follows the cursor (start)`, output, "demand", { caret: "start" });
+          await answer(`${output.id} follows the cursor (end)`, output, "demand", { caret: "end" });
         }
       }
     }

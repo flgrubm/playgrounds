@@ -44,6 +44,26 @@
       "kinds": [
         "text/plain",
         "text/x-ansi"
+      ],
+      "takes": [
+        "stdin",
+        "argv"
+      ],
+      "options": [
+        {
+          "id": "mode",
+          "title": "Mode",
+          "values": [
+            {
+              "id": "as-is",
+              "title": "As is"
+            },
+            {
+              "id": "upper",
+              "title": "Upper case"
+            }
+          ]
+        }
       ]
     },
     {
@@ -65,7 +85,9 @@
       ],
       "kinds": [
         "application/vnd.playground.graph+json"
-      ]
+      ],
+      "needs": "position",
+      "follow": "cursor"
     },
     {
       "id": "rich",
@@ -92,5 +114,19 @@
       "kind": "application/vnd.echo.shout+json",
       "module": "renderers/shout.js"
     }
-  ]
+  ],
+  "project": {
+    "main": "echo.echo",
+    "files": [
+      {
+        "path": "README.txt",
+        "source": "project/README.txt"
+      }
+    ]
+  },
+  "l10n": {
+    "de": {
+      "path": "l10n/de.json"
+    }
+  }
 }
