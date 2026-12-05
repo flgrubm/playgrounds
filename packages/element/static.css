@@ -102,4 +102,34 @@
       var(--pg-editor-padding-block, var(--pgd-editor-padding-block, 12px));
     border-bottom: var(--_line);
   }
+  /* Marks (docs/fences.md) and precomputed outputs, as a build writes them. */
+  .pg-static .pg-line-mark,
+  .pg-static .pg-line-ins,
+  .pg-static .pg-line-del {
+    display: block;
+    margin-inline: calc(-1 * var(--pg-pad, var(--pgd-pad, 16px)));
+    padding-inline: var(--pg-pad, var(--pgd-pad, 16px));
+    text-decoration: none;
+    background: var(--_mark, color-mix(in oklab, currentColor 10%, transparent));
+  }
+  .pg-static .pg-line-ins {
+    --_mark: var(--pg-ins, var(--pgd-ins, color-mix(in oklab, green 22%, transparent)));
+  }
+  .pg-static .pg-line-del {
+    --_mark: var(--pg-del, var(--pgd-del, color-mix(in oklab, red 22%, transparent)));
+  }
+  .pg-static .pg-word-mark {
+    color: inherit;
+    border-radius: 2px;
+    background: var(--pg-mark, var(--pgd-mark, color-mix(in oklab, currentColor 20%, transparent)));
+  }
+  .pg-static [data-pg-label]::after {
+    content: " " attr(data-pg-label);
+    opacity: 0.7;
+    font-size: 0.85em;
+  }
+  code-playground:not(:state(mounted)) > .pg-static-outputs {
+    padding: var(--pg-pad, var(--pgd-pad, 16px));
+    border-top: var(--_line);
+  }
 }

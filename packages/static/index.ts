@@ -1,0 +1,143 @@
+/**
+ * `code-playgrounds/static` (docs/plan.md D86): a playground as HTML, for a
+ * server, a build or an edge runtime. Pure strings: no DOM, no window, no
+ * files. The element upgrades what this writes, and the page reads well
+ * before it does, and without it:
+ *
+ *   <code-playground language="python" id="area" markers="{2}">
+ *     <pre class="pg-static"><code>…</code></pre>
+ *     <template data-outputs>[…]</template>
+ *     <div slot="outputs" class="pg-static-outputs">…</div>
+ *   </code-playground>
+ *
+ * The code is coloured by the tokens of a highlighter the caller passes
+ * (`Highlighter.tokenize` of `code-playgrounds/highlight`), marked as
+ * `parseFence` and `resolveMarkers` say, in classes, never `style`
+ * attributes. Precomputed outputs go in a template (JSON the HTML parser
+ * reads as no markup, for the element to seed) and, as `itemsToHtml` draws
+ * them, in a `<div>` a crawler reads.
+ *
+ * What may become an attribute of the element is a list: `FENCE_ATTRIBUTES`
+ * (cleaned) and the flags `readonly` and `precompute` come from `input`,
+ * which may carry text of a stranger (a Markdown fence); `options.attributes`
+ * is the site's own and is written as given, its names checked.
+ */
+import {
+  type CodeToken,
+  codeHtml,
+  escapeAttribute,
+  escapeText,
+  type FenceRole,
+  FENCE_ROLES,
+  FENCE_ATTRIBUTES,
+  type ItemsHtmlOptions,
+  cleanFenceAttribute,
+  itemsToHtml,
+  type Marker,
+  type OutputSnapshot,
+  parseFence,
+  printMarkers,
+  resolveMarkers,
+  validateSnapshot,
+} from "../protocol/index.ts";
+
+export { itemsToHtml } from "../protocol/index.ts";
+
+export interface StaticInput {
+  /** The language package's id: the element's `language`. */
+  language: string;
+  /** The reader's code. */
+  code: string;
+  /** Marks: a Markdown fence's notation, or markers (`parseFence`'s). */
+  markers?: string | readonly Marker[];
+  /** Outputs computed in advance, shown to a reader with no script and seeded into the element. */
+  outputs?: readonly unknown[];
+  /** `id`, `depends-on`, `argv`, `title`, `label`, `tabs` (cleaned), `readonly` and `precompute`; nothing else. */
+  attributes?: Readonly<Record<string, string | boolean>>;
+  /** Code that goes before and around the reader's, as the element reads it (D49). */
+  parts?: Partial<Record<FenceRole, string>>;
+}
+
+export interface StaticOptions extends ItemsHtmlOptions {
+  /** The tokens of a language's grammar for `code`; none: the code stays plain text. */
+  highlight?: (language: string, code: string) => readonly CodeToken[] | undefined;
+  /** Where the packages are served from: the element's `base`. */
+  base?: string;
+  /** The site's own attributes of the element, written as given (names `[a-z][a-z0-9-]*`). */
+  attributes?: Readonly<Record<string, string | boolean>>;
+  /** A regular expression in a `markers` string is the page author's, never a Markdown fence's (default: refused). */
+  regex?: boolean;
+}
+
+const NAME = /^[a-z][a-z0-9-]{0,63}$/;
+const LANGUAGE = /^[A-Za-z0-9_+#.-]{1,64}$/;
+
+/** JSON as the text of a `<template>`: nothing the HTML parser reads as markup. */
+export const templateJson = (value: unknown): string =>
+  JSON.stringify(value)
+    .replaceAll("<", "\\u003c")
+    .replaceAll(">", "\\u003e")
+    .replaceAll("&", "\\u0026");
+
+const attribute = (name: string, value: string | boolean | undefined): string =>
+  value === undefined || value === false
+    ? ""
+    : value === true
+      ? ` ${name}`
+      : ` ${name}="${escapeAttribute(value)}"`;
+
+/**
+ * The element for `input`, as HTML. Throws on a language that is not a
+ * package's name; everything else it is given it cleans or drops.
+ */
+export function renderStatic(input: StaticInput, options: StaticOptions = {}): string {
+  if (!LANGUAGE.test(input.language))
+    throw new TypeError(`renderStatic: ${JSON.stringify(input.language)} is not a language id`);
+  const markers =
+    typeof input.markers === "string"
+      ? parseFence(input.markers, { regex: options.regex === true }).markers
+      : [...(input.markers ?? [])];
+  const marks = resolveMarkers(input.code, markers);
+  const tokens = options.highlight?.(input.language, input.code);
+  const given = input.attributes ?? {};
+  let attrs = attribute("language", input.language);
+  attrs += attribute("base", options.base);
+  for (const name of FENCE_ATTRIBUTES) {
+    const raw = given[name];
+    attrs += attribute(name, typeof raw === "string" ? cleanFenceAttribute(name, raw) : undefined);
+  }
+  attrs += attribute("readonly", given["readonly"] === true);
+  attrs += attribute("precompute", given["precompute"] === true);
+  if (markers.length > 0) attrs += attribute("markers", printMarkers(markers));
+  for (const [name, value] of Object.entries(options.attributes ?? {}))
+    if (NAME.test(name) && name !== "language") attrs += attribute(name, value);
+
+  const templates = FENCE_ROLES.map((role) => {
+    const text = input.parts?.[role];
+    return text === undefined ? "" : `<template data-${role}>${escapeText(text)}</template>`;
+  }).join("");
+
+  const snapshots: OutputSnapshot[] = [];
+  for (const raw of input.outputs ?? []) {
+    const checked = validateSnapshot(raw);
+    if (checked.snapshot) snapshots.push(checked.snapshot);
+  }
+  const outputs =
+    snapshots.length === 0
+      ? ""
+      : `<template data-outputs>${templateJson(snapshots)}</template>` +
+        `<div slot="outputs" class="pg-static-outputs">${snapshots
+          .map(
+            (s) =>
+              `<div class="pg-static-output" data-pg-output="${escapeAttribute(s.output.replace(/[^a-z0-9-]/g, ""))}">${itemsToHtml(s.items, options)}</div>`,
+          )
+          .join("")}</div>`;
+
+  return (
+    `<code-playground${attrs}>` +
+    `<pre class="pg-static"><code>${codeHtml(input.code, { tokens, lines: marks.lines, words: marks.words })}</code></pre>` +
+    templates +
+    outputs +
+    "</code-playground>"
+  );
+}
