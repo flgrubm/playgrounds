@@ -5,7 +5,7 @@
   },
   "protocol": {
     "packed": 58368,
-    "unpacked": 241664
+    "unpacked": 245760
   },
   "worker": {
     "packed": 10240,

@@ -176,7 +176,9 @@ export class Registry {
             // Loaded on activation: the client and its Markdown renderer are
             // not needed before (O11).
             const { languageClient } = await import("./lsp.ts");
-            const c = languageClient(made(), { ...(options?.locale ? { locale: options.locale } : {}) });
+            const c = languageClient(made(), {
+              ...(options?.locale ? { locale: options.locale } : {}),
+            });
             await c.initializing;
             return c;
           });

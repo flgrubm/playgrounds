@@ -70,6 +70,7 @@ core/inlay-hints.js
 core/items.js
 core/lsp.js
 core/markdown.js
+core/negotiation.js
 core/playground.js
 core/prefix.js
 core/probes.js

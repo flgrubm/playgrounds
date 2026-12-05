@@ -989,7 +989,10 @@ async function checkVariant(
         read(sample.prelude),
         read(sample.tests),
       ]);
-      const doc = composeDocument({ setup, prelude, code: (await read(sample.path)) ?? "" }, manifest);
+      const doc = composeDocument(
+        { setup, prelude, code: (await read(sample.path)) ?? "" },
+        manifest,
+      );
       const uri = open("additions", doc.text);
       const base = {
         firstLine: doc.firstLine,
@@ -1036,7 +1039,9 @@ async function checkVariant(
             });
         // follow: asked again at another caret, as a host does when the cursor moves.
         if (output.follow) {
-          await answer(`${output.id} follows the cursor (start)`, output, "demand", { caret: "start" });
+          await answer(`${output.id} follows the cursor (start)`, output, "demand", {
+            caret: "start",
+          });
           await answer(`${output.id} follows the cursor (end)`, output, "demand", { caret: "end" });
         }
       }

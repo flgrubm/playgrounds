@@ -16,13 +16,7 @@
  *   playground/reset     request    forget sessions; the next run is fresh
  *   $/cancelRequest      notification  LSP's own, on produce and action
  */
-import {
-  featureList,
-  isLocaleTag,
-  localeTag,
-  MAX_FEATURES,
-  RUN_INPUT_LIMITS,
-} from "./features.ts";
+import { featureList, isLocaleTag, localeTag, MAX_FEATURES, RUN_INPUT_LIMITS } from "./features.ts";
 import {
   array,
   boolean,
