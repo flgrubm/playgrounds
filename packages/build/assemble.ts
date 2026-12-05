@@ -12,12 +12,12 @@
  * says `encoding: "gzip"` and the decoded size, and the host decodes it
  * (docs/protocol.md §1).
  *
- * A file over `MAX_FILE_BYTES` is stored as parts: Cloudflare Workers static
- * assets refuse a larger file, and a site that serves the package from there
- * could not deploy it (docs/protocol.md §1). The file is replaced by
- * `<path>.part0`, `.part1`, … of at most `PART_BYTES` each, and its entry
- * lists them; the host joins them again. A file is compressed before it is
- * split, so the parts are pieces of the gzip stream.
+ * A file over `partBytes` (default `PART_BYTES`, 16 MiB) is stored as parts:
+ * Cloudflare Workers static assets refuse a file over 25 MiB, and CDNs that
+ * mirror npm limit files too (docs/protocol.md §1, docs/plan.md D88). The file
+ * is replaced by `<path>.part0`, `.part1`, … of at most `partBytes` each, and
+ * its entry lists them; the host joins them again. A file is compressed before
+ * it is split, so the parts are pieces of the gzip stream.
  */
 import { createHash } from "node:crypto";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -37,10 +37,20 @@ import {
 type SourceVariant = Omit<Manifest["workers"][number]["variants"][number], "files"> & {
   files: string[];
 };
-/** The largest file a package may have: 25 MiB, what Cloudflare Workers static assets accept. */
+/** The largest file a site may serve: 25 MiB, what Cloudflare Workers static assets accept. */
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
-/** The size of each part of a larger file: 24 MiB, under the limit. */
-export const PART_BYTES = 24 * 1024 * 1024;
+/** The size of a part, and the size over which a file is split, unless `--part-bytes` says another: 16 MiB. */
+export const PART_BYTES = 16 * 1024 * 1024;
+
+/** A size as the command line writes it: bytes, or a number with `KiB`, `MiB` or `GiB`. */
+export function parseSize(text: string): number {
+  const found = /^(\d+(?:\.\d+)?)\s*(B|KiB|MiB|GiB)?$/i.exec(text.trim());
+  if (!found) throw new Error(`${text} is not a size (bytes, or a number with KiB, MiB or GiB)`);
+  const unit = { b: 1, kib: 1024, mib: 1024 ** 2, gib: 1024 ** 3 }[(found[2] ?? "B").toLowerCase()];
+  const bytes = Math.floor(Number(found[1]) * (unit ?? 1));
+  if (bytes < 1) throw new Error(`${text} is not a positive size`);
+  return bytes;
+}
 
 /**
  * Extensions of the files hosts compress on the wire (Cloudflare: JavaScript,
@@ -99,7 +109,12 @@ const sizes = (bytes: Uint8Array) => ({
   }).byteLength,
 });
 
-export async function assemble(dir: string, source: ManifestSource): Promise<Manifest> {
+export async function assemble(
+  dir: string,
+  source: ManifestSource,
+  options: { partBytes?: number } = {},
+): Promise<Manifest> {
+  const partBytes = options.partBytes ?? PART_BYTES;
   // A file two variants share is read once: splitting removes it.
   const entries = new Map<string, Promise<FileEntry>>();
   const entry = (path: string) => {
@@ -122,7 +137,7 @@ export async function assemble(dir: string, source: ManifestSource): Promise<Man
         ? { hash: sha256(data), bytes: data.byteLength, compressed: data.byteLength }
         : sizes(data);
     };
-    if (bytes.byteLength <= MAX_FILE_BYTES) {
+    if (bytes.byteLength <= partBytes) {
       if (stream) {
         await rm(join(dir, path));
         await writeFile(join(dir, path), stream);
@@ -131,8 +146,8 @@ export async function assemble(dir: string, source: ManifestSource): Promise<Man
     }
     // Over the limit: written as parts, the original removed.
     const parts = [];
-    for (let at = 0, n = 0; at < bytes.byteLength; at += PART_BYTES, n++) {
-      const part = bytes.subarray(at, at + PART_BYTES);
+    for (let at = 0, n = 0; at < bytes.byteLength; at += partBytes, n++) {
+      const part = bytes.subarray(at, at + partBytes);
       const partPath = `${path}.part${n}`;
       await writeFile(join(dir, partPath), part);
       parts.push({ path: partPath, ...sizing(part) });
@@ -232,13 +247,19 @@ async function checkRemoteFile(dir: string, manifest: Manifest, manifestBytes: s
   if (problems.length > 0) throw new Error(`remote.json:\n${problems.join("\n")}`);
 }
 
-/** `node packages/build/assemble.ts <dir> <source.json>`: for the Nix build. */
+/** `node packages/build/assemble.ts [--part-bytes <size>] <dir> <source.json>`: for the Nix build. */
 if (import.meta.main) {
-  const [dir, sourceFile] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  let partBytes: number | undefined;
+  if (args[0] === "--part-bytes") {
+    args.shift();
+    partBytes = parseSize(args.shift() ?? "");
+  }
+  const [dir, sourceFile] = args;
   if (!dir || !sourceFile) {
-    console.error("usage: assemble.ts <package-dir> <source.json>");
+    console.error("usage: assemble.ts [--part-bytes <size>] <package-dir> <source.json>");
     process.exit(2);
   }
   const source = JSON.parse(await readFile(sourceFile, "utf8")) as ManifestSource;
-  await assemble(dir, source);
+  await assemble(dir, source, partBytes === undefined ? {} : { partBytes });
 }

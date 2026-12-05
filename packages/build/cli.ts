@@ -30,6 +30,20 @@
  *                       [--frame-ancestors <sources>] [--x-frame-options keep|detach]
  *       The header file for a playgrounds directory served under `<base>`
  *       (D68), from its `headers.json`, on the standard output.
+ *   playgrounds headers --cdn <url>… [--connect <source>…] [--served-frames] [--styles]
+ *       What a page that loads the elements and languages from a CDN adds to its
+ *       policy (D88): `script-src` and `connect-src` for the CDN's prefixes,
+ *       `frame-src 'self'` with `--served-frames` (frames copied to the site),
+ *       `style-src` with `--styles` (a linked theme preset). Never `'unsafe-eval'`.
+ *   playgrounds frames <out-dir> [--from <dir>]
+ *       Copies the frame documents (`<policy>/<hash>.html`) of the framework's
+ *       npm package (`cdn/frames/`, or `--from`) into `<out-dir>`, for a page that
+ *       serves them itself: `configure({ frames: "<their URL>" })`, `frame-src 'self'`.
+ *   playgrounds site <out> [--base <base>] [--precompress] [--messages <dir>]
+ *                    [--frames <dir>] [--element <dir>] <package>…
+ *       A playgrounds directory (D68) from built package directories and from npm
+ *       language packages (a directory with `cdn/index.json`), with the framework's
+ *       frame documents and elements (default: this npm package's `cdn/`).
  *   playgrounds verify <site-dir> --base <base> [--host cloudflare|netlify|nginx|caddy|none]
  *                      [--frame-ancestors <sources>] [--x-frame-options keep|detach]
  *       Checks a built site that holds the directory at `<base>`, as its host
@@ -63,7 +77,7 @@
  *       The document a host sends the package: the hidden parts, the manifest's
  *       terminator, then the code, and the line where the code starts.
  */
-import { readFile, writeFile } from "node:fs/promises";
+import { cp, readdir, readFile, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -80,6 +94,7 @@ import {
   validate,
 } from "../protocol/index.ts";
 import {
+  cdnAdditions,
   HOSTS,
   type Host,
   rulesFor,
@@ -91,6 +106,7 @@ import { serveDirectory, toNodeHandler } from "../serve/index.ts";
 import { customValues, PRESETS, scopedCss, themeCss } from "../themes/theme.ts";
 import { writeEngine } from "./engines.ts";
 import { precomputeSite } from "./precompute.ts";
+import { assembleSite } from "./site.ts";
 import { verifySite } from "./verify.ts";
 
 export interface Io {
@@ -105,6 +121,9 @@ const USAGE = `usage: playgrounds <command> …
   exercises <package-dir> <dir> [--output <id>] [--mode tests|gaps]
   precompute <site-dir> <playgrounds-dir>
   headers <dir> --base <base> --for cloudflare|netlify|nginx|caddy [--frame-ancestors <sources>] [--x-frame-options keep|detach]
+  headers --cdn <url>… [--connect <source>…] [--served-frames] [--styles]
+  frames <out-dir> [--from <dir>]
+  site <out> [--base <base>] [--precompress] [--messages <dir>] [--frames <dir>] [--element <dir>] <package>…
   verify <site-dir> --base <base> [--host cloudflare|netlify|nginx|caddy|none] [--frame-ancestors <sources>] [--x-frame-options keep|detach]
   serve [<dir>] [--base <base>] [--port <n>] [--html-handling none|cloudflare] [--precompressed]
         [--engines <dir>… [--origin <origin>…] [--listen <host:port>] --sandbox bubblewrap|unsafe-process
@@ -207,6 +226,9 @@ function renderOptions(values: {
     ...(frameOptions === undefined ? {} : { xFrameOptions: frameOptions }),
   };
 }
+
+/** The `cdn/` directory of the npm package this file is part of (`build/cli.js` sits beside it). */
+const frameworkCdn = () => fileURLToPath(new URL("../cdn/", import.meta.url));
 
 const read = (path: string | undefined) =>
   path === undefined ? Promise.resolve(undefined) : readFile(path, "utf8");
@@ -345,8 +367,30 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
         const { positionals, values } = parseArgs({
           args: rest,
           allowPositionals: true,
-          options: { base: { type: "string" }, for: { type: "string" }, ...RENDER_FLAGS },
+          options: {
+            base: { type: "string" },
+            for: { type: "string" },
+            cdn: { type: "string", multiple: true },
+            connect: { type: "string", multiple: true },
+            "served-frames": { type: "boolean" },
+            styles: { type: "boolean" },
+            ...RENDER_FLAGS,
+          },
         });
+        if (values.cdn !== undefined) {
+          const additions = cdnAdditions({
+            cdn: values.cdn,
+            ...(values.connect === undefined ? {} : { connect: values.connect }),
+            ...(values["served-frames"] ? { servedFrames: true } : {}),
+            ...(values.styles ? { styles: true } : {}),
+          });
+          io.out(
+            Object.entries(additions)
+              .map(([name, sources]) => `${name} ${sources.join(" ")};`)
+              .join("\n"),
+          );
+          return 0;
+        }
         const [dir] = positionals;
         if (!dir || !values.base || !values.for)
           return usage("headers needs a directory, --base and --for");
@@ -359,6 +403,57 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
           JSON.parse(await readFile(join(dir, "headers.json"), "utf8")),
         );
         io.out(renderFor(host, rulesFor(data, { base: values.base, ...render })).trimEnd());
+        return 0;
+      }
+      case "frames": {
+        const { positionals, values } = parseArgs({
+          args: rest,
+          allowPositionals: true,
+          options: { from: { type: "string" } },
+        });
+        const [target] = positionals;
+        if (!target) return usage("frames needs an output directory");
+        const from = join(values.from ?? frameworkCdn(), "frames");
+        const found = await readdir(from).catch(() => undefined);
+        if (found === undefined)
+          return usage(`no frame documents in ${from}: run this from the npm package, or pass --from <cdn dir>`);
+        await cp(from, target, { recursive: true });
+        io.out(
+          `copied the frame documents to ${target}: serve that directory (as text/html) and call configure({ frames: "<its URL>" }); the page's policy needs frame-src 'self'`,
+        );
+        return 0;
+      }
+      case "site": {
+        const { positionals, values } = parseArgs({
+          args: rest,
+          allowPositionals: true,
+          options: {
+            base: { type: "string" },
+            precompress: { type: "boolean" },
+            messages: { type: "string" },
+            frames: { type: "string" },
+            element: { type: "string" },
+          },
+        });
+        const [out, ...packages] = positionals;
+        if (!out || packages.length === 0) return usage("site needs an output directory and a package");
+        const cdn = frameworkCdn();
+        const frames = values.frames ?? cdn;
+        const element = values.element ?? join(cdn, "element");
+        const root = JSON.parse(
+          await readFile(join(cdn, "..", "package.json"), "utf8").catch(() => "{}"),
+        ) as { version?: string };
+        await assembleSite({
+          out,
+          frames,
+          element,
+          packages,
+          ...(values.base === undefined ? {} : { base: values.base }),
+          ...(values.precompress ? { precompress: true } : {}),
+          ...(values.messages === undefined ? {} : { messages: values.messages }),
+          ...(root.version === undefined ? {} : { version: root.version }),
+        });
+        io.out(`wrote ${out}`);
         return 0;
       }
       case "verify": {

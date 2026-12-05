@@ -6,9 +6,16 @@
 #       workers' files, the grammar and the examples) with `manifest.json'
 #       written from `source' (the manifest without hashes and sizes;
 #       packages/build/assemble.ts adds them and validates the result). It
-#       stores a file over 25 MiB (Cloudflare Workers static assets accept
-#       no more) as parts of at most 24 MiB, which the host joins. It
+#       stores a file over `partBytes' (default 16 MiB; Cloudflare Workers static
+#       assets accept no file over 25 MiB, and CDNs limit files too) as parts of
+#       at most that size, which the host joins. It
 #       references no store path (D74): a worker that names one fails the build.
+#   lib.mkLanguageNpm pkgs { package, name ? "@playgroundkit/<id>", version ? <the manifest's> }
+#       A language's built package directory as an npm package (D88): `package.json`
+#       (name, version and licence from the manifest), a README, and `cdn/`, a
+#       one-package built directory (`index.json` with the manifest's hash, the
+#       package, `blobs/`, the framework's frame documents). The same tarball serves
+#       `npm install`, `playgrounds site` and a CDN that mirrors npm.
 #   lib.checkLanguage pkgs package { diagnostic?, hover?, completion?, inlayHints?,
 #                                    signatureHelp?, definition?, wordCompletion?, invalid? }
 #       A derivation that runs the conformance kit (packages/conformance) on
@@ -51,6 +58,7 @@
 # grammar under Shiki's JavaScript regex engine, as pages do, so it runs with
 # this flake's node_modules beside it.
 #
+#   packages.echo-npm         the echo fixture through `lib.mkLanguageNpm`
 #   checks.echo-conformance   the kit on its own hand-written fixture
 #   checks.echo-remote-conformance   the same, through a loopback remote
 { lib, withSystem, ... }:
@@ -130,6 +138,8 @@ let
       id,
       src,
       source,
+      # A file over this many bytes is stored as parts of at most that size (default 16 MiB).
+      partBytes ? null,
     }:
     pkgs.runCommand "playground-${id}"
       {
@@ -142,8 +152,42 @@ let
       ''
         cp -r ${src} $out
         chmod -R u+w $out
-        node ${builder}/packages/build/assemble.ts $out $sourceJsonPath
+        node ${builder}/packages/build/assemble.ts ${
+          lib.optionalString (partBytes != null) "--part-bytes ${toString partBytes}"
+        } $out $sourceJsonPath
       '';
+
+  # What `lib.mkLanguageNpm' runs: the site builder, the headers it imports and the protocol layer.
+  npmLanguageTools = lib.fileset.toSource {
+    root = ../.;
+    fileset = lib.fileset.difference (lib.fileset.unions [
+      ../packages/protocol
+      ../packages/build
+      ../packages/headers
+    ]) withoutTests;
+  };
+
+  mkLanguageNpm =
+    pkgs:
+    {
+      package,
+      name ? null,
+      version ? null,
+    }:
+    withSystem pkgs.stdenv.hostPlatform.system (
+      { config, ... }:
+      pkgs.runCommand "playground-npm-${package.name}"
+        {
+          nativeBuildInputs = [ pkgs.nodejs_24 ];
+          # Static files: a store path in one fails the build (D74).
+          allowedReferences = [ ];
+        }
+        ''
+          node ${npmLanguageTools}/packages/build/npm-language.ts $out ${package} ${config.packages.frame} \
+            ${lib.optionalString (name != null) "--name ${lib.escapeShellArg name}"} \
+            ${lib.optionalString (version != null) "--version ${lib.escapeShellArg version}"}
+        ''
+    );
 
   checkLanguage =
     pkgs: package: options:
@@ -272,6 +316,7 @@ in
   config.flake.lib = {
     inherit
       mkLanguage
+      mkLanguageNpm
       checkLanguage
       checkLanguageRemote
       mkRemoteEngines
@@ -340,6 +385,12 @@ in
             ln -s ${config.packages.node-modules}/node_modules $out/lib/node_modules
             makeWrapper ${pkgs.nodejs_24}/bin/node $out/bin/playgrounds --add-flags $out/lib/packages/build/cli.ts
           '';
+
+      # The echo fixture as an npm package (`lib.mkLanguageNpm`, D88).
+      packages.echo-npm = mkLanguageNpm pkgs {
+        package = echo;
+        name = "echo-language";
+      };
 
       # The kit options for the echo fixture (packages.echo, modules/dev/playgrounds.nix).
       packages.echo-kit-options = pkgs.writeText "echo-kit-options.json" (builtins.toJSON echoOptions);

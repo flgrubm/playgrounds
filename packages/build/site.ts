@@ -22,10 +22,27 @@
  * serves precompressed files (Caddy's `precompressed br`, nginx's
  * `brotli_static`); the headers enable that for Caddy and nginx.
  *
+ * A package may also come from npm (D88): a directory with `cdn/index.json` (a language's
+ * npm package, `packages/build/npm-language.ts`) or an `index.json` itself, which is a built
+ * directory of one or more packages. Its package directories and the blobs they list are
+ * copied as they are, and its entries join the site's index.
+ *
+ * The frame documents come from `frames`: the frame build's output (`frames.json` and
+ * `frame/`), or the framework's npm package `cdn/` (`frames/<policy>/<hash>.html`).
+ *
  *   node packages/build/site.ts [--precompress] [--base <base>] [--messages <dir>] <out> <frames-dir> <element-dir|-> <package-dir>…
  */
 import { createHash } from "node:crypto";
-import { chmod, copyFile, cp, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  copyFile,
+  cp,
+  mkdir,
+  readdir,
+  readFile,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { promisify } from "node:util";
 import { brotliCompress, constants } from "node:zlib";
@@ -60,6 +77,8 @@ export interface SiteOptions {
   precompress?: boolean;
   /** The framework's version, for `index.json`. */
   version?: string;
+  /** Write `headers.json` and the headers for `base` (default true; a CDN package needs none). */
+  headers?: boolean;
   /**
    * A directory of message catalogues, `<tag>.json` each (D81): written as
    * `messages/<tag>.js` and listed in `index.json` with their hashes, for the
@@ -193,18 +212,81 @@ export async function writeMessages(
   return listed;
 }
 
+type FrameEntries = Record<"wasm" | "eval" | "plain" | "render", { path: string; header: string }>;
+
+/**
+ * The frame documents of `dir`, copied to `out/frame/`: the frame build's output
+ * (`frames.json`, `frame/`), or the npm package's `cdn/` (`frames/<policy>/<hash>.html`,
+ * whose header policy is its `<meta>` policy and `sandbox allow-scripts`, as the build wrote it).
+ */
+export async function copyFrames(dir: string, out: string): Promise<FrameEntries> {
+  const listed = join(dir, "frames.json");
+  if (await stat(listed).catch(() => undefined)) {
+    await cp(join(dir, "frame"), join(out, "frame"), { recursive: true });
+    return JSON.parse(await readFile(listed, "utf8")) as FrameEntries;
+  }
+  const entries: Partial<FrameEntries> = {};
+  for (const kind of ["wasm", "eval", "plain", "render"] as const) {
+    const [name, ...more] = (await readdir(join(dir, "frames", kind)).catch(() => [])).filter((f) =>
+      f.endsWith(".html"),
+    );
+    if (name === undefined || more.length > 0)
+      throw new Error(`${dir}: frames/${kind}/ must hold one frame document`);
+    const html = await readFile(join(dir, "frames", kind, name), "utf8");
+    const meta = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(html)?.[1];
+    if (meta === undefined) throw new Error(`${dir}/frames/${kind}/${name}: no policy in a <meta>`);
+    await mkdir(join(out, "frame", kind), { recursive: true });
+    await copyFile(join(dir, "frames", kind, name), join(out, "frame", kind, name));
+    entries[kind] = { path: `frame/${kind}/${name}`, header: `${meta}; sandbox allow-scripts` };
+  }
+  return entries as FrameEntries;
+}
+
+/**
+ * The packages of a built directory from npm (`<dir>/cdn/index.json`, or `<dir>/index.json`):
+ * their directories and blobs copied to `out`, their index entries returned.
+ */
+async function addBuilt(dir: string, out: string): Promise<IndexPackage[]> {
+  const root = (await stat(join(dir, "cdn", "index.json")).catch(() => undefined))
+    ? join(dir, "cdn")
+    : dir;
+  const index = JSON.parse(await readFile(join(root, "index.json"), "utf8")) as DirectoryIndex;
+  if (index.playgrounds !== 2) throw new Error(`${root}/index.json is not a version 2 index`);
+  for (const entry of index.packages) {
+    const path = entry.path.endsWith("/") ? entry.path : `${entry.path}/`;
+    await cp(join(root, path), join(out, path), { recursive: true, dereference: true });
+    const text = await readFile(join(root, path, "manifest.json"), "utf8");
+    const result = validate(manifestSchema, JSON.parse(text));
+    if (!result.ok) throw new Error(`${root}/${path}: ${formatIssues(result.issues)}`);
+    for (const piece of pieces(result.value)) {
+      const name = blobName(piece.hash, piece.file);
+      const target = join(out, "blobs", name);
+      if (!(await stat(target).catch(() => undefined)))
+        await copyFile(join(root, index.blobs, name), target);
+    }
+  }
+  return index.packages;
+}
+
 export async function assembleSite(options: SiteOptions): Promise<void> {
   const { out } = options;
   await mkdir(join(out, "packages"), { recursive: true });
   await mkdir(join(out, "blobs"), { recursive: true });
-  await cp(join(options.frames, "frame"), join(out, "frame"), { recursive: true });
-  const frameEntries = JSON.parse(
-    await readFile(join(options.frames, "frames.json"), "utf8"),
-  ) as Record<"wasm" | "eval" | "plain" | "render", { path: string; header: string }>;
+  const frameEntries = await copyFrames(options.frames, out);
   if (options.element) await cp(options.element, join(out, "element"), { recursive: true });
 
   const entries: IndexPackage[] = [];
   for (const dir of options.packages) {
+    if (
+      !(await stat(join(dir, "manifest.json")).catch(() => undefined)) &&
+      ((await stat(join(dir, "cdn", "index.json")).catch(() => undefined)) ||
+        (await stat(join(dir, "index.json")).catch(() => undefined)))
+    ) {
+      const added = await addBuilt(dir, out);
+      checkNames([...entries, ...added]);
+      entries.push(...added);
+      continue;
+    }
     const text = await readFile(join(dir, "manifest.json"), "utf8");
     const result = validate(manifestSchema, JSON.parse(text));
     if (!result.ok) throw new Error(`${dir}: ${formatIssues(result.issues)}`);
@@ -233,7 +315,7 @@ export async function assembleSite(options: SiteOptions): Promise<void> {
       const target = join(out, "blobs", blobName(piece.hash, piece.file));
       if (!(await stat(target).catch(() => undefined))) await copyFile(source, target);
     }
-    entries.push(indexEntry(manifest, path));
+    entries.push({ ...indexEntry(manifest, path), hash: createHash("sha256").update(text).digest("hex") });
   }
 
   const messages = options.messages ? await writeMessages(options.messages, out) : undefined;
@@ -253,6 +335,10 @@ export async function assembleSite(options: SiteOptions): Promise<void> {
   };
   await writeFile(join(out, "index.json"), `${JSON.stringify(index, null, 2)}\n`);
 
+  if (options.headers === false) {
+    if (options.precompress) await precompress(out);
+    return;
+  }
   const data = headersData({
     frames: Object.fromEntries(
       Object.entries(frameEntries).map(([policy, f]) => [policy, { header: f.header }]),

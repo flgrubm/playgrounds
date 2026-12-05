@@ -137,3 +137,23 @@ describe("headers", () => {
     ).toThrow(/2,000/);
   });
 });
+
+describe("cdnAdditions", () => {
+  it("names the CDN's script and connect sources, and frames only when the site serves them", async () => {
+    const { cdnAdditions } = await import("./index.ts");
+    expect(cdnAdditions({ cdn: ["https://cdn.example/npm/pkg@1.0.0"] })).toEqual({
+      "script-src": ["https://cdn.example/npm/pkg@1.0.0/"],
+      "connect-src": ["https://cdn.example/npm/pkg@1.0.0/"],
+    });
+    const more = cdnAdditions({
+      cdn: ["https://cdn.example/npm/"],
+      connect: ["https://cdn.example/npm/", "wss://run.example/"],
+      servedFrames: true,
+      styles: true,
+    });
+    expect(more["frame-src"]).toEqual(["'self'"]);
+    expect(more["style-src"]).toEqual(["https://cdn.example/npm/"]);
+    expect(more["connect-src"]).toContain("wss://run.example/");
+    expect(JSON.stringify(more)).not.toMatch(/unsafe-eval|blob:/);
+  });
+});

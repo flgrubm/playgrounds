@@ -185,6 +185,35 @@ export function pageAdditions(options: PageOptions = {}): Record<string, string[
   };
 }
 
+export interface CdnOptions {
+  /** Where the elements and the languages are loaded from, as URL prefixes ending in `/`. */
+  cdn: string[];
+  /** What `fetch()` may reach for data; default the same prefixes. */
+  connect?: string[];
+  /** The page serves the frame documents itself (`configure({ frames: <url> })`): adds `frame-src 'self'`. */
+  servedFrames?: boolean;
+  /** A theme preset is linked from the CDN: adds its prefixes to `style-src`. */
+  styles?: boolean;
+}
+
+/**
+ * What a page that loads the files from a CDN adds to its policy (docs/plan.md D88): the
+ * scripts, the `fetch()` of data (each file is checked by hash, so a CDN is trusted for
+ * bytes it cannot change), `frame-src 'self'` only for frames the site serves, a style
+ * source only for a linked preset. Never `'unsafe-eval'`, `'wasm-unsafe-eval'` or `blob:`
+ * and no `worker-src`: the frames' own policies carry what they need.
+ */
+export function cdnAdditions(options: CdnOptions): Record<string, string[]> {
+  const prefixes = options.cdn.map((u) => (u.endsWith("/") ? u : `${u}/`));
+  const additions: Record<string, string[]> = {
+    "script-src": prefixes,
+    "connect-src": options.connect ?? prefixes,
+  };
+  if (options.servedFrames) additions["frame-src"] = ["'self'"];
+  if (options.styles) additions["style-src"] = prefixes;
+  return additions;
+}
+
 /** A page's CSP with the additions merged into it, each source once. */
 export function mergeCsp(policy: string, additions: Record<string, string[]>): string {
   const directives = new Map<string, string[]>();

@@ -11,12 +11,13 @@ import {
   MAX_FILE_BYTES,
   type ManifestSource,
   PART_BYTES,
+  parseSize,
 } from "./assemble.ts";
 
 const echo = join(import.meta.dirname, "../conformance/fixtures/echo");
 
 /** The echo package with a `big.wasm` of `size` bytes among its server's files, assembled. */
-async function assembleWithBigFile(size: number) {
+async function assembleWithBigFile(size: number, partBytes?: number) {
   const dir = await mkdtemp(join(tmpdir(), "assemble-"));
   await cp(echo, dir, { recursive: true });
   const bytes = new Uint8Array(size);
@@ -24,7 +25,7 @@ async function assembleWithBigFile(size: number) {
   await writeFile(join(dir, "big.wasm"), bytes);
   const source = JSON.parse(await readFile(join(dir, "source.json"), "utf8")) as ManifestSource;
   source.workers[0]?.variants[0]?.files.push("big.wasm");
-  const manifest = await assemble(dir, source);
+  const manifest = await assemble(dir, source, partBytes === undefined ? {} : { partBytes });
   const file = manifest.workers[0]?.variants[0]?.files.find((f) => f.path === "big.wasm");
   return { dir, manifest, file };
 }
@@ -44,33 +45,46 @@ describe("assemble's hashes of the files the page fetches itself", () => {
 });
 
 describe("assemble's file size limit", () => {
-  it("is 25 MiB, and parts are 24 MiB", () => {
+  it("serves nothing over 25 MiB, and cuts parts of 16 MiB unless told otherwise", () => {
     expect(MAX_FILE_BYTES).toBe(26_214_400);
-    expect(PART_BYTES).toBe(25_165_824);
+    expect(PART_BYTES).toBe(16_777_216);
   });
 
-  it("keeps a file of exactly 25 MiB whole", { timeout: 60_000 }, async () => {
-    const { dir, file } = await assembleWithBigFile(MAX_FILE_BYTES);
-    expect(file?.bytes).toBe(MAX_FILE_BYTES);
-    expect(file).not.toHaveProperty("parts");
-    expect((await stat(join(dir, "big.wasm"))).size).toBe(MAX_FILE_BYTES);
+  it("reads a size in bytes, KiB, MiB or GiB", () => {
+    expect(parseSize("1048576")).toBe(1_048_576);
+    expect(parseSize("16MiB")).toBe(16_777_216);
+    expect(parseSize("1.5 KiB")).toBe(1536);
+    expect(parseSize("1GiB")).toBe(1024 ** 3);
+    expect(() => parseSize("big")).toThrow(/not a size/);
+    expect(() => parseSize("0")).toThrow(/positive/);
   });
 
-  it("splits a larger file into parts that join to it, and removes the original", {
-    timeout: 120_000,
-  }, async () => {
-    const size = MAX_FILE_BYTES + 1;
-    const { dir, manifest, file } = await assembleWithBigFile(size);
+  it("keeps a file of exactly the part size whole", async () => {
+    const size = 1_000_000;
+    const { dir, file } = await assembleWithBigFile(size, size);
     expect(file?.bytes).toBe(size);
-    expect(file?.parts?.map((p) => p.path)).toEqual(["big.wasm.part0", "big.wasm.part1"]);
-    expect(file?.parts?.map((p) => p.bytes)).toEqual([PART_BYTES, size - PART_BYTES]);
+    expect(file).not.toHaveProperty("parts");
+    expect((await stat(join(dir, "big.wasm"))).size).toBe(size);
+  });
+
+  it("splits a larger file into parts that join to it, and removes the original", async () => {
+    const part = 1_000_000;
+    const size = 2 * part + 1;
+    const { dir, manifest, file } = await assembleWithBigFile(size, part);
+    expect(file?.bytes).toBe(size);
+    expect(file?.parts?.map((p) => p.path)).toEqual([
+      "big.wasm.part0",
+      "big.wasm.part1",
+      "big.wasm.part2",
+    ]);
+    expect(file?.parts?.map((p) => p.bytes)).toEqual([part, part, 1]);
     expect(file?.compressed).toBe(file?.parts?.reduce((n, p) => n + p.compressed, 0));
     await expect(stat(join(dir, "big.wasm"))).rejects.toThrow();
     const chunks = [];
-    for (const part of file?.parts ?? []) {
-      const bytes = await readFile(join(dir, part.path));
-      expect(bytes.byteLength).toBeLessThanOrEqual(MAX_FILE_BYTES);
-      expect(sha256(bytes)).toBe(part.hash);
+    for (const piece of file?.parts ?? []) {
+      const bytes = await readFile(join(dir, piece.path));
+      expect(bytes.byteLength).toBeLessThanOrEqual(part);
+      expect(sha256(bytes)).toBe(piece.hash);
       chunks.push(bytes);
     }
     const whole = Buffer.concat(chunks);
@@ -80,15 +94,21 @@ describe("assemble's file size limit", () => {
     expect(JSON.parse(await readFile(join(dir, "manifest.json"), "utf8"))).toEqual(manifest);
   });
 
-  it("splits a file two variants share once", { timeout: 120_000 }, async () => {
+  it("splits at 16 MiB by default", { timeout: 120_000 }, async () => {
+    const size = PART_BYTES + 1;
+    const { file } = await assembleWithBigFile(size);
+    expect(file?.parts?.map((p) => p.bytes)).toEqual([PART_BYTES, 1]);
+  });
+
+  it("splits a file two variants share once", async () => {
     const dir = await mkdtemp(join(tmpdir(), "assemble-"));
     await cp(echo, dir, { recursive: true });
-    await writeFile(join(dir, "big.wasm"), new Uint8Array(MAX_FILE_BYTES + 1));
+    await writeFile(join(dir, "big.wasm"), new Uint8Array(1_000_001));
     const source = JSON.parse(await readFile(join(dir, "source.json"), "utf8")) as ManifestSource;
     const first = source.workers[0]?.variants[0];
     if (first) source.workers[0]?.variants.push(structuredClone(first));
     for (const v of source.workers[0]?.variants ?? []) v.files.push("big.wasm");
-    const manifest = await assemble(dir, source);
+    const manifest = await assemble(dir, source, { partBytes: 1_000_000 });
     const [a, b] = (manifest.workers[0]?.variants ?? []).map((v) =>
       v.files.find((f) => f.path === "big.wasm"),
     );
