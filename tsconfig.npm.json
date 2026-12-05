@@ -33,6 +33,7 @@
     "packages/core/tokens-gen.ts",
     "packages/core/strings-gen.ts",
     "packages/protocol/fixtures.ts",
-    "packages/core/testing-locales.ts"
+    "packages/core/testing-locales.ts",
+    "packages/core/lsp-fake.ts"
   ]
 }
