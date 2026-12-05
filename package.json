@@ -52,7 +52,7 @@
     "@types/react-dom": "19.3.0",
     "@types/ws": "8.18.2",
     "fast-check": "4.10.2",
-    "markdown-it": "14.1.0",
+    "markdown-it": "14.3.3",
     "preact": "11.3.0",
     "publint": "0.3.25",
     "react": "19.3.1",
