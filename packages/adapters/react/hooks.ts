@@ -48,9 +48,13 @@ export function useElementPlayground(
     const el = ref.current;
     if (!el) return;
     let current = true;
-    void el.ready.then(() => {
-      if (current) setPlayground(el.playground as PlaygroundModel | undefined);
-    });
+    // The element may not be defined yet: its `ready` is there once it is.
+    void customElements
+      .whenDefined(el.localName)
+      .then(() => el.ready)
+      .then(() => {
+        if (current) setPlayground(el.playground as PlaygroundModel | undefined);
+      });
     return () => {
       current = false;
     };

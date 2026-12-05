@@ -478,7 +478,7 @@
               "description": "The language server's inlay hints.",
               "return": {
                 "type": {
-                  "text": "(range?: Range) => Promise<InlayHint[]>"
+                  "text": "(range?: RangeInput) => Promise<InlayHint[]>"
                 }
               }
             },
@@ -548,7 +548,7 @@
               "description": "Marks ranges of the code.",
               "return": {
                 "type": {
-                  "text": "(ranges: Range[]) => void"
+                  "text": "(ranges: RangeInput[]) => void"
                 }
               }
             },
@@ -558,7 +558,7 @@
               "description": "Links ranges as an item does.",
               "return": {
                 "type": {
-                  "text": "(ranges: Range[]) => void"
+                  "text": "(ranges: RangeInput[]) => void"
                 }
               }
             },

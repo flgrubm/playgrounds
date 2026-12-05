@@ -5,7 +5,7 @@
 
 import { createElement, forwardRef, useCallback, useLayoutEffect, useRef } from "react";
 import type { ForwardRefExoticComponent, ReactElement, ReactNode, Ref, RefAttributes } from "react";
-import type { CodePlaygroundElement, CodePlaygroundEventMap, CodePlaygroundOutputElement, CodePlaygroundOutputEventMap, CodePlaygroundItemsElement, CodePlaygroundItemsEventMap, CodeRange, Diagnostic, ExampleItem, Hover, InlayHint, Item, Live, MessageOverrides, OutputDecl, OutputSnapshot, PlaygroundEventMap, PlaygroundModel, PlaygroundSnapshot, PlaygroundState, RunInfo, RunOptions, StorageOption, TextChange, Token } from "../../../element/generated/elements.ts";
+import type { CodePlaygroundElement, CodePlaygroundEventMap, CodePlaygroundOutputElement, CodePlaygroundOutputEventMap, CodePlaygroundItemsElement, CodePlaygroundItemsEventMap, CodeRange, Diagnostic, ExampleItem, Hover, InlayHint, Item, Live, MessageOverrides, OutputDecl, OutputSnapshot, PlaygroundEventMap, PlaygroundModel, PlaygroundSnapshot, PlaygroundState, RangeInput, RunInfo, RunOptions, StorageOption, TextChange, Token } from "../../../element/generated/elements.ts";
 
 /** The props every element takes. `style` is left out: the page's policy refuses a `style` attribute. */
 export interface HostProps {

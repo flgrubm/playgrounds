@@ -24,6 +24,7 @@ const TYPES: Record<string, { name: string; from?: string }> = {
   RunInfo: { name: "RunInfo", from: "../../protocol/index.ts" },
   Item: { name: "Item", from: "../../protocol/index.ts" },
   Range: { name: "CodeRange", from: "../../protocol/index.ts" },
+  RangeInput: { name: "RangeInput", from: "../../protocol/index.ts" },
   CodeRange: { name: "CodeRange", from: "../../protocol/index.ts" },
   RunSnapshot: { name: "OutputSnapshot", from: "../../protocol/index.ts" },
   OutputInfo: { name: "OutputDecl", from: "../../protocol/index.ts" },

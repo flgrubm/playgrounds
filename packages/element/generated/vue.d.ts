@@ -3,7 +3,7 @@
 // Do not edit: `node packages/adapters/gen/write.ts --write`.
 
 import type { DefineComponent } from "vue";
-import type { CodePlaygroundAttributes, CodePlaygroundProperties, CodePlaygroundOutputAttributes, CodePlaygroundOutputProperties, CodePlaygroundItemsAttributes, CodePlaygroundItemsProperties, CodeRange, Diagnostic, ExampleItem, Hover, InlayHint, Item, Live, MessageOverrides, OutputDecl, OutputSnapshot, PlaygroundEventMap, PlaygroundModel, PlaygroundSnapshot, PlaygroundState, RunInfo, RunOptions, StorageOption, TextChange, Token } from "./elements.js";
+import type { CodePlaygroundAttributes, CodePlaygroundProperties, CodePlaygroundOutputAttributes, CodePlaygroundOutputProperties, CodePlaygroundItemsAttributes, CodePlaygroundItemsProperties, CodeRange, Diagnostic, ExampleItem, Hover, InlayHint, Item, Live, MessageOverrides, OutputDecl, OutputSnapshot, PlaygroundEventMap, PlaygroundModel, PlaygroundSnapshot, PlaygroundState, RangeInput, RunInfo, RunOptions, StorageOption, TextChange, Token } from "./elements.js";
 
 declare module "vue" {
   interface GlobalComponents {

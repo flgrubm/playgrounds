@@ -197,7 +197,7 @@ export const API: ElementApi[] = [
       m("hover", "(offset: number) => Promise<Hover | null>", "The language server's hover."),
       m(
         "inlayHints",
-        "(range?: Range) => Promise<InlayHint[]>",
+        "(range?: RangeInput) => Promise<InlayHint[]>",
         "The language server's inlay hints.",
       ),
       m("reset", "() => Promise<void>", "Restores the original code."),
@@ -214,8 +214,8 @@ export const API: ElementApi[] = [
         "Switches to the code stored under another key.",
       ),
       m("packageExamples", "() => Promise<Example[]>", "The package's examples."),
-      m("mark", "(ranges: Range[]) => void", "Marks ranges of the code."),
-      m("link", "(ranges: Range[]) => void", "Links ranges as an item does."),
+      m("mark", "(ranges: RangeInput[]) => void", "Marks ranges of the code."),
+      m("link", "(ranges: RangeInput[]) => void", "Links ranges as an item does."),
       m(
         "seed",
         "(snapshot: RunSnapshot) => void",

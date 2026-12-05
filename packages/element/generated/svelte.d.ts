@@ -3,7 +3,7 @@
 // Do not edit: `node packages/adapters/gen/write.ts --write`.
 
 import type { HTMLAttributes } from "svelte/elements";
-import type { CodePlaygroundElement, CodePlaygroundAttributes, CodePlaygroundOutputElement, CodePlaygroundOutputAttributes, CodePlaygroundItemsElement, CodePlaygroundItemsAttributes, CodeRange, Diagnostic, ExampleItem, Hover, InlayHint, Item, Live, MessageOverrides, OutputDecl, OutputSnapshot, PlaygroundEventMap, PlaygroundModel, PlaygroundSnapshot, PlaygroundState, RunInfo, RunOptions, StorageOption, TextChange, Token } from "./elements.js";
+import type { CodePlaygroundElement, CodePlaygroundAttributes, CodePlaygroundOutputElement, CodePlaygroundOutputAttributes, CodePlaygroundItemsElement, CodePlaygroundItemsAttributes, CodeRange, Diagnostic, ExampleItem, Hover, InlayHint, Item, Live, MessageOverrides, OutputDecl, OutputSnapshot, PlaygroundEventMap, PlaygroundModel, PlaygroundSnapshot, PlaygroundState, RangeInput, RunInfo, RunOptions, StorageOption, TextChange, Token } from "./elements.js";
 
 declare module "svelte/elements" {
   interface SvelteHTMLElements {
