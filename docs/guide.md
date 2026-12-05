@@ -305,7 +305,7 @@ where `npmRoot` holds the site's `package.json` and `package-lock.json`. `lib.np
 pkgs` is `{ packageSourceOverrides; env; }` for nixpkgs' `importNpmLock`, if the site builds
 `node_modules` itself: it replaces the lock's `node_modules/code-playgrounds` by `packages.npm`,
 installed as a copy (`npm_config_install_links`; a link into the store would find no
-`node_modules` for the package's own imports). `lib.npmWorkersOverrides pkgs` is the same with `packages.npm-workers`, the package holding only
+`node_modules` for the package's own imports). `lib.npmOverrides` also replaces the lock's `node_modules/@code-playgrounds/protocol` and `/worker` (the packages `code-playgrounds` depends on, D82; `lib.npmWorkerOverrides pkgs` installs those two alone). `lib.npmWorkersOverrides pkgs` is the same with `packages.npm-workers`, the package holding only
 `code-playgrounds/protocol` and `/worker`: build the `node_modules` that bundles a language's
 workers with it and a framework change to the UI leaves the language's derivation, and its
 binary-cache entry, as it was (docs/plan.md D77; the lock still names the whole package).

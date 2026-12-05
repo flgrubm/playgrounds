@@ -85,7 +85,8 @@ For a site's own npm build (an Astro site, say), `lib.npmOverrides pkgs` and
 `lib.mkNodeModules pkgs { npmRoot = ./.; }` give `node_modules` that install this flake's npm
 package (`packages.npm`) from the store, as `file:.playgrounds` in the site's lock
 (docs/guide.md §6). `lib.npmWorkersOverrides pkgs` does the same with `packages.npm-workers`, the
-package with `/protocol` and `/worker` only, for the builds that make a language's workers.
+package with `/protocol` and `/worker` only, for the builds that make a language's workers;
+`lib.npmWorkerOverrides pkgs` installs `@code-playgrounds/protocol` and `/worker` alone (D82).
 
 On a page:
 
@@ -216,7 +217,14 @@ follow what is linked through `playground-link` (D52).
 
 ### In an npm build (Solid, Astro)
 
-`packages.npm` is the npm package `code-playgrounds`. Its exports: `code-playgrounds/solid`
+`packages.npm` is the npm package `code-playgrounds`; `packages.npm-tarballs` holds it and its
+three companions as `npm pack` tarballs (D82): `@code-playgrounds/protocol` (the package
+protocol's types and validators) and `@code-playgrounds/worker` (`serve()`), both MIT OR
+Apache-2.0 and what a language's own build imports, and `@code-playgrounds/remote` (AGPL, for
+operators). `code-playgrounds` depends on the first two; its `/protocol` and `/worker` re-export
+them for the release-candidate series, so import the scoped names. `packages.cdn` is the
+elements' files alone (`cdn/element/*`, which the package's exports point into), to self-host.
+Its exports: `code-playgrounds` (the framework-free model, an alias of `/core`); `code-playgrounds/solid`
 (`<Playground>`, a headless `createPlayground()`) and `/solid/playground.css`;
 `code-playgrounds/astro` (the integration); `code-playgrounds/element` and `/element/define`;
 `code-playgrounds/highlight`; `code-playgrounds/items`; `code-playgrounds/core` and
@@ -349,8 +357,9 @@ are in `LICENSES/`):
 A language package that bundles the protocol layer into its workers owes the GPL nothing for
 that part; a copy of a template owes nothing at all, but a copy that depends on the protocol
 package takes its licence for that dependency. The `code-playgrounds` npm package holds the
-GPL and the permissive parts, each file marked; `code-playgrounds/protocol` and
-`code-playgrounds/worker` are the permissive ones. See `CONTRIBUTING.md` to contribute.
+GPL and, bundled in the elements, permissive code, each file marked; `@code-playgrounds/protocol`
+and `@code-playgrounds/worker` are packages of their own, permissive alone (D82). See
+`CONTRIBUTING.md` to contribute.
 
 `packages/remote`, the supervisor that runs a site's engines on a machine the site operates, is
 AGPL-3.0-or-later (`packages/remote/LICENSE`): a network service owes its source to its

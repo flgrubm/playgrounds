@@ -22,9 +22,19 @@ Removed without a replacement of the same name:
 | `run` event detail `trigger: "user"` | `by` and `trigger` of the run |
 | the former blue-and-GitHub colours | the default look changed (D76): transparent frame, hairlines mixed from the text colour, calmer syntax colours, quiet buttons. Keywords, strings and the like use other hues now (`--pg-red` is errors and deletions only). To keep a former colour, set its token (`--pg-accent: #0969da`, `--pg-token-keyword: #cf222e`, `--pg-bg: #fff`, `--pg-code-bg: #f6f8fa`, `--pg-border: #d0d7de`); [styling.md](styling.md) lists them all |
 | `data-theme` on an ancestor | `color-scheme` (`light dark` follows the system); see [styling.md](styling.md) |
+| `import … from "code-playgrounds/protocol"` and `"code-playgrounds/worker"` | `@code-playgrounds/protocol` and `@code-playgrounds/worker` (D82; the old names re-export them for the release-candidate series; add the packages to the project's `package.json`) |
+| `packages.npm-workers`, `lib.npmWorkersOverrides` | `lib.npmWorkerOverrides` (the scoped packages alone); the old pair stays until the languages have moved |
+| a deep import of `code-playgrounds/element/…` files | `code-playgrounds/element`, `/element/define`; the files are in `cdn/element/` now |
 | `playgrounds/core/*` imports | `code-playgrounds/core`, `code-playgrounds/element`, `code-playgrounds/highlight`, `code-playgrounds/items` |
 | imports from `playgrounds/*` (the npm package's former name) | `code-playgrounds/*`; the `playgrounds` command keeps its name |
 | graph SVG in item events | `graphSvg(item)` from `code-playgrounds/items` |
+
+The import rewrite, in a project's root:
+
+```sh
+sed -i -e 's#"code-playgrounds/protocol#"@code-playgrounds/protocol#' \
+  -e 's#"code-playgrounds/worker#"@code-playgrounds/worker#' $(rg -l 'code-playgrounds/(protocol|worker)')
+```
 
 What a page does before the element's code has loaded is unchanged in kind: attributes and
 properties work at once, `run()` and the like return a promise that waits, and `mark()`,
