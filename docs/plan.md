@@ -4714,6 +4714,79 @@ Part of D78.
 - **Tests:** `gen.test.ts` (files equal, names, editor data), `react.test.ts` (server rendering of the
   wrapper, `StaticCode`), the type checks, `tests/frameworks.spec.ts`.
 
+### D88. Files from a CDN: the hash chain, the one-script embed, the inline frame (2026-12-05)
+
+A page with no build adds one script from a CDN that mirrors npm. Extends D82 (the packages and
+the CDN layout) and D6 (the frame); D78 records the whole design.
+
+- **One hash pins everything.** The page's `integrity` pins `cdn/embed.js`. It holds the
+  SHA-384 of every module of `cdn/element/` and of the frame documents, theme sheets and message
+  catalogues of its release (`element/chunks.json` is the same table: `{ chunks: { file: { hash,
+  imports } }, frames, styles, locales }`, written by `packages/element/build.ts` and completed by
+  `embed-build.ts`). Modules load as `<script type="module" integrity crossorigin>`, an import
+  before its importer (each awaited, so the first refusal stops the chain), then `import()`, which
+  the module map answers without a second fetch. Chromium, Firefox and WebKit all do this
+  (`tests/embed.spec.ts` holds it as a check; a tampered chunk runs nothing).
+- **Lazy chunks are checked too.** The build rewrites each `import("./x.js")` of the elements
+  into `Promise.resolve(globalThis[Symbol.for("code-playgrounds.guard")]?.("./x.js",
+  import.meta.url)).then(() => import("./x.js"))` (`chunks.ts`). The loader installs the guard,
+  which loads that chunk's graph with its hashes first; with no loader the guard is absent and the
+  import is as it was. Why a rewrite and not a preload: `<link rel=modulepreload>` can carry
+  `integrity` too, but nothing would tell the page when the editor is first needed.
+- **`code-playgrounds/loader`** (`loader.ts`, one module that imports nothing of the framework):
+  `defineFrom(base, { integrity })` fetches `chunks.json` with the given hash and loads `define.js`
+  from the table; `defineWith(base, table)` is the same with a table in hand (`embed.js` holds
+  one). It returns `define.js`'s exports and `theme(name)`, `language(tag)` and `entry(file)`. A
+  catalogue is read as text (`export default <JSON>;`), never run.
+- **`code-playgrounds/embed`** (`embed.ts`, 3.4 kB brotli, budget 8 kB) reads its own `data-*`:
+  `sources` (`<url> [<SRI of index.json>]`), `upgrade`, `frames`, `lang`, `theme`. One source:
+  `Catalog` still takes one base per page (several sources, merged by first id, are not built).
+  No language name is in it. `configure({ integrity })` pins `index.json`; an `index.json` entry's
+  optional `hash` (sha256 of its manifest) pins the manifest, which pins every file (D51).
+- **The frame, when the files come from a CDN.** `configure({ frames })`: `"auto"` (default),
+  `"inline"` or a URL. `auto` serves the document by URL when that URL is on the page's origin,
+  else makes the frame inline (the decision's rule says "when the elements' files come from the
+  page's own origin"; the document's own URL is what decides whether a served frame can work, so
+  that is what is compared). The inline frame is `<iframe sandbox="allow-scripts" srcdoc>` with the
+  frame document's text, which `defineFrom` fetches with its hash (`frameDocument`, an option of
+  `configure`). Departure: the text is not a string inside `embed.js` (four documents of about
+  16 kB each would be most of it) but the files `cdn/frames/<policy>/<hash>.html`, each pinned by
+  `embed.js`, so the page's `integrity` covers them all the same. The frame must say
+  `listening` (its hello) within 2 s: else it is removed and the error is `frame-policy`, which
+  names the fixes (copy the frames with `playgrounds frames` and add `frame-src`, or relax
+  `script-src`/`default-src`) and points to `playgrounds headers --cdn`. The renderer frame takes
+  the same two forms (`renderInFrame({ frame })`), without the hello probe. A frame still refuses
+  to run unless `self.origin` is `"null"`.
+- **Nothing is assumed of a CDN.** jsDelivr serves `.html` as `text/plain` (so a served frame
+  fails there), and its CORS header is open, which `fetch(url, { integrity })` needs. Tested in
+  `tests/embed.spec.ts` with a local origin that does the same: the escape tests (origin, cookies,
+  storage, network, `parent`, `top`) for the served and the inline frame in three browsers,
+  `about:srcdoc` under `frame-src 'none'`, a worker in an inline frame that cannot fetch (the escape
+  package's attempts), a served frame document opened by itself that does nothing, and a tampered
+  chunk, lazy chunk, index and frame document. The fixture builds the elements, the frames and two
+  languages as npm packages (`tests/embed-prepare.ts`); `checks.embed` runs it, the dev shell's
+  `embed` too.
+- **Languages as npm packages.** `lib.mkLanguageNpm pkgs { package, name?, version? }`
+  (`packages/build/npm-language.ts`): `package.json` (name default `@playgroundkit/<id>`, version
+  and licence from the manifest) and `cdn/`, a one-package built directory with the framework's
+  frame documents. `playgrounds site <out> <package>…` (new in the command; `site.ts` already
+  did it as a script) takes such a directory beside built package directories, and by default the
+  framework's own `cdn/` for frames and elements. `playgrounds frames <dir>` copies the frame
+  documents; `playgrounds headers --cdn <url>…` prints `script-src` and `connect-src` for the
+  prefixes (`--connect`, `--styles`, `--served-frames` add the rest): never `'unsafe-eval'`,
+  `'wasm-unsafe-eval'` or `blob:`.
+- **Parts.** `assemble --part-bytes <size>` (`mkLanguage`'s `partBytes`): a file over that size is
+  stored as parts of at most that size; default 16 MiB, so no part nears a CDN's file limit
+  (before: parts of 24 MiB over 25 MiB). A site still serves no file over 25 MiB (`verify`). A
+  package with a file between 16 and 25 MiB gets a new manifest, so the languages repository's lock
+  moves with this change.
+- **Facts relied on (2026-12-05).** The module map is keyed by URL: a module script and a later
+  `import()` of the same URL fetch once (the hash chain's premise; the browser tests hold it). An
+  inline frame inherits the page's policy and a policy of `script-src 'self'` stops its script,
+  so `hello` is the only sign. jsDelivr limits and its content types: D82.
+- **Not here.** Several sources in one page; `embed-client.js` and `embed.html` (the framed embed);
+  a languages embed with its table; publishing. A framework CDN's `static.css` is linked by the page.
+
 ## 4. Repository layout
 
 ```

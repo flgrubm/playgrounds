@@ -23,12 +23,47 @@ Two options change what the frames' headers say:
   `X-Frame-Options` on the frames, which refuses a frame embedded from another origin;
   `detach` removes it there, so `frame-ancestors` decides.
 
+## Files from a CDN
+
+A page with no build adds one script (README, "A page with no build"). The files come from a
+CDN that mirrors npm; each is checked by hash. What the page's policy needs:
+
+```sh
+playgrounds headers --cdn https://cdn.jsdelivr.net/npm/code-playgrounds@1.0.0/ \
+  --cdn https://cdn.jsdelivr.net/npm/@scope/language@1.0.0/
+```
+
+prints `script-src` and `connect-src` lines for those prefixes (add `--connect wss://…` for a
+remote the site operates, `--styles` for a theme preset linked from the CDN, `--served-frames` for
+`frame-src 'self'`). Never `'unsafe-eval'`, `'wasm-unsafe-eval'` or `blob:`, and no `worker-src`.
+Under host mode `none` put the same in a `<meta>` first in `<head>`.
+
+**The sandbox frame.** No CDN can be relied on to serve a frame document: jsDelivr serves `.html`
+as `text/plain`, and a CDN may add a policy that forbids scripts. So `configure({ frames })`
+(`data-frames` on the script) chooses:
+
+| `frames` | The frame document | Works when |
+|---|---|---|
+| `"inline"` | `srcdoc` of `<iframe sandbox="allow-scripts">`, its text fetched from the CDN with its hash | the page's policy does not restrict scripts or `default-src`: an inline frame inherits it |
+| a URL | `<url><policy>/<hash>.html`: a copy that the site serves (`playgrounds frames <dir>`) or a frame host serves as `text/html` | always; the page's policy adds `frame-src 'self'` (or the host) |
+| `"auto"` (default) | the URL form when the document is on the page's own origin, else inline | |
+
+A frame is never assumed to work inline: it must say `hello` within two seconds, else it is
+removed and the error `frame-policy` names the two fixes and prints this command. `about:srcdoc`
+is not blocked by `frame-src`. A frame document opened as a page does nothing: it runs only with
+an opaque origin and a parent.
+
+`playgrounds site <out> node_modules/@scope/language …` builds a playgrounds directory from npm
+language packages (a package's `cdn/` is a one-package built directory; `lib.mkLanguageNpm`
+makes it) with the framework's frames and elements; `playgrounds frames <dir>` copies the frame
+documents alone.
+
 ## Cloudflare and Netlify
 
 Both read a `_headers` file in the published directory: `headers/_headers`, or the file the
 integration appends to the site's. The frames' rules come after the site's `/*` rule, remove
 the site's policy with `!` and set their own. Cloudflare Workers static assets refuse a file
-over 25 MiB; the build splits larger ones (protocol §1).
+over 25 MiB; the build splits files over 16 MiB (protocol §1).
 
 On Cloudflare, **one console error per page** appears under a strict policy: Cloudflare's bot
 detection injects an inline script, which `script-src 'self'` refuses. Nothing breaks. To

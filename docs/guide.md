@@ -423,9 +423,9 @@ package). It names each failing cell or exercise and why, and exits 1.
       from the reader's code.
 - [ ] Positions are UTF-16 code units, as LSP and the editor count.
 - [ ] The grammar passes the kit; examples cover an error (`"status": "error"`).
-- [ ] No file in the built package is over 25 MiB: `assemble` stores a larger one as parts,
-      which the host joins, so the worker sees it whole. Cloudflare Workers static assets accept
-      no larger file. A worker entry script must stay under the limit.
+- [ ] No file in the built package is over 16 MiB: `assemble` stores a larger one as parts
+      (`partBytes` changes the size), which the host joins, so the worker sees it whole.
+      Cloudflare Workers static assets accept no file over 25 MiB. A worker entry script must stay under the limit.
 - [ ] Nothing to do for size on a static host: `assemble` gzips every file whose extension
       hosts do not compress (anything but `.js`, `.mjs`, `.json`, `.wasm`, `.html`, `.css`,
       `.svg`, `.txt`, `.map`) when that saves 10 %, and the host decodes it, so the worker reads

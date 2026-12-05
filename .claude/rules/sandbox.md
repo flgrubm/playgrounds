@@ -44,6 +44,13 @@ hold everywhere (`docs/plan.md` D5–D7, approved 2026-11-30):
   `hello` within 2 s, else it is removed and `frame-policy` is raised: never assume a page's
   policy allows it. Both refuse to run unless `self.origin` is `"null"`. The escape tests run
   for each form.
+- **The hash chain.** Files from a CDN are checked by hash before anything runs: the page's
+  `integrity` pins `embed.js`, which holds the SHA-384 of every module, frame document, sheet and
+  catalogue of its release. Modules load as `<script type="module" integrity crossorigin>`,
+  leaves first, each awaited, stopping at the first refusal, then `import()`; a lazy chunk goes
+  through the same guard before its `import()`. An inline frame's document is fetched with
+  `integrity`. Data (index, manifest, grammar, workers' files) is checked by the hashes each
+  file above it holds. `embed.js` names no language.
 - **The framed embed.** `embed.html` ignores any remote and runs local variants only; it runs
   nothing until its reader acts or the parent calls `run()`. The inner page takes messages only
   from `window.parent`, the client only from its iframe's `contentWindow` (then from that

@@ -135,7 +135,7 @@ depends on (D72 lists it) needs that repository's lock moved.
 | `packages/core/` | the framework-free host: engine, frame host, client, router, editor, highlighting, registry, the model's snapshot store (`store.ts`, D79), `i18n.ts` (language, catalogues, translator), the language-server session (`lsp-session.ts`, `queries/`, `editor/`, D85) |
 | `packages/frame/` | the sandbox frame and the worker's world |
 | `packages/solid/` | the Solid front end: `createPlayground()`, `<Playground>` (its toolbar items one file each in `toolbar/`), item components, `messages.ts` (the translator), `playground.css` |
-| `packages/element/` | the three custom elements as shells (`specs.ts`, `shell.ts`) and their implementations, `api.ts` (the documented API), `generated/` (the elements' interfaces and the Solid, Vue and Svelte types, printed), `upgrade.ts` and `static.css` (the static view, D80), the entries and their size budget |
+| `packages/element/` | the three custom elements as shells (`specs.ts`, `shell.ts`) and their implementations, `api.ts` (the documented API), `generated/` (the elements' interfaces and the Solid, Vue and Svelte types, printed), `upgrade.ts` and `static.css` (the static view, D80), the entries and their size budget; `loader.ts`, `chunks.ts`, `embed.ts`, `embed-build.ts`: the hash-checked load from a CDN and the one-script embed (D88) |
 | `packages/testing/` | `code-playgrounds/testing`: a test server for a built directory and a handle on a playground, for browser tests from any project |
 | `packages/markdown/` | the Markdown plugins (`remark`, `rehype`, `markdown-it`) and the Vite plugin over one fence transform (`fences.ts`); optional peers, typed structurally (D86) |
 | `packages/static/` | `code-playgrounds/static`: `renderStatic`, `itemsToHtml`; pure strings, no DOM (D86) |
@@ -143,8 +143,8 @@ depends on (D72 lists it) needs that repository's lock moved.
 | `packages/worker/` | `serve()` and `stdioEndpoint()`, for workers written in TypeScript. MIT OR Apache-2.0 (D73) |
 | `packages/themes/` | the twelve theme presets (`presets.ts`, `theme.ts`, `values.ts`), the generated `css/` and the builder page (`builder/`) |
 | `packages/remote/` | the remote's supervisor: the wire on Node with `ws`, admission, limits, the jail (`bubblewrap.ts`, `cgroup.ts`, `jail/seccomp-gen.c`), `unsafeProcess`; `vm/` is the VM check's own tools. AGPL-3.0-or-later (D71) |
-| `packages/build/` | `assemble` (a package's manifest; with `packages/protocol`, all a language package depends on, D77), `site` (a playgrounds directory), `verify` (a built site), `npm`, `npm-scoped`, `npm-workers` (the npm packages, D82: the full one, the scoped protocol, worker and remote, and the old workers' part), `npm-check` (golden lists in `npm-golden/`, `npm-budget.json`), `release-notes` (from `changes/`), `precompute`, `engines` (an engines directory), `cli` (the `playgrounds` command) |
-| `packages/headers/` | headers as data (`headers.json`), rendered for `_headers`, nginx and Caddy (`none`: a host with no headers, D75) |
+| `packages/build/` | `assemble` (a package's manifest; with `packages/protocol`, all a language package depends on, D77), `site` (a playgrounds directory, also from npm language packages), `npm-language` (a language as an npm package, D88), `verify` (a built site), `npm`, `npm-scoped`, `npm-workers` (the npm packages, D82: the full one, the scoped protocol, worker and remote, and the old workers' part), `npm-check` (golden lists in `npm-golden/`, `npm-budget.json`), `release-notes` (from `changes/`), `precompute`, `engines` (an engines directory), `cli` (the `playgrounds` command) |
+| `packages/headers/` | headers as data (`headers.json`), rendered for `_headers`, nginx and Caddy (`none`: a host with no headers, D75); `cdnAdditions`, a page's policy for files from a CDN (D88) |
 | `packages/serve/` | `serveDirectory`: a built directory served with its headers (D68) |
 | `packages/conformance/` | the conformance kit and its echo fixture; `world-host` (`worker world`) and `remote-host` (a worker through a remote) |
 | `tests/` | the Playwright specs on the echo fixture and test packages, their harness page (`pages/`, built as `packages.test-harness`), `consumer/` (an Astro site that installs the npm package) and `consumers/vite/` (React and Preact pages, rendered on a server and hydrated) |
@@ -171,10 +171,11 @@ them.
 | `node packages/themes/generate.ts --write` | regenerate `packages/themes/css/` after a token or preset change (a test holds them equal) |
 | `node packages/protocol/write-schemas.ts` | regenerate `schemas/` after a protocol change |
 | `node packages/adapters/gen/write.ts --write` | regenerate everything printed from `packages/element/api.ts` after changing it (docs, manifests, wrappers, types) |
-| `playgrounds check <dir>` | check a built language package (also `exercises`, `precompute`, `compose`, `engines`, `worker world`, `headers`, `verify`, `serve`, `theme`: `packages/build/cli.ts`); `--engines <dir>` or `--remote <url>` runs it through a remote |
+| `playgrounds check <dir>` | check a built language package (also `exercises`, `precompute`, `compose`, `engines`, `worker world`, `headers`, `frames`, `site`, `verify`, `serve`, `theme`: `packages/build/cli.ts`); `--engines <dir>` or `--remote <url>` runs it through a remote |
 | `playgrounds serve [<dir>] --engines <dir> --sandbox bubblewrap\|unsafe-process` | the built directory with its headers and a remote's engines on one port, or the remote alone with no `<dir>` (`--origin`, `--listen`, `--seccomp`, `--limits-file`; it prints its ticket secret once; only `unsafe-process` is loopback-only). The engine server is AGPL and not in the npm package |
 | `node packages/remote/cli.ts <engines-dir> --unsafe-process` | the same remote on its own, for harnesses |
 | `e2e [file]` | Playwright in three browsers; builds the templates' packages, the consumer site and the wrappers' site first (`PLAYGROUND_PACKAGES`, `E2E_CONSUMER`, `E2E_FRAMEWORKS` skip that); serves on four free ports unless `E2E_PORT` is set |
+| `embed [file]` | Playwright on the one-script embed from two local origins (`tests/embed.spec.ts`), in three browsers |
 | `node packages/build/npm-check.ts <tarballs> <node_modules> --update` | rewrite the npm packages' golden lists and size budgets after `nix build .#npm-tarballs` (D82) |
 | `nix run .#logos` | rewrite `docs/logo/*.svg` from `docs/logo/make.py` |
 | `python3 .claude/hooks/test_hooks.py` | test this repo's agent hooks |

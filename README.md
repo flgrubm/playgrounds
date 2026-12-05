@@ -337,6 +337,29 @@ checks the built site (`verify`, an error by default). `host: "none"` is for a h
 headers, such as GitHub Pages: it writes no header file and verifies the pages' and frames'
 `<meta>` policies instead (docs/hosts.md).
 
+### A page with no build
+
+Nothing is published yet: this is how it will work, and it works today from a local build of
+the npm package. A page adds one script from a CDN that mirrors npm, pinned by its hash, and
+the code blocks it names become playgrounds:
+
+```html
+<script type="module" crossorigin="anonymous" integrity="sha384-…"
+  src="https://cdn.jsdelivr.net/npm/code-playgrounds@VERSION/cdn/embed.js"
+  data-sources="https://cdn.jsdelivr.net/npm/@scope/language@VERSION/cdn/ sha256-…"
+  data-upgrade="pre > code[class*='language-']"></script>
+<pre><code class="language-x">…</code></pre>
+```
+
+`data-sources` is the directory of the language packages and, after a space, the hash of its
+`index.json`; `data-frames`, `data-lang` (message catalogues) and `data-theme` (a preset) are the
+others. The script holds the SHA-384 of every module, so one `integrity` pins the whole graph; a
+changed byte anywhere runs nothing. Under a strict page policy, `playgrounds headers --cdn …`
+prints the lines to add; the sandbox frame is made inline unless the page serves copies
+(`playgrounds frames`), see `docs/hosts.md`. The same loader is `defineFrom(base, { integrity })`
+of `code-playgrounds/loader`. A language's own embed, which names its languages, belongs to the
+languages repository.
+
 ## Adding a language
 
 Read `docs/guide.md`, then copy a template: `templates/typescript/` or `templates/rust/` (the

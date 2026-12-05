@@ -32,6 +32,11 @@ is `blobs/<sha256>.<ext>` beside `index.json`, named by the hash of the stored b
 its own), and the host fetches it from there. `index.json` lists the packages, `frames` and
 `blobs`; a package's path holds the manifest, grammar and examples.
 
+An `index.json` entry may carry `hash`, the sha256 (hex) of the package's `manifest.json`: a
+host that checked the index (`configure({ integrity })`, `data-sources` of the embed) then checks
+each manifest against it, and the manifest checks every file (D88). `playgrounds site` and
+`mkLanguageNpm` write it.
+
 `index.json` may also list `messages`, the catalogues of the host's own words (docs/plan.md D81;
 not part of a package): an object from a language tag (`de`, `pt-BR`) to `{ path, hash }`, where
 `path` is relative to `index.json` (`messages/de.js`) and `hash` the sha256 of that file. The
@@ -40,11 +45,12 @@ text, with `$lang` its language (`Messages` in `packages/protocol/messages.ts`; 
 English). The host reads the file as text, checks the hash, parses the JSON and never runs it.
 A package is not involved: the host's words are the site's, a package's titles its manifest's.
 
-**No file in the built package is larger than 25 MiB** (26 214 400 bytes). Why: Cloudflare
-Workers static assets refuse a larger file, so a site that serves the package from there could
-not deploy it. `mkLanguage` (`assemble`) stores a larger file as parts: `<path>.part0`,
-`<path>.part1`, … of at most 24 MiB each, and removes the original. A file of exactly 25 MiB
-stays whole. The worker is not affected: the host joins the parts, so `fetch(path)` and
+**No file in the built package is larger than 16 MiB** unless `--part-bytes` (or `mkLanguage`'s
+`partBytes`) says another size; none a site serves is larger than 25 MiB (26 214 400 bytes).
+Why: Cloudflare Workers static assets refuse a file over 25 MiB, and CDNs that mirror npm
+limit files too (docs/plan.md D88). `mkLanguage` (`assemble`) stores a larger file as parts:
+`<path>.part0`, `<path>.part1`, … of at most that size each, and removes the original. A file
+of exactly the part size stays whole. The worker is not affected: the host joins the parts, so `fetch(path)` and
 `self.playground.files` give the whole file under its own path. A script's embedded data
 takes more room than the data (js_of_ocaml's `--file` about 2.5 times).
 
