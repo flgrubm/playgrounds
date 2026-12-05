@@ -1,0 +1,293 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { checkCatalogue, english, messageKeys } from "../protocol/messages.ts";
+import {
+  clearLocales,
+  createTranslator,
+  directionOf,
+  ensureLocale,
+  fallbackChain,
+  formatMessage,
+  onLocales,
+  registerLocale,
+  registeredLocales,
+  resolveLanguage,
+} from "./i18n.ts";
+import { german, pseudoRtl } from "./testing-locales.ts";
+
+afterEach(clearLocales);
+
+/** A node as the resolution sees one: attributes and a parent (an element) or a host (a shadow root). */
+function node(lang: string | undefined, parent?: object, host?: object) {
+  return {
+    getAttribute: (name: string) => (name === "lang" ? (lang ?? null) : null),
+    ...(parent ? { parentNode: parent } : {}),
+    ...(host ? { host } : {}),
+  } as unknown as Node;
+}
+
+describe("the test catalogues", () => {
+  test("are sound, and the pseudo one is complete", () => {
+    expect(checkCatalogue(german)).toEqual([]);
+    expect(checkCatalogue(pseudoRtl(), { complete: true })).toEqual([]);
+  });
+
+  test("the pseudo catalogue has the six Arabic categories for every family", () => {
+    const c = pseudoRtl() as unknown as Record<string, string>;
+    for (const category of ["zero", "one", "two", "few", "many", "other"])
+      expect(c[`graphLabel_${category}`]).toBeTruthy();
+  });
+});
+
+describe("formatMessage", () => {
+  test("fills placeholders, formats numbers for the language, keeps unknown names", () => {
+    expect(formatMessage("{a}: {n}, {x}", { a: "hi", n: 1234.5 }, "en")).toBe("hi: 1,234.5, {x}");
+    expect(formatMessage("{n}", { n: 1234.5 }, "de")).toBe("1.234,5");
+    expect(formatMessage("{n}", { n: 3 }, "ar-u-nu-arab")).toBe("٣");
+  });
+
+  test("does not read a value as a template, nor as markup", () => {
+    expect(formatMessage("{a}", { a: "{b} <b>" }, "en")).toBe("{b} <b>");
+  });
+});
+
+describe("the translator", () => {
+  test("is English by default, for every key", () => {
+    const t = createTranslator("en");
+    for (const key of messageKeys.filter((k) => !/_(one|other)$/.test(k)))
+      expect(t(key as never, { name: "N", size: "S", n: 1, s: 2, m: 3 })).toBeTruthy();
+    expect(t("run")).toBe("Run");
+    expect(t("runSized", { name: "Echo", size: "2.8 MB" })).toBe("Run (Echo, 2.8 MB)");
+  });
+
+  test("chooses plurals by Intl.PluralRules", () => {
+    const t = createTranslator("en");
+    expect(t("graphLabel", { count: 1 })).toBe("A graph of 1 node");
+    expect(t("graphLabel", { count: 2 })).toBe("A graph of 2 nodes");
+    expect(t("graphLabel", { count: 0 })).toBe("A graph of 0 nodes");
+  });
+
+  test("uses a registered catalogue, and English for a key it lacks", () => {
+    registerLocale(german);
+    const t = createTranslator("de");
+    expect(t("run")).toBe("Ausführen");
+    expect(t("refresh")).toBe("Refresh");
+    expect(t("preludeToggle", { count: 1 })).toBe("Vorspann (1 Zeile)");
+    expect(t("preludeToggle", { count: 3 })).toBe("Vorspann (3 Zeilen)");
+    expect(t("sizeKB", { n: 1234 })).toBe("1.234 KB");
+  });
+
+  test("falls back from pt-BR to pt to English, key by key", () => {
+    registerLocale({ $lang: "pt", run: "Executar", stop: "Parar" });
+    registerLocale({ $lang: "pt-BR", stop: "Interromper" });
+    const t = createTranslator("pt-BR");
+    expect(t("stop")).toBe("Interromper");
+    expect(t("run")).toBe("Executar");
+    expect(t("reset")).toBe("Reset");
+    expect(t.locale).toBe("pt-BR");
+    expect(fallbackChain("pt-BR")).toEqual(["pt-BR", "pt"]);
+  });
+
+  test("matches a language tag in any case", () => {
+    registerLocale({ $lang: "pt-br", run: "Executar" });
+    expect(createTranslator("PT-BR")("run")).toBe("Executar");
+  });
+
+  test("an element's overrides win, and are partial", () => {
+    registerLocale(german);
+    const t = createTranslator("de", { run: "Los", reset: "Neu" });
+    expect(t("run")).toBe("Los");
+    expect(t("reset")).toBe("Neu");
+    expect(t("stop")).toBe("Stopp");
+  });
+
+  test("a language that is no tag is English", () => {
+    expect(createTranslator("not a tag!!")("run")).toBe("Run");
+    expect(createTranslator("not a tag!!").locale).toBe("en");
+  });
+
+  test("an unknown language shows English, with its own number formats", () => {
+    const t = createTranslator("fr");
+    expect(t("run")).toBe("Run");
+    expect(t.number(1234.5)).toBe(new Intl.NumberFormat("fr").format(1234.5));
+  });
+
+  test("lists with Intl.ListFormat", () => {
+    expect(createTranslator("en").list(["a", "b", "c"])).toBe("a, b, and c");
+  });
+
+  test("sizes", () => {
+    const t = createTranslator("en");
+    expect(t.bytes(512)).toBe("512 B");
+    expect(t.bytes(840_000)).toBe("840 kB");
+    expect(t.bytes(2_800_000)).toBe("2.8 MB");
+    expect(t.bytes(12_400_000)).toBe("12 MB");
+    expect(createTranslator("de").bytes(2_800_000)).toBe("2,8 MB");
+  });
+
+  test("percent through Intl.NumberFormat", () => {
+    expect(createTranslator("en").number(0.42, { style: "percent" })).toBe("42%");
+  });
+});
+
+describe("right to left", () => {
+  test("the direction of a language", () => {
+    expect(directionOf("ar")).toBe("rtl");
+    expect(directionOf("ar-XB")).toBe("rtl");
+    expect(directionOf("he")).toBe("rtl");
+    expect(directionOf("en")).toBe("ltr");
+    expect(directionOf("de")).toBe("ltr");
+    expect(createTranslator("ar-XB").dir).toBe("rtl");
+  });
+
+  test("the pseudo catalogue picks Arabic plural categories", () => {
+    registerLocale(pseudoRtl());
+    const t = createTranslator("ar-XB");
+    const ends = (count: number) => t("graphLabel", { count }).slice(-1);
+    expect(ends(0)).toBe("٠");
+    expect(ends(1)).toBe("١");
+    expect(ends(2)).toBe("٢");
+    expect(ends(3)).toBe("٣");
+    expect(ends(11)).toBe("٤");
+    expect(ends(100)).toBe("٥");
+    expect(t("run")).not.toBe("Run");
+    expect(t("run")).toMatch(/^\p{Script=Arabic}+$/u);
+  });
+});
+
+describe("durations", () => {
+  test("English uses its own texts, whatever the browser has", () => {
+    const t = createTranslator("en");
+    expect(t.duration(12_400)).toBe("12 s");
+    expect(t.duration(65_000)).toBe("1 min 5 s");
+    expect(t.duration(-5)).toBe("0 s");
+  });
+
+  test("a catalogue without duration texts uses Intl.DurationFormat when there is one", () => {
+    const format = vi.fn(
+      (parts: { minutes?: number; seconds: number }) => `${parts.minutes ?? 0}m${parts.seconds}s`,
+    );
+    vi.stubGlobal(
+      "Intl",
+      Object.create(Intl, {
+        DurationFormat: {
+          value: class {
+            format = format;
+          },
+        },
+      }),
+    );
+    try {
+      registerLocale({ $lang: "fr", run: "Lancer" });
+      const t = createTranslator("fr");
+      expect(t.duration(65_000)).toBe("1m5s");
+      expect(t.duration(12_000)).toBe("0m12s");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("without Intl.DurationFormat, it falls back to seconds in the catalogue's or English's words", () => {
+    vi.stubGlobal("Intl", Object.create(Intl, { DurationFormat: { value: undefined } }));
+    try {
+      registerLocale({ $lang: "fr", run: "Lancer" });
+      expect(createTranslator("fr").duration(65_000)).toBe(
+        english.durationMinutes.replace("{m}", "1").replace("{s}", "5"),
+      );
+      registerLocale(german);
+      expect(createTranslator("de").duration(5000)).toBe("5 Sek.");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("which language", () => {
+  test("the node's own lang, then the nearest ancestor's", () => {
+    const html = node("en");
+    const section = node("de", html);
+    const mine = node(undefined, section);
+    expect(resolveLanguage(mine)).toBe("de");
+    expect(resolveLanguage(node("fr", section))).toBe("fr");
+    expect(resolveLanguage(node("  ", section))).toBe("de");
+  });
+
+  test("across a shadow root, through its host", () => {
+    const host = node("ar", node("en"));
+    const root = node(undefined, undefined, host);
+    expect(resolveLanguage(node(undefined, root))).toBe("ar");
+  });
+
+  test("English when nothing says, and never the browser's language", () => {
+    vi.stubGlobal("navigator", { language: "de-DE", languages: ["de-DE"] });
+    try {
+      expect(resolveLanguage(node(undefined))).toBe("en");
+      expect(resolveLanguage(null)).toBe("en");
+      expect(resolveLanguage()).toBe("en");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("<html lang> is the last ancestor", () => {
+    vi.stubGlobal("document", { documentElement: node("ja") });
+    try {
+      expect(resolveLanguage(node(undefined))).toBe("ja");
+      expect(resolveLanguage(null)).toBe("ja");
+      expect(resolveLanguage(node("de"))).toBe("de");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("registering", () => {
+  test("lists languages, tells listeners, and refuses a catalogue with no language", () => {
+    const heard = vi.fn();
+    const off = onLocales(heard);
+    registerLocale(german);
+    expect(registeredLocales()).toEqual(["de"]);
+    expect(heard).toHaveBeenCalledTimes(1);
+    off();
+    registerLocale({ $lang: "fr" });
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(() => registerLocale({} as never)).toThrow(/\$lang/);
+  });
+
+  test("is shared by copies of the library (a symbol on globalThis)", () => {
+    registerLocale(german);
+    const sym = Symbol.for("code-playgrounds.messages");
+    expect(
+      (globalThis as unknown as Record<symbol, { catalogues: Map<string, unknown> }>)[
+        sym
+      ]?.catalogues.has("de"),
+    ).toBe(true);
+  });
+});
+
+describe("ensureLocale", () => {
+  test("loads the closest catalogue, once, and registers it", async () => {
+    const asked: string[] = [];
+    const source = {
+      messages: async (tag: string) => {
+        asked.push(tag);
+        return tag === "pt" ? { $lang: "pt", run: "Executar" } : undefined;
+      },
+    };
+    await ensureLocale("pt-BR", source);
+    expect(asked).toEqual(["pt-BR", "pt"]);
+    expect(createTranslator("pt-BR")("run")).toBe("Executar");
+    await ensureLocale("pt-BR", source);
+    expect(asked).toHaveLength(2);
+  });
+
+  test("does not fetch English, and leaves English on a failure", async () => {
+    const messages = vi.fn(async () => {
+      throw new Error("down");
+    });
+    await ensureLocale("en-GB", { messages });
+    expect(messages).not.toHaveBeenCalled();
+    await ensureLocale("fr", { messages });
+    expect(messages).toHaveBeenCalledTimes(1);
+    expect(createTranslator("fr")("run")).toBe("Run");
+  });
+});
