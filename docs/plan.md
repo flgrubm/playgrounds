@@ -3168,14 +3168,14 @@ left a choice. Sections are added as the layers land.
   (2026-12-04): written as the literal `new URL("../", import.meta.url)`, a site's Vite reads
   an asset reference and warns "doesn't exist at build time" (seen building `tests/consumer`);
   the variable form is resolved at runtime, as intended, with no warning.
-- **The frame's three failures** (A17): the handshake waits 10 s (3 s of grace after `load`),
+- **The frame's three failures:** the handshake waits 10 s (3 s of grace after `load`),
   then `diagnoseSandbox(url)` fetches the frame document once and names the cause:
   `frame-blocked`, `frame-headers` (its policy lacks `sandbox` or `frame-ancestors`, or the
   header forbids the page) or `frame-silent`. The message goes to `console.error`.
 - **The editor's `disable`.** The language client carries only what every editor needs
   (diagnostics, capabilities); the editor adds completion, hover, signature help, semantic tokens
   and inlay hints itself, each unless `disable` names it. Tab focus mode holds until another key
-  or blur (A20); hover read aloud has no fences.
+  or blur; hover read aloud has no fences.
 - **Seams for the remote (D71, not built).** `Launcher` in `core/sandbox.ts` stays the one place
   workers start; `PlaygroundState.server` means the language server; `PlaygroundError` codes,
   `RunOptions` and the state are plain data that S2 extends (`connection`, `remote-*`,
