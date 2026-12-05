@@ -9,3 +9,15 @@ export { configure } from "../core/config.ts";
 export { diagnoseSandbox } from "../core/sandbox.ts";
 export { addStyleSheet, setDefaultStyles } from "../core/styles.ts";
 export { CodePlayground, CodePlaygroundItems, CodePlaygroundOutput } from "./shells.ts";
+export type { UpgradeOptions } from "./upgrade.ts";
+
+/**
+ * Wraps plain `<pre><code class="language-x">` blocks in playgrounds
+ * (docs/plan.md D80); see `upgrade.ts`. Loaded when called.
+ */
+export function upgrade(
+  selector?: string,
+  options?: import("./upgrade.ts").UpgradeOptions,
+): Promise<HTMLElement[]> {
+  return import("./upgrade.ts").then((m) => m.upgrade(selector, options));
+}

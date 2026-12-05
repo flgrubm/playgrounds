@@ -1,0 +1,105 @@
+/*
+ * Static view (docs/plan.md D80): the page's own pre/code in the final box,
+ * until :state(mounted). Sizes are playground.css's. --_bar: toolbar height.
+ */
+@layer code-playgrounds.static {
+  code-playground {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+  }
+  code-playground[attach]:not(:state(mounted)),
+  pre:has(+ code-playground[attach]:state(mounted)) {
+    display: none;
+  }
+  code-playground:not(:state(mounted)),
+  pre:has(+ code-playground[attach]:not(:state(mounted))) {
+    --_bar: calc(
+      2 *
+      var(--pg-space-2, var(--pgd-space-2, 8px)) +
+      var(--pg-control-height, var(--pgd-control-height, 28px)) +
+      var(--pg-border-width, var(--pgd-border-width, 1px))
+    );
+    --_line: var(--pg-border-width, var(--pgd-border-width, 1px)) solid
+      var(--pg-border, var(--pgd-border, color-mix(in oklab, currentColor 16%, transparent)));
+    --_code-bg: var(
+      --pg-editor-bg,
+      var(
+        --pgd-editor-bg,
+        var(--pg-code-bg, var(--pgd-code-bg, color-mix(in oklab, currentColor 4%, transparent)))
+      )
+    );
+  }
+  @media (pointer: coarse) {
+    code-playground:not(:state(mounted)),
+    pre:has(+ code-playground[attach]:not(:state(mounted))) {
+      --_bar: calc(
+        2 *
+        var(--pg-space-2, var(--pgd-space-2, 8px)) +
+        44px +
+        var(--pg-border-width, var(--pgd-border-width, 1px))
+      );
+    }
+  }
+  /* The frame and the toolbar's place. */
+  code-playground:not(:state(mounted)):not([chrome="none"]) {
+    box-sizing: border-box;
+    overflow: clip;
+    border: var(--_line);
+    border-radius: var(--pg-radius, var(--pgd-radius, 8px));
+  }
+  code-playground:not(:state(mounted)):not([chrome="none"])::before {
+    content: "";
+    display: block;
+    height: var(--_bar);
+    border-bottom: var(--_line);
+    box-sizing: border-box;
+  }
+  /* The code, as `.pg-static` draws it. */
+  code-playground:not(:state(mounted)) > pre,
+  pre:has(+ code-playground[attach]:not(:state(mounted))) {
+    margin: 0;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    padding: var(--pg-editor-padding-block, var(--pgd-editor-padding-block, 12px))
+      var(--pg-pad, var(--pgd-pad, 16px));
+    background: var(--_code-bg);
+    font-family: var(
+      --pg-font-mono,
+      var(
+        --pgd-font-mono,
+        ui-monospace,
+        "SF Mono",
+        SFMono-Regular,
+        "Cascadia Code",
+        Menlo,
+        Consolas,
+        monospace
+      )
+    );
+    font-size: var(--pg-font-size-code, var(--pgd-font-size-code, 0.875em));
+    line-height: var(--pg-line-height, var(--pgd-line-height, 1.5));
+    white-space: pre-wrap;
+  }
+  code-playground:not(:state(mounted)) > pre > code {
+    font: inherit;
+  }
+  /* An attached block carries the frame and the toolbar's place itself. */
+  pre:has(+ code-playground[attach]:not(:state(mounted))) {
+    border: var(--_line);
+    border-radius: var(--pg-radius, var(--pgd-radius, 8px));
+    background:
+      linear-gradient(var(--_code-bg), var(--_code-bg)) 0 var(--_bar) / 100% 100% no-repeat;
+  }
+  pre:has(+ code-playground[attach]:not(:state(mounted)))::before {
+    content: "";
+    display: block;
+    box-sizing: border-box;
+    height: var(--_bar);
+    margin: calc(-1 * var(--pg-editor-padding-block, var(--pgd-editor-padding-block, 12px)))
+      calc(-1 * var(--pg-pad, var(--pgd-pad, 16px)))
+      var(--pg-editor-padding-block, var(--pgd-editor-padding-block, 12px));
+    border-bottom: var(--_line);
+  }
+}

@@ -47,6 +47,9 @@ export function measure(dir: string, entries = ["define.js", "index.js"]): Repor
     files[name] = brotli(join(dir, name));
     source[name] = readFileSync(join(dir, name), "utf8");
   }
+  // The sheets a page links: only their sizes.
+  for (const name of readdirSync(dir).filter((n) => n.endsWith(".css")))
+    files[name] = brotli(join(dir, name));
   const closure = (start: string, seen = new Set<string>()): Set<string> => {
     if (seen.has(start) || !source[start]) return seen;
     seen.add(start);
@@ -88,13 +91,14 @@ if (import.meta.main) {
   if (flag === "--check") {
     const budget = JSON.parse(
       readFileSync(join(import.meta.dirname, "size-budget.json"), "utf8"),
-    ) as { define: number; index: number; chunks: Record<string, number> };
+    ) as { define: number; index: number; "static.css": number; chunks: Record<string, number> };
     const failures: string[] = [];
     const over = (what: string, size: number, max: number | undefined) => {
       if (max !== undefined && size > max) failures.push(`${what}: ${size} B > ${max} B`);
     };
     over("define.js", report.entries["define.js"] ?? 0, budget.define);
     over("index.js", report.entries["index.js"] ?? 0, budget.index);
+    over("static.css", report.files["static.css"] ?? 0, budget["static.css"]);
     for (const [name, size] of Object.entries(report.lazy)) {
       const key = name.replace(/-[A-Za-z0-9_-]{8}\.js$/, "");
       over(name, size, budget.chunks[key]);

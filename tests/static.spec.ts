@@ -1,0 +1,204 @@
+/**
+ * The static view (docs/plan.md D80): a page's own `<pre><code>` is readable
+ * with scripts off, drawn in the playground's final box by static.css, and
+ * moves nothing when the toolbar and the editor mount. `upgrade()` and
+ * `data-upgrade` wrap plain blocks and take only what the allowlist (D80) allows from them.
+ */
+import { expect, type Page, test } from "@playwright/test";
+import { FULL } from "./sites.ts";
+
+const AFTER = ["after-wrap", "after-attached", "after-classed", "after-bare"];
+
+test.describe("with scripts off", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("the code of each form is on the page, in a frame with the toolbar's place", async ({
+    page,
+  }) => {
+    await page.goto(`${FULL}/static.html`);
+    for (const [selector, text] of [
+      ["#wrap pre", 'echo "static one"'],
+      ["#attached-pre", 'echo "static two"'],
+      ["#classed pre", 'echo "static three"'],
+      ["#bare pre", 'echo "static four"'],
+    ] as const) {
+      await expect(page.locator(selector)).toBeVisible();
+      await expect(page.locator(selector)).toContainText(text);
+    }
+    // The text is in the page's own markup, for a crawler that runs nothing.
+    const html = await page.content();
+    expect(html).toContain('echo "static one"');
+    // The frame reserves the toolbar above the code; a bare one has none.
+    const box = async (selector: string) =>
+      (await page.locator(selector).boundingBox())?.height ?? 0;
+    expect((await box("#wrap")) - (await box("#wrap pre"))).toBeGreaterThanOrEqual(40);
+    expect((await box("#bare")) - (await box("#bare pre"))).toBeLessThan(2);
+    // The element that attached to a block draws nothing of its own, and the block is shown.
+    expect(await box("#attached")).toBe(0);
+    expect(await box("#attached-pre")).toBeGreaterThan(70);
+  });
+});
+
+/** Where each paragraph after a playground sits, in every frame from the first until the editors are there. */
+async function watchPositions(page: Page): Promise<void> {
+  await page.addInitScript((ids) => {
+    const w = window as unknown as {
+      tops: Record<string, number[]>;
+      shift: number;
+    };
+    w.tops = {};
+    w.shift = 0;
+    const tick = () => {
+      for (const id of ids) {
+        const element = document.getElementById(id);
+        if (!element) continue;
+        const top = Math.round((element.getBoundingClientRect().top + scrollY) * 10) / 10;
+        w.tops[id] ??= [];
+        const seen = w.tops[id] as number[];
+        if (seen[seen.length - 1] !== top) seen.push(top);
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    try {
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries() as unknown as {
+          value: number;
+          hadRecentInput: boolean;
+        }[])
+          if (!entry.hadRecentInput) w.shift += entry.value;
+      }).observe({ type: "layout-shift", buffered: true });
+    } catch {
+      // Only Chromium reports layout shifts.
+    }
+  }, AFTER);
+}
+
+test("nothing moves from the static view to the live editor", async ({ page, browserName }) => {
+  await watchPositions(page);
+  await page.goto(`${FULL}/static.html`);
+  for (const id of ["wrap", "attached", "classed", "bare"])
+    await expect(page.locator(`#${id} .cm-editor`)).toBeVisible();
+  await page.waitForTimeout(500);
+  const seen = await page.evaluate(
+    () => (window as unknown as { tops: Record<string, number[]> }).tops,
+  );
+  // One position each: every frame, before and after the mount, had the paragraph in the same place.
+  for (const id of AFTER) expect(seen[id], `${id}: ${JSON.stringify(seen[id])}`).toHaveLength(1);
+  if (browserName === "chromium") {
+    const shift = await page.evaluate(() => (window as unknown as { shift: number }).shift);
+    // Vertical: none (above). The score allows the code text itself to start a few pixels right of its static place, where the line-number gutter is.
+    expect(shift).toBeLessThan(0.001);
+  }
+  // The page's blocks are untouched: the light DOM of the wrap form still holds its text.
+  await expect(page.locator("#wrap > pre > code")).toHaveText(/static one/);
+  expect(await page.locator("#attached-pre").count()).toBe(1);
+});
+
+test("the live editor shows each form's code, and a class names the language", async ({ page }) => {
+  await page.goto(`${FULL}/static.html`);
+  await expect(page.locator("#wrap .cm-content")).toContainText('echo "static one"');
+  // The newline a generator ends a block with is not a line of the program.
+  expect(
+    await page.evaluate(() => (document.getElementById("wrap") as never as { code: string }).code),
+  ).toBe('echo "static one"\nShout');
+  await expect(page.locator("#attached .cm-content")).toContainText('echo "static two"');
+  await expect(page.locator("#classed .cm-content")).toContainText('echo "static three"');
+  await expect(page.locator("#classed .pg-language")).toHaveText("Echo");
+  // The attached block is replaced by the element, never edited.
+  await expect(page.locator("#attached-pre")).toBeHidden();
+  expect(await page.locator("#attached-pre").textContent()).toContain('echo "static two"');
+});
+
+test("an element never changes the page's nodes", async ({ page }) => {
+  await page.goto(`${FULL}/static.html`);
+  await expect(page.locator("#wrap .cm-editor")).toBeVisible();
+  const before = await page.evaluate(() => document.getElementById("wrap")?.innerHTML);
+  await page.locator("#wrap .cm-content").click();
+  await page.keyboard.type(" typed");
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => document.getElementById("wrap")?.innerHTML)).toBe(before);
+  expect(await page.evaluate(() => document.getElementById("attached")?.childNodes.length)).toBe(0);
+});
+
+test("data-upgrade wraps a block and takes only what the allowlist names", async ({ page }) => {
+  const requested: string[] = [];
+  page.on("request", (request) => requested.push(request.url()));
+  await page.goto(`${FULL}/upgrade.html`);
+  const first = page.locator("code-playground", { has: page.locator("#plain") });
+  await expect(first.locator(".cm-editor")).toBeVisible();
+  await expect(first.locator(".cm-content")).toContainText('echo "upgraded"');
+
+  const attributes = await page.evaluate(() =>
+    Object.fromEntries(
+      [...(document.querySelector("code-playground") as HTMLElement).attributes].map((a) => [
+        a.name,
+        a.value,
+      ]),
+    ),
+  );
+  expect(attributes).toEqual({
+    language: "echo",
+    id: "up-one",
+    "depends-on": "up-zero other",
+    // The line marks and the plain text stay; a regular expression goes (D80).
+    markers: '{1} "echo" ins={2}',
+    argv: "--fast",
+    title: "A title",
+    label: "Plain pre",
+    tabs: "none",
+  });
+
+  // The page's nodes moved into the element and are the same nodes.
+  expect(
+    await page.evaluate(() => document.getElementById("plain-pre")?.parentElement?.localName),
+  ).toBe("code-playground");
+  expect(await page.locator("#plain").getAttribute("data-pg-src")).toBe("/evil.js");
+
+  // Nothing was fetched from a `data-pg-src`, and no remote was named.
+  expect(requested.filter((url) => /evil/.test(url))).toEqual([]);
+
+  // A language the index lacks, and a block with no language class, stay plain.
+  for (const id of ["unknown", "no-class"])
+    expect(
+      await page.evaluate((id) => document.getElementById(id)?.parentElement?.localName, id),
+    ).toBe("main");
+
+  // An id that is taken or built in (`location`) is dropped: the page's `window` stays whole.
+  const taken = page.locator("code-playground", { has: page.locator("#taken") });
+  expect(await taken.getAttribute("id")).toBeNull();
+  expect(await page.evaluate(() => typeof window.location.href)).toBe("string");
+});
+
+test("upgrade() reads a selector and options, skips what it did before, and is a promise", async ({
+  page,
+}) => {
+  await page.goto(`${FULL}/host.html`);
+  const result = await page.evaluate(async () => {
+    document
+      .querySelector("main")
+      ?.insertAdjacentHTML(
+        "beforeend",
+        [
+          '<pre id="a" data-pg-tabs="none"><code>echo "by option"</code></pre>',
+          '<pre id="b"><code class="language-echo">echo "by class"</code></pre>',
+          '<pre id="c"><code class="language-echo" data-pg-share="s" data-pg-load="eager">echo "unlisted"</code></pre>',
+        ].join(""),
+      );
+    const { upgrade } = (await import(String("/element/index.js"))) as {
+      upgrade: (selector?: string, options?: object) => Promise<HTMLElement[]>;
+    };
+    const first = await upgrade("pre > code", { language: "echo", base: "/" });
+    const again = await upgrade("pre > code", { language: "echo", base: "/" });
+    return {
+      made: first.length,
+      again: again.length,
+      attributes: first.map((e) => e.getAttributeNames().sort()),
+    };
+  });
+  expect(result.made).toBe(3);
+  expect(result.again).toBe(0);
+  expect(result.attributes[0]).toEqual(["language", "tabs"]);
+  expect(result.attributes[2]).toEqual(["language"]);
+  await expect(page.locator("code-playground").first().locator(".cm-editor")).toBeVisible();
+});

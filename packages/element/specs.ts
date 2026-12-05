@@ -30,6 +30,7 @@ export const codePlayground: ShellSpec = {
     "run-timeout",
     "precompute",
     "outputs",
+    "attach",
     "unstyled",
   ],
   reflected: [
@@ -49,6 +50,7 @@ export const codePlayground: ShellSpec = {
     { name: "runTimeout", attribute: "run-timeout" },
     { name: "precompute", attribute: "precompute", boolean: true },
     { name: "unstyled", attribute: "unstyled", boolean: true },
+    { name: "attach", attribute: "attach", boolean: true },
   ],
   early: {
     code: codeOf,

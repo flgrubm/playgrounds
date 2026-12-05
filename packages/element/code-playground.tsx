@@ -19,7 +19,14 @@ import { refreshStyles } from "../core/styles.ts";
 import { Playground, type ToolbarItem } from "../solid/Playground.tsx";
 import { announce } from "./bind.ts";
 import { adoptElementStyles, fire, setStates, words } from "./common.ts";
-import { codeOf, exampleTemplates, idleSnapshot, initialState, templateText } from "./early.ts";
+import {
+  codeOf,
+  exampleTemplates,
+  idleSnapshot,
+  initialState,
+  languageOf,
+  templateText,
+} from "./early.ts";
 import type { Factory, Implementation } from "./shell.ts";
 import { warnOnce } from "./shell.ts";
 
@@ -129,7 +136,7 @@ class CodePlaygroundImpl implements Implementation {
     const prelude = "prelude" in parts ? parts.prelude : templateText(host, "prelude");
     const tests = "tests" in parts ? parts.tests : templateText(host, "tests");
     return {
-      language: this.#attr("language") ?? "",
+      language: languageOf(host) ?? "",
       code: this.#code ?? codeOf(host),
       ...(setup ? { setup } : {}),
       ...(prelude ? { prelude } : {}),
@@ -151,7 +158,7 @@ class CodePlaygroundImpl implements Implementation {
   }
 
   #identity(): string {
-    return JSON.stringify([this.#attr("language"), this.#attr("base"), this.#attr("scope")]);
+    return JSON.stringify([languageOf(this.#host), this.#attr("base"), this.#attr("scope")]);
   }
 
   #make(): Model {
@@ -190,7 +197,7 @@ class CodePlaygroundImpl implements Implementation {
   #seedStored(model: Model, template: HTMLTemplateElement): void {
     try {
       const data: unknown = JSON.parse(template.content.textContent ?? "");
-      const language = this.#attr("language") ?? "";
+      const language = languageOf(this.#host) ?? "";
       if (Array.isArray(data)) model.seed(data);
       else if (data && typeof data === "object") {
         if ("snapshot" in data) model.seed(data as never);
@@ -210,7 +217,8 @@ class CodePlaygroundImpl implements Implementation {
 
   #sync(model: Model): void {
     const state = model.state;
-    const wanted: string[] = [];
+    // `mounted`: the shadow root draws; until then the page's own `<pre>` is the view (static.css).
+    const wanted: string[] = [this.#unmount ? "mounted" : "static"];
     if (state.package === "loading") wanted.push("loading");
     if (state.package === "failed" || state.engine === "failed") wanted.push("failed");
     if (state.engine === "idle" && state.package === "loaded") wanted.push("idle");
@@ -233,7 +241,7 @@ class CodePlaygroundImpl implements Implementation {
     return {
       snapshot: 1,
       output: args[0],
-      language: this.#attr("language") ?? "",
+      language: languageOf(this.#host) ?? "",
       items: Array.isArray(args[1]) ? args[1] : [],
       status: "ok",
     } as never;
@@ -299,6 +307,7 @@ class CodePlaygroundImpl implements Implementation {
       mount,
     );
     announce(this.#host, model);
+    this.#sync(model);
   }
 
   /** An example chosen in the menu: kept under its own key where edits are kept, else replacing the code. */
@@ -330,6 +339,7 @@ class CodePlaygroundImpl implements Implementation {
     model.detach();
     announce(this.#host, undefined);
     this.#host.shadowRoot?.replaceChildren();
+    this.#sync(model);
     this.#timer = setTimeout(() => {
       if (!this.#host.isConnected) this.#drop();
     }, GRACE_MS);

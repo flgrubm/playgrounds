@@ -33,9 +33,39 @@ export function exampleTemplates(host: Element): ExampleItem[] {
   return found;
 }
 
-/** The code the element's text gives. */
+/**
+ * The `<pre>` that holds the code (docs/plan.md D80): the element's own `<pre>`
+ * child (wrap), else the `<pre>` just before it when it has `attach`. The
+ * element only reads it.
+ */
+export function preOf(host: Element): HTMLPreElement | undefined {
+  const own = host.querySelector(":scope > pre");
+  if (own instanceof HTMLPreElement) return own;
+  const before = host.previousElementSibling;
+  return host.hasAttribute("attach") && before instanceof HTMLPreElement ? before : undefined;
+}
+
+/** The code the element's `<pre><code>`, a `<template data-code>` or its text gives. */
 export function codeOf(host: Element): string {
-  return dedent(host.textContent ?? "");
+  const pre = preOf(host);
+  // A `<pre>` is exact text; the one newline a generator ends it with is not a line.
+  if (pre) return (pre.querySelector(":scope > code") ?? pre).textContent?.replace(/\n$/, "") ?? "";
+  return templateText(host, "code") ?? dedent(host.textContent ?? "");
+}
+
+/** The language a `language-x` class of the `<code>` (or `<pre>`) names. */
+export function languageClass(pre: Element | undefined): string | undefined {
+  for (const node of [pre?.querySelector(":scope > code"), pre])
+    for (const name of node?.classList ?? []) {
+      const found = /^(?:language|lang)-([A-Za-z0-9_+#.-]+)$/.exec(name);
+      if (found) return found[1];
+    }
+  return undefined;
+}
+
+/** The element's `language`, else the class of its `<pre><code>`. */
+export function languageOf(host: Element): string | undefined {
+  return host.getAttribute("language") ?? languageClass(preOf(host));
 }
 
 /** `state` before there is a model. */

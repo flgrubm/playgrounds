@@ -6,7 +6,8 @@
  * editor, the language server client and the item views as chunks beside
  * them; `<out>/code-playground.js`, which defines the elements and re-exports
  * the other entries' exports (the old name of the one file); and `<out>/playground.css`, the
- * stylesheet a page links to colour `highlight()`'s HTML (D65).
+ * stylesheet a page links to colour `highlight()`'s HTML (D65); and
+ * `<out>/static.css`, the static view's sheet (D80).
  */
 import { copyFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -52,6 +53,7 @@ export async function buildElement(out: string): Promise<void> {
     join(import.meta.dirname, "..", "solid", "playground.css"),
     join(out, "playground.css"),
   );
+  await copyFile(join(import.meta.dirname, "static.css"), join(out, "static.css"));
 }
 
 if (import.meta.main) {

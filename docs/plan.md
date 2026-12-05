@@ -4187,6 +4187,50 @@ needs. Today's methods and events stay.
 - **Not done:** `code-playgrounds/svelte`'s `playgroundStore(pg)` (built on `pg.subscribe`, which
   it needs to call at once with the value: the model's `subscribe` does not, by design).
 
+### D80. The static view: a page's own `<pre>`, `attach`, `upgrade()` (2026-12-05)
+
+A playground is readable before any script runs. Its code is the page's `<pre><code>`; the
+element reads it and draws its UI in the shadow root, and the `<pre>` is hidden by the shadow
+root having no slot.
+
+- **Three forms.** Wrap (`<code-playground><pre><code>…`), `attach` (the `<pre>` just before an
+  empty element; the element never moves or edits it, `static.css` hides it once mounted) and
+  `upgrade(selector?, { language?, base?, known?, root? })` or `data-upgrade` on the script of
+  `define.js`. `<template data-code>` and plain text still work. A `language-x` class of the
+  `<code>` (or `<pre>`) names the language when `language` is absent (`languageOf`, `early.ts`).
+  A `<pre>` is exact text, minus the one newline a generator ends it with; plain text is still
+  dedented.
+- **Light DOM rule.** An element never changes the page's nodes. The one exception is
+  `upgrade()`, which builds the element whole (the `<pre>` inside it) and inserts it where the
+  `<pre>` was, so the element reads its code when it connects. Test: the wrap's `innerHTML` is
+  equal after typing in the editor.
+- **What `upgrade()` takes (an allowlist).** Text, the class, and `data-pg-*`: `id`,
+  `depends-on`, `markers`, `argv`, `title`, `label`, `tabs`; nothing else is copied, so `src`,
+  `integrity`, `remote`, `base`, `scope`, `storage`, `storage-key`, `share` and `load` cannot
+  come from a block. Why: Markdown output can hold untrusted authors. Values are checked: an
+  `id` must be a plain name that is not a property of `window` or `document` and not in use (no
+  DOM clobbering); `depends-on` and `tabs` are lists of names; `markers` keeps `{lines}`,
+  `ins=`/`del=` forms and quoted text and drops every `/regex/` (a regular expression cannot be
+  time-limited in the page); values are cut at 1000 characters. Only a language that the base's
+  index lists is upgraded, so a site's other code fences stay plain.
+- **`static.css`** in the layer `code-playgrounds.static` (a site's unlayered CSS wins): the
+  frame, the toolbar's reserved height (`2 x space-2 + control-height + border`, 44 px controls
+  on a coarse pointer) and the code's padding, font and line height, from the same tokens as
+  `playground.css` with its defaults as fallbacks. It applies until the element is
+  `:state(mounted)`; new states `static` and `mounted` say which. `chrome="none"` reserves no
+  toolbar. Budget: 1 kB brotli (`size-budget.json`); in the npm package as
+  `code-playgrounds/static.css`.
+- **Layout shift.** Tests (Chromium, Firefox, WebKit) watch the position of the paragraph after
+  each playground in every frame from first paint to the mounted editor: one position, for
+  wrap, `attach`, the class form and `chrome="none"`. Chromium's layout-shift score stays under
+  0.001: the code text starts a few pixels further right where the gutter is. Not covered: the
+  tabs row, which appears when the package's outputs are known (use `tabs="none"` or reserve
+  it); a toolbar that wraps on a narrow screen; code that the editor wraps differently from the
+  static `pre-wrap`. `upgrade()` itself adds the toolbar's height when it runs.
+- **Not here.** Static outputs (`itemsToHtml`), `renderStatic` and the Markdown plugins; the
+  attributes `markers`, `depends-on` and `argv` are carried to the element, which does not yet
+  read them.
+
 ## 4. Repository layout
 
 ```

@@ -226,6 +226,11 @@ things sit outside the layer: CodeMirror's own base theme, and the editor rules 
 it. To override those, write CodeMirror's own selector (`.cm-editor .cm-gutters`, not
 `.cm-gutters`); a later sheet wins a tie. Tokens and `::part()` need none of this.
 
+`element/static.css` is the layer `code-playgrounds.static`: it draws the page's own
+`<pre><code>` in a `<code-playground>` (or an `attach`ed `<pre>`) in the final box of the playground,
+the toolbar's place included, until the element is `:state(mounted)`. It reads the same
+tokens (`--pg-*`) with the defaults as fallbacks, and your unlayered rules win over it.
+
 One thing is outside the layer on purpose: containment. Static code and items that sit in your
 page's own DOM (`.pg`, `.pg-static`, `.pg-item`) keep `min-width: 0`, `max-width: 100%` and
 `overflow-x: auto` (`overflow: clip` for `.pg`) whatever your reset says, so a reset such as

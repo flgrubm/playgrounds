@@ -9,7 +9,7 @@
         {
           "kind": "class",
           "name": "CodePlayground",
-          "description": "An editor for one language with a toolbar and its outputs. Its children are templates for `code`, `setup`, `prelude`, `tests` and `example`s (`<template data-code>`, …). It makes a model (`playground`) that the other two elements can show.",
+          "description": "An editor for one language with a toolbar and its outputs. The code is a `<pre><code>` child (the static view: text a reader and a crawler have with scripts off, which `static.css` draws in the editor's box and the element never changes), the `<pre>` before it with `attach`, a `<template data-code>` or plain text; a `class=\"language-x\"` on the `<code>` names the language. Its other children are templates for `setup`, `prelude`, `tests` and `example`s (`<template data-setup>`, …). It makes a model (`playground`) that the other two elements can show.",
           "customElement": true,
           "tagName": "code-playground",
           "superclass": {
@@ -141,6 +141,13 @@
                 "text": "string"
               },
               "description": "Deprecated: use `tabs`."
+            },
+            {
+              "name": "attach",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "The code is the `<pre>` just before this element, which has no children. The `<pre>` stays in the page, shown until the editor mounts, then hidden."
             },
             {
               "name": "unstyled",
@@ -398,6 +405,14 @@
                 "text": "boolean"
               },
               "description": "As the `unstyled` attribute."
+            },
+            {
+              "kind": "field",
+              "name": "attach",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "As the `attach` attribute."
             },
             {
               "kind": "method",
@@ -678,6 +693,14 @@
             }
           ],
           "cssStates": [
+            {
+              "name": "static",
+              "description": "The page's own `<pre>` is the view: the element has not mounted its toolbar and editor."
+            },
+            {
+              "name": "mounted",
+              "description": "The toolbar and the editor are drawn; the page's `<pre>` is hidden."
+            },
             {
               "name": "loading",
               "description": "The package is loading."

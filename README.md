@@ -96,6 +96,27 @@ On a page:
 </code-playground>
 ```
 
+The code can be a `<pre><code>`, the static view: the text is in the page for a reader, a crawler
+and a browser with scripts off, and `element/static.css` (link it before the script) draws it in
+the box the playground will have, with the toolbar's place reserved, so mounting the toolbar and
+the editor moves nothing. The element reads it and never changes it.
+
+```html
+<link rel="stylesheet" href="/playgrounds/element/static.css">
+<code-playground language="my-language"><pre><code>print("Hello")</code></pre></code-playground>
+
+<pre><code>print("Hello")</code></pre>      <!-- attach: the <pre> just before the element -->
+<code-playground attach language="my-language"></code-playground>
+```
+
+A page of plain Markdown output needs no markup: `upgrade("pre > code[class*='language-']")`
+(from `code-playgrounds/element`), or `data-upgrade` on the script tag of `define.js`, wraps each
+block whose `language-x` class names a language of the index. A block gives the element only its
+text, its class and the `data-pg-*` attributes `id`, `depends-on`, `markers` (line and plain-text
+marks), `argv`, `title`, `label` and `tabs`; never a `src`, `remote`, `base`, `scope`, `storage`,
+`share` or `load` (text that Markdown authors write must not choose what the page fetches or runs).
+The wrap itself adds the toolbar's height once, when it runs.
+
 `define.js` defines the three elements and loads each one's code with its first instance; an
 element answers before then. It also exports `addStyleSheet()`, `setDefaultStyles()` and
 `configure()`, for a page without a bundler. Every attribute, property, method, event and state

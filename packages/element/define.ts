@@ -21,3 +21,10 @@ import { CodePlayground, CodePlaygroundItems, CodePlaygroundOutput } from "./she
 defineOnce("code-playground", CodePlayground);
 defineOnce("code-playground-output", CodePlaygroundOutput);
 defineOnce("code-playground-items", CodePlaygroundItems);
+
+// `data-upgrade` on the script that loads this file: wrap the page's plain code blocks (D80).
+for (const script of document.querySelectorAll<HTMLScriptElement>("script[data-upgrade]"))
+  if (script.src === import.meta.url)
+    void import("./upgrade.ts").then((m) =>
+      m.upgrade(script.getAttribute("data-upgrade")?.trim() || undefined),
+    );

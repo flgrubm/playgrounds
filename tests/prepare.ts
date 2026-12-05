@@ -346,5 +346,59 @@ await writeFile(
   ].join("\n"),
 );
 
+// The static view (D80): a page's own `<pre><code>` as the wrap, `attach` and the language
+// class give it, drawn by static.css before and without scripts. Each is followed by a
+// paragraph whose position the tests watch.
+await writeFile(
+  join(out, "static.html"),
+  [
+    "<!doctype html>",
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><title>Playgrounds static view test</title>',
+    '<link rel="stylesheet" href="/element/static.css">',
+    '<script type="module" src="/element/define.js"></script></head>',
+    "<body><main>",
+    '<code-playground id="wrap" language="echo" base="/" tabs="none">',
+    '<pre><code>echo "static one"\nShout\n</code></pre>',
+    "</code-playground>",
+    '<p id="after-wrap">after the wrap</p>',
+    '<pre id="attached-pre"><code class="language-echo">echo "static two"\nShout</code></pre>',
+    '<code-playground id="attached" attach base="/" tabs="none"></code-playground>',
+    '<p id="after-attached">after the attach</p>',
+    '<code-playground id="classed" base="/" tabs="none">',
+    '<pre><code class="language-echo">echo "static three"</code></pre>',
+    "</code-playground>",
+    '<p id="after-classed">after the class</p>',
+    '<code-playground id="bare" language="echo" base="/" tabs="none" chrome="none">',
+    '<pre><code>echo "static four"</code></pre>',
+    "</code-playground>",
+    '<p id="after-bare">after the bare one</p>',
+    "</main></body>",
+    "</html>",
+    "",
+  ].join("\n"),
+);
+
+// `data-upgrade` on the script (D80): a block's `data-pg-*` the allowlist knows, ones it
+// does not, a language the index lacks, and a block that is no playground's.
+await writeFile(
+  join(out, "upgrade.html"),
+  [
+    "<!doctype html>",
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><title>Playgrounds upgrade test</title>',
+    '<link rel="stylesheet" href="/element/static.css">',
+    '<script type="module" src="/element/define.js" data-upgrade></script></head>',
+    "<body><main>",
+    '<pre id="plain-pre" data-pg-label="Plain pre" data-pg-tabs="none"><code id="plain" class="language-echo" data-pg-id="up-one" data-pg-depends-on="up-zero other" data-pg-markers=\'{1} /\\d+/ "echo" ins={2} del=/x/\' data-pg-argv="--fast" data-pg-title="A title" data-pg-src="/evil.js" data-pg-integrity="sha384-x" data-pg-remote="wss://evil.example/" data-pg-base="/evil/" data-pg-scope="s" data-pg-storage="local" data-pg-storage-key="k" data-pg-share="x" data-pg-load="eager" data-pg-onclick="alert(1)">echo "upgraded"\nShout\n</code></pre>',
+    '<pre id="unknown"><code class="language-nosuchlanguage">print(1)</code></pre>',
+    '<pre id="no-class"><code>no language</code></pre>',
+    '<pre id="taken"><code class="language-echo" data-pg-id="location" data-pg-tabs="none">echo "id taken"</code></pre>',
+    "</main></body>",
+    "</html>",
+    "",
+  ].join("\n"),
+);
+
 await buildHarness(out);
 console.log(`prepared ${out}`);

@@ -1,6 +1,7 @@
 {
   "define": 3500,
   "index": 12500,
+  "static.css": 1000,
   "chunks": {
     "code-playground": 126000,
     "output": 121000,

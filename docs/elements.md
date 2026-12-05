@@ -7,13 +7,21 @@ the README; the look, with every custom property and how to add a stylesheet, is
 [styling.md](styling.md). A member that is not listed here is not
 part of the API.
 
+`upgrade(selector?, options?)` (from `code-playgrounds/element`; or `data-upgrade="<selector>"` on the
+script that loads `define.js`) wraps plain `<pre><code class="language-x">` blocks, the default
+selector, in a `<code-playground>`. A block gives the element its text, its `language-x` class
+and these `data-pg-*` attributes only: `id`, `depends-on`, `markers` (lines and plain text; a
+`/regex/` is dropped), `argv`, `title`, `label`, `tabs`. It never gives `src`, `integrity`,
+`remote`, `base`, `scope`, `storage`, `storage-key`, `share` or `load`, and only a language the
+base's index lists is upgraded. This wrap is the only change an element makes to the page's nodes.
+
 Every element answers before its code has loaded: attributes and their properties work at once,
 `queued` methods (`mark`, `seed`, `stop`, …) run when the implementation arrives, and the
 others return a promise that waits for it.
 
 ## `<code-playground>`
 
-An editor for one language with a toolbar and its outputs. Its children are templates for `code`, `setup`, `prelude`, `tests` and `example`s (`<template data-code>`, …). It makes a model (`playground`) that the other two elements can show.
+An editor for one language with a toolbar and its outputs. The code is a `<pre><code>` child (the static view: text a reader and a crawler have with scripts off, which `static.css` draws in the editor's box and the element never changes), the `<pre>` before it with `attach`, a `<template data-code>` or plain text; a `class="language-x"` on the `<code>` names the language. Its other children are templates for `setup`, `prelude`, `tests` and `example`s (`<template data-setup>`, …). It makes a model (`playground`) that the other two elements can show.
 
 ### Attributes
 
@@ -37,6 +45,7 @@ An editor for one language with a toolbar and its outputs. Its children are temp
 | `run-timeout` : `number` | Milliseconds before a run is stopped. |
 | `precompute` : `boolean` | Outputs computed at build time are in a `<template data-outputs>`. |
 | `outputs` : `string` | Deprecated: use `tabs`. |
+| `attach` : `boolean` | The code is the `<pre>` just before this element, which has no children. The `<pre>` stays in the page, shown until the editor mounts, then hidden. |
 | `unstyled` : `boolean` | Leaves out the default look of this element and its editor; what function needs stays (docs/styling.md). |
 
 ### Properties
@@ -74,6 +83,7 @@ An editor for one language with a toolbar and its outputs. Its children are temp
 | `storageKey` : `string` | As the `storage-key` attribute. |
 | `runTimeout` : `number` | As the `run-timeout` attribute. |
 | `unstyled` : `boolean` | As the `unstyled` attribute. |
+| `attach` : `boolean` | As the `attach` attribute. |
 
 ### Methods
 
@@ -118,6 +128,8 @@ An editor for one language with a toolbar and its outputs. Its children are temp
 
 | State | Meaning |
 |---|---|
+| `static` | The page's own `<pre>` is the view: the element has not mounted its toolbar and editor. |
+| `mounted` | The toolbar and the editor are drawn; the page's `<pre>` is hidden. |
 | `loading` | The package is loading. |
 | `failed` | The package or the engine failed. |
 | `idle` | The package is loaded; the engine has not started. |
