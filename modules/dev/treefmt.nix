@@ -29,19 +29,23 @@
         # whole flake, so a note or a doc does not rerun it.
         projectRoot = lib.fileset.toSource {
           root = ../../.;
-          fileset = lib.fileset.difference (lib.fileset.fileFilter (
-            f:
-            lib.any f.hasExt [
-              "nix"
-              "ts"
-              "js"
-              "mjs"
-              "json"
-              "jsonc"
-              "css"
-              "astro"
-            ]
-          ) ../../.) ../../package-lock.json;
+          fileset = lib.fileset.difference (lib.fileset.unions [
+            (lib.fileset.fileFilter (
+              f:
+              lib.any f.hasExt [
+                "nix"
+                "ts"
+                "js"
+                "mjs"
+                "json"
+                "jsonc"
+                "css"
+                "astro"
+              ]
+            ) ../../.)
+            # Biome loads these from biome.json (D81).
+            ../../biome-plugins
+          ]) ../../package-lock.json;
         };
 
         programs = {

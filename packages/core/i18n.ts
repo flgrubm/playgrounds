@@ -19,6 +19,8 @@ import {
   type Messages,
 } from "../protocol/messages.ts";
 
+import { takeConfiguredMessages } from "./config.ts";
+
 export type { Catalogue, MessageKey, MessageOverrides, Messages };
 
 /** Values for a message's `{name}`s; numbers are formatted for the language. */
@@ -51,7 +53,16 @@ const KEY = Symbol.for("code-playgrounds.messages");
 function state(): State {
   const g = globalThis as unknown as Record<symbol, State | undefined>;
   g[KEY] ??= { catalogues: new Map(), listeners: new Set() };
-  return g[KEY];
+  const s = g[KEY];
+  for (const catalogue of takeConfiguredMessages()) register(s, catalogue);
+  return s;
+}
+
+function register(s: State, catalogue: Catalogue): void {
+  if (typeof catalogue?.$lang !== "string" || catalogue.$lang === "")
+    throw new TypeError("a catalogue needs a $lang, such as 'de'");
+  s.catalogues.set(keyOf(catalogue.$lang), catalogue);
+  for (const listener of [...s.listeners]) listener();
 }
 
 /** The key a tag is registered under: lower case, `_` as `-`. */
@@ -63,11 +74,7 @@ const keyOf = (tag: string) => tag.toLowerCase().replaceAll("_", "-");
  * first. Playgrounds on the page re-render.
  */
 export function registerLocale(catalogue: Catalogue): void {
-  if (typeof catalogue?.$lang !== "string" || catalogue.$lang === "")
-    throw new TypeError("a catalogue needs a $lang, such as 'de'");
-  const s = state();
-  s.catalogues.set(keyOf(catalogue.$lang), catalogue);
-  for (const listener of [...s.listeners]) listener();
+  register(state(), catalogue);
 }
 
 /** The languages with a registered catalogue (English is built in and not listed). */

@@ -3,7 +3,18 @@
  * A module of its own, so that setting it loads nothing else.
  */
 import type { Catalogue } from "../protocol/messages.ts";
-import { registerLocale } from "./i18n.ts";
+
+/** Catalogues `configure` was given, until the translation module takes them. */
+const pending: Catalogue[] = [];
+
+/**
+ * Hands over the catalogues `configure` collected (the translation module calls
+ * this when it first needs them). This module imports no other, so the shells,
+ * which read `defaultBase`, do not load the translation code with it.
+ */
+export function takeConfiguredMessages(): Catalogue[] {
+  return pending.splice(0);
+}
 
 /**
  * Where playgrounds are served when nothing says (D69): beside the element's
@@ -23,7 +34,7 @@ export function configure(options: {
 }): void {
   if (options.base !== undefined) configured = String(options.base);
   for (const [$lang, texts] of Object.entries(options.messages ?? {}))
-    registerLocale({ ...texts, $lang });
+    pending.push({ ...texts, $lang });
 }
 
 /** The default base: configured, else beside the built element, else `/playgrounds/`. */
