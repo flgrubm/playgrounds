@@ -1,0 +1,21 @@
+{
+  "name": "playgrounds-consumer-frameworks",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A site that installs the npm package code-playgrounds and uses its React and Preact wrappers, rendered on a server and hydrated (docs/plan.md D87)",
+  "dependencies": {
+    "code-playgrounds": "file:.playgrounds",
+    "preact": "11.3.0",
+    "preact-render-to-string": "6.8.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.8"
+  }
+}

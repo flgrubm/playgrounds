@@ -14,7 +14,7 @@
 #
 # The dev shell's `e2e' runs the same against .cache/e2e; it builds the
 # template packages first (a minute, once), unless PLAYGROUND_PACKAGES is set,
-# and serves on the first three free ports from 4310 unless E2E_PORT is set.
+# and serves on the first four free ports from 4310 unless E2E_PORT is set.
 {
   perSystem =
     {
@@ -78,6 +78,7 @@
         env = playwrightEnv // {
           PLAYGROUND_PACKAGES = config.packages.e2e-packages;
           E2E_CONSUMER = config.packages.consumer-site;
+          E2E_FRAMEWORKS = config.packages.frameworks-site;
         };
       };
 
@@ -92,10 +93,12 @@
             export PLAYGROUND_PACKAGES
             : "''${E2E_CONSUMER:=$(nix build --no-link --print-out-paths ".#consumer-site")}"
             export E2E_CONSUMER
-            # Three free ports, so that runs in several workspaces never share servers.
+            : "''${E2E_FRAMEWORKS:=$(nix build --no-link --print-out-paths ".#frameworks-site")}"
+            export E2E_FRAMEWORKS
+            # Four free ports, so that runs in several workspaces never share servers.
             if [ -z "''${E2E_PORT:-}" ]; then
               for ((base = 4310; base < 5000; base += 10)); do
-                for ((p = base; p < base + 3; p++)); do
+                for ((p = base; p < base + 4; p++)); do
                   if (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; then continue 2; fi
                 done
                 E2E_PORT=$base
@@ -103,7 +106,7 @@
               done
               export E2E_PORT
             fi
-            echo "e2e: servers on ports $E2E_PORT to $((E2E_PORT + 2))"
+            echo "e2e: servers on ports $E2E_PORT to $((E2E_PORT + 3))"
             node tests/prepare.ts .cache/e2e && exec playwright test "$@"
           '';
         }

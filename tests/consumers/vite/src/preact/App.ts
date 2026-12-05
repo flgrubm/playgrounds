@@ -1,0 +1,54 @@
+// A Preact page that uses `code-playgrounds/preact`: the server renders it, the client hydrates it.
+import {
+  type CodePlaygroundElement,
+  Playground,
+  PlaygroundOutput,
+  useElementPlayground,
+  usePlaygroundState,
+} from "code-playgrounds/preact";
+import { h } from "preact";
+import { useRef, useState } from "preact/hooks";
+
+const MESSAGES = { run: "Go" };
+
+export function App() {
+  const [code, setCode] = useState('echo "preact"');
+  const [events, setEvents] = useState<string[]>([]);
+  const ref = useRef<CodePlaygroundElement>(null);
+  const model = useElementPlayground(ref);
+  const phase = usePlaygroundState(model, (s) => s.phase);
+  const heard = (name: string) => () => setEvents((list) => [...list, name]);
+  return h(
+    "main",
+    null,
+    h("p", { id: "mirror" }, code),
+    h("p", { id: "phase" }, phase ?? "none"),
+    h(Playground, {
+      ref,
+      id: "lesson",
+      language: "echo",
+      base: "/playgrounds/",
+      code,
+      onCodeChange: (next: string) => {
+        setCode(next);
+        heard("code")();
+      },
+      onState: heard("state"),
+      onItems: heard("items"),
+      onDiagnostics: heard("diagnostics"),
+      onLink: heard("link"),
+      messages: MESSAGES,
+      setup: "# setup <b>",
+      examples: [{ id: "one", label: "One", code: 'echo "one"' }],
+    }),
+    h(PlaygroundOutput, { htmlFor: "lesson", output: "run", controls: true }),
+    h("button", { type: "button", id: "set", onClick: () => setCode('echo "set by the page"') }, "Set"),
+    h("button", { type: "button", id: "run", onClick: () => void ref.current?.run() }, "Run from the page"),
+    h("button", { type: "button", id: "mark", onClick: () => ref.current?.link([{ from: 0, to: 4 }]) }, "Link"),
+    h(
+      "ul",
+      { id: "events" },
+      events.map((name, i) => h("li", { key: i }, name)),
+    ),
+  );
+}

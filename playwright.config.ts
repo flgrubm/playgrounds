@@ -5,10 +5,11 @@
 // host that sends no headers (docs/plan.md D6). A third serves the consuming
 // site (modules/dev/consumer.nix) when E2E_CONSUMER names it (D35).
 import { defineConfig, devices } from "@playwright/test";
-import { FULL, NONE, PORTS, SITE } from "./tests/sites.ts";
+import { FRAMEWORKS, FULL, NONE, PORTS, SITE } from "./tests/sites.ts";
 
 const dir = process.env["E2E_DIR"] ?? ".cache/e2e";
 const consumer = process.env["E2E_CONSUMER"];
+const frameworks = process.env["E2E_FRAMEWORKS"];
 
 // A server already on the port is reused only on request (E2E_REUSE=1): it may be
 // another workspace's, serving another build.
@@ -43,6 +44,16 @@ export default defineConfig({
             command: `node packages/testing/serve.ts ${consumer} ${PORTS.site} site /playgrounds/`,
             url: `${SITE}/playgrounds/index.json`,
             reuseExistingServer: reuse,
+          },
+        ]
+      : []),
+    // The React and Preact wrappers' site (modules/dev/consumer.nix, D87).
+    ...(frameworks
+      ? [
+          {
+            command: `node packages/testing/serve.ts ${frameworks} ${PORTS.frameworks} site /playgrounds/`,
+            url: `${FRAMEWORKS}/playgrounds/index.json`,
+            reuseExistingServer: !process.env["CI"],
           },
         ]
       : []),
