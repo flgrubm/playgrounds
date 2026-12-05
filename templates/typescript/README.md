@@ -7,3 +7,7 @@ Licence: 0BSD. A copy owes nothing, not even a notice; set `license` in `source.
 your own. A copy that depends on the protocol package (`code-playgrounds/worker` and
 `code-playgrounds/protocol`, MIT OR Apache-2.0) takes that package's licence for that
 dependency.
+
+The template's outputs use nothing optional. To read input, add `takes: ["stdin"]` to an output
+in `src/server.ts` and `source.json`, and read `ctx.stdin` in its handler; for a choice, add
+`options` and read `ctx.options` (protocol §7.1).

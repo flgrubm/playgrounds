@@ -65,6 +65,16 @@ Each message, both ways, is one JSON-RPC 2.0 message as a string, through `postM
 | `playground/produce { output, textDocument, trigger, range?, context? }` | `{ status, items }`; stream earlier items with `playground/items` |
 | `$/cancelRequest` | stop if you can; the host restarts you after a timeout anyway |
 
+**Optional additions** change nothing for a package that ignores them (protocol §7.1 has the
+table). Declare what the language offers: `takes: ["stdin", "argv"]` on an output that reads
+input (`produce` then carries `stdin` and `argv`), `options` for a choice the reader makes
+(`produce.options`), `follow: "cursor"` for an output that tracks the cursor, `project` for the
+files a reader downloads, `l10n` for translated titles. The `initialize` params may name the
+host's `features` and carry the page's `locale`; list your own in `features` of your capability
+once you implement one. `serve()` does the bookkeeping: `ctx.stdin`, `ctx.argv`,
+`ctx.options` (defaults filled in), `ctx.host.features` and `ctx.host.locale`. The kit checks
+each addition you declare.
+
 **Items** are typed: `text/plain`, `text/x-ansi` (stdout and stderr), `code` (highlighted
 by a grammar), `tree`, `graph`, `table`, `diagnostics`, `verdicts`, `image/svg+xml`. The
 host draws them in the page's style. Prefer them to a renderer of your own.
