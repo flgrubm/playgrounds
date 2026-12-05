@@ -5,6 +5,7 @@
  *   node packages/themes/generate.ts          check them
  *   node packages/themes/generate.ts --write  rewrite them
  */
+import { sameCss } from "../core/tokens-gen.ts";
 import { allFile, PRESETS, presetFile } from "./theme.ts";
 
 /** The files, by name under `css/`. */
@@ -28,9 +29,9 @@ if (import.meta.main) {
       try {
         have = readFileSync(path, "utf8");
       } catch {}
-      if (have !== css) {
+      if (!sameCss(have, css)) {
         console.error(
-          `packages/themes/css/${name} is not what generate.ts writes: run it with --write`,
+          `packages/themes/css/${name} is not what generate.ts writes: run it with --write and nix fmt`,
         );
         process.exitCode = 1;
       }

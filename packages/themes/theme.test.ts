@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { colour, hex, over, ratio } from "../core/contrast.ts";
+import { sameCss } from "../core/tokens-gen.ts";
 import { ALL } from "../core/tokens.ts";
 import { files } from "./generate.ts";
 import {
@@ -41,7 +42,9 @@ describe("presets", () => {
 
   test("the generated files are the committed ones", () => {
     for (const [name, css] of Object.entries(files()))
-      expect(readFileSync(join(import.meta.dirname, "css", name), "utf8"), name).toBe(css);
+      expect(sameCss(readFileSync(join(import.meta.dirname, "css", name), "utf8"), css), name).toBe(
+        true,
+      );
   });
 
   for (const preset of PRESETS) {
