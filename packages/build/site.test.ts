@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brotliDecompressSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { checkNames, precompress } from "./site.ts";
+import { createHash } from "node:crypto";
+import { checkNames, precompress, writeMessages } from "./site.ts";
 
 describe("a site's package names", () => {
   it("accept distinct ids and aliases, and a package's alias equal to its own id", () => {
@@ -34,6 +35,40 @@ describe("a site's package names", () => {
         { id: "b", aliases: [] },
       ]),
     ).toThrow("b names two packages: a and b");
+  });
+});
+
+describe("a site's message catalogues", () => {
+  const prepare = async (files: Record<string, unknown>) => {
+    const from = await mkdtemp(join(tmpdir(), "messages-in-"));
+    const out = await mkdtemp(join(tmpdir(), "messages-out-"));
+    for (const [name, value] of Object.entries(files))
+      await writeFile(join(from, name), JSON.stringify(value));
+    return { from, out };
+  };
+
+  it("writes messages/<tag>.js as an export default, and lists it with its hash", async () => {
+    const { from, out } = await prepare({ "de.json": { $lang: "de", run: "Ausführen" } });
+    const listed = await writeMessages(from, out);
+    const text = await readFile(join(out, "messages", "de.js"), "utf8");
+    expect(text).toBe('export default {"$lang":"de","run":"Ausführen"};\n');
+    expect(listed).toEqual({
+      de: {
+        path: "messages/de.js",
+        hash: createHash("sha256").update(text).digest("hex"),
+      },
+    });
+  });
+
+  it("refuses a catalogue that is not sound, or whose language is not its file name", async () => {
+    const wrongKey = await prepare({ "de.json": { $lang: "de", nope: "x" } });
+    await expect(writeMessages(wrongKey.from, wrongKey.out)).rejects.toThrow(/nope: no such key/);
+    const wrongName = await prepare({ "fr.json": { $lang: "de" } });
+    await expect(writeMessages(wrongName.from, wrongName.out)).rejects.toThrow(/not "fr"/);
+    const placeholders = await prepare({ "de.json": { $lang: "de", runSized: "Ausführen" } });
+    await expect(writeMessages(placeholders.from, placeholders.out)).rejects.toThrow(
+      /placeholders/,
+    );
   });
 });
 

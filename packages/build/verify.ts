@@ -8,6 +8,7 @@
  *     aliases are unique;
  *   - every worker file is in `blobs/` under its hash, and no file in the
  *     site is over 25 MiB (what Cloudflare Workers static assets take);
+ *   - each message catalogue `index.json` lists is there under its hash and sound (D81);
  *   - each frame document exists, and is served with exactly one policy, its
  *     own, with `sandbox` and `frame-ancestors`, at its path with and
  *     without `.html`;
@@ -56,6 +57,8 @@ import {
 } from "../headers/index.ts";
 import {
   blobName,
+  type Catalogue,
+  checkCatalogue,
   type DirectoryIndex,
   formatIssues,
   type Manifest,
@@ -523,10 +526,29 @@ const pagesCheck: Check = async ({ site, base, prefix, dir, host, data }) => {
   return findings;
 };
 
+/** Each message catalogue the index lists is there, has its hash, and is sound (D81). */
+const messagesCheck: Check = async ({ dir, index }) => {
+  const findings: Finding[] = [];
+  for (const [tag, entry] of Object.entries(index.messages ?? {})) {
+    const check = `messages ${tag}`;
+    const text = await readFile(join(dir, entry.path), "utf8").catch(() => undefined);
+    if (text === undefined) findings.push(fail(check, `${entry.path} is missing`));
+    else if (createHash("sha256").update(text).digest("hex") !== entry.hash)
+      findings.push(fail(check, `${entry.path}: its sha256 is not ${entry.hash}`));
+    else {
+      const match = /^export default ([\s\S]*?);?\s*$/.exec(text);
+      const problems = checkCatalogue(JSON.parse(match?.[1] ?? "null") as Catalogue);
+      findings.push(problems.length > 0 ? fail(check, problems.join("; ")) : ok(check));
+    }
+  }
+  return findings;
+};
+
 /** The checks, in order. */
 export const CHECKS: readonly Check[] = [
   packagesCheck,
   blobsCheck,
+  messagesCheck,
   framesCheck,
   frameDocumentsCheck,
   headersFileCheck,

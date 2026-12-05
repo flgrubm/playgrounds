@@ -31,6 +31,7 @@
     "**/*.test.ts",
     "packages/protocol/write-schemas.ts",
     "packages/core/tokens-gen.ts",
-    "packages/protocol/fixtures.ts"
+    "packages/protocol/fixtures.ts",
+    "packages/core/testing-locales.ts"
   ]
 }

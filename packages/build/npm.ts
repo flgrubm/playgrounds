@@ -15,7 +15,7 @@
  * `worker/` are shims that re-export them, for a release-candidate series.
  * Versions are this repository's, as ranges.
  */
-import { copyFile, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   licenses,
@@ -26,6 +26,7 @@ import {
   root,
   writeLicences,
 } from "./npm-common.ts";
+import { type Catalogue, checkCatalogue, english } from "../protocol/messages.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) {
@@ -64,6 +65,8 @@ const element = (types: string, js: string) => ({
 const exports = {
   ".": "./core/index.js",
   "./core": "./core/index.js",
+  "./i18n": "./core/i18n.js",
+  "./locales/*": { types: "./locales/*.d.ts", default: "./locales/*.js" },
   "./protocol": { types: "./protocol/index.d.ts", default: "./protocol/index.js" },
   "./worker": { types: "./worker/index.d.ts", default: "./worker/index.js" },
   "./element": element("index", "index"),
@@ -134,6 +137,28 @@ await copyFile(
   join(root, "packages", "element", "custom-elements.json"),
   join(dir, "element", "custom-elements.json"),
 );
+// Message catalogues, `code-playgrounds/locales/<tag>` (D81): English, as the one to copy, and
+// each reviewed catalogue in packages/locales/<tag>.json. A bundler imports one and passes it
+// to `registerLocale`.
+await mkdir(join(dir, "locales"), { recursive: true });
+const catalogues: Record<string, unknown> = { en: { $lang: "en", ...english } };
+for (const name of await readdir(join(root, "packages", "locales")).catch(() => [] as string[]))
+  if (name.endsWith(".json"))
+    catalogues[name.slice(0, -5)] = JSON.parse(
+      await readFile(join(root, "packages", "locales", name), "utf8"),
+    );
+for (const [tag, catalogue] of Object.entries(catalogues)) {
+  const problems = checkCatalogue(catalogue as Catalogue, { complete: true });
+  if (problems.length > 0) throw new Error(`locales/${tag}: ${problems.join("; ")}`);
+  await writeFile(
+    join(dir, "locales", `${tag}.js`),
+    `export default ${JSON.stringify(catalogue, null, 2)};\n`,
+  );
+  await writeFile(
+    join(dir, "locales", `${tag}.d.ts`),
+    'import type { Catalogue } from "@code-playgrounds/protocol";\ndeclare const catalogue: Catalogue;\nexport default catalogue;\n',
+  );
+}
 await copyFile(join(root, "LICENSE"), join(dir, "LICENSE"));
 await writeLicences(dir, "main", [
   { path: ["protocol/**", "worker/**"], license: "MIT OR Apache-2.0" },
@@ -143,7 +168,8 @@ await writeFile(
   `# code-playgrounds
 
 The framework of in-browser code playgrounds, for a site's own build. Exports:
-\`code-playgrounds\` and \`/core\` (the framework-free model), \`/solid\` (components) and
+\`code-playgrounds\` and \`/core\` (the framework-free model), \`/i18n\` and
+\`/locales/<language>\` (message catalogues), \`/solid\` (components) and
 \`/solid/playground.css\`, \`/themes/<name>.css\` (theme presets), \`/element\` and
 \`/element/define\`, \`/static.css\` (the static view's sheet), \`/highlight\`, \`/items\`, \`/astro\` (the Astro integration), \`/headers\` (headers as data), \`/serve\` (a built
 directory's server), \`/build\` (the build and the site verifier), \`/precompute\` (outputs

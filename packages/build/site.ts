@@ -5,6 +5,7 @@
  * so one build serves under any path.
  *
  *   index.json                   version 2 (protocol/directory.ts): packages, frames, blobs
+ *   messages/<tag>.js            a message catalogue (D81), listed in index.json with its hash
  *   blobs/<sha256>.<ext>         every worker file and part, once, immutable
  *   packages/<id>.<hash>/…       each package without its worker files: manifest,
  *                                grammar, renderers, examples (named by the manifest's hash)
@@ -21,7 +22,7 @@
  * serves precompressed files (Caddy's `precompressed br`, nginx's
  * `brotli_static`); the headers enable that for Caddy and nginx.
  *
- *   node packages/build/site.ts [--precompress] [--base <base>] <out> <frames-dir> <element-dir|-> <package-dir>…
+ *   node packages/build/site.ts [--precompress] [--base <base>] [--messages <dir>] <out> <frames-dir> <element-dir|-> <package-dir>…
  */
 import { createHash } from "node:crypto";
 import { chmod, copyFile, cp, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
@@ -38,6 +39,8 @@ import {
 } from "../headers/index.ts";
 import {
   blobName,
+  type Catalogue,
+  checkCatalogue,
   type DirectoryIndex,
   formatIssues,
   type IndexPackage,
@@ -57,6 +60,12 @@ export interface SiteOptions {
   precompress?: boolean;
   /** The framework's version, for `index.json`. */
   version?: string;
+  /**
+   * A directory of message catalogues, `<tag>.json` each (D81): written as
+   * `messages/<tag>.js` and listed in `index.json` with their hashes, for the
+   * elements to load when a page speaks that language. Each is checked.
+   */
+  messages?: string;
 }
 
 /**
@@ -157,6 +166,33 @@ export function indexEntry(manifest: Manifest, path: string): IndexPackage {
   };
 }
 
+/**
+ * Writes `messages/<tag>.js` for each `<tag>.json` in `dir`: `export default`
+ * of the catalogue, so a bundler can import it and the page can read it as
+ * text. Returns the index's `messages` entries.
+ */
+export async function writeMessages(
+  dir: string,
+  out: string,
+): Promise<NonNullable<DirectoryIndex["messages"]>> {
+  const listed: NonNullable<DirectoryIndex["messages"]> = {};
+  await mkdir(join(out, "messages"), { recursive: true });
+  for (const name of (await readdir(dir)).filter((f) => f.endsWith(".json")).sort()) {
+    const tag = name.slice(0, -".json".length);
+    const catalogue = JSON.parse(await readFile(join(dir, name), "utf8")) as Catalogue;
+    const problems = checkCatalogue(catalogue);
+    if (catalogue.$lang !== tag) problems.push(`$lang is "${catalogue.$lang}", not "${tag}"`);
+    if (problems.length > 0) throw new Error(`${name}: ${problems.join("; ")}`);
+    const text = `export default ${JSON.stringify(catalogue)};\n`;
+    await writeFile(join(out, "messages", `${tag}.js`), text);
+    listed[tag] = {
+      path: `messages/${tag}.js`,
+      hash: createHash("sha256").update(text).digest("hex"),
+    };
+  }
+  return listed;
+}
+
 export async function assembleSite(options: SiteOptions): Promise<void> {
   const { out } = options;
   await mkdir(join(out, "packages"), { recursive: true });
@@ -200,6 +236,8 @@ export async function assembleSite(options: SiteOptions): Promise<void> {
     entries.push(indexEntry(manifest, path));
   }
 
+  const messages = options.messages ? await writeMessages(options.messages, out) : undefined;
+
   const frames = Object.fromEntries(
     Object.entries(frameEntries).map(([policy, f]) => [policy, f.path]),
   ) as DirectoryIndex["frames"];
@@ -209,6 +247,7 @@ export async function assembleSite(options: SiteOptions): Promise<void> {
     ...(options.version === undefined ? {} : { version: options.version }),
     blobs: "blobs/",
     packages: entries,
+    ...(messages && Object.keys(messages).length > 0 ? { messages } : {}),
     frames,
     ...(base === undefined ? {} : { headers: { base } }),
   };
@@ -235,6 +274,7 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   let precompressed = false;
   let base: string | undefined;
+  let messages: string | undefined;
   for (;;) {
     if (args[0] === "--precompress") {
       precompressed = true;
@@ -242,12 +282,15 @@ if (import.meta.main) {
     } else if (args[0] === "--base") {
       args.shift();
       base = args.shift();
+    } else if (args[0] === "--messages") {
+      args.shift();
+      messages = args.shift();
     } else break;
   }
   const [out, frames, element, ...packages] = args;
   if (!out || !frames || element === undefined) {
     console.error(
-      "usage: site.ts [--precompress] [--base <base>] <out> <frames-dir> <element-dir|-> <package-dir>…",
+      "usage: site.ts [--precompress] [--base <base>] [--messages <dir>] <out> <frames-dir> <element-dir|-> <package-dir>…",
     );
     process.exit(2);
   }
@@ -262,6 +305,7 @@ if (import.meta.main) {
     frames,
     ...(element === "-" ? {} : { element }),
     packages,
+    ...(messages === undefined ? {} : { messages }),
     ...(precompressed ? { precompress: true } : {}),
     ...(root.version === undefined ? {} : { version: root.version }),
   });
