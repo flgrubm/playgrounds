@@ -21,6 +21,11 @@ repositories. The author approved version 1 on 2026-11-30 (`docs/plan.md` D2–D
 - **Additive within version 1.** New optional fields, kinds or probes only. A host ignores
   what it does not know, so never make a new field required. Anything breaking is version 2
   (`docs/protocol.md` §7).
+- **Additions are negotiated** (`docs/plan.md` D78). Each side lists its `features` in
+  `experimental.playground`; a host sends nothing the worker did not name, and a worker asks
+  nothing the host did not name. Use the names of D78's table. `docs/protocol.md` has one table
+  of all additions (shape, negotiated by, what an old host does, what an old package does):
+  a new addition adds its row. One that cannot be optional is version 2.
 - **The kit follows the protocol.** A new rule gets a check in `packages/conformance/kit.ts`,
   and a failing case in `kit.test.ts`.
 - **The echo fixture** (`packages/conformance/fixtures/echo`) is written by hand, without

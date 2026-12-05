@@ -56,7 +56,9 @@ Done (decisions in `docs/plan.md`, by number):
 - Licences by part (D73): protocol layer MIT OR Apache-2.0, templates 0BSD, REUSE 3.3.
 - The name and the split (D72): the languages, the demo site and their checks moved to
   `playgroundkit/languages`. What couples the two is listed there.
-- Next: the page's side of the remote (S2).
+- Next: the next API (D78 to D102, `docs/plan.md`), in waves: model and static view, npm
+  packages and themes, protocol additions and the session, wrappers and the CDN, then the rest.
+  Each work package n records D(78 + n). The remote's page side (S2) is D93.
 
 ## Hard rules
 
@@ -135,6 +137,7 @@ depends on (D72 lists it) needs that repository's lock moved.
 | `schemas/` | JSON Schemas generated from `packages/protocol`. MIT OR Apache-2.0 (D73) |
 | `docs/` | `plan.md`, `protocol.md`, `guide.md` (adding a language), `elements.md` and `styling.md` (generated), `migrating.md`, `hosts.md` (serving a built directory), `remote.md` (engines on a server), `logo/` (the marks, and `make.py`, which writes them) |
 | `templates/typescript/`, `templates/rust/` | the λ-calculus: complete packages (`lambda-template`, `lambda-template-rust`), the templates for new languages. 0BSD (D73) |
+| `changes/` | one fragment per visible change, `changes/<slug>.md` (`changes/README.md`); the release folds them into the notes |
 | `LICENSES/`, `REUSE.toml`, `CONTRIBUTING.md` | the licence texts, the licence of each path, how to contribute (D73) |
 
 ## Commands

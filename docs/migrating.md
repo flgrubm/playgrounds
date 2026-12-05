@@ -48,3 +48,12 @@ framework and holds no real language. A flake that used a language from here cha
 A site that only makes a language (`lib.mkLanguage`, `lib.checkLanguage`) or builds the
 directory from packages (`lib.mkPlaygrounds`) needs no change. A language's checks that drive
 the engine import `code-playgrounds/conformance`.
+
+## The next API (D78)
+
+Every name above and below keeps working unless a row says otherwise. Each work package adds
+its rows here as it lands: a `sed` line a site or a language can run.
+
+| Before | Now | `sed` |
+|---|---|---|
+| (filled in by the work packages) | | |

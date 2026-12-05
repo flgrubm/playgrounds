@@ -36,6 +36,24 @@ hold everywhere (`docs/plan.md` D5–D7, approved 2026-11-30):
   `remote: true` from a control naming the host, unless the site set `consent: "site"`.
 - **A remote's words are a worker's.** Checked the same way; text, never markup.
 - **A remote worker has no network** and sees only its own closure and its session's directory.
+- **No page, element or manifest names a remote** (`docs/plan.md` D78). `remote` is `"off"` or
+  a key of `configure({ remotes })`; a URL there is the error `remote-unknown`. The consent
+  value is `consent: "site"`, the default `"ask"`.
+- **Two frame forms, both `sandbox="allow-scripts"`.** The served frame, and an inline `srcdoc`
+  frame made only when `frames: "auto"` finds the files cross-origin. The inline frame must say
+  `hello` within 2 s, else it is removed and `frame-policy` is raised: never assume a page's
+  policy allows it. Both refuse to run unless `self.origin` is `"null"`. The escape tests run
+  for each form.
+- **The framed embed.** `embed.html` ignores any remote and runs local variants only; it runs
+  nothing until its reader acts or the parent calls `run()`. The inner page takes messages only
+  from `window.parent`, the client only from its iframe's `contentWindow` (then from that
+  origin); a closed set of message types, strict shapes, ten-second timeouts, no `eval`,
+  `Function` or dynamic import from a message. The client's outer iframe has no `sandbox`
+  attribute (a cross-origin page), and the `allow-same-origin` bundle check passes on it.
+- **Page-supplied configuration is narrow.** `upgrade()` reads only the code, its language
+  class and `data-pg-*` of `id`, `depends-on`, `markers`, `argv`, `title`, `label`, `tabs`;
+  `/regex/` markers never from an upgraded `<pre>`, a share link or storage. The static view
+  renders only safe kinds as escaped text.
 - **Escape tests.** Every change to the frame or its policies keeps the Playwright escape
   tests (origin, cookies, storage, network, `parent`, `top`) passing in Chromium, Firefox
   and WebKit.
