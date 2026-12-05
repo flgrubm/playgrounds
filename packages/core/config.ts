@@ -31,10 +31,27 @@ let configured: string | undefined;
 export function configure(options: {
   base?: string | URL;
   messages?: Record<string, Omit<Catalogue, "$lang">>;
+  /** Which language-server client new playgrounds use (D85): `client` (default) or the model's `session`. */
+  lsp?: LspMode;
 }): void {
   if (options.base !== undefined) configured = String(options.base);
+  if (options.lsp !== undefined) lspMode = options.lsp;
   for (const [$lang, texts] of Object.entries(options.messages ?? {}))
     pending.push({ ...texts, $lang });
+}
+
+/** The language-server client a playground uses: the editor's library client, or the model's session (D85). */
+export type LspMode = "client" | "session";
+let lspMode: LspMode = "client";
+
+/**
+ * The mode `configure({ lsp })` set, `client` by default. `?pg-lsp=session` in the
+ * page's URL chooses the session for that visit (for the tests that run both).
+ */
+export function defaultLsp(): LspMode {
+  if (typeof location !== "undefined" && /[?&]pg-lsp=session(&|$)/.test(location.search))
+    return "session";
+  return lspMode;
 }
 
 /** The default base: configured, else beside the built element, else `/playgrounds/`. */

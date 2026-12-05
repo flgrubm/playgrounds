@@ -1,0 +1,315 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { fake, type Handler, echoServer } from "./lsp-fake.ts";
+import { LspConnection, type LspSession } from "./lsp-session.ts";
+
+const cleanups: (() => Promise<void> | void)[] = [];
+
+/** The echo package's worker, running under Node: the session's server. */
+async function echoConnection(): Promise<LspConnection> {
+  const server = await echoServer();
+  cleanups.push(() => server.terminate());
+  return LspConnection.start(server.channel);
+}
+afterEach(async () => {
+  for (const c of cleanups.splice(0)) await c();
+});
+
+const settle = () => new Promise((r) => setTimeout(r, 5));
+const URI = "playground:///t/main.echo";
+
+describe("the session against the echo package", () => {
+  it("opens a document and answers each query the package offers", async () => {
+    const connection = await echoConnection();
+    expect(connection.capabilities).toMatchObject({
+      hover: true,
+      completion: true,
+      signatureHelp: true,
+      definition: true,
+      inlayHints: true,
+      semanticTokens: true,
+      format: false,
+      rename: false,
+    });
+    const session = connection.open(URI, "echo", "Echo keys\n!wrong");
+    expect((await session.hover({ line: 0, character: 1 }))?.contents[0]?.value).toBe(
+      "echo: 16 characters",
+    );
+    expect((await session.completion({ line: 0, character: 0 })).items.map((i) => i.label)).toEqual(
+      ["echo", "shout", "echo-back"],
+    );
+    expect((await session.signatureHelp({ line: 0, character: 0 }))?.signatures[0]?.label).toBe(
+      "echo(text)",
+    );
+    expect(await session.definition({ line: 0, character: 3 })).toEqual([
+      { uri: URI, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } } },
+    ]);
+    const hints = await session.inlayHints();
+    expect(hints.hints).toEqual([
+      { position: { line: 0, character: 9 }, label: ": 9", paddingLeft: true },
+    ]);
+    const tokens = await session.semanticTokens();
+    expect(tokens?.tokens.map((t) => [t.line, t.character, t.length, t.type])).toEqual([
+      [0, 0, 4, "type"],
+    ]);
+    // What the package does not offer is not asked.
+    expect(await session.foldingRanges()).toEqual([]);
+    expect(await session.format()).toBeNull();
+    session.close();
+  });
+
+  it("tells the package each change, and settles diagnostics a second after it for a server with no version", async () => {
+    const connection = await echoConnection();
+    const session = connection.open(URI, "echo", "fine");
+    const started = Date.now();
+    expect((await session.diagnosticsSettled()).items).toEqual([]);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(900);
+    session.update("fine\n!wrong");
+    const settled = await session.diagnosticsSettled();
+    expect(settled.items.map((d) => d.message)).toEqual(["a bang"]);
+    expect(settled.items[0]?.range.start.line).toBe(1);
+    expect(session.version).toBe(2);
+    expect(session.synced).toBe(true);
+  }, 10_000);
+});
+
+describe("the session's document", () => {
+  it("opens with version 1, batches changes, and sends full or ranged ones as the server asks", async () => {
+    for (const [kind, expected] of [
+      [1, [{ text: "abXd" }]],
+      [
+        2,
+        [
+          {
+            range: { start: { line: 0, character: 2 }, end: { line: 0, character: 3 } },
+            text: "X",
+          },
+        ],
+      ],
+    ] as const) {
+      const server = fake({ textDocumentSync: kind });
+      const connection = await LspConnection.start(server.channel);
+      const session = connection.open(URI, "toy", "abcd");
+      session.update("abxd");
+      session.update("abXd");
+      session.flush();
+      session.flush();
+      await settle();
+      expect(server.seen.map((s) => s.method)).toEqual([
+        "initialized",
+        "textDocument/didOpen",
+        "textDocument/didChange",
+      ]);
+      expect(server.seen[1]?.params["textDocument"]).toMatchObject({ version: 1, text: "abcd" });
+      expect(server.seen[2]?.params).toMatchObject({
+        textDocument: { uri: URI, version: 2 },
+        contentChanges: expected,
+      });
+      session.close();
+      await settle();
+      expect(server.seen.at(-1)?.method).toBe("textDocument/didClose");
+    }
+  });
+
+  it("flushes a pending change by itself soon, and before a query", async () => {
+    const server = fake(
+      { textDocumentSync: 1, hoverProvider: true },
+      { "textDocument/hover": () => null },
+    );
+    const session = (await LspConnection.start(server.channel)).open(URI, "toy", "a");
+    session.update("ab");
+    await session.hover({ line: 0, character: 0 });
+    expect(server.seen.at(-1)?.method).toBe("textDocument/didChange");
+    session.update("abc");
+    await new Promise((r) => setTimeout(r, 200));
+    expect(server.seen.filter((s) => s.method === "textDocument/didChange")).toHaveLength(2);
+  });
+
+  it("settles at once for the version a server publishes, and ignores a version it has not been sent", async () => {
+    const server = fake({ textDocumentSync: 1 });
+    const session = (await LspConnection.start(server.channel)).open(URI, "toy", "a");
+    session.update("b");
+    const waiting = session.diagnosticsSettled();
+    server.push({
+      method: "textDocument/publishDiagnostics",
+      params: { uri: URI, version: 99, diagnostics: [] },
+    });
+    server.push({
+      method: "textDocument/publishDiagnostics",
+      params: {
+        uri: URI,
+        version: 2,
+        diagnostics: [
+          {
+            range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
+            message: "m",
+            severity: 2,
+          },
+          { range: "nonsense", message: "dropped" },
+          {
+            range: { start: { line: -1, character: 0 }, end: { line: 0, character: 0 } },
+            message: "dropped too",
+          },
+        ],
+      },
+    });
+    const started = Date.now();
+    const result = await waiting;
+    expect(Date.now() - started).toBeLessThan(500);
+    expect(result).toMatchObject({ version: 2, items: [{ message: "m", severity: 2 }] });
+    expect(result.items).toHaveLength(1);
+  });
+
+  it("answers diagnosticsSettled with an abort", async () => {
+    const server = fake({ textDocumentSync: 1 });
+    const session = (await LspConnection.start(server.channel)).open(URI, "toy", "a");
+    const controller = new AbortController();
+    const waiting = session.diagnosticsSettled({ signal: controller.signal });
+    controller.abort(new Error("stop"));
+    await expect(waiting).rejects.toThrow("stop");
+  });
+});
+
+describe("the session's queries, with a server written for the test", () => {
+  const caps = {
+    textDocumentSync: 1,
+    documentHighlightProvider: true,
+    foldingRangeProvider: true,
+    referencesProvider: true,
+    documentFormattingProvider: true,
+    documentRangeFormattingProvider: true,
+    renameProvider: true,
+    codeActionProvider: { resolveProvider: true },
+  };
+  const range = (a: number, b: number) => ({
+    start: { line: 0, character: a },
+    end: { line: 0, character: b },
+  });
+
+  async function open(handlers: Record<string, Handler>, text = "let x = 1"): Promise<LspSession> {
+    const server = fake(caps, handlers);
+    return (await LspConnection.start(server.channel)).open(URI, "toy", text);
+  }
+
+  it("reduces and validates what the server says", async () => {
+    const session = await open({
+      "textDocument/documentHighlight": () => [
+        { range: range(4, 5), kind: 3 },
+        { range: range(8, 9) },
+        { range: "x" },
+      ],
+      "textDocument/foldingRange": () => [
+        { startLine: 0, endLine: 3, kind: "region" },
+        { startLine: 5, endLine: 2 },
+        { startLine: "a", endLine: 1 },
+      ],
+      "textDocument/references": () => [{ uri: URI, range: range(4, 5) }, { uri: 5 }],
+      "textDocument/formatting": () => [{ range: range(0, 3), newText: "LET" }, { newText: 3 }],
+    });
+    expect(await session.highlights({ line: 0, character: 4 })).toEqual([
+      { range: range(4, 5), kind: "write" },
+      { range: range(8, 9), kind: "text" },
+    ]);
+    expect(await session.foldingRanges()).toEqual([{ startLine: 0, endLine: 3, kind: "region" }]);
+    expect(await session.references({ line: 0, character: 4 })).toHaveLength(1);
+    const formatted = await session.format();
+    expect(formatted?.edits).toEqual([{ range: range(0, 3), newText: "LET" }]);
+    expect(session.isCurrent(formatted?.version ?? 0)).toBe(true);
+    session.update("changed");
+    expect(session.isCurrent(formatted?.version ?? 0)).toBe(false);
+  });
+
+  it("asks for a range's formatting when given one, and renames with a workspace edit for this document", async () => {
+    const seen: string[] = [];
+    const session = await open({
+      "textDocument/rangeFormatting": () => {
+        seen.push("range");
+        return [];
+      },
+      "textDocument/rename": () => ({
+        documentChanges: [
+          { textDocument: { uri: URI, version: 1 }, edits: [{ range: range(4, 5), newText: "y" }] },
+        ],
+      }),
+    });
+    await session.format({ start: { line: 0, character: 0 }, end: { line: 0, character: 3 } });
+    expect(seen).toEqual(["range"]);
+    const renamed = await session.rename({ line: 0, character: 4 }, "y");
+    expect(renamed && session.editsFor(renamed.edit)).toEqual([
+      { range: range(4, 5), newText: "y" },
+    ]);
+  });
+
+  it("refuses a workspace edit for another document or one that creates files", async () => {
+    const session = await open({
+      "textDocument/rename": () => ({
+        changes: {
+          [URI]: [{ range: range(0, 1), newText: "a" }],
+          "playground:///other": [{ range: range(0, 1), newText: "b" }],
+        },
+      }),
+    });
+    const answer = await session.rename({ line: 0, character: 0 }, "a");
+    expect(answer && session.editsFor(answer.edit)).toBeNull();
+    expect(session.editsFor({ changes: { [URI]: [] }, unsupported: true })).toBeNull();
+  });
+
+  it("offers a code action's edit, resolves one that needs it, and drops a bare command", async () => {
+    const edit = { changes: { [URI]: [{ range: range(0, 3), newText: "const" }] } };
+    const session = await open({
+      "textDocument/codeAction": () => [
+        { title: "Direct", kind: "quickfix", edit },
+        { title: "Lazy", data: { id: 1 } },
+        { title: "Command", command: { title: "c", command: "x" } },
+        { title: "Bare", command: "x" },
+      ],
+      "codeAction/resolve": (a) => ({ ...a, edit }),
+    });
+    const actions = await session.codeActions(range(0, 3));
+    expect(actions.map((a) => [a.title, a.edit !== undefined, a.hasCommand])).toEqual([
+      ["Direct", true, false],
+      ["Lazy", true, false],
+      ["Command", false, true],
+    ]);
+  });
+
+  it("answers nothing, not an error, when the server says the document moved on", async () => {
+    const session = await open({
+      "textDocument/documentHighlight": () => {
+        throw Object.assign(new Error("moved"), { code: -32801 });
+      },
+    });
+    expect(await session.highlights({ line: 0, character: 0 })).toEqual([]);
+  });
+
+  it("answers the server's own requests: harmless ones yes, edits to this document only", async () => {
+    const server = fake(caps);
+    const connection = await LspConnection.start(server.channel);
+    const session = connection.open(URI, "toy", "let x = 1");
+    const applied: unknown[] = [];
+    session.applier = (edits) => {
+      applied.push(edits);
+      return true;
+    };
+    const ask = (id: string, method: string, params: object) => server.push({ id, method, params });
+    ask("srv-1", "workspace/configuration", { items: [{}, {}] });
+    ask("srv-2", "window/workDoneProgress/create", { token: 1 });
+    ask("srv-3", "workspace/applyEdit", {
+      edit: { changes: { [URI]: [{ range: range(0, 3), newText: "LET" }] } },
+    });
+    ask("srv-4", "workspace/applyEdit", {
+      edit: { changes: { "playground:///other": [{ range: range(0, 3), newText: "LET" }] } },
+    });
+    ask("srv-5", "workspace/applyEdit", {
+      edit: { documentChanges: [{ kind: "create", uri: "x" }] },
+    });
+    await settle();
+    expect(server.responses.map((r) => r.result)).toMatchObject([
+      [null, null],
+      null,
+      { applied: true },
+      { applied: false },
+      { applied: false },
+    ]);
+    expect(applied).toHaveLength(1);
+  });
+});

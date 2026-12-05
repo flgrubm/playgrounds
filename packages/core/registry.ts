@@ -22,6 +22,7 @@ import {
   type IndexEntry,
 } from "./catalog.ts";
 import { Engine } from "./engine.ts";
+import type { LspConnection } from "./lsp-session.ts";
 import { openFrame } from "./sandbox.ts";
 
 export type { Catalog, CatalogEntry, IndexEntry };
@@ -38,6 +39,12 @@ export interface Language extends CatalogEntry {
    * `initialize` (D84), and the others share that client.
    */
   client(options?: { locale?: string }): Promise<LSPClient>;
+  /**
+   * The language-server session's connection (D85), once the engine is active;
+   * a new one after the engine stopped. The session replaces `client()`; a
+   * playground uses one of the two.
+   */
+  connection(): Promise<LspConnection>;
 }
 
 export interface RegistryOptions {
@@ -148,6 +155,7 @@ export class Registry {
     const root = this.catalog.base;
     let engine: Engine | undefined;
     let client: Promise<LSPClient> | undefined;
+    let connection: Promise<LspConnection> | undefined;
     const made = (): Engine => {
       if (!engine) {
         const e = new Engine({
@@ -158,7 +166,11 @@ export class Registry {
         });
         // A stopped engine's client goes with its connection: the next activation makes a new one.
         e.onState((state) => {
-          if (state.kind === "idle") client = undefined;
+          if (state.kind === "idle") {
+            client = undefined;
+            void connection?.then((c) => c.close()).catch(() => {});
+            connection = undefined;
+          }
         });
         engine = e;
       }
@@ -183,6 +195,20 @@ export class Registry {
             return c;
           });
         return client;
+      },
+      connection: () => {
+        connection ??= made()
+          .activate()
+          .then(async () => {
+            const { LspConnection } = await import("./lsp-session.ts");
+            return LspConnection.start(made().channel);
+          });
+        const started = connection;
+        // A connection that failed to start is tried again by the next ask.
+        started.catch(() => {
+          if (connection === started) connection = undefined;
+        });
+        return started;
       },
     };
   }
