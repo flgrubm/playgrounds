@@ -43,6 +43,7 @@ import {
   PlaygroundError,
   type Position,
   type Probe,
+  type ProduceParams,
   type Range,
   type RangeInput,
   releasedRefs,
@@ -185,6 +186,22 @@ export interface Run extends Promise<RunResult>, AsyncIterable<ItemsDetail> {
 
 export interface RunOptions {
   args?: unknown;
+  /**
+   * The reader's input text (D84), at most 1 MiB, for an output that `takes`
+   * `stdin`; ignored by an output that does not.
+   */
+  stdin?: string;
+  /**
+   * The program's arguments (D84), at most 64 of 4 KiB, for an output that
+   * `takes` `argv`; ignored by an output that does not.
+   */
+  argv?: readonly string[];
+  /**
+   * The reader's choices (D84): an option's id and one of its values' ids, for
+   * the outputs that declare that option; others are left out. A value the
+   * output does not declare fails the run with a `protocol` error.
+   */
+  options?: Readonly<Record<string, string>>;
   /** For an output that `needs` a range (default: the editor's selection). */
   range?: RangeInput;
   /** The limit per step, in ms (default: each output's own). */
@@ -197,6 +214,12 @@ export interface RunOptions {
 export interface PlaygroundOptions {
   /** A package id or alias. */
   language: string;
+  /**
+   * The language the page shows its interface in, as the view resolved it (D81):
+   * given to the package's worker as LSP's `initialize.locale` (D84), by the
+   * playground that starts the worker. Default none.
+   */
+  locale?: string;
   code?: string;
   setup?: string;
   prelude?: string;
@@ -250,6 +273,11 @@ export interface Playground extends EventTarget {
   readonly phase: Phase;
   readonly load: LoadMode;
   readonly outputs: readonly OutputDecl[];
+  /**
+   * The features the package's worker named at `initialize` (D84, `WORKER_FEATURES`);
+   * none until the server has started, and none for a package that names none.
+   */
+  readonly workerFeatures: readonly string[];
   readonly diagnostics: readonly Diagnostic[];
   readonly selection: CodeRange;
   /** Set: the host's write, silent. */
@@ -390,6 +418,21 @@ function errorOf(error: unknown): NonNullable<OutState["error"]> {
     message: e.message,
     ...(e.step === undefined ? {} : { step: e.step }),
     ...(e.ms === undefined ? {} : { ms: e.ms }),
+  };
+}
+
+/** The run inputs an output declares, from what the caller gave (D84); the rest are left out. */
+function inputsOf(
+  decl: OutputDecl,
+  given: RunOptions,
+): Pick<ProduceParams, "stdin" | "argv" | "options"> {
+  const options = Object.fromEntries(
+    Object.entries(given.options ?? {}).filter(([id]) => decl.options?.some((o) => o.id === id)),
+  );
+  return {
+    ...(given.stdin !== undefined && decl.takes?.includes("stdin") ? { stdin: given.stdin } : {}),
+    ...(given.argv !== undefined && decl.takes?.includes("argv") ? { argv: [...given.argv] } : {}),
+    ...(Object.keys(options).length > 0 ? { options } : {}),
   };
 }
 
@@ -620,6 +663,10 @@ export class PlaygroundModel extends EventTarget implements Playground {
 
   get outputs(): readonly OutputDecl[] {
     return this.#language?.manifest.outputs ?? [];
+  }
+
+  get workerFeatures(): readonly string[] {
+    return this.#language?.engine.negotiated.worker ?? [];
   }
 
   get state(): PlaygroundState {
@@ -1220,7 +1267,9 @@ export class PlaygroundModel extends EventTarget implements Playground {
     if (!this.#clientFor) {
       this.#serverState = "starting";
       this.#refresh();
-      this.#clientFor = l.client();
+      this.#clientFor = l.client({
+        ...(this.#options.locale ? { locale: this.#options.locale } : {}),
+      });
     }
     const pending = this.#clientFor;
     try {
@@ -1507,6 +1556,7 @@ export class PlaygroundModel extends EventTarget implements Playground {
                 : {}),
               ...(options.args === undefined ? {} : { args: options.args }),
               ...(firstLine > 0 ? { firstLine } : {}),
+              ...inputsOf(decl, options),
             },
             stream,
             controller.signal,

@@ -6,6 +6,7 @@
  */
 import { LSPClient, serverDiagnostics } from "@codemirror/lsp-client";
 import { KINDS, PROTOCOL_VERSION } from "../protocol/index.ts";
+import { HOST_FEATURES_NAMED, withLocale } from "./negotiation.ts";
 import { semanticTokens } from "./semantic-tokens.ts";
 import { inlayHints } from "./inlay-hints.ts";
 import type { Engine } from "./engine.ts";
@@ -68,7 +69,10 @@ export function sanitize(html: string): string {
 }
 
 /** A client on the engine's connection; call after `engine.activate()`. */
-export function languageClient(engine: Engine, options: { timeoutMs?: number } = {}): LSPClient {
+export function languageClient(
+  engine: Engine,
+  options: { timeoutMs?: number; locale?: string } = {},
+): LSPClient {
   return new LSPClient({
     timeout: options.timeoutMs ?? 30_000,
     sanitizeHTML: sanitize,
@@ -79,9 +83,15 @@ export function languageClient(engine: Engine, options: { timeoutMs?: number } =
       inlayHints(),
       {
         clientCapabilities: {
-          experimental: { playground: { version: PROTOCOL_VERSION, kinds: Object.keys(KINDS) } },
+          experimental: {
+            playground: {
+              version: PROTOCOL_VERSION,
+              kinds: Object.keys(KINDS),
+              features: [...HOST_FEATURES_NAMED],
+            },
+          },
         },
       },
     ],
-  }).connect(engine.channel);
+  }).connect(withLocale(engine.channel, options.locale));
 }

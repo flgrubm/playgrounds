@@ -139,6 +139,7 @@ class CodePlaygroundImpl implements Implementation {
     const tests = "tests" in parts ? parts.tests : templateText(host, "tests");
     return {
       language: languageOf(host) ?? "",
+      locale: resolveLanguage(host),
       code: this.#code ?? codeOf(host),
       ...(setup ? { setup } : {}),
       ...(prelude ? { prelude } : {}),

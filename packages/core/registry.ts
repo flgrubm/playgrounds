@@ -31,8 +31,13 @@ export { configure, defaultBase };
 export interface Language extends CatalogEntry {
   /** The package's engine, made on first read (this registry's scope). */
   readonly engine: Engine;
-  /** The language-server client, once the engine is active; a new one after the engine stopped. */
-  client(): Promise<LSPClient>;
+  /**
+   * The language-server client, once the engine is active; a new one after the
+   * engine stopped. `locale` is the language the page shows its interface in
+   * (D81): the playground that starts the client gives it to the worker at
+   * `initialize` (D84), and the others share that client.
+   */
+  client(options?: { locale?: string }): Promise<LSPClient>;
 }
 
 export interface RegistryOptions {
@@ -164,14 +169,14 @@ export class Registry {
       get engine(): Engine {
         return made();
       },
-      client: () => {
+      client: (options) => {
         client ??= made()
           .activate()
           .then(async () => {
             // Loaded on activation: the client and its Markdown renderer are
             // not needed before (O11).
             const { languageClient } = await import("./lsp.ts");
-            const c = languageClient(made());
+            const c = languageClient(made(), { ...(options?.locale ? { locale: options.locale } : {}) });
             await c.initializing;
             return c;
           });

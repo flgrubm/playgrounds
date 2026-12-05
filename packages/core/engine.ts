@@ -25,9 +25,12 @@
 import {
   blobName,
   checkItem,
+  checkRunInputs,
   defaultTimeout,
   ErrorCodes,
   failure,
+  formatIssues,
+  hostNegotiation,
   type Id,
   isNotification,
   isRequest,
@@ -43,8 +46,11 @@ import {
   type Policy,
   type Probe,
   type ProduceResult,
+  produceParams,
   type Trigger,
   type Variant,
+  validate,
+  workerFeatures,
 } from "../protocol/index.ts";
 import { applyChanges, type Position as Pos } from "../protocol/text.ts";
 import { type Channel, Listeners } from "./channel.ts";
@@ -128,6 +134,9 @@ export class Engine {
   /** Counts `close()`s: a restart that began before one stops itself. */
   #epoch = 0;
   #initialize: unknown;
+  /** The id of the `initialize` request, to know its answer (D84). */
+  #initializeId: Id | undefined;
+  #workerFeatures: string[] = [];
   /** What made the engine fail last, as thrown: a `PlaygroundError` where the cause was known. */
   #failure: unknown;
   readonly #documents = new Map<string, { languageId: string; version: number; text: string }>();
@@ -157,6 +166,26 @@ export class Engine {
 
   get state(): EngineState {
     return this.#state;
+  }
+
+  /**
+   * What the two sides named at `initialize` (D84): the host's features and
+   * locale as the page sent them, the worker's features from its answer. Empty
+   * until the page's client has initialised; an old worker names none.
+   */
+  get negotiated(): { host: readonly string[]; worker: readonly string[]; locale?: string } {
+    const { features, locale } = hostNegotiation(this.#initialize);
+    return { host: features, worker: this.#workerFeatures, ...(locale ? { locale } : {}) };
+  }
+
+  /** The worker's `initialize` answer: its features, if it named a valid list. */
+  #readFeatures(result: unknown): void {
+    this.#workerFeatures = workerFeatures(result);
+    const named = (
+      result as { capabilities?: { experimental?: { playground?: { features?: unknown } } } } | null
+    )?.capabilities?.experimental?.playground?.features;
+    if (named !== undefined && this.#workerFeatures.length === 0 && !isEmptyList(named))
+      this.onMalformed("initialize: features is not a list of distinct feature names");
   }
 
   onState(handler: (state: EngineState) => void): () => void {
@@ -404,6 +433,10 @@ export class Engine {
     if (message instanceof Error) return;
     if (isResponse(message) && message.id !== null) {
       if (typeof message.id === "string" && message.id.startsWith("pg-")) return;
+      if (message.id === this.#initializeId && "result" in message) {
+        this.#initializeId = undefined;
+        this.#readFeatures(message.result);
+      }
       this.#pending.delete(message.id);
       clearTimeout(this.#watch.get(message.id));
       this.#watch.delete(message.id);
@@ -417,7 +450,11 @@ export class Engine {
       const message = parseMessage(text);
       if (message instanceof Error) return;
       if (isRequest(message)) {
-        if (message.method === "initialize") this.#initialize = message.params;
+        if (message.method === "initialize") {
+          this.#initialize = message.params;
+          this.#initializeId = message.id;
+          this.#workerFeatures = [];
+        }
         this.#pending.add(message.id);
         if (!UNWATCHED.has(message.method)) this.#guard(message.id, message.method);
       } else if (isNotification(message)) this.#track(message.method, message.params);
@@ -506,8 +543,10 @@ export class Engine {
       if (epoch !== this.#epoch) return this.close();
       const client = this.#client as Client;
       if (this.#initialize !== undefined) {
-        await client.request("initialize", this.#initialize, { timeoutMs: RESTART_TIMEOUT_MS })
-          .result;
+        const answer = await client.request("initialize", this.#initialize, {
+          timeoutMs: RESTART_TIMEOUT_MS,
+        }).result;
+        this.#readFeatures(answer);
         client.notify("initialized", {});
       }
       for (const [uri, doc] of this.#documents)
@@ -583,6 +622,14 @@ export class Engine {
   ): Promise<ProduceResult> {
     const output = this.manifest.outputs.find((o) => o.id === params.output);
     if (!output) throw new Error(`no output ${params.output}`);
+    // What the host sends must fit what the output declares and the protocol's limits (D84).
+    if (method === METHODS.produce) {
+      const checked = validate(produceParams, params);
+      const problem = checked.ok
+        ? checkRunInputs(output, params as ProduceParams)
+        : formatIssues(checked.issues);
+      if (problem) throw new PlaygroundError("protocol", problem, { output: output.id });
+    }
     const timeoutMs = limits.timeoutMs ?? defaultTimeout(output, trigger);
     signal?.throwIfAborted();
     const client = await this.#running();
@@ -663,3 +710,5 @@ export class Engine {
     this.#set({ kind: "idle" });
   }
 }
+
+const isEmptyList = (value: unknown): boolean => Array.isArray(value) && value.length === 0;

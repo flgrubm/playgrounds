@@ -26,6 +26,7 @@ class FakeEngine {
   readonly sent: string[] = [];
   readonly listeners = new Set<(s: EngineState) => void>();
   readonly download = { variant: 0, runtime: "wasm", bytes: 1000 };
+  negotiated: { host: string[]; worker: string[] } = { host: [], worker: [] };
   /** What a produce does: resolves with items after `delay` ms, or throws. */
   handler: (p: Produced, emit: (items: Item[]) => void, signal?: AbortSignal) => Promise<unknown> =
     async (p) => ({
@@ -105,17 +106,23 @@ function manifest(extra: Partial<Manifest> = {}): Manifest {
 interface Rig {
   pg: Playground;
   engine: FakeEngine;
+  /** The options each `client()` call got. */
+  clients: unknown[];
 }
 
 function rig(options: Partial<PlaygroundOptions> = {}, m: Manifest = manifest()): Rig {
   const engine = new FakeEngine();
+  const clients: unknown[] = [];
   const language = {
     manifest: m,
     base: new URL("https://example.test/pg/toy/"),
     highlighter: { tokenize: () => [{ from: 0, to: 3, classes: "pg-t-keyword" }] },
     grammar: "toy",
     engine,
-    client: async () => ({ plugin: () => [], sync() {}, initializing: Promise.resolve() }),
+    client: async (options?: unknown) => {
+      clients.push(options);
+      return { plugin: () => [], sync() {}, initializing: Promise.resolve() };
+    },
   } as unknown as Language;
   let held = 0;
   const registry = {
@@ -131,7 +138,7 @@ function rig(options: Partial<PlaygroundOptions> = {}, m: Manifest = manifest())
     holders: () => held,
   } as unknown as Registry;
   const pg = createPlayground({ language: "toy", code: "let x = 1", registry, ...options });
-  return { pg, engine };
+  return { pg, engine, clients };
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -223,6 +230,56 @@ describe("the model: running", () => {
     await pg.run("run");
     expect(engine.produced[0]).toMatchObject({ firstLine: 3 });
     expect((await pg.run("run")).outputs["run"]?.firstLine).toBe(3);
+  });
+
+  it("sends stdin, argv and options only to the outputs that declare them (D84)", async () => {
+    const m = manifest({
+      outputs: [
+        {
+          id: "run",
+          title: "Output",
+          triggers: ["run"],
+          takes: ["stdin", "argv"],
+          options: [
+            {
+              id: "mode",
+              title: "Mode",
+              values: [
+                { id: "a", title: "A" },
+                { id: "b", title: "B" },
+              ],
+            },
+          ],
+        },
+        { id: "plain", title: "Plain", triggers: ["run"] },
+      ] as OutputDecl[],
+    });
+    const { pg, engine } = rig({}, m);
+    await pg.run(undefined, { stdin: "in", argv: ["-n", "2"], options: { mode: "b", other: "x" } });
+    expect(engine.produced).toHaveLength(2);
+    expect(engine.produced[0]).toMatchObject({
+      output: "run",
+      stdin: "in",
+      argv: ["-n", "2"],
+      options: { mode: "b" },
+    });
+    expect(engine.produced[1]).not.toHaveProperty("stdin");
+    expect(engine.produced[1]).not.toHaveProperty("argv");
+    expect(engine.produced[1]).not.toHaveProperty("options");
+    // Outputs of the package say what they take; the model passes the data on.
+    expect(pg.outputs[0]).toMatchObject({ takes: ["stdin", "argv"] });
+  });
+
+  it("gives the starting client the page's locale, and the worker's features (D81, D84)", async () => {
+    const { pg, engine, clients } = rig({ locale: "de" });
+    expect(pg.workerFeatures).toEqual([]);
+    await pg.run("run");
+    expect(clients).toEqual([{ locale: "de" }]);
+    engine.negotiated = { host: [], worker: ["steps"] };
+    expect(pg.workerFeatures).toEqual(["steps"]);
+    const none = rig();
+    await none.pg.run("run");
+    expect(none.clients).toEqual([{}]);
   });
 
   it("keeps the whole run to its ceiling, and says which step", async () => {

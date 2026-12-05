@@ -689,6 +689,145 @@ describe("engine", () => {
     expect(log).toEqual([]);
   });
 
+  describe("negotiation and run inputs (D84)", () => {
+    const withInputs = (): Manifest => {
+      const m = manifest();
+      m.outputs = [
+        {
+          id: "run",
+          title: "Run",
+          triggers: ["run"],
+          kinds: ["text/plain"],
+          takes: ["stdin"],
+          options: [
+            {
+              id: "mode",
+              title: "Mode",
+              values: [
+                { id: "fast", title: "Fast" },
+                { id: "slow", title: "Slow" },
+              ],
+            },
+          ],
+        },
+      ];
+      return m;
+    };
+    const start = async (features?: string[]) => {
+      const seen: Record<string, unknown>[] = [];
+      const m = withInputs();
+      const { launch } = launcher(() => ({
+        name: "toy",
+        outputs: m.outputs,
+        ...(features ? { features } : {}),
+        produce: {
+          run: (ctx) => {
+            seen.push({ stdin: ctx.stdin, options: ctx.options });
+            return "ok";
+          },
+        },
+      }));
+      const engine = new Engine({
+        manifest: m,
+        base,
+        launch,
+        fetch: fetchFiles,
+        missing: () => [],
+      });
+      await engine.activate();
+      const editor = new Client(engine.channel);
+      return { engine, editor, seen };
+    };
+    const init = (editor: Client, params: object) => editor.request("initialize", params).result;
+    const host = (features: string[]) => ({
+      locale: "de",
+      capabilities: { experimental: { playground: { version: 1, kinds: [], features } } },
+    });
+    const run = { output: "run", textDocument: { uri }, trigger: "run" as const };
+
+    it("reads both sides' features and the locale, and none from an old pair", async () => {
+      const { engine, editor } = await start(["steps"]);
+      expect(engine.negotiated).toEqual({ host: [], worker: [] });
+      await init(editor, host(["input"]));
+      expect(engine.negotiated).toEqual({ host: ["input"], worker: ["steps"], locale: "de" });
+      const old = await start();
+      await init(old.editor, { capabilities: {} });
+      expect(old.engine.negotiated).toEqual({ host: [], worker: [] });
+    });
+
+    it("reports a features list that is not one, and takes it as none", async () => {
+      const [hostSide, worker] = pair();
+      worker.subscribe((text) => {
+        const m = JSON.parse(text) as { id?: number; method?: string };
+        if (m.method === "initialize")
+          worker.send(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: m.id,
+              result: {
+                capabilities: {
+                  experimental: { playground: { version: 1, outputs: [], features: "steps" } },
+                },
+              },
+            }),
+          );
+      });
+      const launch = async (): Promise<Launcher> => ({
+        start: () => ({
+          channel: hostSide,
+          ready: Promise.resolve(),
+          onFailed: () => {},
+          refused: [],
+          stop: () => {},
+        }),
+        close: () => {},
+      });
+      const engine = new Engine({
+        manifest: manifest(),
+        base,
+        launch,
+        fetch: fetchFiles,
+        missing: () => [],
+      });
+      const reasons: string[] = [];
+      engine.onMalformed = (r) => reasons.push(r);
+      await engine.activate();
+      await init(new Client(engine.channel), {});
+      expect(engine.negotiated.worker).toEqual([]);
+      expect(reasons).toEqual(["initialize: features is not a list of distinct feature names"]);
+    });
+
+    it("sends the inputs an output declares, and refuses others before the worker sees them", async () => {
+      const { engine, editor, seen } = await start();
+      await init(editor, host([]));
+      editor.notify("textDocument/didOpen", {
+        textDocument: { uri, languageId: "toy", version: 1, text: "x" },
+      });
+      await engine.produce({ ...run, stdin: "in\n", options: { mode: "slow" } });
+      await engine.produce(run);
+      expect(seen).toEqual([
+        { stdin: "in\n", options: { mode: "slow" } },
+        { options: { mode: "fast" } },
+      ]);
+      for (const bad of [
+        { argv: ["-n"] },
+        { options: { mode: "medium" } },
+        { stdin: "x".repeat(1_048_577) },
+      ])
+        await expect(engine.produce({ ...run, ...bad })).rejects.toMatchObject({
+          code: "protocol",
+        });
+      expect(seen).toHaveLength(2);
+    });
+
+    it("keeps the first restart's features after the workers restart", async () => {
+      const { engine, editor } = await start(["inspect"]);
+      await init(editor, host(["input"]));
+      await engine.restart("a test");
+      expect(engine.negotiated.worker).toEqual(["inspect"]);
+    });
+  });
+
   it("applies LSP changes as servers do", () => {
     const r = (sl: number, sc: number, el: number, ec: number) => ({
       start: { line: sl, character: sc },
