@@ -10,6 +10,10 @@ import { FULL, NONE, PORTS, SITE } from "./tests/sites.ts";
 const dir = process.env["E2E_DIR"] ?? ".cache/e2e";
 const consumer = process.env["E2E_CONSUMER"];
 
+// A server already on the port is reused only on request (E2E_REUSE=1): it may be
+// another workspace's, serving another build.
+const reuse = process.env["E2E_REUSE"] === "1";
+
 export default defineConfig({
   testDir: "tests",
   testMatch: "*.spec.ts",
@@ -26,19 +30,19 @@ export default defineConfig({
     {
       command: `node packages/testing/serve.ts ${dir} ${PORTS.full} full`,
       url: `${FULL}/index.json`,
-      reuseExistingServer: !process.env["CI"],
+      reuseExistingServer: reuse,
     },
     {
       command: `node packages/testing/serve.ts ${dir} ${PORTS.none} none`,
       url: `${NONE}/index.json`,
-      reuseExistingServer: !process.env["CI"],
+      reuseExistingServer: reuse,
     },
     ...(consumer
       ? [
           {
             command: `node packages/testing/serve.ts ${consumer} ${PORTS.site} site /playgrounds/`,
             url: `${SITE}/playgrounds/index.json`,
-            reuseExistingServer: !process.env["CI"],
+            reuseExistingServer: reuse,
           },
         ]
       : []),

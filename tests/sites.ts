@@ -1,8 +1,8 @@
 /**
  * The test servers (playwright.config.ts): full headers, none, and the
  * consuming site (E2E_CONSUMER) when set. Their ports come from E2E_PORT
- * (default 4310, and the next two), so that runs in several checkouts at
- * once do not share servers.
+ * (default 4310, and the next two); the dev shell's `e2e` picks three free
+ * ones, so that runs in several workspaces at once do not share servers.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
