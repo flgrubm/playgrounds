@@ -15,6 +15,8 @@
  *   <path>/manifest.json        each package, at the path the index names
  */
 import {
+  type Catalogue,
+  checkCatalogue,
   formatIssues,
   type Manifest,
   manifestSchema,
@@ -53,6 +55,8 @@ export interface Index {
   frames: Frames;
   /** The stored files' directory, relative to `index.json`. */
   blobs?: string;
+  /** The message catalogues by language tag (D81): a file relative to `index.json`, and its sha256. */
+  messages?: Record<string, { path: string; hash: string }>;
 }
 
 /** Why a request for a file failed, as a `PlaygroundError`. */
@@ -61,7 +65,7 @@ export function httpError(url: URL, status: number): PlaygroundError {
 }
 
 /** What item views need of a catalog: a `Catalog`, or a `Registry`, which has the same members. */
-export type CatalogView = Pick<Catalog, "language" | "renderer" | "rendererFrame">;
+export type CatalogView = Pick<Catalog, "language" | "renderer" | "rendererFrame" | "messages">;
 
 export class Catalog {
   readonly #baseInput: string | URL;
@@ -72,6 +76,7 @@ export class Catalog {
   /** A name as given (an id or an alias) to the id it means, once found. */
   readonly #ids = new Map<string, string>();
   readonly #renderers = new Map<string, Promise<Blob>>();
+  readonly #catalogues = new Map<string, Promise<Catalogue | undefined>>();
 
   constructor(base: string | URL) {
     this.#baseInput = base;
@@ -154,6 +159,43 @@ export class Catalog {
       module.catch(() => this.#renderers.delete(url));
     }
     return module;
+  }
+
+  /**
+   * The message catalogue for a language tag, if `index.json` lists one (D81).
+   * The file is `export default <JSON>;`: it is read as text, checked against the
+   * listed hash and parsed, never run. A catalogue that is not sound is refused.
+   */
+  messages(tag: string): Promise<Catalogue | undefined> {
+    const key = tag.toLowerCase();
+    let found = this.#catalogues.get(key);
+    if (!found) {
+      found = this.#catalogue(key);
+      this.#catalogues.set(key, found);
+      found.catch(() => this.#catalogues.delete(key));
+    }
+    return found;
+  }
+
+  async #catalogue(key: string): Promise<Catalogue | undefined> {
+    const listed = (await this.layout()).messages;
+    const name = Object.keys(listed ?? {}).find((k) => k.toLowerCase() === key);
+    const entry = name === undefined ? undefined : listed?.[name];
+    if (entry === undefined) return undefined;
+    const url = new URL(entry.path, new URL("index.json", this.base));
+    const response = await fetch(url);
+    if (!response.ok) throw httpError(url, response.status);
+    const bytes = await response.arrayBuffer();
+    await checkHash(bytes, entry.hash, entry.path);
+    const text = new TextDecoder().decode(bytes).trim();
+    const match = /^export default ([\s\S]*?);?$/.exec(text);
+    const catalogue = JSON.parse(match?.[1] ?? "null") as Catalogue;
+    const problems = checkCatalogue(catalogue);
+    if (problems.length > 0)
+      throw new PlaygroundError("package-invalid", `${entry.path}: ${problems.join("; ")}`, {
+        url: url.href,
+      });
+    return catalogue;
   }
 
   /** The packages this base offers. */

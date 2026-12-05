@@ -76,6 +76,10 @@ export class Registry {
     return this.catalog.rendererFrame();
   }
 
+  messages(tag: string): ReturnType<Catalog["messages"]> {
+    return this.catalog.messages(tag);
+  }
+
   renderer(language: CatalogEntry, kind: string): Promise<Blob | undefined> {
     return this.catalog.renderer(language, kind);
   }

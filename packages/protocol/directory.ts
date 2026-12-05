@@ -17,6 +17,7 @@ import {
   object,
   oneOf,
   optional,
+  record,
   string,
   unknown,
   validate,
@@ -64,6 +65,18 @@ export const directoryIndex = object({
     plain: string({ minLength: 1 }),
     render: string({ minLength: 1 }),
   }),
+  /**
+   * The message catalogues (D81), by language tag: `messages/<tag>.js`, each an
+   * `export default` of one JSON object, with the sha256 of the file.
+   */
+  messages: optional(
+    record(
+      object({
+        path: string({ minLength: 1 }),
+        hash: string({ minLength: 1 }),
+      }),
+    ),
+  ),
   /** Present when header files were rendered for a base. */
   headers: optional(object({ base: string({ minLength: 1 }) })),
   /** Reserved (D71). */
