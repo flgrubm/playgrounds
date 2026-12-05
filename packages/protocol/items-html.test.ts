@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { type CodeToken, codeHtml, itemsToHtml } from "./items-html.ts";

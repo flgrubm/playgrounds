@@ -38,7 +38,8 @@ async function playgroundsDir(): Promise<string> {
 }
 
 /** The module `<Playground>` reads is registered at every setup; the tests count the rest. */
-const isVite = (update: unknown) => typeof update === "object" && update !== null && "vite" in update;
+const isVite = (update: unknown) =>
+  typeof update === "object" && update !== null && "vite" in update;
 
 describe("the remark plugin", () => {
   it("gives a prelude or setup fence to the next playground of its language, as templates", async () => {
@@ -181,7 +182,9 @@ describe("the build hook", () => {
     await setup({});
     expect(updates.filter((u) => !isVite(u))).toEqual([]);
     await setup({ security: { csp: true } });
-    expect(updates.filter((u) => !isVite(u))).toEqual([{ security: { csp: { scriptDirective: { hashes: [hash] } } } }]);
+    expect(updates.filter((u) => !isVite(u))).toEqual([
+      { security: { csp: { scriptDirective: { hashes: [hash] } } } },
+    ]);
   });
 
   it("joins the Markdown processor's own plugin list, and falls back to markdown.remarkPlugins", async () => {

@@ -315,7 +315,7 @@ export function Playground(props: PlaygroundProps) {
           <>
             <div class="pg-tabs" aria-hidden="true">
               <button type="button" class="pg-tab" tabindex={-1} disabled>
-                &nbsp;
+                {"\u00a0"}
               </button>
             </div>
             <div class="pg-output">

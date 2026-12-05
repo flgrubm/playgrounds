@@ -139,7 +139,8 @@
     content: "";
     display: block;
     height: var(--_tabs);
-    margin: calc(-1 * var(--pg-space-3, var(--pgd-space-3, 12px))) calc(-1 * var(--pg-pad, var(--pgd-pad, 16px))) var(--pg-space-3, var(--pgd-space-3, 12px));
+    margin: calc(-1 * var(--pg-space-3, var(--pgd-space-3, 12px)))
+      calc(-1 * var(--pg-pad, var(--pgd-pad, 16px))) var(--pg-space-3, var(--pgd-space-3, 12px));
     border-bottom: var(--_line);
   }
   .pg-static-output .pg-item {

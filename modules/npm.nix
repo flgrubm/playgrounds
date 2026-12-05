@@ -203,7 +203,7 @@
           ${lib.concatMapStringsSep "\n" (p: "publint ${p} --strict") (lib.attrValues packages)}
           for t in ${config.packages.npm-tarballs}/*.tgz; do
             case $t in
-              */code-playgrounds-[0-9]*) extra="--exclude-entrypoints ./solid/playground.css ./static.css ./custom-elements.json" ;;
+              */code-playgrounds-[0-9]*) extra="--exclude-entrypoints ./solid/playground.css ./static.css ./custom-elements.json ./astro/Playground.astro" ;;
               *) extra="" ;;
             esac
             attw "$t" --profile esm-only $extra

@@ -328,7 +328,7 @@ await writeFile(
             output: "run",
             language: "echo",
             status: "ok",
-            items: [{ kind: "text/plain", data: 'static ahead' }],
+            items: [{ kind: "text/plain", data: "static ahead" }],
           },
         ],
         attributes: { id: "built" },
