@@ -1,4 +1,4 @@
-"""Draws the playgroundkit marks (a brace riding a skateboard, palette "Navy lime"), the horizontal
+"""Draws the Paidia marks (a brace riding a skateboard, palette "Navy lime"), the horizontal
 lockups (the mark with the name beside it) and the repositories' social previews.
 
 Run: nix run .#logos   (rewrites this repository's files next to this script)
@@ -128,12 +128,14 @@ def social(mark, name, lines):
         f'<rect width="1280" height="640" fill="{DEEP}"/><rect width="1280" height="640" fill="url(#d)"/>'
     )
     body = [defs, rounded(mark, 110, 150, 340)]
-    org, _ = text_path("playgroundkit/", "Medium", 34, 500, 238)
+    org, _ = text_path("paidia-dev/", "Medium", 34, 500, 238)
     body.append(f'<path d="{org}" fill="{LIME}"/>')
-    title, _ = text_path(name, "ExtraBold", 70, 500, 322)
+    # The name at 70, or smaller when it would run past the margin.
+    room = 1280 - 502 - 80
+    title_size = min(70, 70 * room / text_path(name, "ExtraBold", 70, 0, 0)[1])
+    title, _ = text_path(name, "ExtraBold", title_size, 500, 322)
     body.append(f'<path d="{title}" fill="{WHITE}"/>')
     # The taglines share one size, the largest that keeps the longest inside the margin.
-    room = 1280 - 502 - 80
     size = min(27, 27 * room / max(text_path(line, "Medium", 27, 0, 0)[1] for line in lines))
     for i, line in enumerate(lines):
         d, _ = text_path(line, "Medium", size, 502, 398 + i * size * 1.6)
@@ -148,32 +150,37 @@ def main():
     out = Path(args[0]) if args else (Path.cwd() if everything else here)
     out.mkdir(parents=True, exist_ok=True)
     marks = {
-        "code-playgrounds": mark_framework(),
-        "playgroundkit": mark_org(),
+        "paidia": mark_framework(),
+        "paidia-dev": mark_org(),
         "languages": mark_languages(),
     }
     files = {}
     for name, mark in marks.items():
-        files[name] = svg(512, 512, mark, "playgroundkit languages" if name == "languages" else name)
+        files[name] = svg(512, 512, mark, "paidia languages" if name == "languages" else name)
         files[f"{name}-horizontal"] = lockup(mark, name, NAVY)
         files[f"{name}-horizontal-dark"] = lockup(mark, name, WHITE)
     # This repository holds the framework's files and the org's mark; the rest belong elsewhere.
-    own = {"code-playgrounds", "code-playgrounds-horizontal", "code-playgrounds-horizontal-dark", "playgroundkit"}
+    own = {"paidia", "paidia-horizontal", "paidia-horizontal-dark", "paidia-dev"}
     for name, text in files.items():
         if everything or name in own:
             (out / f"{name}.svg").write_text(text)
     if not everything:
         return
     previews = {
-        "code-playgrounds-social": social(
+        "paidia-social": social(
             mark_framework(),
-            "code-playgrounds",
+            "paidia",
             ["Code playgrounds for any language, on any site.", "Sandboxed, in the browser or on your own server."],
         ),
         "languages-social": social(
             mark_languages(),
             "languages",
-            ["Ready-made playgrounds for code-playgrounds:", "functional, imperative, logic and proof languages."],
+            ["Ready-made playgrounds for Paidia:", "functional, imperative, logic and proof languages."],
+        ),
+        "paidia-dev.github.io-social": social(
+            mark_org(),
+            "paidia-dev.github.io",
+            ["Try Paidia's playgrounds: edit and run code on the page.", "Every ready-made language, sandboxed in your browser."],
         ),
     }
     for name, text in previews.items():

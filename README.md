@@ -1,7 +1,7 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/code-playgrounds-horizontal-dark.svg">
-    <img src="docs/logo/code-playgrounds-horizontal.svg" alt="paidia" height="64">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/paidia-horizontal-dark.svg">
+    <img src="docs/logo/paidia-horizontal.svg" alt="Paidia" height="64">
   </picture>
 </h1>
 

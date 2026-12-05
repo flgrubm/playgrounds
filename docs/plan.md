@@ -3618,10 +3618,12 @@ whole repository).
   `devshell`, `treefmt-nix`, `rust-overlay` and `crane` (the Rust template needs the last
   two); the languages' inputs moved at the same revisions.
 - **The logo generator lives here.** `docs/logo/make.py` draws the three marks
-  (`code-playgrounds.svg`, `playgroundkit.svg`, `languages.svg`), their horizontal lockups
-  (`<name>-horizontal.svg`, and `-horizontal-dark.svg` for dark backgrounds) and the social
-  previews, with JetBrains Mono from nixpkgs, run as a flake app (`nix run .#logos`);
-  `checks.logos` fails when a committed file differs from what it draws.
+  (`paidia.svg`, `paidia-dev.svg` for the organisation, `languages.svg`), their horizontal
+  lockups (`<name>-horizontal.svg`, and `-horizontal-dark.svg` for dark backgrounds) and the
+  social previews of the three repositories (`paidia`, `languages`, `paidia-dev.github.io`;
+  `--all`), with JetBrains Mono from nixpkgs, run as a flake app (`nix run .#logos`);
+  `checks.logos` fails when a committed file differs from what it draws. This repository keeps
+  the framework's mark and lockups and the organisation's mark.
 - **The mark is a brace riding a skateboard** (palette Navy lime: navy, lime, orange), the
   author's choice of 2026-12-04. The three marks share the three colours, each on a tile of its
   own: navy for the framework, lime for the org, orange for the languages; each is one brace.
