@@ -1,0 +1,243 @@
+/**
+ * The model on the language-server session (docs/plan.md D85): the queries
+ * work with no editor, in the reader's code terms, over the echo package's
+ * worker and over servers written for the test.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import type { Manifest } from "../protocol/index.ts";
+import type { Channel } from "./channel.ts";
+import type { EngineState } from "./engine.ts";
+import { echoServer, fake, type Handler } from "./lsp-fake.ts";
+import { LspConnection } from "./lsp-session.ts";
+import { createPlayground, type Playground, type PlaygroundOptions } from "./playground.ts";
+import type { Language, Registry } from "./registry.ts";
+
+const cleanups: (() => Promise<void> | void)[] = [];
+afterEach(async () => {
+  for (const c of cleanups.splice(0)) await c();
+});
+
+class Engine {
+  state: EngineState = { kind: "idle" };
+  readonly listeners = new Set<(s: EngineState) => void>();
+  readonly download = { variant: 0, runtime: "wasm", bytes: 1 };
+  readonly channel: Channel;
+  constructor(channel: Channel) {
+    this.channel = channel;
+  }
+  onState(h: (s: EngineState) => void) {
+    this.listeners.add(h);
+    return () => this.listeners.delete(h);
+  }
+  set(state: EngineState) {
+    this.state = state;
+    for (const h of [...this.listeners]) h(state);
+  }
+  async activate() {
+    this.set({ kind: "ready", variant: 0 });
+  }
+  release() {}
+  async reset() {}
+  close() {
+    this.set({ kind: "idle" });
+  }
+}
+
+const toyManifest = {
+  manifest: 1,
+  id: "toy",
+  name: "Toy",
+  version: "1",
+  aliases: [],
+  extensions: [".toy"],
+  grammar: { scopeName: "source.toy", path: "g.json" },
+  workers: [{ id: "w", serves: ["lsp"], variants: [] }],
+  outputs: [],
+  examples: [],
+  license: "MIT",
+} as unknown as Manifest;
+
+function rig(
+  channel: Channel,
+  manifest: Manifest,
+  options: Partial<PlaygroundOptions> = {},
+): { pg: Playground; engine: Engine } {
+  const engine = new Engine(channel);
+  let connection: Promise<LspConnection> | undefined;
+  const language = {
+    manifest,
+    base: new URL("https://example.test/pg/toy/"),
+    highlighter: { tokenize: () => [] },
+    grammar: "toy",
+    engine,
+    client: async () => {
+      throw new Error("the library client is not used in session mode");
+    },
+    connection: () => (connection ??= LspConnection.start(channel)),
+  } as unknown as Language;
+  const registry = {
+    language: async () => language,
+    hold: () => () => {},
+    holders: () => 1,
+  } as unknown as Registry;
+  const pg = createPlayground({
+    language: "toy",
+    code: "let x = 1",
+    registry,
+    lsp: "session",
+    ...options,
+  });
+  cleanups.push(() => pg.dispose());
+  return { pg, engine };
+}
+
+/** The uri the model opened its document under, from a request. */
+const uri = (p: Record<string, unknown>) => (p["textDocument"] as { uri: string }).uri;
+
+const range = (line: number, a: number, b: number) => ({
+  start: { line, character: a },
+  end: { line, character: b },
+});
+
+describe("the model on the session, over the echo package", () => {
+  it("answers queries with no editor, in the reader's code, once the server runs", async () => {
+    const echo = await echoServer();
+    cleanups.push(() => echo.terminate());
+    const { pg } = rig(echo.channel, echo.manifest, { setup: "setup line", code: "Echo keys" });
+    await pg.ready;
+    // Nothing runs yet: queries answer nothing, and no capability is offered.
+    expect(await pg.hover(0)).toBeNull();
+    expect(pg.capabilities.hover).toBe(false);
+    expect(pg.snapshot.capabilities.hover).toBe(false);
+    await pg.activate();
+    expect(pg.state.server).toBe("ready");
+    expect(pg.capabilities).toMatchObject({ hover: true, completion: true, format: false });
+    expect(pg.snapshot.capabilities.hover).toBe(true);
+
+    const hover = await pg.hover(1);
+    expect(hover?.text).toBe("echo: 20 characters");
+    expect(hover?.html).toContain("echo: 20 characters");
+    expect((await pg.complete({ line: 0, character: 0 })).map((c) => c.label)).toEqual([
+      "echo",
+      "shout",
+      "echo-back",
+    ]);
+    expect((await pg.signatureHelp(0))?.signatures[0]?.label).toBe("echo(text)");
+    // The server's hint is on the document's second line; the reader's code starts there.
+    expect(await pg.inlayHints()).toEqual([
+      { position: { line: 0, character: 9 }, label: ": 9", paddingLeft: true },
+    ]);
+    const [where] = await pg.definition(3);
+    // The echo server points at the document's first line: the hidden setup.
+    expect(where).toMatchObject({ own: true, range: { part: "setup" } });
+    // Nothing offered, nothing asked.
+    expect(await pg.foldingRanges()).toEqual([]);
+    expect(await pg.format()).toBe(false);
+    expect(await pg.rename(0, "x")).toBe(0);
+  });
+
+  it("settles diagnostics for the document now, in code terms, without an editor", async () => {
+    const echo = await echoServer();
+    cleanups.push(() => echo.terminate());
+    const { pg } = rig(echo.channel, echo.manifest, { setup: "ok", code: "fine" });
+    await pg.activate();
+    pg.code = "fine\n!wrong";
+    const events: number[] = [];
+    pg.addEventListener("playground-diagnostics", (e) => events.push(e.detail.diagnostics.length));
+    const settled = await pg.diagnosticsSettled();
+    expect(settled.map((d) => [d.message, d.range.start.line])).toEqual([["a bang", 1]]);
+    expect(pg.snapshot.diagnostics).toEqual(settled);
+    expect(events.at(-1)).toBe(1);
+  }, 10_000);
+
+  it("tells the package the new text before a run", async () => {
+    const echo = await echoServer();
+    cleanups.push(() => echo.terminate());
+    const { pg } = rig(echo.channel, echo.manifest, { code: "a" });
+    await pg.activate();
+    pg.code = "Echo again";
+    expect((await pg.hover(0))?.text).toBe("echo: 10 characters");
+  });
+});
+
+describe("the model's edits from the server", () => {
+  const caps = {
+    textDocumentSync: 1,
+    documentFormattingProvider: true,
+    renameProvider: true,
+    codeActionProvider: true,
+    foldingRangeProvider: true,
+  };
+
+  async function active(
+    handlers: Record<string, Handler>,
+    options: Partial<PlaygroundOptions> = {},
+  ) {
+    const server = fake(caps, handlers);
+    const { pg } = rig(server.channel, toyManifest, options);
+    await pg.activate();
+    return { pg, server };
+  }
+
+  it("formats the code as the reader's edit, and refuses edits that reach hidden code", async () => {
+    let edits: unknown[] = [{ range: range(1, 0, 3), newText: "LET" }];
+    const { pg } = await active(
+      { "textDocument/formatting": () => edits },
+      { setup: "hidden", code: "let x = 1" },
+    );
+    const changes: unknown[] = [];
+    pg.addEventListener("playground-change", (e) => changes.push(e.detail.by));
+    expect(await pg.format()).toBe(true);
+    expect(pg.code).toBe("LET x = 1");
+    expect(changes).toEqual(["host"]);
+    // An edit in the setup line refuses the whole.
+    edits = [
+      { range: range(0, 0, 1), newText: "H" },
+      { range: range(1, 0, 1), newText: "l" },
+    ];
+    expect(await pg.format()).toBe(false);
+    expect(pg.code).toBe("LET x = 1");
+    // A read-only playground is not edited.
+    const ro = await active({ "textDocument/formatting": () => [] }, { readOnly: true });
+    expect(await ro.pg.format()).toBe(false);
+  });
+
+  it("renames, counting the edits, and offers fixes that only apply to the code they were made for", async () => {
+    const { pg } = await active(
+      {
+        "textDocument/rename": (p) => ({
+          changes: {
+            [uri(p)]: [
+              { range: range(0, 4, 5), newText: "y" },
+              { range: range(0, 8, 9), newText: "y" },
+            ],
+          },
+        }),
+        "textDocument/codeAction": (p) => [
+          {
+            title: "Use const",
+            kind: "quickfix",
+            isPreferred: true,
+            edit: {
+              changes: {
+                [uri(p)]: [{ range: range(0, 0, 3), newText: "const" }],
+              },
+            },
+          },
+          { title: "Run something", command: { title: "x", command: "x" } },
+        ],
+        "textDocument/foldingRange": () => [{ startLine: 0, endLine: 2 }],
+      },
+      { code: "let x = x" },
+    );
+    // The test's uri depends on the model's serial: read it from what the session opened.
+    const actions = await pg.codeActions({ from: 0, to: 3 });
+    expect(actions.map((a) => a.title)).toEqual(["Use const"]);
+    expect(await pg.applyCodeAction(actions[0] as never)).toBe(true);
+    expect(pg.code).toBe("const x = x");
+    // The code moved on: the same action is stale.
+    expect(await pg.applyCodeAction(actions[0] as never)).toBe(false);
+    expect(await pg.rename(4, "y")).toBe(2);
+    expect(await pg.foldingRanges()).toEqual([{ startLine: 0, endLine: 2 }]);
+  });
+});

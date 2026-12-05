@@ -76,7 +76,9 @@ import type { Diagnostic, Position, Range } from "../protocol/index.ts";
 import { checkChanges, diffText, type TextChange } from "./changes.ts";
 import type { Highlighter, Token } from "./highlight.ts";
 import { ROLES } from "./highlight.ts";
+import { hoverTextAtCursor, linkOf, sessionExtensions } from "./editor/index.ts";
 import { hintText, inlayHintsExtension, requestHints } from "./inlay-hints.ts";
+import type { LspSession } from "./lsp-session.ts";
 import { adoptStyles, sheetOf } from "./styles.ts";
 import { fallback } from "./tokens.ts";
 import { semanticTokensExtension } from "./semantic-tokens.ts";
@@ -520,6 +522,13 @@ export interface Editor {
   view: EditorView;
   /** Connects or disconnects language-server support (from `LSPClient.plugin`). */
   setLanguageServer(extension: Extension | null): void;
+  /**
+   * Makes the editor a client of the model's language-server session (D85) in
+   * place of the library client, or disconnects it (`null`). The session owns
+   * the document on the server; the editor tells it the text and draws what it
+   * answers.
+   */
+  setSession(session: LspSession | null): void;
   /** Switches the key bindings; Vim's load on first use. */
   setKeymap(keymap: Keymap): Promise<void>;
   /**
@@ -608,6 +617,8 @@ async function hoverAt(view: EditorView, position: Position): Promise<HoverInfo 
 
 /** The language server's hover at the cursor, as plain text for a screen reader. */
 async function hoverText(view: EditorView, unavailable: () => string): Promise<string> {
+  if (linkOf(view))
+    return (await hoverTextAtCursor(view).catch(() => null)) ?? "Nothing to say here.";
   if (!LSPPlugin.get(view)) return unavailable();
   const hover = await hoverAt(
     view,
@@ -817,6 +828,10 @@ export function createEditor(options: EditorOptions): Editor {
     setLanguageServer: (extension) =>
       view.dispatch({
         effects: lsp.reconfigure(extension ? [extension, serverFeatures(disabled)] : []),
+      }),
+    setSession: (session) =>
+      view.dispatch({
+        effects: lsp.reconfigure(session ? sessionExtensions(session, start, disabled) : []),
       }),
     setKeymap,
     applyRemote: (changes) => {

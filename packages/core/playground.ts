@@ -62,7 +62,12 @@ import {
   toCodeRange as toCode,
   toDocumentRange,
 } from "./code-range.ts";
+import { defaultLsp, type LspMode } from "./config.ts";
 import type { Editor, EditorFeature, Keymap } from "./editor.ts";
+import type { LspConnection, LspSession } from "./lsp-session.ts";
+import { type Capabilities, capabilitiesOf, NO_CAPABILITIES } from "./queries/capabilities.ts";
+import { codeChanges } from "./queries/edits.ts";
+import { render } from "./queries/markup.ts";
 import type { EngineState, RunLimits } from "./engine.ts";
 import { flush as flushClient } from "./flush.ts";
 import type { Token } from "./highlight.ts";
@@ -98,6 +103,65 @@ export interface Hover {
   /** The same as HTML, made safe. */
   html: string;
   range?: CodeRange;
+}
+
+/** A completion the server offers at a place (D85). */
+export interface CompletionItem {
+  label: string;
+  /** LSP's `CompletionItemKind`. */
+  kind?: number;
+  detail?: string;
+  /** The server's documentation as plain text. */
+  documentation?: string;
+  insertText: string;
+  filterText?: string;
+  sortText?: string;
+  /** The text `insertText` replaces, when the server says (in the reader's code). */
+  range?: CodeRange;
+}
+
+export interface SignatureHelp {
+  signatures: {
+    label: string;
+    documentation?: string;
+    parameters: { label: string; documentation?: string }[];
+    activeParameter?: number;
+  }[];
+  activeSignature: number;
+  activeParameter: number;
+}
+
+/** A place the server points to: in this document (`own`, in code terms), or in another one it names. */
+export type CodeLocation =
+  | { own: true; uri: string; range: CodeRange }
+  | { own: false; uri: string; range: Range };
+
+export interface DocumentHighlight {
+  range: CodeRange;
+  kind: "text" | "read" | "write";
+}
+
+/** Lines in the reader's code, counted from 0. */
+export interface FoldingRange {
+  startLine: number;
+  endLine: number;
+  startCharacter?: number;
+  endCharacter?: number;
+  kind?: string;
+}
+
+/**
+ * A fix the server offers, as the changes it makes to the reader's code. It
+ * is for the code as it was when asked: `applyCodeAction` refuses it after
+ * the code changed.
+ */
+export interface CodeAction {
+  title: string;
+  kind?: string;
+  isPreferred?: boolean;
+  changes: readonly TextChange[];
+  /** The code the changes are against. */
+  readonly code: string;
 }
 
 export interface InlayHint {
@@ -168,6 +232,8 @@ export interface PlaygroundSnapshot {
   /** The step a running output reports, and when it began. */
   readonly progress: Readonly<Record<string, { step?: string; since?: number }>>;
   readonly diagnostics: readonly Diagnostic[];
+  /** What the language server answers now: every one false until it is ready (D85). */
+  readonly capabilities: Capabilities;
   /** As of the last change: moving the caret alone does not notify. */
   readonly selection: CodeRange;
   readonly marked: readonly CodeRange[];
@@ -241,6 +307,12 @@ export interface PlaygroundOptions {
   /** What starts the engine besides Run (D61). */
   start?: "run" | "edit" | "focus";
   readOnly?: boolean;
+  /**
+   * Which language-server client this playground uses (D85): `client`, the
+   * editor's library client, or `session`, the model's own (queries then work
+   * with no editor). Default: what `configure({ lsp })` set, else `client`.
+   */
+  lsp?: LspMode;
   keymap?: Keymap;
   label?: string;
   disable?: readonly EditorFeature[];
@@ -308,6 +380,31 @@ export interface Playground extends EventTarget {
   seed(snapshots: OutputSnapshot | readonly OutputSnapshot[]): void;
   hover(at: number | Position, options?: { part?: "setup" | "prelude" }): Promise<Hover | null>;
   inlayHints(range?: RangeInput): Promise<InlayHint[]>;
+  /** What the server answers now. */
+  readonly capabilities: Capabilities;
+  /**
+   * The server's diagnostics for the document as it is now: once it publishes
+   * for this version, or one second after the last change from a server that
+   * gives no version.
+   */
+  diagnosticsSettled(): Promise<readonly Diagnostic[]>;
+  /** The queries below need `lsp: "session"` and a server that answers; without, they give nothing (null, `[]`, `false`, 0). */
+  complete(at: number | Position): Promise<CompletionItem[]>;
+  signatureHelp(at: number | Position): Promise<SignatureHelp | null>;
+  definition(at: number | Position): Promise<CodeLocation[]>;
+  references(
+    at: number | Position,
+    options?: { includeDeclaration?: boolean },
+  ): Promise<CodeLocation[]>;
+  highlights(at: number | Position): Promise<DocumentHighlight[]>;
+  foldingRanges(): Promise<FoldingRange[]>;
+  codeActions(range: RangeInput, options?: { only?: readonly string[] }): Promise<CodeAction[]>;
+  /** Applies a fix as the reader's edit; false when the code changed since it was offered. */
+  applyCodeAction(action: CodeAction): Promise<boolean>;
+  /** Formats the code, or `range` of it, as the reader's edit; true when applied (or already formatted). */
+  format(options?: { range?: RangeInput }): Promise<boolean>;
+  /** Renames the symbol at `at`; the number of edits applied (0: refused). */
+  rename(at: number | Position, newName: string): Promise<number>;
   tokens(): Token[];
   mark(ranges: readonly RangeInput[] | null, options?: { scroll?: boolean }): void;
   /** What hovering an output marks (an item's range); `null` clears. */
@@ -489,6 +586,11 @@ export class PlaygroundModel extends EventTarget implements Playground {
   #focusQueued: (FocusOptions & { at?: "start" | "end" }) | undefined;
   #nextBy: "host" | undefined;
   // The language server.
+  #mode: LspMode;
+  #connection: LspConnection | undefined;
+  #session: LspSession | undefined;
+  #sessionFor: Promise<LspConnection> | undefined;
+  #offSession: (() => void) | undefined;
   #client: LSPClient | undefined;
   #clientFor: Promise<LSPClient> | undefined;
   #serverState: "off" | "starting" | "ready" | "failed" = "off";
@@ -508,6 +610,7 @@ export class PlaygroundModel extends EventTarget implements Playground {
   constructor(options: PlaygroundOptions) {
     super();
     this.#options = options;
+    this.#mode = options.lsp ?? defaultLsp();
     this.#registry = options.registry ?? pageRegistry(options.base, options.scope);
     this.#original = options.code ?? "";
     this.#code = this.#original;
@@ -631,7 +734,9 @@ export class PlaygroundModel extends EventTarget implements Playground {
         this.#client = undefined;
         this.#clientFor = undefined;
         this.#headless = undefined;
+        this.#closeSession();
         this.#editor?.setLanguageServer(null);
+        this.#editor?.setSession(null);
       }
     } else {
       void this.#connect(l).catch(() => {});
@@ -788,6 +893,7 @@ export class PlaygroundModel extends EventTarget implements Playground {
       outputs,
       progress,
       diagnostics: this.#diagnostics,
+      capabilities: this.capabilities,
       selection: this.selection,
       marked: this.#marked,
       linked: this.#linked,
@@ -859,7 +965,7 @@ export class PlaygroundModel extends EventTarget implements Playground {
     };
   }
 
-  #document(): { text: string; firstLine: number; hash: string } {
+  #document(): { text: string; firstLine: number; codeStart: number; hash: string } {
     const composed = composeDocument(
       { setup: this.#setup, prelude: this.#prelude, code: this.code },
       this.#language?.manifest,
@@ -1263,6 +1369,7 @@ export class PlaygroundModel extends EventTarget implements Playground {
 
   /** The server connection for the editor, or for the headless document. */
   async #connect(l: Language): Promise<void> {
+    if (this.#mode === "session") return this.#connectSession(l);
     if (this.#client) return;
     if (!this.#clientFor) {
       this.#serverState = "starting";
@@ -1288,6 +1395,72 @@ export class PlaygroundModel extends EventTarget implements Playground {
     this.#refresh();
   }
 
+  /** The session on the engine's connection: the document is opened there. */
+  async #connectSession(l: Language): Promise<void> {
+    if (this.#session) return;
+    if (!this.#sessionFor) {
+      this.#serverState = "starting";
+      this.#refresh();
+      this.#sessionFor = l.connection();
+    }
+    const pending = this.#sessionFor;
+    try {
+      const connection = await pending;
+      // Two callers wait on the same connection: the first to resume opens the document.
+      if (pending !== this.#sessionFor || this.#disposed || this.#session) return;
+      this.#connection = connection;
+      const session = connection.open(
+        this.#uri,
+        l.manifest.languageId ?? l.manifest.id,
+        this.#document().text,
+      );
+      this.#session = session;
+      session.applier = (edits) => this.#applyServerEdits(edits);
+      this.#offSession = session.onDiagnostics(() => this.#sessionDiagnostics());
+      this.#serverState = "ready";
+      this.#attachServer();
+      this.#sessionDiagnostics();
+    } catch (error) {
+      if (pending !== this.#sessionFor) return;
+      this.#sessionFor = undefined;
+      this.#serverState = "failed";
+      this.#engineError ??= asError(error);
+    }
+    this.#refresh();
+  }
+
+  #closeSession(): void {
+    this.#offSession?.();
+    this.#offSession = undefined;
+    this.#session?.detach();
+    this.#session = undefined;
+    this.#connection = undefined;
+    this.#sessionFor = undefined;
+  }
+
+  /** The session's diagnostics are the model's when no editor shows them (an editor reports its own, placed over typing). */
+  #sessionDiagnostics(): void {
+    const session = this.#session;
+    if (!session || this.#editor) return;
+    const { items, version } = session.diagnostics;
+    if (version !== undefined && version < session.version) return;
+    const layout = this.#layout;
+    this.#diagnostics = items.map((d) => ({ ...d, range: toCode(d.range, layout) }));
+    this.#fire("playground-diagnostics", { diagnostics: [...this.#diagnostics] });
+    this.#touched();
+  }
+
+  /** A server's `workspace/applyEdit` for this document: the reader's edit, if it lies in the code. */
+  #applyServerEdits(edits: readonly { range: Range; newText: string }[]): boolean {
+    const session = this.#session;
+    const doc = this.#document();
+    if (!session || session.text !== doc.text) return false;
+    const changes = codeChanges(doc.text, doc.codeStart, edits);
+    if (!changes) return false;
+    this.applyChanges(changes, { as: "reader" });
+    return true;
+  }
+
   get #uri(): string {
     const ext = this.#language?.manifest.extensions[0] ?? "";
     return `playground:///${this.#id}/main${ext}`;
@@ -1295,6 +1468,10 @@ export class PlaygroundModel extends EventTarget implements Playground {
 
   /** Plugs the editor into the client. */
   #attachServer(): void {
+    if (this.#mode === "session") {
+      if (this.#editor && this.#session) this.#editor.setSession(this.#session);
+      return;
+    }
     const l = this.#language;
     const editor = this.#editor;
     if (!l || !editor || !this.#client) return;
@@ -1306,6 +1483,12 @@ export class PlaygroundModel extends EventTarget implements Playground {
 
   /** Without an editor the model tells the server its document itself. */
   async #syncHeadless(): Promise<void> {
+    if (this.#mode === "session") {
+      // The editor tells the session its text itself; without one the model does.
+      this.#session?.update(this.#document().text);
+      this.#session?.flush();
+      return;
+    }
     const l = this.#language;
     if (!l || this.#editor || !this.#client || l.engine.state.kind !== "ready") return;
     const text = this.#document().text;
@@ -1352,6 +1535,7 @@ export class PlaygroundModel extends EventTarget implements Playground {
     await this.#needEditor().catch(() => undefined);
     await this.#connect(l);
     if (this.#clientFor) await this.#clientFor.catch(() => {});
+    if (this.#sessionFor) await this.#sessionFor.catch(() => {});
   }
 
   run(outputs?: string | readonly string[], options: RunOptions = {}): Run {
@@ -1512,7 +1696,8 @@ export class PlaygroundModel extends EventTarget implements Playground {
         throw controller.signal.reason ?? new DOMException("", "AbortError");
       await this.#editorMaking?.catch(() => {});
       await this.#connect(l);
-      if (this.#client && this.#editor) await flushClient(this.#client);
+      if (this.#mode === "client" && this.#client && this.#editor)
+        await flushClient(this.#client);
       else await this.#syncHeadless();
       if (controller.signal.aborted)
         throw controller.signal.reason ?? new DOMException("", "AbortError");
@@ -1700,6 +1885,15 @@ export class PlaygroundModel extends EventTarget implements Playground {
     at: number | Position,
     options: { part?: "setup" | "prelude" } = {},
   ): Promise<Hover | null> {
+    if (this.#session) {
+      const position = this.#atPosition(at, options.part);
+      const layout = this.#layout;
+      const answer = await this.#ask(null, (s) => s.hover(position));
+      if (!answer) return null;
+      const { text, html } = await render(answer.contents);
+      if (text === "") return null;
+      return { text, html, ...(answer.range ? { range: toCode(answer.range, layout) } : {}) };
+    }
     const editor = this.#editor;
     if (!editor || this.#state.server !== "ready") return null;
     const layout = this.#layout;
@@ -1719,6 +1913,17 @@ export class PlaygroundModel extends EventTarget implements Playground {
   }
 
   async inlayHints(range?: RangeInput): Promise<InlayHint[]> {
+    if (this.#session) {
+      const doc = range ? this.#toDocRange(range) : undefined;
+      const first = firstLineOf(this.#layout);
+      const answer = await this.#ask(undefined, (s) => s.inlayHints(doc));
+      return (answer?.hints ?? [])
+        .filter((h) => h.position.line >= first)
+        .map((h) => ({
+          ...h,
+          position: { line: h.position.line - first, character: h.position.character },
+        }));
+    }
     const editor = this.#editor;
     if (!editor || this.#state.server !== "ready") return [];
     const layout = this.#layout;
@@ -1731,6 +1936,203 @@ export class PlaygroundModel extends EventTarget implements Playground {
         ...h,
         position: { line: h.position.line - first, character: h.position.character },
       }));
+  }
+
+  get capabilities(): Capabilities {
+    if (this.#state.server !== "ready") return NO_CAPABILITIES;
+    if (this.#session) return this.#session.capabilities;
+    // The library client answers hover and inlay hints only.
+    const server = capabilitiesOf(this.#client?.serverCapabilities);
+    return { ...NO_CAPABILITIES, hover: server.hover, inlayHints: server.inlayHints };
+  }
+
+  /** The session, with the server's answer to a query ready for it: none unless the model uses one and the server is up. */
+  #ask<T>(fallback: T, query: (session: LspSession) => Promise<T>): Promise<T> {
+    const session = this.#session;
+    if (!session || this.#state.server !== "ready" || session.closed) return Promise.resolve(fallback);
+    session.update(this.#document().text);
+    return query(session).catch(() => fallback);
+  }
+
+  /** A place in the code (offset or position) as a position in the document. */
+  #atPosition(at: number | Position, part?: "setup" | "prelude"): Position {
+    const layout = this.#layout;
+    const range = resolveRange(
+      typeof at === "number"
+        ? { from: at, to: at, ...(part ? { part } : {}) }
+        : { start: at, end: at, ...(part ? { part } : {}) },
+      layout,
+    );
+    return toDocumentRange(range, layout).start;
+  }
+
+  async diagnosticsSettled(): Promise<readonly Diagnostic[]> {
+    const session = this.#session;
+    if (!session || this.#state.server !== "ready") return this.#diagnostics;
+    session.update(this.#document().text);
+    await session.diagnosticsSettled().catch(() => undefined);
+    // An editor places the diagnostics itself; give it the turn it needs.
+    await Promise.resolve();
+    if (!this.#editor) this.#sessionDiagnostics();
+    return this.#diagnostics;
+  }
+
+  async complete(at: number | Position): Promise<CompletionItem[]> {
+    const position = this.#atPosition(at);
+    const layout = this.#layout;
+    const answer = await this.#ask(undefined, (s) => s.completion(position));
+    return (answer?.items ?? []).map((i) => ({
+      label: i.label,
+      ...(i.kind === undefined ? {} : { kind: i.kind }),
+      ...(i.detail ? { detail: i.detail } : {}),
+      ...(i.documentation ? { documentation: i.documentation.value } : {}),
+      insertText: i.insertText,
+      ...(i.filterText ? { filterText: i.filterText } : {}),
+      ...(i.sortText ? { sortText: i.sortText } : {}),
+      ...(i.range ? { range: toCode(i.range, layout) } : {}),
+    }));
+  }
+
+  async signatureHelp(at: number | Position): Promise<SignatureHelp | null> {
+    const position = this.#atPosition(at);
+    const answer = await this.#ask(null, (s) => s.signatureHelp(position));
+    if (!answer) return null;
+    return {
+      signatures: answer.signatures.map((sig) => ({
+        label: sig.label,
+        ...(sig.documentation ? { documentation: sig.documentation.value } : {}),
+        parameters: sig.parameters.map((p) => ({
+          label: Array.isArray(p.label) ? sig.label.slice(p.label[0], p.label[1]) : p.label,
+          ...(p.documentation ? { documentation: p.documentation.value } : {}),
+        })),
+        ...(sig.activeParameter === undefined ? {} : { activeParameter: sig.activeParameter }),
+      })),
+      activeSignature: answer.activeSignature,
+      activeParameter: answer.activeParameter,
+    };
+  }
+
+  #locations(found: readonly { uri: string; range: Range }[]): CodeLocation[] {
+    const layout = this.#layout;
+    const own = this.#uri;
+    return found.map((l) =>
+      l.uri === own
+        ? { own: true, uri: l.uri, range: toCode(l.range, layout) }
+        : { own: false, uri: l.uri, range: l.range },
+    );
+  }
+
+  async definition(at: number | Position): Promise<CodeLocation[]> {
+    const position = this.#atPosition(at);
+    return this.#locations(await this.#ask([], (s) => s.definition(position)));
+  }
+
+  async references(
+    at: number | Position,
+    options: { includeDeclaration?: boolean } = {},
+  ): Promise<CodeLocation[]> {
+    const position = this.#atPosition(at);
+    return this.#locations(
+      await this.#ask([], (s) => s.references(position, options.includeDeclaration ?? true)),
+    );
+  }
+
+  async highlights(at: number | Position): Promise<DocumentHighlight[]> {
+    const position = this.#atPosition(at);
+    const layout = this.#layout;
+    const found = await this.#ask([], (s) => s.highlights(position));
+    return found.map((h) => ({ range: toCode(h.range, layout), kind: h.kind }));
+  }
+
+  async foldingRanges(): Promise<FoldingRange[]> {
+    const first = firstLineOf(this.#layout);
+    const found = await this.#ask([], (s) => s.foldingRanges());
+    return found
+      .filter((f) => f.startLine >= first)
+      .map((f) => ({ ...f, startLine: f.startLine - first, endLine: f.endLine - first }));
+  }
+
+  /** Server edits as changes in the reader's code, for the document as it stands; null if they reach hidden code. */
+  #changesOf(
+    session: LspSession,
+    edits: readonly { range: Range; newText: string }[],
+  ): TextChange[] | null {
+    const doc = this.#document();
+    if (session.text !== doc.text) return null;
+    return codeChanges(doc.text, doc.codeStart, edits);
+  }
+
+  async codeActions(
+    range: RangeInput,
+    options: { only?: readonly string[] } = {},
+  ): Promise<CodeAction[]> {
+    const layout = this.#layout;
+    const resolved = toDocumentRange(resolveRange(range, layout), layout);
+    const code = this.code;
+    return this.#ask([], async (session) => {
+      const actions = await session.codeActions(resolved, options);
+      if (!session.isCurrent(session.version)) return [];
+      return actions.flatMap((a) => {
+        const edits = a.edit ? session.editsFor(a.edit) : null;
+        const changes = edits ? this.#changesOf(session, edits) : null;
+        // One that only runs a command, or edits elsewhere or in hidden code, is not offered.
+        return changes
+          ? [
+              {
+                title: a.title,
+                ...(a.kind ? { kind: a.kind } : {}),
+                ...(a.isPreferred ? { isPreferred: true } : {}),
+                changes,
+                code,
+              },
+            ]
+          : [];
+      });
+    });
+  }
+
+  async applyCodeAction(action: CodeAction): Promise<boolean> {
+    if (action.code !== this.code || this.#readOnly()) return false;
+    try {
+      this.applyChanges(action.changes, { as: "reader" });
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
+  #readOnly(): boolean {
+    return this.#options.readOnly ?? false;
+  }
+
+  async format(options: { range?: RangeInput } = {}): Promise<boolean> {
+    if (this.#readOnly()) return false;
+    const layout = this.#layout;
+    const range = options.range
+      ? toDocumentRange(resolveRange(options.range, layout), layout)
+      : undefined;
+    return this.#ask(false, async (session) => {
+      const answer = await session.format(range);
+      if (!answer || !session.isCurrent(answer.version)) return false;
+      const changes = this.#changesOf(session, answer.edits);
+      if (!changes) return false;
+      if (changes.length > 0) this.applyChanges(changes, { as: "reader" });
+      return true;
+    });
+  }
+
+  async rename(at: number | Position, newName: string): Promise<number> {
+    if (this.#readOnly()) return 0;
+    const position = this.#atPosition(at);
+    return this.#ask(0, async (session) => {
+      const answer = await session.rename(position, newName);
+      if (!answer || !session.isCurrent(answer.version)) return 0;
+      const edits = session.editsFor(answer.edit);
+      const changes = edits ? this.#changesOf(session, edits) : null;
+      if (!changes) return 0;
+      if (changes.length > 0) this.applyChanges(changes, { as: "reader" });
+      return changes.length;
+    });
   }
 
   tokens(): Token[] {
@@ -1853,7 +2255,8 @@ export class PlaygroundModel extends EventTarget implements Playground {
     this.#editorMaking = undefined;
     editor?.destroy();
     this.#host = undefined;
-    if (this.#client) void this.#syncHeadless();
+    if (this.#client || this.#session) void this.#syncHeadless();
+    this.#sessionDiagnostics();
     this.#refresh();
   }
 
@@ -1946,7 +2349,7 @@ export class PlaygroundModel extends EventTarget implements Playground {
       editor.focus(this.#focusQueued.at);
       this.#focusQueued = undefined;
     }
-    if (this.#client) this.#attachServer();
+    if (this.#client || this.#session) this.#attachServer();
     else if (l.engine.state.kind === "ready") void this.#connect(l);
     this.#refresh();
   }
@@ -1986,6 +2389,8 @@ export class PlaygroundModel extends EventTarget implements Playground {
     this.#release?.();
     this.#editor?.destroy();
     this.#editor = undefined;
+    this.#session?.close();
+    this.#closeSession();
     this.#publish();
     this.#store.dispose();
   }

@@ -16,7 +16,7 @@ import {
 } from "@codemirror/view";
 
 /** LSP's standard token types, and the class each gets. */
-const CLASSES: Record<string, string> = {
+export const CLASSES: Record<string, string> = {
   namespace: "pg-t-type",
   type: "pg-t-type",
   class: "pg-t-type",
@@ -42,9 +42,9 @@ const CLASSES: Record<string, string> = {
   decorator: "pg-t-function",
 };
 
-const setTokens = StateEffect.define<DecorationSet>();
+export const setTokens = StateEffect.define<DecorationSet>();
 
-const tokensField = StateField.define<DecorationSet>({
+export const tokensField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(value, tr) {
     for (const e of tr.effects) if (e.is(setTokens)) return e.value;
@@ -83,7 +83,7 @@ export function decodeTokens(
 }
 
 const marks = new Map<string, Decoration>();
-const mark = (className: string) => {
+export const mark = (className: string) => {
   let m = marks.get(className);
   if (!m) {
     m = Decoration.mark({ class: className });

@@ -56,7 +56,7 @@ export function hintText(hint: InlayHint): string {
   return `${hint.paddingLeft ? " " : ""}${label}${hint.paddingRight ? " " : ""}`;
 }
 
-class Hint extends WidgetType {
+export class Hint extends WidgetType {
   readonly text: string;
   constructor(text: string) {
     super();
@@ -75,9 +75,9 @@ class Hint extends WidgetType {
   }
 }
 
-const setHints = StateEffect.define<DecorationSet>();
+export const setHints = StateEffect.define<DecorationSet>();
 
-const hintsField = StateField.define<DecorationSet>({
+export const hintsField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(value, tr) {
     for (const e of tr.effects) if (e.is(setHints)) return e.value;
