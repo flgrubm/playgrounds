@@ -66,6 +66,7 @@ const manifest = {
     "./items": { types: "./element/items-api.d.ts", default: "./element/items.js" },
     "./solid": { solid: "./solid/index.js", default: "./solid/index.js" },
     "./solid/playground.css": "./solid/playground.css",
+    "./static.css": "./element/static.css",
     "./headers": "./headers/index.js",
     "./serve": "./serve/index.js",
     "./build": "./build/index.js",
@@ -84,6 +85,7 @@ await copyFile(
   join(root, "packages", "solid", "playground.css"),
   join(dir, "solid", "playground.css"),
 );
+await copyFile(join(root, "packages", "element", "static.css"), join(dir, "element", "static.css"));
 await copyFile(
   join(root, "packages", "element", "custom-elements.json"),
   join(dir, "element", "custom-elements.json"),
@@ -98,7 +100,8 @@ await writeFile(
 
 The framework of in-browser code playgrounds, for a site's own build. Exports:
 \`code-playgrounds/solid\` (components) and \`/solid/playground.css\`,
-\`code-playgrounds/element\` and \`/element/define\`, \`code-playgrounds/highlight\`,
+\`code-playgrounds/element\` and \`/element/define\`, \`code-playgrounds/static.css\` (the
+static view's sheet), \`code-playgrounds/highlight\`,
 \`code-playgrounds/items\`, \`code-playgrounds/core\`, \`code-playgrounds/protocol\`,
 \`code-playgrounds/astro\` (the Astro integration), \`code-playgrounds/headers\` (headers as
 data), \`code-playgrounds/serve\` (a built directory's server), \`code-playgrounds/build\`

@@ -89,7 +89,7 @@
           publint dist --strict
           cd dist
           npm pack --ignore-scripts --pack-destination "$TMPDIR" > /dev/null
-          attw "$TMPDIR"/code-playgrounds-*.tgz --profile esm-only --exclude-entrypoints ./solid/playground.css
+          attw "$TMPDIR"/code-playgrounds-*.tgz --profile esm-only --exclude-entrypoints ./solid/playground.css ./static.css
         '';
       };
     };
