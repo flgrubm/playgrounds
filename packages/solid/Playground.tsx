@@ -31,6 +31,7 @@ import { isServer } from "@solidjs/web";
 import type { TextChange } from "../core/changes.ts";
 import { escapeHtml } from "../core/highlight.ts";
 import type { EditorFeature, Keymap } from "../core/editor.ts";
+import type { MessageOverrides } from "../core/i18n.ts";
 import {
   createPlayground as createModel,
   type Diagnostic,
@@ -42,17 +43,17 @@ import {
 } from "../core/playground.ts";
 import type { CodeRange, ItemsDetail } from "../protocol/index.ts";
 import { trackPlayground } from "./create-playground.ts";
+import { createMessages, MessagesContext } from "./messages.ts";
 import { PlaygroundOutput } from "./PlaygroundOutput.tsx";
 import { formatBytes, playgroundStatus } from "./status.ts";
+import {
+  type ExampleEntry,
+  Toolbar,
+  type ToolbarContext,
+  type ToolbarItem,
+} from "./toolbar/index.tsx";
 
-export type ToolbarItem = "run" | "stop" | "reset" | "examples" | "keymap";
-
-/** An example the page offers in the toolbar's menu. */
-export interface ExampleEntry {
-  id: string;
-  label: string;
-  code: string;
-}
+export type { ExampleEntry, ToolbarItem };
 
 export interface PlaygroundProps {
   /** A model to show (made by `createPlayground`, or the element's). Without it, one is made from the options. */
@@ -73,6 +74,10 @@ export interface PlaygroundProps {
   /** Key bindings: CodeMirror's (default) or Vim's; changing it switches them. */
   keymap?: Keymap;
   label?: string;
+  /** The language of the controls and messages (default: the page's, from `lang`). */
+  lang?: string;
+  /** Texts for this view only, over the page's catalogues (D81). */
+  messages?: MessageOverrides | undefined;
   disable?: readonly EditorFeature[];
   runTimeout?: number;
   class?: string;
@@ -179,44 +184,30 @@ export function Playground(props: PlaygroundProps) {
   /** Whether the package can run code; a check-only one just activates its server. */
   const runs = () => runOutputs().length > 0;
   const loading = () => ["loading", "starting"].includes(pg.state.engine);
-  const runLabel = () => {
-    const name = pg.language?.name ?? props.language ?? "";
-    if (loading()) return `Loading ${name}…`;
-    const verb = runs() ? "Run" : "Activate";
-    return pg.state.engine === "idle" && pg.language
-      ? `${verb} (${name}, ${formatBytes(pg.language.download)})`
-      : verb;
-  };
   const toolbar = () => props.toolbar ?? (["run", "stop", "reset"] as const);
-  /** Why the engine runs without its preferred build, if it does. */
-  const fallback = () => pg.state.variant?.fallback;
-  const fallbackText = () => {
-    const f = fallback();
-    return f?.kind === "missing"
-      ? `This browser lacks ${f.probes.join(", ")}`
-      : f?.kind === "refused"
-        ? f.error.message
-        : undefined;
-  };
+  const { t, watch } = createMessages({
+    lang: () => props.lang,
+    overrides: () => props.messages,
+    source: () => pg.registry,
+  });
   /** What a screen reader hears of the playground's state: loading, running, how a run ended (D61). */
   const said = () => {
     const name = pg.language?.name ?? props.language ?? "";
-    if (loading()) return `Loading ${name}…`;
+    if (loading()) return t("loadingLanguage", { name });
     const statuses = runOutputs().map((o) => pg.output(o.id).status);
-    if (statuses.includes("running")) return "Running…";
-    if (statuses.includes("timeout")) return "Stopped: it ran too long.";
-    if (statuses.includes("failed")) return "Could not run.";
-    if (statuses.includes("error")) return "Finished with an error.";
-    if (statuses.includes("ok")) return "Finished.";
+    if (statuses.includes("running")) return t("srRunning");
+    if (statuses.includes("timeout")) return t("srTimedOut");
+    if (statuses.includes("failed")) return t("couldNotRun");
+    if (statuses.includes("error")) return t("srError");
+    if (statuses.includes("ok")) return t("srFinished");
     return "";
   };
   const running = () => pg.state.running.length > 0;
-  /** A check-only package's button goes once its server runs. */
-  const showRun = () => runs() || pg.state.server !== "ready";
   let host!: HTMLDivElement;
 
   onSettled(() => {
     if (isServer) return;
+    watch(host);
     void pg.attach(host, { defer: true });
     const show = () => void pg.attach(host).catch(() => {});
     // The editor loads when first seen, focused or typed into.
@@ -269,7 +260,28 @@ export function Playground(props: PlaygroundProps) {
 
   const staticCode = createMemo(() => staticHtml(pg.code, pg.tokens()));
 
+  /** What the toolbar's items share of this view. */
+  const ctx: ToolbarContext = {
+    pg,
+    model,
+    language: () => props.language,
+    keymap: () => props.keymap,
+    host: () => host,
+    runOutputs,
+    runs,
+    running,
+    loading,
+    showRunTab: () => {
+      // Show a tab Run fills: the selected one if Run produces it, else the first.
+      const first = runOutputs()[0]?.id;
+      if (first !== undefined && !runOutputs().some((o) => o.id === current())) setSelected(first);
+    },
+    examples,
+    onExample: () => props.onExample,
+  };
+
   return (
+    <MessagesContext value={t}>
     <div
       class={["pg", { "pg-bare": props.chrome === "none" }, props.class]}
       part="root"
@@ -279,91 +291,10 @@ export function Playground(props: PlaygroundProps) {
         {said()}
       </span>
       <Show when={props.chrome !== "none"}>
-        <div class="pg-toolbar" part="toolbar">
-          <span class="pg-language" part="language">
-            {pg.language?.name ?? props.language}
-          </span>
-          <For each={toolbar()}>
-            {(item) => (
-              <>
-                <Show when={item === "run" && showRun()}>
-                  <button
-                    type="button"
-                    class="pg-run"
-                    part="run"
-                    disabled={running() || loading()}
-                    onClick={() => {
-                      // A press kept on the island (see onSettled) is this one.
-                      host.closest("astro-island")?.removeAttribute("data-pg-pressed");
-                      // Show a tab Run fills: the selected one if Run produces it, else the first.
-                      const first = runOutputs()[0]?.id;
-                      if (first !== undefined && !runOutputs().some((o) => o.id === current()))
-                        setSelected(first);
-                      void pg.run(undefined, { by: "reader" }).catch(() => {});
-                    }}
-                  >
-                    {runLabel()}
-                  </button>
-                </Show>
-                <Show when={item === "stop" && running()}>
-                  <button type="button" class="pg-stop" part="stop" onClick={() => pg.cancel()}>
-                    Stop
-                  </button>
-                </Show>
-                <Show when={item === "reset"}>
-                  <button
-                    type="button"
-                    class="pg-reset"
-                    part="reset"
-                    onClick={() => void pg.reset().catch(() => {})}
-                  >
-                    Reset
-                  </button>
-                </Show>
-                <Show when={item === "examples" && examples().length > 0}>
-                  <select
-                    class="pg-examples"
-                    part="examples"
-                    aria-label="Examples"
-                    onChange={(event) => {
-                      const chosen = examples().find((e) => e.id === event.currentTarget.value);
-                      if (chosen && props.onExample) props.onExample(chosen);
-                      else if (chosen)
-                        pg.applyChanges([{ from: 0, to: pg.code.length, insert: chosen.code }], {
-                          as: "reader",
-                        });
-                      event.currentTarget.value = "";
-                    }}
-                  >
-                    <option value="">Examples</option>
-                    <For each={examples()}>{(e) => <option value={e.id}>{e.label}</option>}</For>
-                  </select>
-                </Show>
-                <Show when={item === "keymap"}>
-                  <label class="pg-keymap" part="keymap">
-                    <input
-                      type="checkbox"
-                      checked={props.keymap === "vim"}
-                      onChange={(event) =>
-                        model.setKeymap(event.currentTarget.checked ? "vim" : "default")
-                      }
-                    />{" "}
-                    Vim keys
-                  </label>
-                </Show>
-              </>
-            )}
-          </For>
-          <slot name="toolbar" />
-          <Show when={fallbackText()}>
-            <span class="pg-note" part="note" title={fallbackText()}>
-              JavaScript fallback
-            </span>
-          </Show>
-        </div>
-        <Show when={playgroundStatus(pg)}>
+        <Toolbar ctx={ctx} items={toolbar()} />
+        <Show when={playgroundStatus(pg, t)}>
           <p class="pg-status" part="status">
-            {playgroundStatus(pg)}
+            {playgroundStatus(pg, t)}
           </p>
         </Show>
       </Show>
@@ -373,7 +304,7 @@ export function Playground(props: PlaygroundProps) {
         </Show>
       </div>
       <Show when={tabs().length > 0}>
-        <div class="pg-tabs" role="tablist" part="tabs">
+        <div class="pg-tabs" role="tablist" part="tabs" aria-label={t("outputsLabel")}>
           <For each={tabs()}>
             {(o) => (
               <button
@@ -406,6 +337,7 @@ export function Playground(props: PlaygroundProps) {
         </Show>
       </Show>
     </div>
+    </MessagesContext>
   );
 
   /** Arrow keys, Home and End move between the tabs, as the tabs pattern asks. */

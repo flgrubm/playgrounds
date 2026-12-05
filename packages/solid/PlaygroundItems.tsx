@@ -14,7 +14,9 @@
  * engine, no scope and no playground: the package whose grammar and renderers
  * draw it is the snapshot's `language`, else `language`.
  */
-import { createEffect, createMemo, For } from "solid-js";
+import { createEffect, createMemo, For, onSettled } from "solid-js";
+import { isServer } from "@solidjs/web";
+import type { MessageOverrides } from "../core/i18n.ts";
 import type { Playground } from "../core/playground.ts";
 import { type CatalogView, catalog } from "../core/catalog.ts";
 import {
@@ -28,6 +30,7 @@ import {
 import { ItemView } from "./items.tsx";
 import { useCatalog } from "./language.ts";
 import { linkerFor } from "./linker.ts";
+import { createMessages, MessagesContext } from "./messages.ts";
 
 export interface PlaygroundItemsProps {
   snapshot?: OutputSnapshot | ItemsDetail | undefined;
@@ -43,6 +46,10 @@ export interface PlaygroundItemsProps {
   base?: string | undefined;
   chrome?: "full" | "none" | undefined;
   class?: string | undefined;
+  /** The language of the items' own words (default: the enclosing playground's, else the page's). */
+  lang?: string | undefined;
+  /** Texts for these items only, over the page's catalogues (D81). */
+  messages?: MessageOverrides | undefined;
   /** Called with the validated items' state, for the element's `empty` state. */
   onBound?: ((live: boolean) => void) | undefined;
 }
@@ -103,8 +110,23 @@ export function PlaygroundItems(props: PlaygroundItemsProps) {
     return pg ? linkerFor(pg, () => content().snapshot?.firstLine) : undefined;
   });
   const output = () => props.output ?? content().snapshot?.output;
+  const { t, watch } = createMessages({
+    inherit: true,
+    lang: () => props.lang,
+    overrides: () => props.messages,
+    source: () => registry(),
+  });
+  let root!: HTMLDivElement;
+  onSettled(() => {
+    if (!isServer) watch(root);
+  });
   return (
-    <div class={["pg", "pg-items", { "pg-bare": props.chrome === "none" }, props.class]} part="root items">
+    <MessagesContext value={t}>
+    <div
+      ref={root}
+      class={["pg", "pg-items", { "pg-bare": props.chrome === "none" }, props.class]}
+      part="root items"
+    >
       <For each={content().items}>
         {(item) => {
           // One function per item: a new one at every read would redraw it.
@@ -124,5 +146,6 @@ export function PlaygroundItems(props: PlaygroundItemsProps) {
         }}
       </For>
     </div>
+    </MessagesContext>
   );
 }

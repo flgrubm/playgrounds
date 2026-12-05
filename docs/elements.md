@@ -59,6 +59,7 @@ An editor for one language with a toolbar and its outputs. The code is a `<pre><
 | `examples` : `Example[]` | The page's own examples; the package's are `packageExamples()`. |
 | `live` : `Live` | As the attribute. |
 | `storage` : `StorageOption` | As the attribute. |
+| `messages` : `MessageOverrides \| undefined` | Texts for this element only, over the page's catalogues: a partial `Messages` (`{ run: "Go" }`). The language is the element's own `lang`, else an ancestor's across shadow roots, else `<html lang>`, else English (docs/styling.md, strings). |
 | `playground` : `Playground \| undefined` | The model; undefined until the element has made it. |
 | `state` : `PlaygroundState` | `engine`, `server`, `editor`: `loading` before the chunk. |
 | `outputs` : `OutputInfo[]` | The package's outputs. |
@@ -212,6 +213,7 @@ Shows one output of a `code-playground`, anywhere on the page. It finds the play
 | Property | Meaning |
 |---|---|
 | `playground` : `Playground \| Element` | The model or its element. |
+| `messages` : `MessageOverrides \| undefined` | Texts for this element only, over the page's catalogues: a partial `Messages` (`{ run: "Go" }`). The language is the element's own `lang`, else an ancestor's across shadow roots, else `<html lang>`, else English (docs/styling.md, strings). |
 | `snapshot` : `RunInfo` | What is shown. |
 | `htmlFor` : `string` | As `for`. |
 | `output` : `string` | As the attribute. |
@@ -283,6 +285,7 @@ Draws output items: of a `code-playground` (by `for`), or the ones it is given i
 | Property | Meaning |
 |---|---|
 | `playground` : `Playground \| Element` | The model or its element. |
+| `messages` : `MessageOverrides \| undefined` | Texts for this element only, over the page's catalogues: a partial `Messages` (`{ run: "Go" }`). The language is the element's own `lang`, else an ancestor's across shadow roots, else `<html lang>`, else English (docs/styling.md, strings). |
 | `snapshot` : `RunInfo` | What to draw. |
 | `items` : `Item[]` | What to draw, as bare items. |
 | `htmlFor` : `string` | As `for`. |

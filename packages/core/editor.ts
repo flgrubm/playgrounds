@@ -16,6 +16,7 @@
  *   `Transaction.remote`, outside the undo history; the selection maps
  *   through them. `onLocalChange` reports every other change.
  */
+import { createTranslator, resolveLanguage, type Translator } from "./i18n.ts";
 import {
   autocompletion,
   closeBrackets,
@@ -147,8 +148,10 @@ const togglePrelude = StateEffect.define<boolean>();
 class PreludeToggle extends WidgetType {
   readonly lines: number;
   readonly open: boolean;
-  constructor(lines: number, open: boolean) {
+  readonly t: Translator;
+  constructor(lines: number, open: boolean, t: Translator) {
     super();
+    this.t = t;
     this.lines = lines;
     this.open = open;
   }
@@ -160,7 +163,7 @@ class PreludeToggle extends WidgetType {
     button.type = "button";
     button.className = "pg-prelude-toggle";
     button.setAttribute("aria-expanded", String(this.open));
-    button.textContent = `${this.open ? "▾" : "▸"} Prelude (${this.lines} ${this.lines === 1 ? "line" : "lines"})`;
+    button.textContent = `${this.open ? "▾" : "▸"} ${this.t("preludeToggle", { count: this.lines })}`;
     button.addEventListener("click", () =>
       view.dispatch({ effects: togglePrelude.of(!this.open) }),
     );
@@ -176,14 +179,14 @@ class PreludeToggle extends WidgetType {
  * hidden, the prelude folded behind a toggle, the cursor stepping over what
  * is hidden, and line numbers counted from the code.
  */
-function prefixExtension(layout: PrefixLayout): Extension {
+function prefixExtension(layout: PrefixLayout, t: Translator): Extension {
   const hidden = (state: EditorState, open: boolean) => {
     const ranges = [];
     // A block replacement covers whole lines: up to the line break before the next part.
     if (layout.setupEnd > 0)
       ranges.push(Decoration.replace({ block: true }).range(0, layout.setupEnd - 1));
     if (layout.end > layout.setupEnd) {
-      const toggle = new PreludeToggle(layout.preludeLines, open);
+      const toggle = new PreludeToggle(layout.preludeLines, open, t);
       if (open) {
         ranges.push(
           Decoration.widget({ widget: toggle, block: true, side: -1 }).range(layout.setupEnd),
@@ -472,8 +475,10 @@ export interface EditorOptions {
   wordChars?: string;
   /** Editor features to leave out (`disable`): the server's ones, and the editor's own marks of them. */
   disable?: readonly EditorFeature[];
-  /** What Ctrl/Cmd+I says while no language server answers (default: a plain sentence). */
+  /** What Ctrl/Cmd+I says while no language server answers (default: the translated sentence). */
   unavailable?: () => string;
+  /** The words of the editor's own controls (default: the host's language, from `lang`). */
+  text?: Translator;
 }
 
 export type Keymap = "default" | "vim";
@@ -561,13 +566,11 @@ export interface Editor {
 }
 
 /** What a screen reader hears about the editor's keys: Tab indents, and does not trap (D61). */
-function keysDescription(run: boolean): string {
-  const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "Command" : "Control";
-  return [
-    "Tab indents; Escape, then Tab, leaves the editor.",
-    `${mod}+I reads the type at the cursor.`,
-    ...(run ? [`${mod}+Enter runs the code.`] : []),
-  ].join(" ");
+function keysDescription(run: boolean, t: Translator): string {
+  const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? t("modCommand") : t("modControl");
+  return [t("keysIndent"), t("keysType", { mod }), ...(run ? [t("keysRun", { mod })] : [])].join(
+    " ",
+  );
 }
 
 type Marked = string | { language: string; value: string } | { kind: string; value: string };
@@ -646,7 +649,8 @@ export function createEditor(options: EditorOptions): Editor {
   const description = document.createElement("span");
   description.id = described;
   description.hidden = true;
-  description.textContent = keysDescription(!!options.onRun);
+  const t = options.text ?? createTranslator(resolveLanguage(options.host));
+  description.textContent = keysDescription(!!options.onRun, t);
   const said = document.createElement("div");
   said.className = "pg-sr";
   said.setAttribute("aria-live", "polite");
@@ -665,7 +669,7 @@ export function createEditor(options: EditorOptions): Editor {
     state: EditorState.create({
       doc: layout.text + options.doc,
       extensions: [
-        start > 0 ? prefixExtension(layout) : lineNumbers(),
+        start > 0 ? prefixExtension(layout, t) : lineNumbers(),
         highlightActiveLineGutter(),
         highlightActiveLine(),
         drawSelection(),
@@ -682,7 +686,7 @@ export function createEditor(options: EditorOptions): Editor {
         EditorView.editorAttributes.of({ part: "editor-view" }),
         EditorView.contentAttributes.of({
           part: "editor-content",
-          "aria-label": options.label ?? "Code",
+          "aria-label": options.label ?? t("editorLabel"),
           "aria-describedby": described,
         }),
         keymap.of([
@@ -713,10 +717,7 @@ export function createEditor(options: EditorOptions): Editor {
           {
             key: "Mod-i",
             run: (view) => {
-              void hoverText(
-                view,
-                options.unavailable ?? (() => "Nothing yet: the language server is not running."),
-              ).then((text) => {
+              void hoverText(view, options.unavailable ?? (() => t("nothingYet"))).then((text) => {
                 said.textContent = "";
                 said.textContent = text;
               });

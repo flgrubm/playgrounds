@@ -24,7 +24,9 @@ import type { CatalogEntry, CatalogView } from "../core/catalog.ts";
 import { htmlRenderer, renderInFrame } from "../core/render-host.ts";
 import { offsetIn, rangeHas, rangesOverlap } from "../core/ranges.ts";
 import { themeSvgFor } from "../core/svg.ts";
+import type { Translator } from "../core/i18n.ts";
 import type { Diagnostic, Item, KindData, KnownKind, Range, Tree } from "../protocol/index.ts";
+import { useMessages } from "./messages.ts";
 
 /**
  * What an item links to: the playground's document (D39). Hovering or
@@ -316,13 +318,18 @@ export function TableItem(props: { data: Data<"application/vnd.playground.table+
 const SEVERITY = ["", "error", "warning", "info", "hint"] as const;
 
 /** A place as the reader counts lines: from the code, or "prelude" before it (D49). */
-function place(at: { line: number; character: number }, linker: Linker | undefined): string {
+function place(
+  at: { line: number; character: number },
+  linker: Linker | undefined,
+  t: Translator,
+): string {
   const line = at.line + 1 - (linker?.lineOffset?.() ?? 0);
-  return line > 0 ? `${line}:${at.character + 1}` : "prelude";
+  return line > 0 ? `${line}:${at.character + 1}` : t("prelude");
 }
 
 /** Diagnostics, each linked to its range of the document. */
 export function DiagnosticsItem(props: { data: Diagnostic[]; linker?: Linker | undefined }) {
+  const t = useMessages();
   return (
     <ul class="pg-item pg-item-diagnostics" part="item-diagnostics">
       <For each={props.data}>
@@ -331,7 +338,7 @@ export function DiagnosticsItem(props: { data: Diagnostic[]; linker?: Linker | u
             class={[`pg-severity-${SEVERITY[d.severity ?? 1]}`, linkClass(props.linker, d.range)]}
             {...linkHandlers(props.linker, d.range)}
           >
-            <span class="pg-place">{place(d.range.start, props.linker)}</span>{" "}
+            <span class="pg-place">{place(d.range.start, props.linker, t)}</span>{" "}
             <span class="pg-message">{d.message}</span>
           </li>
         )}
@@ -341,6 +348,7 @@ export function DiagnosticsItem(props: { data: Diagnostic[]; linker?: Linker | u
 }
 
 export function VerdictsItem(props: { data: Data<"application/vnd.playground.verdicts+json"> }) {
+  const t = useMessages();
   return (
     <ul class="pg-item pg-item-verdicts" part="item-verdicts">
       <For each={props.data}>
@@ -349,7 +357,7 @@ export function VerdictsItem(props: { data: Data<"application/vnd.playground.ver
             <span class="pg-verdict" aria-hidden="true">
               {v.ok ? "✓" : "✗"}
             </span>
-            <span class="pg-sr">{v.ok ? "Passed:" : "Failed:"}</span> {v.name}
+            <span class="pg-sr">{v.ok ? t("passed") : t("failed")}</span> {v.name}
             <Show when={v.message}>
               <pre class="pg-verdict-message">{v.message}</pre>
             </Show>
@@ -408,6 +416,7 @@ export function GraphItem(props: {
   data: Data<"application/vnd.playground.graph+json">;
   linker?: Linker | undefined;
 }) {
+  const t = useMessages();
   const layout = createMemo(() => layoutGraph(props.data));
   /** Each graph has its own arrowhead: one id per page would end with the first graph shown. */
   const arrow = `pg-arrow-${createUniqueId()}`;
@@ -425,14 +434,14 @@ export function GraphItem(props: {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return (
-    <Loading fallback={<p class="pg-item pg-item-graph">Laying out the graph…</p>}>
+    <Loading fallback={<p class="pg-item pg-item-graph">{t("layingOutGraph")}</p>}>
       <button
         type="button"
         class="pg-graph-save"
         part="graph-save"
         onClick={(e) => save(e.currentTarget)}
       >
-        Download SVG
+        {t("downloadSvg")}
       </button>
       <div
         class={["pg-item", "pg-graph", { "pg-graph-wide": wide() }]}
@@ -445,7 +454,7 @@ export function GraphItem(props: {
           width={layout().width}
           height={layout().height}
           role="img"
-          aria-label={`A graph of ${layout().nodes.length} nodes`}
+          aria-label={t("graphLabel", { count: layout().nodes.length })}
         >
           <defs>
             <marker
@@ -518,6 +527,7 @@ export function CustomItem(props: {
   /** The renderer links document ranges, and hears what is linked and marked (D53). */
   linker?: Linker | undefined;
 }) {
+  const t = useMessages();
   /** The renderer's module, if the page has one for this kind. */
   const module = createMemo(async (): Promise<Blob | undefined> => {
     const { kind } = props.item;
@@ -533,7 +543,7 @@ export function CustomItem(props: {
           when={module()}
           fallback={
             <p class="pg-item-unknown">
-              This output needs a renderer the page does not have ({props.item.kind}).
+              {t("needsRenderer", { kind: props.item.kind })}
             </p>
           }
         >

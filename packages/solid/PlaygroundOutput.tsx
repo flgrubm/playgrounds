@@ -11,12 +11,15 @@
  * status line names the step, and after 5 s the time passed.
  */
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { isServer } from "@solidjs/web";
+import type { MessageOverrides } from "../core/i18n.ts";
 import type { OutputSnapshot } from "../protocol/index.ts";
 import type { Playground } from "../core/playground.ts";
 import { ItemView } from "./items.tsx";
 import { linkerFor } from "./linker.ts";
 import { useLanguage } from "./language.ts";
+import { createMessages, MessagesContext } from "./messages.ts";
 import { failureText, runningStatus } from "./status.ts";
 
 export interface PlaygroundOutputProps {
@@ -35,6 +38,10 @@ export interface PlaygroundOutputProps {
   labelledBy?: string;
   /** Whether showing it makes it live (default true). */
   follow?: boolean;
+  /** The language of the pane's words (default: the enclosing playground's, else the page's). */
+  lang?: string;
+  /** Texts for this pane only, over the page's catalogues (D81). */
+  messages?: MessageOverrides | undefined;
 }
 
 export function PlaygroundOutput(props: PlaygroundOutputProps) {
@@ -74,10 +81,22 @@ export function PlaygroundOutput(props: PlaygroundOutputProps) {
   const refreshable = () => triggers().includes("demand") && !triggers().includes("run");
   const loading = () => ["loading", "starting"].includes(pg().state.engine);
   const empty = () => snapshot().items.length === 0 && status() !== "running";
-  const message = () => failureText(snapshot());
+  const { t, watch } = createMessages({
+    inherit: true,
+    lang: () => props.lang,
+    overrides: () => props.messages,
+    source: () => pg().registry,
+  });
+  const message = () => failureText(snapshot(), t);
+  let root!: HTMLDivElement;
+  onSettled(() => {
+    if (!isServer) watch(root);
+  });
 
   return (
+    <MessagesContext value={t}>
     <div
+      ref={root}
       class={["pg-output", { "pg-stale": stale(), "pg-bare": props.chrome === "none" }, props.class]}
       part="output"
       data-output={props.output}
@@ -100,7 +119,7 @@ export function PlaygroundOutput(props: PlaygroundOutputProps) {
               disabled={status() === "running" || loading()}
               onClick={() => void pg().run(props.output, { by: "reader" }).catch(() => {})}
             >
-              {loading() ? "Loading…" : "Run"}
+              {loading() ? t("loading") : t("run")}
             </button>
           </Show>
           <Show when={refreshable()}>
@@ -111,19 +130,19 @@ export function PlaygroundOutput(props: PlaygroundOutputProps) {
               disabled={status() === "running" || loading()}
               onClick={() => void pg().run(props.output, { by: "reader" }).catch(() => {})}
             >
-              Refresh
+              {t("refresh")}
             </button>
           </Show>
           <Show when={status() === "running"}>
             <button type="button" class="pg-stop" part="stop" onClick={() => pg().cancel(props.output)}>
-              Stop
+              {t("stop")}
             </button>
           </Show>
         </div>
       </Show>
       <Show when={status() === "running"}>
         <p class="pg-status pg-status-running" part="status">
-          {runningStatus(pg(), props.output, now())}
+          {runningStatus(pg(), props.output, now(), t)}
         </p>
       </Show>
       <Show when={message()}>
@@ -133,7 +152,7 @@ export function PlaygroundOutput(props: PlaygroundOutputProps) {
       </Show>
       <Show when={empty() && status() === "idle" && triggers().includes("run") && !triggers().includes("change")}>
         <p class="pg-placeholder" part="placeholder">
-          Press Run.
+          {t("pressRun")}
         </p>
       </Show>
       <For each={snapshot().items}>
@@ -155,5 +174,6 @@ export function PlaygroundOutput(props: PlaygroundOutputProps) {
         }}
       </For>
     </div>
+    </MessagesContext>
   );
 }

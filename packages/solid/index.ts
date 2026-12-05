@@ -33,6 +33,16 @@ export {
   type ToolbarItem,
 } from "./Playground.tsx";
 export { PlaygroundOutput, type PlaygroundOutputProps } from "./PlaygroundOutput.tsx";
+export { createMessages, MessagesContext, useMessages } from "./messages.ts";
+export {
+  createTranslator,
+  type Catalogue,
+  type MessageKey,
+  type MessageOverrides,
+  type Messages,
+  registerLocale,
+  type Translator,
+} from "../core/i18n.ts";
 export { failureText, formatBytes, formatSeconds, playgroundStatus } from "./status.ts";
 export { Registry, registry, configure } from "../core/registry.ts";
 export type { TextChange } from "../core/changes.ts";

@@ -6,13 +6,14 @@
  */
 import { render } from "@solidjs/web";
 import { createSignal } from "solid-js";
+import type { MessageOverrides } from "../core/i18n.ts";
 import type { Playground as Model } from "../core/playground.ts";
 import { refreshStyles } from "../core/styles.ts";
 import type { ItemsDetail, OutputSnapshot } from "../protocol/index.ts";
 import { trackPlayground } from "../solid/create-playground.ts";
 import { PlaygroundItems } from "../solid/PlaygroundItems.tsx";
 import { resolveTarget, watchModels } from "./bind.ts";
-import { adoptElementStyles, fire, setStates, watchSize } from "./common.ts";
+import { adoptElementStyles, fire, messagesOf, setStates, watchSize } from "./common.ts";
 import type { Factory, Implementation } from "./shell.ts";
 
 type Shown = OutputSnapshot | ItemsDetail;
@@ -29,6 +30,7 @@ class ItemsImpl implements Implementation {
   #live = false;
   readonly #snapshot = createSignal<Shown | undefined>(undefined);
   readonly #items = createSignal<readonly unknown[] | undefined>(undefined);
+  readonly #messages = createSignal<MessageOverrides | undefined>(undefined);
   readonly #props = createSignal({ output: "", chrome: "full", readonly: false, language: "", base: "" });
 
   constructor(host: HTMLElement, states: Set<string> | undefined) {
@@ -78,6 +80,7 @@ class ItemsImpl implements Implementation {
           output={p().output || undefined}
           readonly={p().readonly}
           language={p().language || undefined}
+          messages={this.#messages[0]()}
           base={p().base || undefined}
           chrome={p().chrome === "none" ? "none" : "full"}
           onBound={(live) => {
@@ -139,6 +142,7 @@ class ItemsImpl implements Implementation {
   read(name: string): unknown {
     if (name === "playground") return this.#bound;
     if (name === "snapshot") return this.#snapshot[0]();
+    if (name === "messages") return this.#messages[0]();
     if (name === "items") {
       const snapshot = this.#snapshot[0]();
       return [...(snapshot?.items ?? this.#items[0]() ?? [])];
@@ -150,6 +154,8 @@ class ItemsImpl implements Implementation {
     if (name === "playground") {
       this.#explicit = value;
       if (this.#host.isConnected) this.#rebind();
+    } else if (name === "messages") {
+      this.#messages[1](messagesOf(value));
     } else if (name === "snapshot") {
       this.#items[1](undefined);
       this.#snapshot[1](value === null || value === undefined ? undefined : (value as Shown));

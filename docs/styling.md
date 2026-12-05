@@ -371,6 +371,115 @@ code-playground {
 `container-type` itself: containment would make a playground in an auto-sized flex or grid item
 collapse.
 
+## Strings and languages
+
+Every word the view says (buttons, status lines, tooltips, what a screen reader hears) comes
+from a catalogue of strings (docs/plan.md D81). English is built in. What a program or a
+compiler prints is not translated; a package's own titles are its manifest's.
+
+**Which language.** The element's own `lang`, else the nearest ancestor's (across shadow
+roots), else `<html lang>` (watched: a page that switches language re-renders its playgrounds),
+else English. `navigator.language` is never read: the page decides its language, so a server
+and a browser show the same words. `pt-BR` falls back to `pt`, then to English, key by key. In
+Solid, `lang` is a prop of the components.
+
+```js
+import { registerLocale } from "code-playgrounds/i18n";
+import de from "code-playgrounds/locales/de"; // a catalogue: { $lang: "de", run: "Ausführen", … }
+registerLocale(de); // the whole page, shared by copies of the library
+document.querySelector("code-playground").messages = { run: "Los" }; // one element, partial
+```
+
+**From the built directory.** `playgrounds site --messages <dir>` (or `assembleSite({ messages })`)
+writes each `<dir>/<tag>.json` as `messages/<tag>.js` and lists it, with its hash, in
+`index.json`. A playground whose language has no registered catalogue fetches that file, checks
+the hash and registers it; the file is read as data, never run. `playgrounds verify` checks
+every listed catalogue.
+
+**Format.** A catalogue is a flat record from a key to a text (`Messages`, in
+`code-playgrounds/protocol`). A text has `{name}` placeholders and no markup. A plural is a
+family of keys with a suffix from `Intl.PluralRules`: `key_one` and `key_other`, and `key_zero`,
+`key_two`, `key_few`, `key_many` where the language needs them; `{count}` is the number. Numbers
+go through `Intl.NumberFormat`, lists through `Intl.ListFormat`, and durations through
+`Intl.DurationFormat` where the browser has it and the catalogue has no text of its own, else as
+"12 s". A key a catalogue lacks is English. `checkCatalogue()` reports a key that does not
+exist and placeholders that differ from English's.
+
+**Right to left.** The chrome uses logical properties, so the toolbar and the tabs follow the
+page's `dir`; code, editors and outputs stay left to right and isolated. Set `dir="rtl"` with
+`lang="ar"` as any page does.
+
+The keys:
+
+<!-- strings:begin -->
+| Key | English | Where and for whom |
+|---|---|---|
+| `run` | `Run` | Button that runs the program. |
+| `activate` | `Activate` | Button that starts the language's tools when the language has nothing to run. |
+| `runSized` | `Run ({name}, {size})` | The Run button before the download: {name} is the language, {size} the download ("2.8 MB"). |
+| `activateSized` | `Activate ({name}, {size})` | The Activate button before the download: {name} is the language, {size} the download. |
+| `loadingLanguage` | `Loading {name}…` | The button while the language downloads and starts: {name} is the language. |
+| `stop` | `Stop` | Button that stops a running program. |
+| `reset` | `Reset` | Button that puts the original code back. |
+| `examples` | `Examples` | Name of the menu of example programs, and its first entry. |
+| `vimKeys` | `Vim keys` | Checkbox: use Vim's key bindings in the editor. |
+| `jsFallback` | `JavaScript fallback` | Note: the engine runs as plain JavaScript because this browser lacks something. |
+| `missingFeatures` | `This browser lacks {features}` | Tooltip of that note: {features} is a list of browser features. |
+| `outputsLabel` | `Outputs` | Name of the row of tabs, one per output. |
+| `exampleN` | `Example {n}` | Name of an example without a title: {n} is its place in the list. |
+| `theLanguage` | `the language` | {name} in a sentence when the language's name is not known yet. |
+| `packageNotLoaded` | `The package did not load.` | The language package could not be fetched or is not valid. |
+| `downloading` | `Downloading {name}…` | The language downloads: {name} is the language. |
+| `downloadingPercent` | `Downloading {name}… {percent}` | The same with progress: {percent} is a percentage ("42%"). |
+| `starting` | `Starting {name}…` | The engine starts: {name} is the language. |
+| `restarting` | `Restarting {name}…` | The engine starts again after a stop: {name} is the language. |
+| `engineFailed` | `The engine could not start.` | The engine did not start. |
+| `serverStarting` | `Starting the language server…` | The language server (the part that gives hints and errors) starts. |
+| `serverFailed` | `The language server failed.` | The language server stopped working. |
+| `running` | `Running` | The step a run is in when it has not named one. |
+| `progress` | `{what}…` | A step in progress: {what} is its name. |
+| `progressTime` | `{what}… {time}` | A step in progress for a while: {what} is its name, {time} how long ("12 s"). |
+| `timedOut` | `Stopped: it took too long. The engine was restarted.` | A run was stopped because it took too long, step and time unknown. |
+| `timedOutOver` | `Stopped: it took too long (over {time}). The engine was restarted.` | A run was stopped: {time} is the limit. |
+| `timedOutStep` | `Stopped: {step} took too long. The engine was restarted.` | A run was stopped: {step} is the step that took too long. |
+| `timedOutStepOver` | `Stopped: {step} took too long (over {time}). The engine was restarted.` | A run was stopped: {step} is the step, {time} the limit. |
+| `couldNotRun` | `Could not run.` | A run could not start or crashed. |
+| `couldNotRunWhy` | `Could not run: {message}` | The same with the reason: {message} is what went wrong. |
+| `stopped` | `Stopped.` | The reader stopped a run. |
+| `srRunning` | `Running…` | What a screen reader hears while a run is in progress. |
+| `srTimedOut` | `Stopped: it ran too long.` | What a screen reader hears when a run was stopped for taking too long. |
+| `srError` | `Finished with an error.` | What a screen reader hears when a run ended with an error. |
+| `srFinished` | `Finished.` | What a screen reader hears when a run ended well. |
+| `loading` | `Loading…` | The button of an output while the language loads. |
+| `refresh` | `Refresh` | Button that computes an output again. |
+| `pressRun` | `Press Run.` | Shown in an output that Run has not filled yet. |
+| `layingOutGraph` | `Laying out the graph…` | Shown while a graph is laid out. |
+| `downloadSvg` | `Download SVG` | Button that saves a graph as an image file. |
+| `graphLabel_one` | `A graph of {count} node` | Screen-reader name of a graph: one node. |
+| `graphLabel_other` | `A graph of {count} nodes` | Screen-reader name of a graph: {count} nodes. |
+| `passed` | `Passed:` | A test that passed, said before its name (screen readers). |
+| `failed` | `Failed:` | A test that failed, said before its name (screen readers). |
+| `prelude` | `prelude` | The place of a message that is in the code shown before the reader's own. |
+| `needsRenderer` | `This output needs a renderer the page does not have ({kind}).` | An output of a kind the page cannot draw: {kind} is the kind (a MIME type). |
+| `editorLabel` | `Code` | Name of the code field (screen readers). |
+| `preludeToggle_one` | `Prelude ({count} line)` | Button that shows or hides the code before the reader's own: one line. |
+| `preludeToggle_other` | `Prelude ({count} lines)` | The same, {count} lines. |
+| `keysIndent` | `Tab indents; Escape, then Tab, leaves the editor.` | Instruction read with the code field: the keys that leave it. |
+| `keysType` | `{mod}+I reads the type at the cursor.` | Instruction: {mod} is the name of the modifier key. |
+| `keysRun` | `{mod}+Enter runs the code.` | Instruction: {mod} is the name of the modifier key. |
+| `modControl` | `Control` | The Control key's name. |
+| `modCommand` | `Command` | The Command key's name (Apple keyboards). |
+| `nothingYet` | `Nothing yet: the language server is not running.` | What a screen reader hears when the type at the cursor is asked for and the language server is not running. |
+| `sizeB` | `{n} B` | A size in bytes: {n} is a number. |
+| `sizeKB` | `{n} kB` | A size in kilobytes (1000 bytes). |
+| `sizeMB` | `{n} MB` | A size in megabytes. |
+| `durationSeconds` | `{s} s` | A time under a minute: {s} seconds. Used when the browser has no `Intl.DurationFormat`. |
+| `durationMinutes` | `{m} min {s} s` | A time from a minute: {m} minutes, {s} seconds. |
+<!-- strings:end -->
+
+The table is generated from `packages/protocol/messages.ts`
+(`node packages/core/strings-gen.ts --write`).
+
 ## Examples
 
 ### Match a site: square and flat

@@ -39,6 +39,9 @@ const m = (name: string, type: string, description: string): Member => ({
   description,
 });
 
+const MESSAGES_DOC =
+  "Texts for this element only, over the page's catalogues: a partial `Messages` (`{ run: \"Go\" }`). The language is the element's own `lang`, else an ancestor's across shadow roots, else `<html lang>`, else English (docs/styling.md, strings).";
+
 /** The parts every element's items have (docs/plan.md D76). */
 const itemParts = (): Member[] => [
   m("item", "", "One item's container."),
@@ -145,6 +148,7 @@ export const API: ElementApi[] = [
       m("examples", "Example[]", "The page's own examples; the package's are `packageExamples()`."),
       m("live", "Live", "As the attribute."),
       m("storage", "StorageOption", "As the attribute."),
+      m("messages", "MessageOverrides | undefined", MESSAGES_DOC),
       m(
         "playground",
         "Playground | undefined",
@@ -310,6 +314,7 @@ export const API: ElementApi[] = [
     ],
     properties: [
       m("playground", "Playground | Element", "The model or its element."),
+      m("messages", "MessageOverrides | undefined", MESSAGES_DOC),
       m("snapshot", "RunInfo", "What is shown."),
       m("htmlFor", "string", "As `for`."),
       m("output", "string", "As the attribute."),
@@ -357,6 +362,7 @@ export const API: ElementApi[] = [
     ],
     properties: [
       m("playground", "Playground | Element", "The model or its element."),
+      m("messages", "MessageOverrides | undefined", MESSAGES_DOC),
       m("snapshot", "RunInfo", "What to draw."),
       m("items", "Item[]", "What to draw, as bare items."),
       m("htmlFor", "string", "As `for`."),

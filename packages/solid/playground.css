@@ -342,6 +342,13 @@
   .pg-editor {
     display: block;
   }
+  /* Code and what a program prints stay left to right, isolated from the page's direction (D81). */
+  .pg-editor,
+  .pg-static,
+  .pg-output pre {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
   .pg-static {
     margin: 0;
     padding: var(--pg-editor-padding-block, var(--pgd-editor-padding-block))

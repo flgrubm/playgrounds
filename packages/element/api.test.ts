@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { EDITOR_PART_NAMES } from "../core/editor.ts";
@@ -20,6 +20,10 @@ describe("the elements' documented API", () => {
   test("the documented parts are the ones the markup names, and nothing else", () => {
     const files = [
       "packages/solid/Playground.tsx",
+      // One file per toolbar item (D81).
+      ...readdirSync(join(root, "packages/solid/toolbar"))
+        .filter((f) => f.endsWith(".tsx"))
+        .map((f) => `packages/solid/toolbar/${f}`),
       "packages/solid/PlaygroundOutput.tsx",
       "packages/solid/PlaygroundItems.tsx",
       "packages/solid/items.tsx",

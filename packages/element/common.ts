@@ -4,6 +4,7 @@
  * constructed stylesheets, events on the host, `playground-render`, and states
  * for CSS (`:state(name)`).
  */
+import type { MessageOverrides } from "../core/i18n.ts";
 import { adoptStyles, sheetOf } from "../core/styles.ts";
 import css from "../solid/playground.css?raw";
 
@@ -56,6 +57,18 @@ export function setStates(states: Set<string> | undefined, wanted: Iterable<stri
   const next = new Set(wanted);
   for (const state of [...states]) if (!next.has(state)) states.delete(state);
   for (const state of next) states.add(state);
+}
+
+/**
+ * What a page set as an element's `messages`: an object of texts. Anything else
+ * (null, a non-object) clears it, and a value that is not a string is dropped.
+ */
+export function messagesOf(value: unknown): MessageOverrides | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const texts = Object.entries(value).filter(
+    ([key, text]) => key !== "$lang" && typeof text === "string",
+  );
+  return texts.length > 0 ? (Object.fromEntries(texts) as MessageOverrides) : undefined;
 }
 
 /** The words of an attribute: `"run lines"` is `["run", "lines"]`. */

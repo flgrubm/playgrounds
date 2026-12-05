@@ -216,6 +216,14 @@
             },
             {
               "kind": "field",
+              "name": "messages",
+              "type": {
+                "text": "MessageOverrides | undefined"
+              },
+              "description": "Texts for this element only, over the page's catalogues: a partial `Messages` (`{ run: \"Go\" }`). The language is the element's own `lang`, else an ancestor's across shadow roots, else `<html lang>`, else English (docs/styling.md, strings)."
+            },
+            {
+              "kind": "field",
               "name": "playground",
               "type": {
                 "text": "Playground | undefined"
@@ -1386,6 +1394,14 @@
             },
             {
               "kind": "field",
+              "name": "messages",
+              "type": {
+                "text": "MessageOverrides | undefined"
+              },
+              "description": "Texts for this element only, over the page's catalogues: a partial `Messages` (`{ run: \"Go\" }`). The language is the element's own `lang`, else an ancestor's across shadow roots, else `<html lang>`, else English (docs/styling.md, strings)."
+            },
+            {
+              "kind": "field",
               "name": "snapshot",
               "type": {
                 "text": "RunInfo"
@@ -2058,6 +2074,14 @@
                 "text": "Playground | Element"
               },
               "description": "The model or its element."
+            },
+            {
+              "kind": "field",
+              "name": "messages",
+              "type": {
+                "text": "MessageOverrides | undefined"
+              },
+              "description": "Texts for this element only, over the page's catalogues: a partial `Messages` (`{ run: \"Go\" }`). The language is the element's own `lang`, else an ancestor's across shadow roots, else `<html lang>`, else English (docs/styling.md, strings)."
             },
             {
               "kind": "field",

@@ -181,8 +181,9 @@ export function formatMessage(text: string, params: Params | undefined, locale: 
   return text.replace(/\{([A-Za-z][A-Za-z0-9]*)\}/g, (whole, name: string) => {
     const value = params[name];
     if (value === undefined) return whole;
-    if (typeof value === "number") return (numbers ??= new Intl.NumberFormat(locale)).format(value);
-    return value;
+    if (typeof value !== "number") return value;
+    numbers ??= new Intl.NumberFormat(locale);
+    return numbers.format(value);
   });
 }
 
@@ -224,8 +225,9 @@ export function createTranslator(tag: string, overrides?: MessageOverrides): Tra
   const numbers = new Map<string, Intl.NumberFormat>();
   const number = (value: number, options?: Intl.NumberFormatOptions) => {
     const id = JSON.stringify(options ?? {});
-    let f = numbers.get(id);
-    if (!f) numbers.set(id, (f = new Intl.NumberFormat(locale, options)));
+    const known = numbers.get(id);
+    const f = known ?? new Intl.NumberFormat(locale, options);
+    if (!known) numbers.set(id, f);
     return f.format(value);
   };
   Object.defineProperties(t, {

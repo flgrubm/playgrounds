@@ -5,13 +5,15 @@
  * that `for` names in the pane's own root. Loaded by the shell.
  */
 import { render } from "@solidjs/web";
+import { createSignal } from "solid-js";
+import type { MessageOverrides } from "../core/i18n.ts";
 import { refreshStyles } from "../core/styles.ts";
 import type { Playground as Model } from "../core/playground.ts";
 import type { OutputSnapshot } from "../protocol/index.ts";
 import { trackPlayground } from "../solid/create-playground.ts";
 import { PlaygroundOutput } from "../solid/PlaygroundOutput.tsx";
 import { resolveTarget, watchModels } from "./bind.ts";
-import { adoptElementStyles, fire, setStates, watchSize } from "./common.ts";
+import { adoptElementStyles, fire, messagesOf, setStates, watchSize } from "./common.ts";
 import { idleSnapshot } from "./early.ts";
 import type { Factory, Implementation } from "./shell.ts";
 
@@ -26,6 +28,7 @@ class OutputImpl implements Implementation {
   #stopSize: (() => void) | undefined;
   #off: (() => void) | undefined;
   #attrs = new Map<string, string | null>();
+  readonly #messages = createSignal<MessageOverrides | undefined>(undefined);
 
   constructor(host: HTMLElement, states: Set<string> | undefined) {
     this.#host = host;
@@ -63,7 +66,13 @@ class OutputImpl implements Implementation {
       const pg = trackPlayground(wanted);
       return (
         <div class="pg pg-pane" part="root">
-          <PlaygroundOutput playground={pg} output={output} controls={controls} chrome={chrome} />
+          <PlaygroundOutput
+            playground={pg}
+            output={output}
+            controls={controls}
+            chrome={chrome}
+            messages={this.#messages[0]()}
+          />
         </div>
       );
     }, mount);
@@ -126,12 +135,17 @@ class OutputImpl implements Implementation {
 
   read(name: string): unknown {
     if (name === "playground") return this.#bound;
+    if (name === "messages") return this.#messages[0]();
     if (name === "snapshot")
       return this.#bound?.output(this.#boundOutput) ?? idleSnapshot(this.#attr("output") ?? "");
     return undefined;
   }
 
   write(name: string, value: unknown): void {
+    if (name === "messages") {
+      this.#messages[1](messagesOf(value));
+      return;
+    }
     if (name !== "playground") return;
     this.#explicit = value;
     if (this.#host.isConnected) this.#rebind();

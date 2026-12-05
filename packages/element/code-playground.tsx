@@ -7,6 +7,7 @@
 import { render } from "@solidjs/web";
 import { createSignal } from "solid-js";
 import type { EditorFeature, Keymap } from "../core/editor.ts";
+import { createTranslator, type MessageOverrides, resolveLanguage } from "../core/i18n.ts";
 import {
   createPlayground,
   type Live,
@@ -18,7 +19,7 @@ import type { Storage as PgStorage } from "../core/storage.ts";
 import { refreshStyles } from "../core/styles.ts";
 import { Playground, type ToolbarItem } from "../solid/Playground.tsx";
 import { announce } from "./bind.ts";
-import { adoptElementStyles, fire, setStates, words } from "./common.ts";
+import { adoptElementStyles, fire, messagesOf, setStates, words } from "./common.ts";
 import {
   codeOf,
   exampleTemplates,
@@ -77,6 +78,7 @@ class CodePlaygroundImpl implements Implementation {
   readonly #tabs = createSignal<"all" | "none" | string[]>("all");
   readonly #chrome = createSignal<"full" | "none">("full");
   readonly #toolbar = createSignal<readonly ToolbarItem[] | undefined>(undefined);
+  readonly #messages = createSignal<MessageOverrides | undefined>(undefined);
   readonly #exampleList = createSignal<
     readonly { id: string; label: string; code: string }[] | undefined
   >(undefined);
@@ -299,6 +301,7 @@ class CodePlaygroundImpl implements Implementation {
           playground={model}
           chrome={chrome()}
           tabs={tabs()}
+          messages={this.#messages[0]()}
           {...(toolbar() ? { toolbar: toolbar() as readonly ToolbarItem[] } : {})}
           {...(list().length > 0 ? { examples: list() } : {})}
           onExample={(example) => this.#chosen(model, example)}
@@ -425,6 +428,8 @@ class CodePlaygroundImpl implements Implementation {
         return this.#storage ?? this.#attr("storage") ?? "none";
       case "playground":
         return model;
+      case "messages":
+        return this.#messages[0]();
       case "state":
         return model?.state ?? initialState();
       case "outputs":
@@ -459,12 +464,17 @@ class CodePlaygroundImpl implements Implementation {
         if (model) model[name] = text;
         return;
       }
+      case "messages":
+        this.#messages[1](messagesOf(value));
+        return;
       case "examples":
         this.#exampleList[1](
           Array.isArray(value)
             ? value.map((e, i) => ({
                 id: String(e.id ?? i),
-                label: String(e.label ?? e.name ?? `Example ${i + 1}`),
+                label: String(
+                  e.label ?? e.name ?? createTranslator(resolveLanguage(this.#host))("exampleN", { n: i + 1 }),
+                ),
                 code: String(e.code ?? ""),
               }))
             : undefined,
