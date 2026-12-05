@@ -19,12 +19,17 @@ export {
   type InlayHint,
   type LanguageInfo,
   type Live,
+  type LoadMode,
+  type Phase,
   PlaygroundError,
   type Playground,
   type PlaygroundEventMap,
   type PlaygroundOptions,
+  type PlaygroundSnapshot,
   type PlaygroundState,
+  type Run,
   type RunOptions,
+  type Selection,
   type StorageOption,
 } from "./playground.ts";
 export { type Language, Registry, registry } from "./registry.ts";

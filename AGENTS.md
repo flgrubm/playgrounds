@@ -122,7 +122,7 @@ depends on (D72 lists it) needs that repository's lock moved.
 | `flake.nix`, `modules/` | the Nix flake, one concern per module (dendritic). The files directly in `modules/` need only nixpkgs and flake-parts (`lib`, `flakeModules.default`, the frame, the element, the npm package, the test harness); `modules/templates/` (the templates' packages) and `modules/dev/` (dev shell, formatter, checks) are the partition `full` |
 | `nix/inputs/` | the partition's inputs (`flake.nix`) and their lock; everything but nixpkgs and flake-parts: the formatter, the dev shell, the Rust toolchain (D70) |
 | `packages/protocol/` | the manifest, JSON-RPC and `playground/*`: types and validators; the pure-data layer (items, snapshots, Markdown, ANSI, `composeDocument`). MIT OR Apache-2.0 (D73) |
-| `packages/core/` | the framework-free host: engine, frame host, client, router, editor, highlighting, registry |
+| `packages/core/` | the framework-free host: engine, frame host, client, router, editor, highlighting, registry, the model's snapshot store (`store.ts`, D79) |
 | `packages/frame/` | the sandbox frame and the worker's world |
 | `packages/solid/` | the Solid front end: `createPlayground()`, `<Playground>`, item components, `playground.css` |
 | `packages/element/` | the three custom elements as shells (`specs.ts`, `shell.ts`) and their implementations, `api.ts` (the documented API: `docs/elements.md`, `custom-elements.json`), the entries and their size budget |

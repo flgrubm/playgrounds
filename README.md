@@ -103,6 +103,30 @@ is in [docs/elements.md](docs/elements.md), the look in [docs/styling.md](docs/s
 `code-playgrounds/element` exports the classes without defining them, for a page with its own tag
 names, and `code-playgrounds/core` is the model without any element (`createPlayground()`).
 
+The model alone is enough for a chat, a REPL or a Markdown preview, and any framework can bind
+it (docs/plan.md D79):
+
+```ts
+import { configure, createPlayground } from "code-playgrounds/core";
+
+configure({ sources: ["/playgrounds/"] });
+const pg = createPlayground({ language: "python", code });
+button.onclick = async () => {                       // the reader's action
+  const run = pg.run("run");
+  for await (const batch of run) draw(batch.items);  // streamed; `run.cancel()` ends it
+  const { outputs } = await run;                     // as before
+};
+const errors = pg.select((s) => s.diagnostics);      // one part, identical until it changes
+errors.subscribe(() => show(errors.get()));
+```
+
+`pg.snapshot` (also `pg.getSnapshot()`) is immutable and the same object until something changes
+(`Object.is`; parts that did not change keep their identity). `pg.subscribe(listener)` is one
+stable function; the listener gets no argument and runs at most once per microtask, so
+`useSyncExternalStore(pg.subscribe, pg.getSnapshot)` works as it is. `snapshot.phase` is
+`static`, `mounted`, `active`, `running` or `ended`. `createPlayground({ load })` says when
+`attach()` makes the editor: `eager` (default), `visible`, `idle` or `click`.
+
 A page that draws its own controls and outputs (a chat, say) uses `chrome="none"`, the editor
 alone, with `run()`, `stop()` and the events; `<code-playground-items for="p1" output="run">`
 draws the items it keeps, buttons included; `itemsToMarkdown(items)` gives a readable copy.

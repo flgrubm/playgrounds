@@ -67,6 +67,7 @@ import { flush as flushClient } from "./flush.ts";
 import type { Token } from "./highlight.ts";
 import { type Language, type Registry, registry as pageRegistry } from "./registry.ts";
 import { Timeout } from "./rpc.ts";
+import { createStore, type Selection, type Store } from "./store.ts";
 import {
   browserStorage,
   decodeProgram,
@@ -76,7 +77,7 @@ import {
   webStorage,
 } from "./storage.ts";
 
-export type { CodeRange, RangeInput, OutputSnapshot, RunInfo, RunResult, ItemsDetail };
+export type { CodeRange, RangeInput, OutputSnapshot, RunInfo, RunResult, ItemsDetail, Selection };
 export { PlaygroundError };
 
 /** `live`: which `change` and `demand` outputs stay current (protocol §5.1). */
@@ -137,6 +138,51 @@ export interface PlaygroundState {
   error?: PlaygroundError;
 }
 
+/** Where a playground is in its life (docs/plan.md D79). */
+export type Phase = "static" | "mounted" | "active" | "running" | "ended";
+
+/** When an attached host gets its editor (`attach()`). */
+export type LoadMode = "visible" | "idle" | "click" | "eager";
+
+/**
+ * Everything a view draws, immutable: the same object until something changes
+ * (`Object.is`), and every part that did not change keeps its identity.
+ */
+export interface PlaygroundSnapshot {
+  /** Counts the changes of the snapshot. */
+  readonly version: number;
+  /**
+   * `static`: no editor yet. `mounted`: a host is attached. `active`: the
+   * engine is loading or ready. `running`: an output is being produced.
+   * `ended`: disposed, or the engine let go after being used.
+   */
+  readonly phase: Phase;
+  readonly code: string;
+  readonly setup: string | undefined;
+  readonly prelude: string | undefined;
+  readonly tests: string | undefined;
+  readonly state: PlaygroundState;
+  /** One entry per declared output, and per output a snapshot was given for. */
+  readonly outputs: Readonly<Record<string, OutputSnapshot>>;
+  /** The step a running output reports, and when it began. */
+  readonly progress: Readonly<Record<string, { step?: string; since?: number }>>;
+  readonly diagnostics: readonly Diagnostic[];
+  /** As of the last change: moving the caret alone does not notify. */
+  readonly selection: CodeRange;
+  readonly marked: readonly CodeRange[];
+  readonly linked: readonly CodeRange[];
+}
+
+/**
+ * A run: awaitable (it settles with the `RunResult`, as `run()` always did),
+ * and an async iterable over the batches of items as they stream.
+ */
+export interface Run extends Promise<RunResult>, AsyncIterable<ItemsDetail> {
+  readonly id: string;
+  /** Ends this run; the promise settles with status `cancelled`. */
+  cancel(): void;
+}
+
 export interface RunOptions {
   args?: unknown;
   /** For an output that `needs` a range (default: the editor's selection). */
@@ -177,6 +223,13 @@ export interface PlaygroundOptions {
   disable?: readonly EditorFeature[];
   /** A ceiling for a whole `run()`, in ms (default none). */
   runTimeout?: number;
+  /**
+   * When `attach()` makes the editor (the elements pass what the page asks):
+   * `eager` at once (default), `visible` when the host is on screen, `idle`
+   * when the browser is, `click` on the first pointer or focus in the host.
+   * `focus()` and anything that needs the editor load it at once.
+   */
+  load?: LoadMode;
 }
 
 export interface PlaygroundEventMap {
@@ -192,6 +245,10 @@ export interface Playground extends EventTarget {
   /** The package is loaded; rejects with a `PlaygroundError`. */
   readonly ready: Promise<void>;
   readonly state: PlaygroundState;
+  /** Immutable; the same object until something changes. Also `getSnapshot()`. */
+  readonly snapshot: PlaygroundSnapshot;
+  readonly phase: Phase;
+  readonly load: LoadMode;
   readonly outputs: readonly OutputDecl[];
   readonly diagnostics: readonly Diagnostic[];
   readonly selection: CodeRange;
@@ -208,7 +265,7 @@ export interface Playground extends EventTarget {
   insertText(text: string, options?: { at?: "cursor" | "end" }): Promise<boolean>;
   /** Starts the engine and the language server; no output. */
   activate(): Promise<void>;
-  run(outputs?: string | readonly string[], options?: RunOptions): Promise<RunResult>;
+  run(outputs?: string | readonly string[], options?: RunOptions): Run;
   act(output: string, item: string, action: string, args?: unknown): Promise<RunResult>;
   /** Ends runs, keeps the engine. */
   cancel(output?: string): void;
@@ -270,7 +327,14 @@ export interface Playground extends EventTarget {
   ): void;
   /** A view shows this output: it stays current while live (`live="shown"`). Returns the release. */
   follow(output: string): () => void;
-  subscribe(listener: () => void): () => void;
+  /**
+   * `listener` is called with nothing after a change, once per microtask at
+   * most. The function is the same for the model's life.
+   */
+  readonly subscribe: (listener: () => void) => () => void;
+  getSnapshot(): PlaygroundSnapshot;
+  /** One part of the snapshot, identical while that part does not change. */
+  select<T>(pick: (snapshot: PlaygroundSnapshot) => T): Selection<T>;
   dispose(): void;
   addEventListener<K extends keyof PlaygroundEventMap>(
     type: K,
@@ -347,7 +411,8 @@ export class PlaygroundModel extends EventTarget implements Playground {
   readonly #options: PlaygroundOptions;
   readonly #registry: Registry;
   readonly #id = ++nextId;
-  readonly #listeners = new Set<() => void>();
+  readonly #store: Store<PlaygroundSnapshot>;
+  #everActive = false;
   readonly #original: string;
   #code: string;
   #setup: string | undefined;
@@ -416,6 +481,7 @@ export class PlaygroundModel extends EventTarget implements Playground {
       stale: [],
     };
     this.#storage = storageOf(options.storage);
+    this.#store = createStore<PlaygroundSnapshot>(this.#buildSnapshot());
     const loadingPackage = this.#registry.language(options.language).then(
       (l) => this.#packageLoaded(l),
       (error: unknown) => {
@@ -609,7 +675,7 @@ export class PlaygroundModel extends EventTarget implements Playground {
     const changed = seen !== this.#lastSeen;
     this.#lastSeen = seen;
     this.#state = next;
-    for (const listener of [...this.#listeners]) listener();
+    this.#publish();
     if (changed) this.#fire("playground-state", next);
   }
 
@@ -622,9 +688,70 @@ export class PlaygroundModel extends EventTarget implements Playground {
     this.dispatchEvent(new CustomEvent(type, { detail }));
   }
 
-  subscribe(listener: () => void): () => void {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
+  // ---- the snapshot
+
+  readonly subscribe = (listener: () => void): (() => void) => this.#store.subscribe(listener);
+
+  getSnapshot(): PlaygroundSnapshot {
+    return this.#store.get();
+  }
+
+  get snapshot(): PlaygroundSnapshot {
+    return this.#store.get();
+  }
+
+  select<T>(pick: (snapshot: PlaygroundSnapshot) => T): Selection<T> {
+    return this.#store.select(pick);
+  }
+
+  get phase(): Phase {
+    return this.#store.get().phase;
+  }
+
+  get load(): LoadMode {
+    return this.#options.load ?? "eager";
+  }
+
+  #phase(): Phase {
+    if (this.#disposed) return "ended";
+    if (this.#running.size > 0) return "running";
+    if (this.#state.engine !== "idle") {
+      this.#everActive = true;
+      return "active";
+    }
+    if (this.#everActive) return "ended";
+    return this.#host || this.#editor ? "mounted" : "static";
+  }
+
+  #buildSnapshot(): Omit<PlaygroundSnapshot, "version"> {
+    const ids = new Set<string>([...this.outputs.map((o) => o.id), ...this.#outs.keys()]);
+    const outputs: Record<string, OutputSnapshot> = {};
+    const progress: Record<string, { step?: string; since?: number }> = {};
+    for (const id of ids) {
+      outputs[id] = this.#snapshotOf(id);
+      if (this.#running.has(id)) progress[id] = this.progressOf(id);
+    }
+    return {
+      phase: this.#phase(),
+      code: this.code,
+      setup: this.#setup,
+      prelude: this.#prelude,
+      tests: this.#tests,
+      state: this.#state,
+      outputs,
+      progress,
+      diagnostics: this.#diagnostics,
+      selection: this.selection,
+      marked: this.#marked,
+      linked: this.#linked,
+    };
+  }
+
+  /** Commits the model's parts as a snapshot, and notifies once per microtask. */
+  #publish(): void {
+    this.#store.commit(this.#buildSnapshot());
+    // A change the snapshot does not carry (`label`, `readOnly`) still tells the listeners.
+    this.#store.touch();
   }
 
   // ---- the document
@@ -1178,14 +1305,19 @@ export class PlaygroundModel extends EventTarget implements Playground {
     if (this.#clientFor) await this.#clientFor.catch(() => {});
   }
 
-  run(outputs?: string | readonly string[], options: RunOptions = {}): Promise<RunResult> {
+  run(outputs?: string | readonly string[], options: RunOptions = {}): Run {
     const run: RunInfo = {
       id: `run-${++nextRun}`,
       by: options.by ?? "host",
       trigger: "run",
     };
     const serial = ++this.#serial;
-    return this.#runMany(run, outputs, options, serial);
+    const own = new AbortController();
+    const signal = options.signal ? AbortSignal.any([options.signal, own.signal]) : own.signal;
+    const result = this.#runMany(run, outputs, { ...options, signal }, serial);
+    return runHandle(this, run.id, result, () =>
+      own.abort(new DOMException("cancelled", "AbortError")),
+    );
   }
 
   async #runMany(
@@ -1232,7 +1364,7 @@ export class PlaygroundModel extends EventTarget implements Playground {
           );
     try {
       for (const id of ids) {
-        if (serial !== this.#serial && wanted === undefined) {
+        if ((serial !== this.#serial && wanted === undefined) || options.signal?.aborted) {
           result.outputs[id] = { ...this.#snapshotOf(id), status: "cancelled" };
           continue;
         }
@@ -1616,10 +1748,53 @@ export class PlaygroundModel extends EventTarget implements Playground {
       this.#host = host;
     }
     if (options.defer) return Promise.resolve();
-    return this.#needEditor().then(() => undefined);
+    const mode = this.load;
+    if (mode === "eager" || this.#editor) return this.#needEditor().then(() => undefined);
+    this.#whenWanted(host, mode);
+    this.#refresh();
+    return Promise.resolve();
+  }
+
+  #stopWaiting: (() => void) | undefined;
+
+  /** Makes the editor when `mode` says so; at once where the browser cannot tell. */
+  #whenWanted(host: HTMLElement, mode: Exclude<LoadMode, "eager">): void {
+    this.#stopWaiting?.();
+    const make = () => {
+      this.#stopWaiting?.();
+      if (this.#host === host) void this.#needEditor().catch(() => {});
+    };
+    const g = globalThis as {
+      IntersectionObserver?: typeof IntersectionObserver;
+      requestIdleCallback?: (f: () => void) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (mode === "visible" && g.IntersectionObserver) {
+      const seen = new g.IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) make();
+      });
+      seen.observe(host);
+      this.#stopWaiting = () => seen.disconnect();
+    } else if (mode === "idle") {
+      if (g.requestIdleCallback) {
+        const id = g.requestIdleCallback(make);
+        this.#stopWaiting = () => g.cancelIdleCallback?.(id);
+      } else {
+        const id = setTimeout(make, 1);
+        this.#stopWaiting = () => clearTimeout(id);
+      }
+    } else if (mode === "click") {
+      const events = ["pointerdown", "focusin"] as const;
+      for (const type of events) host.addEventListener(type, make, { once: true });
+      this.#stopWaiting = () => {
+        for (const type of events) host.removeEventListener(type, make);
+      };
+    } else make();
   }
 
   detach(): void {
+    this.#stopWaiting?.();
+    this.#stopWaiting = undefined;
     this.#offDiagnostics?.();
     this.#offDiagnostics = undefined;
     const editor = this.#editor;
@@ -1754,13 +1929,15 @@ export class PlaygroundModel extends EventTarget implements Playground {
     clearTimeout(this.#changeTimer);
     clearTimeout(this.#saveTimer);
     this.cancel();
+    this.#stopWaiting?.();
     this.#pageListeners?.();
     this.#offEngine?.();
     this.#offDiagnostics?.();
     this.#release?.();
     this.#editor?.destroy();
     this.#editor = undefined;
-    this.#listeners.clear();
+    this.#publish();
+    this.#store.dispose();
   }
 }
 
@@ -1772,6 +1949,79 @@ if (typeof Symbol.dispose === "symbol")
     configurable: true,
     writable: true,
   });
+
+/**
+ * Gives a run's promise its handle: `id`, `cancel()`, and an async iterator
+ * over the `playground-items` batches of that run. Batches are kept from the
+ * start, so an iteration that begins late still sees them; once the run has
+ * settled and nobody iterates, only each output's last one is kept.
+ */
+function runHandle(
+  pg: EventTarget,
+  id: string,
+  result: Promise<RunResult>,
+  cancel: () => void,
+): Run {
+  const batches: ItemsDetail[] = [];
+  let iterated = false;
+  let settled = false;
+  let failure: { error: unknown } | undefined;
+  let wake: (() => void) | undefined;
+  const heard = (event: Event) => {
+    const detail = (event as CustomEvent<ItemsDetail>).detail;
+    if (detail.run?.id !== id) return;
+    batches.push(detail);
+    wake?.();
+  };
+  pg.addEventListener("playground-items", heard);
+  const done = (error?: { error: unknown }) => {
+    settled = true;
+    failure = error;
+    pg.removeEventListener("playground-items", heard);
+    if (!iterated) {
+      const last = new Map<string, ItemsDetail>();
+      for (const b of batches) last.set(b.output, b);
+      batches.splice(0, batches.length, ...last.values());
+    }
+    wake?.();
+  };
+  result.then(
+    () => done(),
+    (error: unknown) => done({ error }),
+  );
+  const handle = Object.assign(result, {
+    id,
+    cancel,
+    [Symbol.asyncIterator](): AsyncIterator<ItemsDetail> {
+      iterated = true;
+      return {
+        async next(): Promise<IteratorResult<ItemsDetail>> {
+          for (;;) {
+            const batch = batches.shift();
+            if (batch) return { value: batch, done: false };
+            if (settled) {
+              if (failure) {
+                const { error } = failure;
+                failure = undefined;
+                throw error;
+              }
+              return { value: undefined, done: true };
+            }
+            await new Promise<void>((resolve) => {
+              wake = resolve;
+            });
+            wake = undefined;
+          }
+        },
+        async return(): Promise<IteratorResult<ItemsDetail>> {
+          batches.length = 0;
+          return { value: undefined, done: true };
+        },
+      };
+    },
+  });
+  return handle as Run;
+}
 
 /** Makes a playground. Nothing is fetched until it is asked for, apart from the package's manifest and grammar. */
 export function createPlayground(options: PlaygroundOptions): Playground {

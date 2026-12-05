@@ -628,3 +628,267 @@ describe("the model: examples", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("the model: snapshot", () => {
+  it("is the same object until something changes, and `snapshot` is `getSnapshot()`", async () => {
+    const { pg } = rig();
+    await pg.ready;
+    await settle();
+    const first = pg.getSnapshot();
+    expect(pg.snapshot).toBe(first);
+    expect(pg.getSnapshot()).toBe(first);
+    expect(first).toMatchObject({ phase: "static", code: "let x = 1" });
+    expect(Object.keys(first.outputs)).toEqual(["run", "lines", "tree", "both"]);
+    pg.mark([{ from: 0, to: 1 }]);
+    const second = pg.getSnapshot();
+    expect(second).not.toBe(first);
+    expect(second.version).toBeGreaterThan(first.version);
+    expect(second.marked).toHaveLength(1);
+    expect(second.outputs).toBe(first.outputs);
+    expect(second.state).toBe(first.state);
+  });
+
+  it("has a stable subscribe, called with nothing, once per microtask", async () => {
+    const { pg } = rig();
+    await pg.ready;
+    await settle();
+    expect(pg.subscribe).toBe(pg.subscribe);
+    const calls: unknown[][] = [];
+    pg.subscribe((...args: unknown[]) => calls.push(args));
+    pg.mark([{ from: 0, to: 1 }]);
+    pg.link([{ from: 1, to: 2 }]);
+    pg.code = "let y = 2";
+    expect(calls).toEqual([]);
+    await settle();
+    expect(calls).toEqual([[]]);
+    expect(pg.snapshot.code).toBe("let y = 2");
+  });
+
+  it("select() keeps a part identical while it does not change", async () => {
+    const { pg } = rig();
+    await pg.ready;
+    await settle();
+    const diagnostics = pg.select((s) => s.diagnostics);
+    const code = pg.select((s) => s.code);
+    const first = diagnostics.get();
+    let codeChanges = 0;
+    let diagnosticChanges = 0;
+    code.subscribe(() => codeChanges++);
+    diagnostics.subscribe(() => diagnosticChanges++);
+    pg.code = "other";
+    await settle();
+    expect(code.get()).toBe("other");
+    expect(codeChanges).toBe(1);
+    expect(diagnostics.get()).toBe(first);
+    expect(diagnosticChanges).toBe(0);
+  });
+
+  it("follows the phases: static, running, active, then ended on dispose", async () => {
+    const { pg, engine } = rig();
+    await pg.ready;
+    const phases: string[] = [];
+    engine.handler = async (p) => {
+      phases.push(pg.phase);
+      return { status: "ok", items: [{ kind: "text/plain", data: p.output }] };
+    };
+    phases.push(pg.phase);
+    await pg.run("run");
+    phases.push(pg.phase);
+    expect(phases).toEqual(["static", "running", "active"]);
+    pg.dispose();
+    expect(pg.phase).toBe("ended");
+    expect(pg.snapshot.phase).toBe("ended");
+  });
+
+  it("is `ended` after the engine is let go, and `active` again when it is back", async () => {
+    const { pg, engine } = rig();
+    await pg.run("run");
+    engine.set({ kind: "idle" });
+    expect(pg.phase).toBe("ended");
+    engine.set({ kind: "ready", variant: 0 });
+    expect(pg.phase).toBe("active");
+  });
+
+  it("carries an output's items in the snapshot after a run", async () => {
+    const { pg } = rig();
+    await pg.run("run");
+    expect(pg.snapshot.outputs["run"]).toMatchObject({
+      status: "ok",
+      items: [{ kind: "text/plain", data: "run:run" }],
+    });
+    expect(pg.snapshot.progress).toEqual({});
+  });
+});
+
+describe("the model: a Run", () => {
+  const items = (n: number): Item[] => [{ kind: "text/plain", data: `step ${n}` }];
+  const hangs = (_p: unknown, _e: unknown, signal?: AbortSignal) =>
+    new Promise<never>((_r, reject) =>
+      signal?.addEventListener("abort", () => reject(new DOMException("", "AbortError"))),
+    );
+
+  it("is awaitable as before, with an id that the result carries", async () => {
+    const { pg } = rig();
+    const run = pg.run("run");
+    expect(run.id).toMatch(/^run-/);
+    const result = await run;
+    expect(result.run.id).toBe(run.id);
+    expect(result.outputs["run"]?.status).toBe("ok");
+  });
+
+  it("streams the batches of items, then ends with the final one", async () => {
+    const { pg, engine } = rig();
+    engine.handler = async (_p, emit) => {
+      emit(items(1));
+      await settle();
+      emit(items(2));
+      return { status: "ok", items: items(3) };
+    };
+    const run = pg.run("run");
+    const seen: { final: boolean; status: string }[] = [];
+    for await (const batch of run) seen.push({ final: batch.final, status: batch.status });
+    expect(seen.length).toBeGreaterThanOrEqual(3);
+    expect(seen.slice(0, -1).every((s) => !s.final)).toBe(true);
+    expect(seen.at(-1)).toEqual({ final: true, status: "ok" });
+    expect((await run).outputs["run"]?.status).toBe("ok");
+  });
+
+  it("does not mix in another run's batches", async () => {
+    const { pg } = rig();
+    const one = pg.run("run");
+    const two = pg.run("lines");
+    const ids = new Set<string>();
+    for await (const batch of one) ids.add(batch.run?.id ?? "");
+    await two;
+    expect([...ids]).toEqual([one.id]);
+  });
+
+  it("still yields the final batch to an iteration that starts after the run", async () => {
+    const { pg } = rig();
+    const run = pg.run("run");
+    await run;
+    const seen: boolean[] = [];
+    for await (const batch of run) seen.push(batch.final);
+    expect(seen).toEqual([true]);
+  });
+
+  it("throws the run's error from the iteration, as the promise rejects", async () => {
+    const { pg } = rig();
+    const run = pg.run("nope");
+    expect(await run.catch((e: unknown) => e)).toBeInstanceOf(RangeError);
+    const iterate = async () => {
+      for await (const _ of run);
+    };
+    await expect(iterate()).rejects.toBeInstanceOf(RangeError);
+  });
+
+  it("cancel() ends the run: the promise settles cancelled, the iteration ends", async () => {
+    const { pg, engine } = rig();
+    engine.handler = hangs;
+    const run = pg.run("run");
+    await settle();
+    expect(pg.state.running).toEqual(["run"]);
+    run.cancel();
+    expect((await run).outputs["run"]?.status).toBe("cancelled");
+    const finals: string[] = [];
+    for await (const batch of run) if (batch.final) finals.push(batch.status);
+    expect(finals).toEqual(["cancelled"]);
+    expect(pg.state.running).toEqual([]);
+  });
+
+  it("cancel() skips the outputs not yet started", async () => {
+    const { pg, engine } = rig();
+    engine.handler = (p, e, signal) =>
+      p.output === "run" ? hangs(p, e, signal) : Promise.resolve({ status: "ok", items: items(0) });
+    const run = pg.run(["run", "lines"]);
+    await settle();
+    run.cancel();
+    const result = await run;
+    expect(result.outputs["run"]?.status).toBe("cancelled");
+    expect(result.outputs["lines"]?.status).toBe("cancelled");
+    expect(engine.produced.map((p) => p.output)).toEqual(["run"]);
+  });
+
+  it("honours the caller's own signal as well", async () => {
+    const { pg, engine } = rig();
+    engine.handler = hangs;
+    const ac = new AbortController();
+    const run = pg.run("run", { signal: ac.signal });
+    await settle();
+    ac.abort();
+    expect((await run).outputs["run"]?.status).toBe("cancelled");
+  });
+});
+
+describe("the model: load modes", () => {
+  /** A host that records the listeners it was given. */
+  const host = () => {
+    const listeners = new Map<string, () => void>();
+    return {
+      el: {
+        addEventListener: (type: string, f: () => void) => listeners.set(type, f),
+        removeEventListener: (type: string) => listeners.delete(type),
+      } as unknown as HTMLElement,
+      count: () => listeners.size,
+    };
+  };
+
+  it("defaults to eager, and says its mode", () => {
+    expect(rig().pg.load).toBe("eager");
+    expect(rig({ load: "click" }).pg.load).toBe("click");
+  });
+
+  it("click: attach() waits for a pointer or focus in the host", async () => {
+    const { pg } = rig({ load: "click" });
+    await pg.ready;
+    const h = host();
+    await pg.attach(h.el);
+    expect(pg.snapshot.phase).toBe("mounted");
+    expect(pg.state.editor).toBe("none");
+    expect(h.count()).toBe(2);
+    pg.detach();
+    expect(h.count()).toBe(0);
+  });
+
+  it("idle: attach() waits for the browser to be idle", async () => {
+    const calls: (() => void)[] = [];
+    vi.stubGlobal("requestIdleCallback", (f: () => void) => calls.push(f));
+    vi.stubGlobal("cancelIdleCallback", () => {});
+    try {
+      const { pg } = rig({ load: "idle" });
+      await pg.ready;
+      await pg.attach(host().el);
+      expect(calls).toHaveLength(1);
+      expect(pg.state.editor).toBe("none");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("visible: observes the host, and loads nothing before it shows", async () => {
+    const observed: unknown[] = [];
+    class Seen {
+      observe(el: unknown) {
+        observed.push(el);
+      }
+      disconnect() {}
+    }
+    vi.stubGlobal("IntersectionObserver", Seen);
+    try {
+      const { pg } = rig({ load: "visible" });
+      await pg.ready;
+      const h = host();
+      await pg.attach(h.el);
+      expect(observed).toEqual([h.el]);
+      expect(pg.state.editor).toBe("none");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("defer still means: only record the host", async () => {
+    const { pg } = rig({ load: "eager" });
+    await pg.attach(host().el, { defer: true });
+    expect(pg.state.editor).toBe("none");
+  });
+});
