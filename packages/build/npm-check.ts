@@ -229,9 +229,12 @@ if (import.meta.main) {
     for (const [key, value] of Object.entries(manifest.exports ?? {})) {
       const spec = key === "." ? manifest.name : `${manifest.name}/${key.slice(2)}`;
       if (key.includes("*")) {
-        const dir = join(installed, manifest.name, key.slice(2).replace("*", ""));
-        for (const f of readdirSync(dir))
-          steps.push(`resolve(${JSON.stringify(spec.replace("*", f))})`);
+        const [before = "", after = ""] = key.slice(2).split("*");
+        const dir = join(installed, manifest.name, before);
+        for (const f of readdirSync(dir).filter((name) => name.endsWith(after)))
+          steps.push(
+            `resolve(${JSON.stringify(spec.replace("*", f.slice(0, f.length - after.length)))})`,
+          );
       } else if (
         browserOnly[id]?.includes(key) ||
         targets(value).every((f) => /\.(css|json)$/.test(f))

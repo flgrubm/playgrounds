@@ -9,6 +9,7 @@
     "editor": 272000,
     "lsp": 143000,
     "dist": 318000,
+    "upgrade": 63500,
     "dagre.esm": 18500
   }
 }
