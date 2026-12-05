@@ -64,6 +64,7 @@ core/flush.js
 core/graph.js
 core/hash.js
 core/highlight.js
+core/i18n.js
 core/index.js
 core/inlay-hints.js
 core/items.js
@@ -90,6 +91,7 @@ frame/messages.js
 frame/render.js
 frame/world.js
 headers/index.js
+locales/en.js
 package.json
 protocol/index.js
 serve/index.js
@@ -101,8 +103,16 @@ solid/index.js
 solid/items.jsx
 solid/language.js
 solid/linker.js
+solid/messages.js
 solid/playground.css
 solid/status.js
+solid/toolbar/Examples.jsx
+solid/toolbar/Keymap.jsx
+solid/toolbar/Reset.jsx
+solid/toolbar/Run.jsx
+solid/toolbar/Stop.jsx
+solid/toolbar/context.js
+solid/toolbar/index.jsx
 testing/index.js
 testing/serve.js
 themes/all.css

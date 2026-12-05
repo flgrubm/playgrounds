@@ -12,6 +12,7 @@ json-schemas.js
 jsonrpc.js
 manifest.js
 markdown.js
+messages.js
 outputs.js
 package.json
 prefix.js
