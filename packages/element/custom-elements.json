@@ -458,7 +458,7 @@
               "description": "Inserts at the cursor.",
               "return": {
                 "type": {
-                  "text": "(text: string) => Promise<void>"
+                  "text": "(text: string) => Promise<boolean>"
                 }
               }
             },

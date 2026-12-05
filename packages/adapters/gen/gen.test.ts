@@ -1,0 +1,55 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+import { elements } from "./model.ts";
+import { generatedFiles } from "./index.ts";
+
+const root = join(import.meta.dirname, "..", "..", "..");
+
+describe("files printed from the elements' API (docs/plan.md D87)", () => {
+  for (const [file, text] of generatedFiles())
+    test(`${file} is what the generators print`, () => {
+      expect(readFileSync(join(root, file), "utf8")).toBe(text);
+    });
+
+  test("every attribute is a prop of its wrapper, and every event a handler", () => {
+    for (const e of elements()) {
+      expect(e.attributes.length).toBeGreaterThan(0);
+      for (const a of e.attributes) expect(a.attribute.length).toBeGreaterThan(0);
+      for (const v of e.events) expect(v.prop).toMatch(/^on[A-Z]/);
+    }
+    const playground = elements().find((e) => e.tag === "code-playground");
+    expect(playground?.events.map((v) => v.prop)).toContain("onCodeChange");
+    expect(playground?.attributes.map((a) => a.prop)).toContain("readOnly");
+    expect(playground?.attributes.map((a) => a.prop)).toContain("storageKey");
+    expect(playground?.attributes.map((a) => a.prop)).not.toContain("outputs");
+    expect(playground?.templates.map((t) => t.prop)).toEqual(
+      expect.arrayContaining(["setup", "prelude", "tests", "examples"]),
+    );
+  });
+
+  test("a documented type the generators do not know is `unknown`, never a bad import", () => {
+    const text = generatedFiles()
+      .map(([, t]) => t)
+      .join("\n");
+    expect(text).not.toMatch(/import type \{[^}]*\bundefined\b/);
+  });
+
+  test("editor data names every element and attribute", () => {
+    const files = Object.fromEntries(generatedFiles());
+    const html = JSON.parse(files["packages/element/html-custom-data.json"] ?? "") as {
+      tags: { name: string; attributes: { name: string }[] }[];
+    };
+    const web = JSON.parse(files["packages/element/web-types.json"] ?? "") as {
+      contributions: { html: { elements: { name: string; attributes: { name: string }[] }[] } };
+    };
+    for (const e of elements()) {
+      const tag = html.tags.find((t) => t.name === e.tag);
+      const entry = web.contributions.html.elements.find((t) => t.name === e.tag);
+      for (const a of e.attributes) {
+        expect(tag?.attributes.map((x) => x.name)).toContain(a.attribute);
+        expect(entry?.attributes.map((x) => x.name)).toContain(a.attribute);
+      }
+    }
+  });
+});

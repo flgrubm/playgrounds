@@ -85,7 +85,12 @@
           "test-results/**"
           "package-lock.json"
           "schemas/**"
+          # Printed by packages/adapters/gen (D87), compared byte for byte.
+          "**/generated/**"
+          "packages/element/html-custom-data.json"
+          "packages/element/web-types.json"
           "tests/consumer/.playgrounds/**"
+          "tests/consumers/vite/.playgrounds*/**"
           "packages/conformance/fixtures/**"
           "tests/packages/**"
         ];

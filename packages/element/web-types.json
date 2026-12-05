@@ -1,0 +1,584 @@
+{
+  "$schema": "https://json.schemastore.org/web-types",
+  "name": "code-playgrounds",
+  "version": "1.0.0-rc.0",
+  "description-markup": "markdown",
+  "contributions": {
+    "html": {
+      "elements": [
+        {
+          "name": "code-playground",
+          "description": "An editor for one language with a toolbar and its outputs. The code is a `<pre><code>` child (the static view: text a reader and a crawler have with scripts off, which `static.css` draws in the editor's box and the element never changes), the `<pre>` before it with `attach`, a `<template data-code>` or plain text; a `class=\"language-x\"` on the `<code>` names the language. Its other children are templates for `setup`, `prelude`, `tests` and `example`s (`<template data-setup>`, …). It makes a model (`playground`) that the other two elements can show.",
+          "attributes": [
+            {
+              "name": "language",
+              "description": "The language package: a name from the package index, or an alias.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "base",
+              "description": "Where the packages are served from; the default is beside the built element.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "scope",
+              "description": "Playgrounds share one engine (one loaded runtime and language server) only when their language, base and scope are equal; with no scope, all of a language's playgrounds on the page share it. A scope shares no definitions: every run is a fresh program that sees neither another run nor another playground's code. Give playgrounds whose authors do not trust each other different scopes (docs/plan.md D63).",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "chrome",
+              "description": "`none` is the editor alone, with no toolbar, tabs or outputs.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "tabs",
+              "description": "The outputs the tabs show: ids separated by spaces, `all` (default) or `none`.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "live",
+              "description": "Which outputs follow the code: `shown` (default), `all`, `none`, or ids.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "toolbar",
+              "description": "The toolbar's items, from `run stop reset examples keymap`, separated by spaces.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "readonly",
+              "description": "The reader cannot edit.",
+              "value": {
+                "kind": "no-value"
+              }
+            },
+            {
+              "name": "keymap",
+              "description": "`vim` for Vim's key bindings; otherwise the default.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "start",
+              "description": "`edit` or `focus` starts the language server on the reader's first edit or focus, not only on Run.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "label",
+              "description": "The accessible name of the editor.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "disable",
+              "description": "Editor features to turn off, separated by spaces: `semantic-tokens`, `signature-help`, `inlay-hints`, `completion`, `hover`.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "share",
+              "description": "A name under which `#<name>=…` in the address pre-fills this playground.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "storage",
+              "description": "Where edits are kept: `none` (default), `local`, `session`, `indexeddb`.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "storage-key",
+              "description": "The key edits are kept under; by default the page and the share name.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "run-timeout",
+              "description": "Milliseconds before a run is stopped.",
+              "value": {
+                "kind": "plain",
+                "type": "number"
+              }
+            },
+            {
+              "name": "precompute",
+              "description": "Outputs computed at build time are in a `<template data-outputs>`.",
+              "value": {
+                "kind": "no-value"
+              }
+            },
+            {
+              "name": "attach",
+              "description": "The code is the `<pre>` just before this element, which has no children. The `<pre>` stays in the page, shown until the editor mounts, then hidden.",
+              "value": {
+                "kind": "no-value"
+              }
+            },
+            {
+              "name": "unstyled",
+              "description": "Leaves out the default look of this element and its editor; what function needs stays (docs/styling.md).",
+              "value": {
+                "kind": "no-value"
+              }
+            }
+          ],
+          "js": {
+            "properties": [
+              {
+                "name": "code",
+                "description": "The program.",
+                "type": "string"
+              },
+              {
+                "name": "setup",
+                "description": "Code run before the program, not shown.",
+                "type": "string"
+              },
+              {
+                "name": "prelude",
+                "description": "Code shown before the program.",
+                "type": "string"
+              },
+              {
+                "name": "tests",
+                "description": "Checks run with the program.",
+                "type": "string"
+              },
+              {
+                "name": "examples",
+                "description": "The page's own examples; the package's are `packageExamples()`.",
+                "type": "Example[]"
+              },
+              {
+                "name": "live",
+                "description": "As the attribute.",
+                "type": "Live"
+              },
+              {
+                "name": "storage",
+                "description": "As the attribute.",
+                "type": "StorageOption"
+              },
+              {
+                "name": "messages",
+                "description": "Texts for this element only, over the page's catalogues: a partial `Messages` (`{ run: \"Go\" }`). The language is the element's own `lang`, else an ancestor's across shadow roots, else `<html lang>`, else English (docs/styling.md, strings).",
+                "type": "MessageOverrides | undefined"
+              },
+              {
+                "name": "playground",
+                "description": "The model; undefined until the element has made it.",
+                "type": "Playground | undefined"
+              },
+              {
+                "name": "state",
+                "description": "`engine`, `server`, `editor`: `loading` before the chunk.",
+                "type": "PlaygroundState"
+              },
+              {
+                "name": "outputs",
+                "description": "The package's outputs.",
+                "type": "OutputInfo[]"
+              },
+              {
+                "name": "diagnostics",
+                "description": "The language server's current diagnostics.",
+                "type": "Diagnostic[]"
+              },
+              {
+                "name": "selection",
+                "description": "The editor's selection.",
+                "type": "Range | undefined"
+              },
+              {
+                "name": "marked",
+                "description": "Ranges marked with `mark()`.",
+                "type": "Range[]"
+              },
+              {
+                "name": "linked",
+                "description": "Ranges linked to a hovered item.",
+                "type": "Range[]"
+              },
+              {
+                "name": "ready",
+                "description": "Settles when the model is made and its stored code loaded.",
+                "type": "Promise<void>"
+              },
+              {
+                "name": "language",
+                "description": "As the attribute.",
+                "type": "string"
+              },
+              {
+                "name": "base",
+                "description": "As the `base` attribute.",
+                "type": "string"
+              },
+              {
+                "name": "scope",
+                "description": "As the `scope` attribute.",
+                "type": "string"
+              },
+              {
+                "name": "chrome",
+                "description": "As the `chrome` attribute.",
+                "type": "string"
+              },
+              {
+                "name": "tabs",
+                "description": "As the `tabs` attribute.",
+                "type": "string"
+              },
+              {
+                "name": "toolbar",
+                "description": "As the `toolbar` attribute.",
+                "type": "string"
+              },
+              {
+                "name": "keymap",
+                "description": "As the `keymap` attribute.",
+                "type": "string"
+              },
+              {
+                "name": "start",
+                "description": "As the `start` attribute.",
+                "type": "string"
+              },
+              {
+                "name": "label",
+                "description": "As the `label` attribute.",
+                "type": "string"
+              },
+              {
+                "name": "disable",
+                "description": "As the `disable` attribute.",
+                "type": "string"
+              },
+              {
+                "name": "share",
+                "description": "As the `share` attribute.",
+                "type": "string"
+              },
+              {
+                "name": "precompute",
+                "description": "As the `precompute` attribute.",
+                "type": "boolean"
+              },
+              {
+                "name": "readOnly",
+                "description": "As the `readonly` attribute.",
+                "type": "boolean"
+              },
+              {
+                "name": "storageKey",
+                "description": "As the `storage-key` attribute.",
+                "type": "string"
+              },
+              {
+                "name": "runTimeout",
+                "description": "As the `run-timeout` attribute.",
+                "type": "number"
+              },
+              {
+                "name": "unstyled",
+                "description": "As the `unstyled` attribute.",
+                "type": "boolean"
+              },
+              {
+                "name": "attach",
+                "description": "As the `attach` attribute.",
+                "type": "boolean"
+              }
+            ],
+            "events": [
+              {
+                "name": "playground-change",
+                "description": "The code changed; `by` is who changed it."
+              },
+              {
+                "name": "playground-state",
+                "description": "The engine, server or editor changed state."
+              },
+              {
+                "name": "playground-items",
+                "description": "An output's items changed."
+              },
+              {
+                "name": "playground-diagnostics",
+                "description": "The diagnostics changed."
+              },
+              {
+                "name": "playground-link",
+                "description": "Ranges were linked or unlinked."
+              }
+            ]
+          }
+        },
+        {
+          "name": "code-playground-output",
+          "description": "Shows one output of a `code-playground`, anywhere on the page. It finds the playground by `for` (an id in the same tree) or by its `playground` property.",
+          "attributes": [
+            {
+              "name": "for",
+              "description": "The id of the `code-playground` to show.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "output",
+              "description": "The output to show; the first by default.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "controls",
+              "description": "A run button and the status.",
+              "value": {
+                "kind": "no-value"
+              }
+            },
+            {
+              "name": "chrome",
+              "description": "`full` or `none`.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "unstyled",
+              "description": "Leaves out the default look; what function needs stays.",
+              "value": {
+                "kind": "no-value"
+              }
+            }
+          ],
+          "js": {
+            "properties": [
+              {
+                "name": "playground",
+                "description": "The model or its element.",
+                "type": "Playground | Element"
+              },
+              {
+                "name": "messages",
+                "description": "Texts for this element only, over the page's catalogues: a partial `Messages` (`{ run: \"Go\" }`). The language is the element's own `lang`, else an ancestor's across shadow roots, else `<html lang>`, else English (docs/styling.md, strings).",
+                "type": "MessageOverrides | undefined"
+              },
+              {
+                "name": "snapshot",
+                "description": "What is shown.",
+                "type": "RunInfo"
+              },
+              {
+                "name": "htmlFor",
+                "description": "As `for`.",
+                "type": "string"
+              },
+              {
+                "name": "output",
+                "description": "As the attribute.",
+                "type": "string"
+              },
+              {
+                "name": "controls",
+                "description": "As the attribute.",
+                "type": "boolean"
+              },
+              {
+                "name": "chrome",
+                "description": "As the attribute.",
+                "type": "string"
+              },
+              {
+                "name": "unstyled",
+                "description": "As the attribute.",
+                "type": "boolean"
+              }
+            ],
+            "events": [
+              {
+                "name": "playground-bind",
+                "description": "It found, or lost, its model."
+              },
+              {
+                "name": "playground-render",
+                "description": "Its content's size changed."
+              }
+            ]
+          }
+        },
+        {
+          "name": "code-playground-items",
+          "description": "Draws output items: of a `code-playground` (by `for`), or the ones it is given in `items` or `snapshot`, with no model at all.",
+          "attributes": [
+            {
+              "name": "for",
+              "description": "The id of the `code-playground` to show.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "output",
+              "description": "The output to show.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "chrome",
+              "description": "`full` or `none`.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "readonly",
+              "description": "Items offer no actions.",
+              "value": {
+                "kind": "no-value"
+              }
+            },
+            {
+              "name": "language",
+              "description": "The language whose renderers draw the items, with no playground.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "base",
+              "description": "Where the packages are served from.",
+              "value": {
+                "kind": "plain",
+                "type": "string"
+              }
+            },
+            {
+              "name": "unstyled",
+              "description": "Leaves out the default look; what function needs stays.",
+              "value": {
+                "kind": "no-value"
+              }
+            }
+          ],
+          "js": {
+            "properties": [
+              {
+                "name": "playground",
+                "description": "The model or its element.",
+                "type": "Playground | Element"
+              },
+              {
+                "name": "messages",
+                "description": "Texts for this element only, over the page's catalogues: a partial `Messages` (`{ run: \"Go\" }`). The language is the element's own `lang`, else an ancestor's across shadow roots, else `<html lang>`, else English (docs/styling.md, strings).",
+                "type": "MessageOverrides | undefined"
+              },
+              {
+                "name": "snapshot",
+                "description": "What to draw.",
+                "type": "RunInfo"
+              },
+              {
+                "name": "items",
+                "description": "What to draw, as bare items.",
+                "type": "Item[]"
+              },
+              {
+                "name": "htmlFor",
+                "description": "As `for`.",
+                "type": "string"
+              },
+              {
+                "name": "output",
+                "description": "As the attribute.",
+                "type": "string"
+              },
+              {
+                "name": "chrome",
+                "description": "As the attribute.",
+                "type": "string"
+              },
+              {
+                "name": "readOnly",
+                "description": "As the `readonly` attribute.",
+                "type": "boolean"
+              },
+              {
+                "name": "language",
+                "description": "As the attribute.",
+                "type": "string"
+              },
+              {
+                "name": "base",
+                "description": "As the attribute.",
+                "type": "string"
+              },
+              {
+                "name": "unstyled",
+                "description": "As the attribute.",
+                "type": "boolean"
+              }
+            ],
+            "events": [
+              {
+                "name": "playground-bind",
+                "description": "It found, or lost, its model."
+              },
+              {
+                "name": "playground-render",
+                "description": "Its content's size changed."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

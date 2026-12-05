@@ -1,0 +1,31 @@
+/**
+ * Every file printed from the elements' API (docs/plan.md D87): the reference
+ * (`docs/elements.md`), the Custom Elements Manifest, the editors' data, the
+ * elements' TypeScript interfaces, the wrappers, and the JSX and framework
+ * types. The files are checked in; `api.test.ts` holds each equal to what is
+ * printed here, so a change to `packages/element/api.ts` that is not followed
+ * by `node packages/adapters/gen/write.ts --write` fails.
+ */
+import { manifest, markdown } from "../../element/api.ts";
+import { elementTypes } from "./element-types.ts";
+import { htmlCustomData, webTypes } from "./editor-data.ts";
+import { preactJsx, reactJsx, solidJsx, svelteTypes, vueTypes } from "./types.ts";
+import { wrapperComponents } from "./wrapper.ts";
+
+/** Path from the repository's root, and the file's text. */
+export function generatedFiles(): [string, string][] {
+  return [
+    ["docs/elements.md", markdown()],
+    ["packages/element/custom-elements.json", `${JSON.stringify(manifest(), null, 2)}\n`],
+    ["packages/element/html-custom-data.json", htmlCustomData()],
+    ["packages/element/web-types.json", webTypes()],
+    ["packages/element/generated/elements.ts", elementTypes()],
+    ["packages/element/generated/solid.d.ts", solidJsx()],
+    ["packages/element/generated/vue.d.ts", vueTypes()],
+    ["packages/element/generated/svelte.d.ts", svelteTypes()],
+    ["packages/adapters/react/generated/components.ts", wrapperComponents("react")],
+    ["packages/adapters/react/generated/jsx.ts", reactJsx()],
+    ["packages/adapters/preact/generated/components.ts", wrapperComponents("preact")],
+    ["packages/adapters/preact/generated/jsx.ts", preactJsx()],
+  ];
+}

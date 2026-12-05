@@ -211,7 +211,7 @@ test("the host types into an editor just begun, and focuses it", async ({ page }
       state: { editor: string };
       code: string;
       insertText(text: string, options?: { at?: "end" | "cursor" }): Promise<boolean>;
-      focus(options?: { at?: "start" | "end" }): Promise<void>;
+      focus(options?: { at?: "start" | "end" }): void;
     };
     const el = document.createElement("code-playground") as El;
     el.setAttribute("language", "echo");
