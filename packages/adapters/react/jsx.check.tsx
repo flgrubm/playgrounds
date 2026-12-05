@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /** @jsxImportSource react */
 // Type check only (`tsc`): the bare elements are known to React's JSX, with their attributes.
 import "./generated/jsx.ts";

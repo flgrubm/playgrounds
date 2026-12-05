@@ -173,7 +173,7 @@ let defined: Promise<unknown> | undefined;
  */
 export function defineElements(): Promise<void> {
   if (typeof customElements === "undefined") return Promise.resolve();
-  defined ??= import("../../../element/define.ts");
+  defined ??= import("code-playgrounds/element/define");
   return defined.then(() => undefined);
 }
 

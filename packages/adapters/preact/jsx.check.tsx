@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /** @jsxImportSource preact */
 // Type check only (`tsc`): the bare elements are known to Preact's JSX, with their attributes.
 import "./generated/jsx.ts";

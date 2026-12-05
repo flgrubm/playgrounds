@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 "use client";
 /**
  * Hooks over the model of a playground (docs/plan.md D87). The model is the

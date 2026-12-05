@@ -7,28 +7,28 @@
 import { API, type ElementApi, type Member } from "../../element/api.ts";
 import { codePlayground, codePlaygroundItems, codePlaygroundOutput } from "../../element/specs.ts";
 
-/** A name of the API's documented types, the type it is, and where it comes from (a path from `packages/element/`). */
+/** A name of the API's documented types, the type it is, and where it comes from (a package specifier, or a path from `packages/element/generated/`; none: printed in `elements.ts` itself). */
 const TYPES: Record<string, { name: string; from?: string }> = {
   // The model's type; `Playground` is also the name of the wrappers' component.
-  Playground: { name: "PlaygroundModel", from: "../core/playground.ts" },
-  PlaygroundState: { name: "PlaygroundState", from: "../core/playground.ts" },
-  Diagnostic: { name: "Diagnostic", from: "../core/playground.ts" },
-  Hover: { name: "Hover", from: "../core/playground.ts" },
-  InlayHint: { name: "InlayHint", from: "../core/playground.ts" },
-  Live: { name: "Live", from: "../core/playground.ts" },
-  StorageOption: { name: "StorageOption", from: "../core/playground.ts" },
-  RunOptions: { name: "RunOptions", from: "../core/playground.ts" },
-  PlaygroundEventMap: { name: "PlaygroundEventMap", from: "../core/playground.ts" },
-  Token: { name: "Token", from: "../core/highlight.ts" },
-  MessageOverrides: { name: "MessageOverrides", from: "../core/i18n.ts" },
-  RunInfo: { name: "RunInfo", from: "../protocol/index.ts" },
-  Item: { name: "Item", from: "../protocol/index.ts" },
-  Range: { name: "CodeRange", from: "../protocol/index.ts" },
-  CodeRange: { name: "CodeRange", from: "../protocol/index.ts" },
-  RunSnapshot: { name: "OutputSnapshot", from: "../protocol/index.ts" },
-  OutputInfo: { name: "OutputDecl", from: "../protocol/index.ts" },
-  Change: { name: "TextChange", from: "../core/changes.ts" },
-  Example: { name: "ExampleItem", from: "./early.ts" },
+  Playground: { name: "PlaygroundModel", from: "code-playgrounds/core" },
+  PlaygroundState: { name: "PlaygroundState", from: "code-playgrounds/core" },
+  Diagnostic: { name: "Diagnostic", from: "code-playgrounds/core" },
+  Hover: { name: "Hover", from: "code-playgrounds/core" },
+  InlayHint: { name: "InlayHint", from: "code-playgrounds/core" },
+  Live: { name: "Live", from: "code-playgrounds/core" },
+  StorageOption: { name: "StorageOption", from: "code-playgrounds/core" },
+  RunOptions: { name: "RunOptions", from: "code-playgrounds/core" },
+  PlaygroundEventMap: { name: "PlaygroundEventMap", from: "code-playgrounds/core" },
+  Token: { name: "Token", from: "code-playgrounds/core" },
+  MessageOverrides: { name: "MessageOverrides", from: "code-playgrounds/i18n" },
+  RunInfo: { name: "RunInfo", from: "../../protocol/index.ts" },
+  Item: { name: "Item", from: "../../protocol/index.ts" },
+  Range: { name: "CodeRange", from: "../../protocol/index.ts" },
+  CodeRange: { name: "CodeRange", from: "../../protocol/index.ts" },
+  RunSnapshot: { name: "OutputSnapshot", from: "../../protocol/index.ts" },
+  OutputInfo: { name: "OutputDecl", from: "../../protocol/index.ts" },
+  Change: { name: "TextChange" },
+  Example: { name: "ExampleItem" },
   Progress: { name: "{ step?: string; since?: number }" },
 };
 
@@ -254,13 +254,14 @@ export const oneLine = (text: string): string =>
 export function allImports(all: ElementModel[]): { imports: Imports; names: string[] } {
   const imports = newImports();
   // The hooks read the model's snapshot.
-  imports.map.set("../core/playground.ts", new Set(["PlaygroundSnapshot"]));
+  imports.map.set("code-playgrounds/core", new Set(["PlaygroundSnapshot"]));
   for (const e of all)
     for (const [from, names] of e.imports.map) {
       const have = imports.map.get(from) ?? new Set<string>();
       for (const n of names) have.add(n);
       imports.map.set(from, have);
     }
-  const names = [...imports.map.values()].flatMap((s) => [...s]);
+  // `ExampleItem` and `TextChange` are printed in `elements.ts` itself.
+  const names = [...imports.map.values()].flatMap((s) => [...s]).concat(["ExampleItem", "TextChange"]);
   return { imports, names: [...new Set(names)].sort() };
 }

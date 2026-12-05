@@ -100,8 +100,6 @@
                   {
                     "group": [
                       "../**",
-                      "!../../element/define.ts",
-                      "!../../../element/define.ts",
                       "!../../element/generated/**",
                       "!../../../element/generated/**",
                       "!../generated/**",
@@ -142,8 +140,6 @@
                   {
                     "group": [
                       "../**",
-                      "!../../element/define.ts",
-                      "!../../../element/define.ts",
                       "!../../element/generated/**",
                       "!../../../element/generated/**",
                       "!../generated/**",

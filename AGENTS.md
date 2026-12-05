@@ -94,6 +94,12 @@ Done (decisions in `docs/plan.md`, by number):
      Apache-2.0**, through `REUSE.toml`, so its snippets can be copied anywhere.
    - `templates/` and `packages/conformance/fixtures/echo`: **0BSD**, same
      header rule (copy a neighbour's).
+   - `packages/adapters/react`, `packages/adapters/preact` and `packages/element/generated`: **MIT OR
+     Apache-2.0** (D87), each file with the header of its neighbours (printed files get it from the
+     generator). They import the elements by package name only (`code-playgrounds/element/define`,
+     `code-playgrounds/loader`, `code-playgrounds/core` for types) and never a GPL file by a relative
+     path; Biome's `noRestrictedImports` enforces it. The generators in `packages/adapters/gen` read
+     the GPL element description and are GPL.
    - `packages/remote`: **AGPL-3.0-or-later** (its own `LICENSE`, an SPDX header in each file; a
      network service owes its source to its users). Keep it out of the `code-playgrounds` npm
      package.
@@ -133,7 +139,7 @@ depends on (D72 lists it) needs that repository's lock moved.
 | `packages/testing/` | `code-playgrounds/testing`: a test server for a built directory and a handle on a playground, for browser tests from any project |
 | `packages/markdown/` | the Markdown plugins (`remark`, `rehype`, `markdown-it`) and the Vite plugin over one fence transform (`fences.ts`); optional peers, typed structurally (D86) |
 | `packages/static/` | `code-playgrounds/static`: `renderStatic`, `itemsToHtml`; pure strings, no DOM (D86) |
-| `packages/adapters/` | `gen/` (the generators: `node packages/adapters/gen/write.ts --write` prints `docs/elements.md`, `custom-elements.json`, `html-custom-data.json`, `web-types.json`, the interfaces, the JSX and framework types and the wrappers' components), `react/` (`index.ts`, `server.ts` with `StaticCode`, `hooks.ts`), `preact/`; each `generated/` is printed and compared in tests. A wrapper imports only its framework, the generated types, `element/define` and the loader (D87). GPL-3.0-or-later |
+| `packages/adapters/` | `gen/` (the generators: `node packages/adapters/gen/write.ts --write` prints `docs/elements.md`, `custom-elements.json`, `html-custom-data.json`, `web-types.json`, the interfaces, the JSX and framework types and the wrappers' components), `react/` (`index.ts`, `server.ts` with `StaticCode`, `hooks.ts`), `preact/`; each `generated/` is printed and compared in tests. A wrapper imports only its framework, the generated types, `code-playgrounds/element/define` and the loader (D87). `react/`, `preact/`: MIT OR Apache-2.0; `gen/`: GPL-3.0-or-later |
 | `packages/worker/` | `serve()` and `stdioEndpoint()`, for workers written in TypeScript. MIT OR Apache-2.0 (D73) |
 | `packages/themes/` | the twelve theme presets (`presets.ts`, `theme.ts`, `values.ts`), the generated `css/` and the builder page (`builder/`) |
 | `packages/remote/` | the remote's supervisor: the wire on Node with `ws`, admission, limits, the jail (`bubblewrap.ts`, `cgroup.ts`, `jail/seccomp-gen.c`), `unsafeProcess`; `vm/` is the VM check's own tools. AGPL-3.0-or-later (D71) |

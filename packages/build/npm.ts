@@ -152,15 +152,9 @@ const manifest = {
 await rm(join(dir, "protocol"), { recursive: true, force: true });
 await rm(join(dir, "worker"), { recursive: true, force: true });
 await rewriteTree(dir, (path) => path === join(dir, "cdn"));
-// The wrappers load the elements' definition by an import that names its source file; the
-// package keeps that one built copy in `cdn/element/` (D82). The compiler also wrote the
-// element's sources it followed from there: only their declarations belong in `element/`.
-for await (const file of walk(join(dir, "adapters")))
-  if (file.endsWith(".js")) {
-    const before = await readFile(file, "utf8");
-    const after = before.replace(/((?:\.\.\/)+)element\/define\.js/g, "$1cdn/element/define.js");
-    if (after !== before) await writeFile(file, after);
-  }
+// The compiler also wrote the element's sources that it followed from the wrappers' import of
+// `code-playgrounds/element/define`: only their declarations belong in `element/` (the built
+// copy is `cdn/element/`, D82).
 for await (const file of walk(join(dir, "element"))) if (/\.jsx?$/.test(file)) await rm(file);
 // The shims hold no framework code: the licence of what they re-export.
 const header = `// ${["SPDX", "License", "Identifier"].join("-")}: MIT OR Apache-2.0\n`;
@@ -223,7 +217,7 @@ await copyFile(
 );
 await copyFile(join(root, "LICENSE"), join(dir, "LICENSE"));
 await writeLicences(dir, "main", [
-  { path: ["protocol/**", "worker/**"], license: "MIT OR Apache-2.0" },
+  { path: ["protocol/**", "worker/**", "adapters/**", "element/generated/**"], license: "MIT OR Apache-2.0" },
 ]);
 await writeFile(
   join(dir, "README.md"),

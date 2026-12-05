@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * `code-playgrounds/preact` (docs/plan.md D87): the three elements as Preact
  * components (`Playground`, `PlaygroundOutput`, `PlaygroundItems`), typed props

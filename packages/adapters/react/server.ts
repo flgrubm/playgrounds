@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * `code-playgrounds/react/server` (docs/plan.md D87): the static view as a
  * server component. Pass it as the children of `<Playground>`: the code reaches

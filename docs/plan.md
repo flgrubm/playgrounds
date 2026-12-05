@@ -3692,6 +3692,9 @@ keeps its own licence and says so in `REUSE.toml`.
 - **Manifests.** The templates' `source.json` says `0BSD AND (MIT OR Apache-2.0)` (the
   TypeScript one bundles the worker library) and `0BSD AND MIT` (the Rust one, with its crates'
   notices, D19); the echo fixture says `0BSD`.
+- **Added by D87 (2026-12-05).** The framework wrappers (`packages/adapters/react`, `preact`) and
+  the printed element types (`packages/element/generated`) are MIT OR Apache-2.0; they import the
+  elements by package name only.
 
 **Contributions.** Inbound is outbound per directory: a contribution is under the licence of
 the part it changes, with a Developer Certificate of Origin (`Signed-off-by`), in
@@ -4666,7 +4669,19 @@ Part of D78.
   optional `html` prop of already highlighted markup. Departure from the plan's "highlights while
   rendering": highlighting needs the model's catalogue, which an adapter may not import; the
   build's output (`renderStatic`, `highlight()`) comes in through `html`.
-- **Licence of the adapters:** `GPL-3.0-or-later` until the author decides.
+- **Licence and breaks (the author, 2026-12-05).** The wrappers (`packages/adapters/react`,
+  `preact`, their printed components), and the printed element types (`packages/element/generated`)
+  are `MIT OR Apache-2.0`, so a site of any licence may use them: each file has the SPDX header
+  (the generator prints it), `REUSE.toml` lists the paths, and the npm package's `REUSE.toml`
+  gives them the same licence. They import the element only by package name
+  (`code-playgrounds/element/define`; types from `code-playgrounds/core` and `/i18n`, resolved in the
+  repository by `paths` in `tsconfig.json`; `@code-playgrounds/protocol` by relative path as the
+  permissive layer does), never a GPL file by relative path. The generators (`packages/adapters/gen`)
+  read the GPL element description and stay `GPL-3.0-or-later`; a tool's output takes the licence the
+  header says. A GPLv3 section 7 permission for pages that use the elements is a later step.
+  Breaking changes are allowed (no site or package outside the author's own): this package
+  keeps no shim or alias, and removes no name; `outputs`, the deprecated attribute, is not a wrapper
+  prop.
 - **The rule per adapter.** Biome's `noRestrictedImports`, per adapter directory: its framework, the
   element's generated types, `element/define` and `code-playgrounds/loader`; no other framework, no
   `solid-js`, CodeMirror, Lezer, scoped package or other path of this repository. The root rule now
@@ -4674,9 +4689,9 @@ Part of D78.
 - **The package.** Exports `./react`, `./react/server` (conditions `react-server` and `default`, the
   same file), `./preact`, `./types/solid`, `./types/vue`, `./types/svelte` (types only),
   `./html-custom-data.json`, `./web-types.json`. `react` (>=18) and `preact` (>=11) are optional peers.
-  The wrappers' `import("…/element/define")` is rewritten to the one built copy in `cdn/element/`
-  (D82), and the compiled sources of the element that the compiler follows from it are removed: only
-  their declarations stay in `element/`. `npm-check` skips types-only exports when it loads them.
+  The wrappers' `import("code-playgrounds/element/define")` is the package's own export, the one
+  built copy in `cdn/element/` (D82); the compiled sources of the element that the compiler follows
+  from it are removed: only their declarations stay in `element/`. `npm-check` skips types-only exports when it loads them.
 - **JSX and template types.** React (`declare module "react"`), Preact (`"preact"`) and Solid
   (`"@solidjs/web"`, checked: augmenting its `JSX.IntrinsicElements` works) are type-checked by
   `*.check.tsx` files with `@ts-expect-error` cases. Vue's `GlobalComponents` and Svelte's

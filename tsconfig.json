@@ -19,9 +19,14 @@
     "skipLibCheck": true,
     "noEmit": true,
     "types": ["node"],
+    "paths": {
+      "code-playgrounds/core": ["./packages/core/index.ts"],
+      "code-playgrounds/i18n": ["./packages/core/i18n.ts"],
+      "code-playgrounds/element/define": ["./packages/element/define.ts"]
+    },
     "jsx": "preserve",
     "jsxImportSource": "@solidjs/web"
   },
   "include": ["packages", "tests", "*.ts"],
-  "exclude": ["node_modules", "dist", "result", "**/vendor", "tests/consumer"]
+  "exclude": ["node_modules", "dist", "result", "**/vendor", "tests/consumer", "tests/consumers"]
 }

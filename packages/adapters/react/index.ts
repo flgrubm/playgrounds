@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 "use client";
 /**
  * `code-playgrounds/react` (docs/plan.md D87): the three elements as React
