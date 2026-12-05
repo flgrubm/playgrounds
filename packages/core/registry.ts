@@ -43,9 +43,9 @@ export interface Language extends CatalogEntry {
   /**
    * The language-server session's connection (D85), once the engine is active;
    * a new one after the engine stopped. The session replaces `client()`; a
-   * playground uses one of the two.
+   * playground uses one of the two. `locale` as for `client()`.
    */
-  connection(): Promise<LspConnection>;
+  connection(options?: { locale?: string }): Promise<LspConnection>;
 }
 
 export interface RegistryOptions {
@@ -206,12 +206,14 @@ export class Registry {
           });
         return client;
       },
-      connection: () => {
+      connection: (options) => {
         connection ??= made()
           .activate()
           .then(async () => {
             const { LspConnection } = await import("./lsp-session.ts");
-            return LspConnection.start(made().channel);
+            return LspConnection.start(made().channel, {
+              ...(options?.locale ? { locale: options.locale } : {}),
+            });
           });
         const started = connection;
         // A connection that failed to start is tried again by the next ask.

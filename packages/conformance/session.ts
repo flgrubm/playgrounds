@@ -3,17 +3,33 @@
  * session (docs/plan.md D85) instead of raw requests: a package must answer
  * the same way to both, while the session is built beside the editor's library
  * client. Each check is named `session <feature>`.
+ *
+ * The session runs on workers of its own and initializes them as a page does:
+ * the host's capabilities and features, and a locale (D84). `session initialize`
+ * checks that the package answers it and names the same features it named to
+ * the kit's own client.
  */
-import { LspConnection } from "../core/lsp-session.ts";
+import { isDeepStrictEqual } from "node:util";
 import type { Channel } from "../core/channel.ts";
-import type { Manifest } from "../protocol/index.ts";
+import { LspConnection } from "../core/lsp-session.ts";
+import { type Manifest, workerFeatures } from "../protocol/index.ts";
 import type { KitOptions } from "./kit.ts";
 
 type Note = (check: string, ok: boolean, message?: string) => void;
 
+/** Workers started for the session alone: their channel, and how to stop them. */
+export interface SessionWorkers {
+  channel: Channel;
+  close(): Promise<void>;
+}
+
+/**
+ * `start` makes the session's workers; `named` is what the package named to
+ * the kit's client at `initialize` (its features).
+ */
 export async function checkSession(
-  channel: Channel,
-  serverCapabilities: unknown,
+  start: () => Promise<SessionWorkers>,
+  named: readonly string[],
   manifest: Manifest,
   options: KitOptions,
   note: Note,
@@ -29,11 +45,31 @@ export async function checkSession(
   if (!wanted) return;
   const at = (check: string) => `${label}: session ${check}`;
   const patience = options.patienceMs ?? 60_000;
-  // Ids of its own: the kit's client shares the connection.
-  const connection = LspConnection.attach(channel, serverCapabilities, {
-    idPrefix: "kit-session-",
-    timeoutMs: patience,
-  });
+  let workers: SessionWorkers;
+  try {
+    workers = await start();
+  } catch (error) {
+    note(at("initialize"), false, String(error));
+    return;
+  }
+  let connection: LspConnection;
+  try {
+    // The locale a page in English gives (D84).
+    connection = await LspConnection.start(workers.channel, { timeoutMs: patience, locale: "en" });
+  } catch (error) {
+    note(at("initialize"), false, String(error));
+    await workers.close();
+    return;
+  }
+  const features = workerFeatures({ capabilities: connection.server });
+  const list = (names: readonly string[]) => names.join(", ") || "none";
+  note(
+    at("initialize"),
+    isDeepStrictEqual(features, [...named]),
+    isDeepStrictEqual(features, [...named])
+      ? `names ${list(features)}`
+      : `names ${list(features)} to the session but ${list(named)} to the kit's client`,
+  );
   const ext = manifest.extensions[0] ?? "";
   const open = (name: string, text: string) =>
     connection.open(
@@ -108,7 +144,7 @@ export async function checkSession(
       });
     }
   } finally {
-    // Closes its own client only: the connection to the worker stays the kit's.
     connection.close();
+    await workers.close();
   }
 }

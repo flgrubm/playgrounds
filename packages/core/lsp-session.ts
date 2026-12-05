@@ -4,8 +4,8 @@
  * client of it, not its owner, so every query works with no editor and no
  * element.
  *
- * - `LspConnection`: one per engine connection. `initialize` and `initialized`,
- *   the server's capabilities, `publishDiagnostics` routed to the document it
+ * - `LspConnection`: one per engine connection. `initialize` (with the host's
+ *   features and the page's locale, D84) and `initialized`, the server's capabilities, `publishDiagnostics` routed to the document it
  *   names, and the answers to the server's own requests (progress, configuration,
  *   registration, `workspace/applyEdit` for this host's documents only).
  * - `LspSession`: one per document. `didOpen` when it is made, `didChange` (full
@@ -21,12 +21,13 @@
  * passed through its channel, so the session sends nothing again.
  * Answers are validated (`queries/shape.ts`) before they leave.
  */
-import { ErrorCodes, KINDS, PROTOCOL_VERSION } from "../protocol/index.ts";
+import { ErrorCodes, isLocaleTag, KINDS, PROTOCOL_VERSION } from "../protocol/index.ts";
 import type { Position, Range } from "../protocol/index.ts";
 import { offsetAt } from "../protocol/text.ts";
 import type { Channel } from "./channel.ts";
 import { diffText } from "./changes.ts";
 import { positionOf } from "./code-range.ts";
+import { HOST_FEATURES_NAMED } from "./negotiation.ts";
 import { type Capabilities, capabilitiesOf, NO_CAPABILITIES } from "./queries/capabilities.ts";
 import * as shape from "./queries/shape.ts";
 import { Client, RpcError } from "./rpc.ts";
@@ -127,7 +128,13 @@ function clientCapabilities(): Obj {
     },
     workspace: { applyEdit: true, workspaceEdit: { documentChanges: true } },
     window: { workDoneProgress: false },
-    experimental: { playground: { version: PROTOCOL_VERSION, kinds: Object.keys(KINDS) } },
+    experimental: {
+      playground: {
+        version: PROTOCOL_VERSION,
+        kinds: Object.keys(KINDS),
+        features: [...HOST_FEATURES_NAMED],
+      },
+    },
   };
 }
 
@@ -138,6 +145,11 @@ export interface ConnectionOptions {
   initializationOptions?: unknown;
   /** Ids of requests start with this (default none): for a connection that shares its channel with another client. */
   idPrefix?: string;
+  /**
+   * The language the page shows its interface in (D81), sent as LSP's
+   * `initialize.locale` (D84). A value that is not a language tag is not sent.
+   */
+  locale?: string;
 }
 
 /** The server's connection, once initialized. */
@@ -185,6 +197,7 @@ export class LspConnection {
       {
         processId: null,
         rootUri: null,
+        ...(isLocaleTag(options.locale) ? { locale: options.locale } : {}),
         capabilities: clientCapabilities(),
         ...(options.initializationOptions === undefined
           ? {}
@@ -194,22 +207,6 @@ export class LspConnection {
     ).result;
     client.notify("initialized", {});
     return new LspConnection(client, obj(obj(result)?.["capabilities"]) ?? {}, timeoutMs);
-  }
-
-  /**
-   * A connection to a server that is already initialized by someone else (the
-   * conformance kit's client), with the capabilities that `initialize` gave.
-   */
-  static attach(
-    channel: Channel,
-    serverCapabilities: unknown,
-    options: ConnectionOptions = {},
-  ): LspConnection {
-    const client = new Client(channel, {
-      ...(options.idPrefix ? { idPrefix: options.idPrefix } : {}),
-      answersRequests: false,
-    });
-    return new LspConnection(client, obj(serverCapabilities) ?? {}, options.timeoutMs ?? 30_000);
   }
 
   /** Opens `uri` with `text` and returns its session. */

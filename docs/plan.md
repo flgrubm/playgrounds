@@ -4503,6 +4503,14 @@ passes every check, the languages' own included; a later package deletes it.
   makes the connection after activation, loading the module on first use. After a restart the
   engine replays `initialize` and the open documents from what passed through its channel, so the
   session sends nothing again; diagnostics for a version it has not sent are ignored.
+- **Negotiation (D84; added when D84 and D85 were merged, 2026-12-05).** The session's
+  `initialize` carries what the library client's does: `experimental.playground.features` (the
+  host's, `HOST_FEATURES_NAMED`) and LSP's `locale` (`ConnectionOptions.locale`, sent only if it is
+  a language tag). `Language.connection({ locale })` and the model pass the page's locale as
+  `client({ locale })` does. The kit's session checks run on workers of their own, started once the
+  kit's have stopped (a remote may run one jail at a time), which the session initializes: a
+  package meets the session's own `initialize`, and `session initialize` fails one that names
+  other features to the session than to the kit's client.
 - **Text and versions.** The editor (or the model, without one) gives the session the text as it
   changes (`update`); it is sent after 100 ms or before the next query. The version is that of the
   last text sent. A query that edits (format, rename, a code action) applies only if the document

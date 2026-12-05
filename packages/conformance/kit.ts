@@ -59,6 +59,7 @@ import {
   type Trigger,
   type Variant,
   validate,
+  workerFeatures,
 } from "../protocol/index.ts";
 import { type Finding, hasProbe, report } from "./findings.ts";
 import { type NodeWorker, startNodeWorker } from "./node-host.ts";
@@ -510,6 +511,8 @@ async function checkVariant(
   const patience = options.patienceMs ?? 60_000;
   const started = chosen.map((c) => ({ ...c, node: c.start() }));
   const at = (check: string) => `${label}: ${check}`;
+  // The features the package named at `initialize`, once it answered: the session's checks run then.
+  let named: string[] | undefined;
   try {
     try {
       await Promise.all(started.map((s) => s.node.ready));
@@ -562,6 +565,7 @@ async function checkVariant(
         return undefined;
       });
     if (!init) return;
+    named = workerFeatures(init);
     const playground = init.capabilities?.experimental?.playground;
     if (manifest.outputs.length === 0 && playground === undefined) note(at("initialize"), true);
     else if (playground?.version !== 1)
@@ -758,8 +762,6 @@ async function checkVariant(
         (e: unknown) => note(at("definition"), false, String(e)),
       );
     }
-    // The same features through the host's session (D85), while the editor's library client remains.
-    await checkSession(router, init.capabilities, manifest, options, note, label);
     if (options.wordCompletion) {
       const { text, line, character, label } = options.wordCompletion;
       const wordChars = manifest.editor?.wordChars;
@@ -1114,4 +1116,37 @@ async function checkVariant(
   } finally {
     await Promise.all(started.map((s) => s.node.terminate()));
   }
+  if (named === undefined) return;
+  // The editor features again through the host's session (D85), while the editor's library
+  // client remains: on workers of its own, started once the kit's have stopped (a remote may
+  // run one jail at a time), which the session initializes as a page does (D84).
+  await checkSession(
+    async () => {
+      const fresh = chosen.map((c) => ({ ...c, node: c.start() }));
+      const stop = async () => {
+        await Promise.all(fresh.map((s) => s.node.terminate()));
+      };
+      try {
+        await Promise.all(fresh.map((s) => s.node.ready));
+      } catch (error) {
+        await stop();
+        throw error;
+      }
+      const channel = new Router(
+        fresh.map((s) => ({ id: s.worker.id, serves: s.worker.serves, channel: s.node.channel })),
+      );
+      return {
+        channel,
+        close: async () => {
+          channel.close();
+          await stop();
+        },
+      };
+    },
+    named,
+    manifest,
+    options,
+    note,
+    label,
+  );
 }

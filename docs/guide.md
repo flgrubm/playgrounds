@@ -183,7 +183,9 @@ It checks:
 - `initialize`;
 - diagnostics, hover and completion, and with their options inlay hints, signature help,
   definition and word completion;
-- the same features again through the host's language-server session (checks named `session …`);
+- the same features again through the host's language-server session, on workers it initializes
+  as a page does (the host's features, a locale), which must name the same features as to the
+  kit's client (checks named `session …`);
 - every output on every example, once for each trigger it declares, with the example's hidden
   parts composed as a host does; the text of the outputs Run produces against the example's
   `expected` text, and each output's printed text against its `expectedOutputs` file;

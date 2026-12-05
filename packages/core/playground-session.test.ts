@@ -8,7 +8,7 @@ import type { Manifest } from "../protocol/index.ts";
 import type { Channel } from "./channel.ts";
 import type { EngineState } from "./engine.ts";
 import { echoServer, fake, type Handler } from "./lsp-fake.ts";
-import { LspConnection } from "./lsp-session.ts";
+import { type ConnectionOptions, LspConnection } from "./lsp-session.ts";
 import { createPlayground, type Playground, type PlaygroundOptions } from "./playground.ts";
 import type { Language, Registry } from "./registry.ts";
 
@@ -73,7 +73,8 @@ function rig(
     client: async () => {
       throw new Error("the library client is not used in session mode");
     },
-    connection: () => (connection ??= LspConnection.start(channel)),
+    connection: (options?: ConnectionOptions) =>
+      (connection ??= LspConnection.start(channel, options)),
   } as unknown as Language;
   const registry = {
     language: async () => language,
@@ -157,6 +158,27 @@ describe("the model on the session, over the echo package", () => {
     await pg.activate();
     pg.code = "Echo again";
     expect((await pg.hover(0))?.text).toBe("echo: 10 characters");
+  });
+
+  it("gives the session the page's locale for the worker's initialize (D81, D84)", async () => {
+    const echo = await echoServer();
+    cleanups.push(() => echo.terminate());
+    const sent: string[] = [];
+    const channel: Channel = {
+      send: (text) => {
+        sent.push(text);
+        echo.channel.send(text);
+      },
+      subscribe: (h) => echo.channel.subscribe(h),
+      unsubscribe: (h) => echo.channel.unsubscribe(h),
+    };
+    const { pg } = rig(channel, echo.manifest, { locale: "de" });
+    await pg.activate();
+    const init = sent
+      .map((t) => JSON.parse(t) as { method?: string; params?: { locale?: string } })
+      .find((m) => m.method === "initialize");
+    expect(init?.params?.locale).toBe("de");
+    expect(pg.state.server).toBe("ready");
   });
 });
 

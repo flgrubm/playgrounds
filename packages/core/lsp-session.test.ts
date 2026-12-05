@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { hostNegotiation, KINDS, PROTOCOL_VERSION } from "../protocol/index.ts";
+import type { Channel } from "./channel.ts";
 import { fake, type Handler, echoServer } from "./lsp-fake.ts";
 import { LspConnection, type LspSession } from "./lsp-session.ts";
+import { HOST_FEATURES_NAMED } from "./negotiation.ts";
 
 const cleanups: (() => Promise<void> | void)[] = [];
 
@@ -70,6 +73,57 @@ describe("the session against the echo package", () => {
     expect(session.version).toBe(2);
     expect(session.synced).toBe(true);
   }, 10_000);
+});
+
+describe("the session's initialize (D84)", () => {
+  /** The params of the `initialize` request that `options` makes the connection send. */
+  async function initializeWith(options: { locale?: string }): Promise<Record<string, unknown>> {
+    const server = fake({});
+    const sent: string[] = [];
+    const channel: Channel = {
+      send: (text) => {
+        sent.push(text);
+        server.channel.send(text);
+      },
+      subscribe: (h) => server.channel.subscribe(h),
+      unsubscribe: (h) => server.channel.unsubscribe(h),
+    };
+    (await LspConnection.start(channel, options)).close();
+    const init = sent
+      .map((t) => JSON.parse(t) as { method?: string; params: Record<string, unknown> })
+      .find((m) => m.method === "initialize");
+    if (!init) throw new Error("no initialize sent");
+    return init.params;
+  }
+
+  it("names the host's features and gives the page's locale, as the library client does", async () => {
+    const params = await initializeWith({ locale: "pt-BR" });
+    expect(params["locale"]).toBe("pt-BR");
+    expect(
+      (params["capabilities"] as { experimental: { playground: unknown } }).experimental.playground,
+    ).toEqual({
+      version: PROTOCOL_VERSION,
+      kinds: Object.keys(KINDS),
+      features: [...HOST_FEATURES_NAMED],
+    });
+    expect(hostNegotiation(params)).toEqual({
+      features: [...HOST_FEATURES_NAMED],
+      locale: "pt-BR",
+    });
+  });
+
+  it("sends no locale without one, or for one that is not a language tag", async () => {
+    expect(await initializeWith({})).not.toHaveProperty("locale");
+    expect(await initializeWith({ locale: "not a tag!" })).not.toHaveProperty("locale");
+  });
+
+  it("reads the features the echo package names", async () => {
+    const connection = await echoConnection();
+    expect(
+      (connection.server["experimental"] as { playground: { features?: unknown } }).playground
+        .features,
+    ).toEqual([]);
+  });
 });
 
 describe("the session's document", () => {

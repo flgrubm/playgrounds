@@ -1401,7 +1401,9 @@ export class PlaygroundModel extends EventTarget implements Playground {
     if (!this.#sessionFor) {
       this.#serverState = "starting";
       this.#refresh();
-      this.#sessionFor = l.connection();
+      this.#sessionFor = l.connection({
+        ...(this.#options.locale ? { locale: this.#options.locale } : {}),
+      });
     }
     const pending = this.#sessionFor;
     try {
