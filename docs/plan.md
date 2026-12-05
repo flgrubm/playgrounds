@@ -4739,8 +4739,9 @@ the CDN layout) and D6 (the frame); D78 records the whole design.
   one). It returns `define.js`'s exports and `theme(name)`, `language(tag)` and `entry(file)`. A
   catalogue is read as text (`export default <JSON>;`), never run.
 - **`code-playgrounds/embed`** (`embed.ts`, 3.4 kB brotli, budget 8 kB) reads its own `data-*`:
-  `sources` (`<url> [<SRI of index.json>]`), `upgrade`, `frames`, `lang`, `theme`. One source:
-  `Catalog` still takes one base per page (several sources, merged by first id, are not built).
+  `sources` (`<url> [<SRI of index.json>]`, repeated), `upgrade`, `frames`, `lang`, `theme`.
+  Several sources are merged by `Catalog` (the first is the page's base; an id or alias two
+  have is the first's; each package's frames and blobs come from the index that lists it).
   No language name is in it. `configure({ integrity })` pins `index.json`; an `index.json` entry's
   optional `hash` (sha256 of its manifest) pins the manifest, which pins every file (D51).
 - **The frame, when the files come from a CDN.** `configure({ frames })`: `"auto"` (default),
@@ -4792,8 +4793,9 @@ the CDN layout) and D6 (the frame); D78 records the whole design.
   allowed (no site or package outside the author's own): no shim or alias is kept for an old name,
   and each removal or rename is a row of `docs/migrating.md`. This package removes none; the part
   size default changes (a row).
-- **Not here.** Several sources in one page; `embed-client.js` and `embed.html` (the framed embed);
-  a languages embed with its table; publishing. A framework CDN's `static.css` is linked by the page.
+- **Not here.** `embed-client.js` and `embed.html` (the framed embed);
+  a languages embed with its table; publishing. `static.css` stays linked by the page (the author, 2026-12-05): it must arrive before first
+  paint, and a `<link integrity>` beside the script does that.
 
 ## 4. Repository layout
 

@@ -17,8 +17,9 @@
  *
  * It reads its own `data-*`:
  *
- * - `sources`: the directory of the built language packages (its `index.json`), and
- *   optionally the Subresource Integrity value of that `index.json`;
+ * - `sources`: directories of built language packages (each has an `index.json`), each
+ *   optionally followed by the Subresource Integrity value of that `index.json`; several
+ *   are merged, and a language two have is the first one's;
  * - `upgrade`: a selector; matching `<pre><code class="language-x">` blocks become
  *   playgrounds (`upgrade()`, docs/plan.md D80);
  * - `frames`: `inline`, `auto` (the default) or the URL of a directory of frame
@@ -40,10 +41,17 @@ const data = (name: string): string | null => tag?.getAttribute(`data-${name}`) 
 
 const loaded = await defineWith(new URL("element/", here), __PG_TABLE__);
 
-const [source, integrity] = (data("sources") ?? "").trim().split(/\s+/);
+// `data-sources`: `<url> [<SRI>]`, repeated: a directory of packages and the hash of its
+// `index.json`; the first is the page's base, a name two have is the first one's.
+const sources: { base: string; integrity?: string }[] = [];
+for (const token of (data("sources") ?? "").trim().split(/\s+/).filter(Boolean)) {
+  const last = sources[sources.length - 1];
+  if (/^sha(256|384|512)-/.test(token) && last && last.integrity === undefined)
+    last.integrity = token;
+  else sources.push({ base: new URL(token, document.baseURI).href });
+}
 loaded.configure({
-  ...(source ? { base: new URL(source, document.baseURI) } : {}),
-  ...(integrity ? { integrity } : {}),
+  ...(sources[0] ? { base: sources[0].base, sources } : {}),
   ...(data("frames")?.trim() ? { frames: data("frames")?.trim() as string } : {}),
 });
 for (const language of (data("lang") ?? "").split(/\s+/).filter(Boolean))

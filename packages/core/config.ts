@@ -38,6 +38,13 @@ export type FramesOption = "auto" | "inline" | (string & {});
 /** Gives an inline frame its document: the text of the frame document for a policy. */
 export type FrameDocument = (kind: FrameKind) => Promise<string>;
 
+/** A directory of language packages: where it is, and the hash its `index.json` must have. */
+export interface Source {
+  base: string;
+  integrity?: string;
+}
+
+let sources: Source[] = [];
 let framesMode: FramesOption = "auto";
 let frameDocument: FrameDocument | undefined;
 let indexIntegrity: string | undefined;
@@ -57,7 +64,17 @@ export function configure(options: {
   frames?: FramesOption;
   frameDocument?: FrameDocument;
   integrity?: string;
+  /**
+   * Several directories of packages (D88), the first being `base`: their indexes are merged,
+   * and a package id or alias two of them have is the first one's.
+   */
+  sources?: (string | Source)[];
 }): void {
+  if (options.sources !== undefined) {
+    sources = options.sources.map((s) => (typeof s === "string" ? { base: s } : { ...s }));
+    // The first is the page's base, unless `base` says another.
+    if (options.base === undefined && sources[0]) configured = sources[0].base;
+  }
   if (options.base !== undefined) configured = String(options.base);
   if (options.lsp !== undefined) lspMode = options.lsp;
   if (options.frames !== undefined) framesMode = options.frames;
@@ -86,8 +103,9 @@ export function frameSettings(): {
   frames: FramesOption;
   frameDocument: FrameDocument | undefined;
   integrity: string | undefined;
+  sources: readonly Source[];
 } {
-  return { frames: framesMode, frameDocument, integrity: indexIntegrity };
+  return { frames: framesMode, frameDocument, integrity: indexIntegrity, sources };
 }
 
 /** The default base: configured, else beside the built element, else `/playgrounds/`. */

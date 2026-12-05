@@ -176,6 +176,23 @@ test("`data-upgrade` turns a plain code block into a playground", async ({ page 
   await expect(page.locator("code-playground .pg-output")).toContainText('hello, echo "up"');
 });
 
+test("several data-sources are merged, each pinned by its own hash", async ({ page }) => {
+  pages.set("/two", {
+    html: [
+      "<!doctype html>",
+      '<html lang="en"><head><meta charset="utf-8"><title>embed</title>',
+      `<script type="module" crossorigin="anonymous" integrity="${embedIntegrity()}" src="${CDN}/code-playgrounds/cdn/embed.js" data-sources="${CDN}/echo/cdn/ ${indexIntegrity("echo")} ${CDN}/escape/cdn/ ${indexIntegrity("escape")}"></script>`,
+      '</head><body><code-playground id="a" language="echo">echo "one"</code-playground>',
+      '<code-playground id="b" language="escape">go</code-playground></body></html>',
+    ].join("\n"),
+  });
+  await page.goto(`${SITE}/two`);
+  await page.locator("#a .pg-run").click();
+  await expect(page.locator("#a .pg-output")).toContainText('hello, echo "one"');
+  await page.locator("#b .pg-run").click();
+  await expect(page.locator("#b .pg-output tr").nth(5)).toBeVisible({ timeout: 20_000 });
+});
+
 test("a tampered chunk of the first graph runs nothing and defines nothing", async ({ page }) => {
   tampered.set("/element/shells-", PAYLOAD);
   await page.goto(register("tamper-chunk", { language: "echo" }));

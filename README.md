@@ -344,6 +344,8 @@ the npm package. A page adds one script from a CDN that mirrors npm, pinned by i
 the code blocks it names become playgrounds:
 
 ```html
+<link rel="stylesheet" crossorigin="anonymous" integrity="sha384-…"
+  href="https://cdn.jsdelivr.net/npm/code-playgrounds@VERSION/cdn/element/static.css">
 <script type="module" crossorigin="anonymous" integrity="sha384-…"
   src="https://cdn.jsdelivr.net/npm/code-playgrounds@VERSION/cdn/embed.js"
   data-sources="https://cdn.jsdelivr.net/npm/@scope/language@VERSION/cdn/ sha256-…"
@@ -351,8 +353,9 @@ the code blocks it names become playgrounds:
 <pre><code class="language-x">…</code></pre>
 ```
 
-`data-sources` is the directory of the language packages and, after a space, the hash of its
-`index.json`; `data-frames`, `data-lang` (message catalogues) and `data-theme` (a preset) are the
+The `<link>` draws the code block before any script runs, so the page links it itself. `data-sources`
+is a list: the directory of a language's packages and, after a space, the hash of its `index.json`,
+repeated for each language package (a name two have is the first's); `data-frames`, `data-lang` (message catalogues) and `data-theme` (a preset) are the
 others. The script holds the SHA-384 of every module, so one `integrity` pins the whole graph; a
 changed byte anywhere runs nothing. Under a strict page policy, `playgrounds headers --cdn …`
 prints the lines to add; the sandbox frame is made inline unless the page serves copies

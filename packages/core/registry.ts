@@ -157,8 +157,9 @@ export class Registry {
 
   async #make(entry: CatalogEntry): Promise<Language> {
     const { manifest, base } = entry;
-    const { frames, blobs } = await this.catalog.layout();
-    const root = this.catalog.base;
+    // The directory that lists the package: its frames and blobs (D88).
+    const { frames, blobs } = entry.index;
+    const root = new URL(".", entry.root);
     let engine: Engine | undefined;
     let client: Promise<LSPClient> | undefined;
     let connection: Promise<LspConnection> | undefined;

@@ -48,6 +48,9 @@ export interface CatalogEntry {
   highlighter: Highlighter;
   /** The grammar's name, for the highlighter. */
   grammar: string;
+  /** The `index.json` that lists the package (its frames, blobs and messages), and its URL (D88). */
+  index: Index;
+  root: URL;
 }
 
 /** The frame documents' paths, relative to `index.json`. */
@@ -84,8 +87,14 @@ export class Catalog {
   readonly #renderers = new Map<string, Promise<Blob>>();
   readonly #catalogues = new Map<string, Promise<Catalogue | undefined>>();
 
-  constructor(base: string | URL) {
+  readonly #integrity: string | undefined;
+  /** Further directories of packages (D88): asked when this one lacks a name. */
+  readonly #more: readonly Catalog[];
+
+  constructor(base: string | URL, options: { integrity?: string; more?: readonly Catalog[] } = {}) {
     this.#baseInput = base;
+    this.#integrity = options.integrity ?? frameSettings().integrity;
+    this.#more = options.more ?? [];
   }
 
   /** The id a name (an id or an alias) means, if the index has it. */
@@ -93,6 +102,20 @@ export class Catalog {
     const known = this.#ids.get(name);
     if (known !== undefined) return known;
     return (await this.find(name))?.id;
+  }
+
+  /** The directory that has the name: this one, else the first of the others that does. */
+  async #owner(name: string): Promise<Catalog | undefined> {
+    if (await this.#own(name)) return this;
+    for (const other of this.#more) if (await other.#own(name)) return other;
+    return undefined;
+  }
+
+  async #own(name: string): Promise<IndexEntry | undefined> {
+    const index = (await this.layout()).packages;
+    const entry = index.find((p) => p.id === name || p.aliases.includes(name));
+    if (entry) this.#ids.set(name, entry.id);
+    return entry;
   }
 
   /** The id a name was resolved to, if it was; an id is its own. */
@@ -136,7 +159,7 @@ export class Catalog {
   layout(): Promise<Index> {
     // `configure({ integrity })` pins `index.json`; the index pins each manifest (`hash`, D88).
     this.#index ??= (
-      this.#json(new URL("index.json", this.base), frameSettings().integrity) as Promise<Index>
+      this.#json(new URL("index.json", this.base), this.#integrity) as Promise<Index>
     ).catch((error: unknown) => {
       this.#index = undefined;
       throw error;
@@ -200,7 +223,13 @@ export class Catalog {
     const listed = (await this.layout()).messages;
     const name = Object.keys(listed ?? {}).find((k) => k.toLowerCase() === key);
     const entry = name === undefined ? undefined : listed?.[name];
-    if (entry === undefined) return undefined;
+    if (entry === undefined) {
+      for (const other of this.#more) {
+        const found = await other.messages(key);
+        if (found) return found;
+      }
+      return undefined;
+    }
     const url = new URL(entry.path, new URL("index.json", this.base));
     const response = await fetch(url);
     if (!response.ok) throw httpError(url, response.status);
@@ -217,16 +246,23 @@ export class Catalog {
     return catalogue;
   }
 
-  /** The packages this base offers. */
+  /** The packages this base offers, and those of the other directories whose names are new. */
   async index(): Promise<IndexEntry[]> {
-    return (await this.layout()).packages;
+    const all = [...(await this.layout()).packages];
+    for (const other of this.#more)
+      for (const entry of await other.index()) {
+        const names = [entry.id, ...entry.aliases];
+        if (!all.some((p) => names.some((n) => n === p.id || p.aliases.includes(n))))
+          all.push(entry);
+      }
+    return all;
   }
 
-  /** The package for an id or alias (a code fence's label), or undefined. */
+  /** The package for an id or alias (a code fence's label), or undefined; the first directory's wins. */
   async find(name: string): Promise<IndexEntry | undefined> {
-    const index = await this.index();
-    const entry = index.find((p) => p.id === name || p.aliases.includes(name));
-    if (entry) this.#ids.set(name, entry.id);
+    const owner = await this.#owner(name);
+    const entry = owner ? await owner.#own(name) : undefined;
+    if (entry && owner !== this) this.#ids.set(name, entry.id);
     return entry;
   }
 
@@ -240,6 +276,8 @@ export class Catalog {
       throw new PlaygroundError("package-not-found", `no playground package for "${name}"`, {
         url: new URL("index.json", this.base).href,
       });
+    const owner = (await this.#owner(name)) ?? this;
+    if (owner !== this) return owner.language(name);
     let entry = this.#entries.get(id);
     if (!entry) {
       entry = this.#load(id);
@@ -271,7 +309,14 @@ export class Catalog {
       });
     const manifest = result.value;
     const grammar = await this.#grammar(manifest, base);
-    return { manifest, base, highlighter: new Highlighter([grammar]), grammar: grammar.name };
+    return {
+      manifest,
+      base,
+      highlighter: new Highlighter([grammar]),
+      grammar: grammar.name,
+      index,
+      root: new URL("index.json", this.base),
+    };
   }
 }
 
@@ -282,7 +327,18 @@ export function catalog(base: string | URL = defaultBase()): Catalog {
   const key = String(base);
   let c = catalogs.get(key);
   if (!c) {
-    c = new Catalog(base);
+    // `configure({ sources })` (D88): the first is the page's base, the others join it.
+    const [first, ...rest] = frameSettings().sources;
+    c =
+      first !== undefined && first.base === key
+        ? new Catalog(base, {
+            ...(first.integrity === undefined ? {} : { integrity: first.integrity }),
+            more: rest.map(
+              (s) =>
+                new Catalog(s.base, s.integrity === undefined ? {} : { integrity: s.integrity }),
+            ),
+          })
+        : new Catalog(base);
     catalogs.set(key, c);
   }
   return c;
