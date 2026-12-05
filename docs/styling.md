@@ -209,7 +209,8 @@ attribute.
 
 The presets are generated from `packages/core/tokens.ts` and `packages/themes/presets.ts`:
 `node packages/themes/generate.ts --write`. Each preset's colours are moved toward its text
-colour until they reach the target contrast.
+colour until they reach the target contrast, except `solarized` and `nord`, which are tuned by
+hand: the canonical colour, or the same colour with only its lightness changed to reach 4.5:1.
 
 ## Parts
 

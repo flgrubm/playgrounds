@@ -181,15 +181,15 @@
 @layer code-playgrounds.themes {
   [data-pg-theme="solarized"],
   .pg-theme-solarized {
-    --pgt-red: light-dark(#b64242, #999898);
-    --pgt-orange: light-dark(#955a41, #999893);
-    --pgt-yellow: light-dark(#5a6d6e, #9f996a);
-    --pgt-green: light-dark(#576d71, #8e9e67);
-    --pgt-cyan: light-dark(#546e74, #6da19e);
-    --pgt-blue: light-dark(#546d77, #7d9dab);
-    --pgt-purple: light-dark(#586c79, #8d99a7);
+    --pgt-red: light-dark(#ce2022, #ff655a);
+    --pgt-orange: light-dark(#bd3e00, #f47042);
+    --pgt-yellow: light-dark(#8c6200, #be9218);
+    --pgt-green: light-dark(#607100, #8da117);
+    --pgt-cyan: light-dark(#00766e, #34a89f);
+    --pgt-blue: light-dark(#006db2, #3d9ee6);
+    --pgt-purple: light-dark(#5e61b3, #8a91e7);
     --pgt-bg: light-dark(#fdf6e3, #002b36);
-    --pgt-fg: light-dark(#566c73, #93a1a1);
+    --pgt-fg: light-dark(#566b72, #93a1a1);
     --pgt-surface: light-dark(#f3eedc, #09323c);
     --pgt-accent-fg: light-dark(#ffffff, #000000);
     --pgt-muted: light-dark(
@@ -204,16 +204,16 @@
       color-mix(in oklab, currentColor 100%, transparent),
       color-mix(in oklab, currentColor 94%, transparent)
     );
-    --pgt-ansi-0: light-dark(#586d74, #8b9b9b);
-    --pgt-ansi-7: light-dark(#576d74, #8b9b9b);
-    --pgt-ansi-8: light-dark(#576d74, #8c9b9c);
-    --pgt-ansi-9: light-dark(#a34a4c, #989a9a);
-    --pgt-ansi-10: light-dark(#576d71, #8f9f73);
-    --pgt-ansi-11: light-dark(#596d6f, #9d9b75);
-    --pgt-ansi-12: light-dark(#546d76, #819ea9);
-    --pgt-ansi-13: light-dark(#586c78, #8e9ba6);
-    --pgt-ansi-14: light-dark(#546e74, #75a19f);
-    --pgt-ansi-15: light-dark(#576d74, #8b9b9b);
+    --pgt-ansi-0: light-dark(#596d74, #8b9b9b);
+    --pgt-ansi-7: light-dark(#586d74, #8b9b9b);
+    --pgt-ansi-8: light-dark(#596d74, #8c9b9c);
+    --pgt-ansi-9: light-dark(#b62f32, #b48f8b);
+    --pgt-ansi-10: light-dark(#5e7017, #8ea133);
+    --pgt-ansi-11: light-dark(#816417, #b59533);
+    --pgt-ansi-12: light-dark(#116da5, #4e9fd8);
+    --pgt-ansi-13: light-dark(#5c63a6, #8c94d9);
+    --pgt-ansi-14: light-dark(#11746f, #47a79f);
+    --pgt-ansi-15: light-dark(#596d74, #8b9b9b);
     --pgt-radius: 4px;
     --pgt-font-mono:
       ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Code", Menlo, Consolas, monospace;
@@ -223,13 +223,13 @@
 @layer code-playgrounds.themes {
   [data-pg-theme="nord"],
   .pg-theme-nord {
-    --pgt-red: light-dark(#8b515b, #cda5af);
-    --pgt-orange: light-dark(#795a56, #d3a599);
-    --pgt-yellow: light-dark(#676157, #ebcb8b);
-    --pgt-green: light-dark(#58665b, #a3be8c);
-    --pgt-cyan: light-dark(#51656c, #88c0d0);
-    --pgt-blue: light-dark(#4c6483, #99b2cc);
-    --pgt-purple: light-dark(#6c5d72, #c0a8c0);
+    --pgt-red: light-dark(#a04550, #f6939a);
+    --pgt-orange: light-dark(#93503b, #e89d85);
+    --pgt-yellow: light-dark(#7b5e1c, #ebcb8b);
+    --pgt-green: light-dark(#51693b, #a3be8c);
+    --pgt-cyan: light-dark(#3f6a69, #88c0d0);
+    --pgt-blue: light-dark(#42648d, #92b3d3);
+    --pgt-purple: light-dark(#7a5774, #caa3c3);
     --pgt-bg: light-dark(#eceff4, #2e3440);
     --pgt-fg: light-dark(#2e3440, #d8dee9);
     --pgt-surface: light-dark(#e1e4e9, #383e4a);
@@ -249,12 +249,12 @@
     --pgt-ansi-0: light-dark(#454a56, #c4cad5);
     --pgt-ansi-7: light-dark(#5d626c, #a9afba);
     --pgt-ansi-8: light-dark(#5d626c, #a9afbb);
-    --pgt-ansi-9: light-dark(#784b56, #cfb0bb);
-    --pgt-ansi-10: light-dark(#505c56, #aec49f);
-    --pgt-ansi-11: light-dark(#5c5852, #e7cf9e);
-    --pgt-ansi-12: light-dark(#465a76, #a6bbd2);
-    --pgt-ansi-13: light-dark(#605568, #c5b3c8);
-    --pgt-ansi-14: light-dark(#4a5b63, #98c6d5);
+    --pgt-ansi-9: light-dark(#89424d, #f0a2aa);
+    --pgt-ansi-10: light-dark(#4a5e3c, #aec49f);
+    --pgt-ansi-11: light-dark(#6c5623, #e7cf9e);
+    --pgt-ansi-12: light-dark(#3e5a7e, #a0bcd7);
+    --pgt-ansi-13: light-dark(#6b506a, #cdafcb);
+    --pgt-ansi-14: light-dark(#3c5f61, #98c6d5);
     --pgt-ansi-15: light-dark(#545964, #b6bcc7);
     --pgt-radius: 6px;
     --pgt-font-mono:

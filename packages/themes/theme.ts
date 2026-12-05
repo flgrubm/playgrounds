@@ -83,10 +83,12 @@ function schemeValues(s: Scheme, preset: Preset): Record<string, string> {
   const bg = hex(s.bg);
   // A text colour too weak for the target (Solarized's) is moved toward black or white.
   const extreme: Rgb = luminance(bg) > 0.5 ? [0, 0, 0] : [255, 255, 255];
-  const fg = nudge(hex(s.fg), extreme, [grounds(bg, hex(s.fg))[1]], target + 0.1);
+  const fg = s.exact
+    ? hex(s.fg)
+    : nudge(hex(s.fg), extreme, [grounds(bg, hex(s.fg))[1]], target + 0.1);
   const on = grounds(bg, fg);
   const out: Record<string, string> = { bg: s.bg, fg: toHex(fg), radius };
-  const hues = s.hues.map((h) => nudge(hex(h), fg, on, target));
+  const hues = s.hues.map((h) => (s.exact ? hex(h) : nudge(hex(h), fg, on, target)));
   HUE_NAMES.forEach((name, i) => {
     out[name] = toHex(hues[i] as Rgb);
   });

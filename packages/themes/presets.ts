@@ -15,6 +15,12 @@ export interface Scheme {
   bg: string;
   fg: string;
   hues: Hues;
+  /**
+   * The text colour and hues are final: written as given, not moved toward the text colour.
+   * For a hand-tuned scheme (a test holds it to the preset's contrast); the comment beside
+   * it says what changed from the canonical palette.
+   */
+  exact?: boolean;
 }
 
 export interface Preset {
@@ -106,15 +112,24 @@ export const PRESETS: Preset[] = [
     doc: "Solarized light and dark.",
     target: 4.5,
     radius: "4px",
+    // Hand-tuned from Ethan Schoonover's palette. Solarized's accents sit near 3:1 by design.
+    // Where one is below 4.5:1 on the editor's ground (the page's bg with 4% of the text over
+    // it, and its current line), only its OKLCH lightness moved: hue and chroma are kept.
     light: {
+      // base3 as is. Text is base01 a little darker (#586e75 reads 4.47:1 on the current
+      // line). Accents darkened: red #dc322f, orange #cb4b16, yellow #b58900, green #859900,
+      // cyan #2aa198, blue #268bd2, violet #6c71c4.
       bg: "#fdf6e3",
-      fg: "#586e75",
-      hues: ["#dc322f", "#cb4b16", "#b58900", "#859900", "#2aa198", "#268bd2", "#6c71c4"],
+      fg: "#566b72",
+      hues: ["#ce2022", "#bd3e00", "#8c6200", "#607100", "#00766e", "#006db2", "#5e61b3"],
+      exact: true,
     },
     dark: {
+      // base03 and base1 as is. The same accents lightened.
       bg: "#002b36",
       fg: "#93a1a1",
-      hues: ["#dc322f", "#cb4b16", "#b58900", "#859900", "#2aa198", "#268bd2", "#6c71c4"],
+      hues: ["#ff655a", "#f47042", "#be9218", "#8da117", "#34a89f", "#3d9ee6", "#8a91e7"],
+      exact: true,
     },
   },
   {
@@ -122,15 +137,23 @@ export const PRESETS: Preset[] = [
     doc: "Nord's snow storm and polar night.",
     target: 4.5,
     radius: "6px",
+    // Hand-tuned from nordtheme.com's sixteen colours. Ground and text are canonical (nord6
+    // and nord0 light, nord0 and nord4 dark). An accent that misses 4.5:1 on the editor's
+    // ground and current line keeps its hue and chroma and moves in OKLCH lightness only, by
+    // the least that reaches it; the others are canonical.
     light: {
+      // nord11, nord12, nord13, nord14, nord7, nord10, nord15, all darkened.
       bg: "#eceff4",
       fg: "#2e3440",
-      hues: ["#bf616a", "#d08770", "#ebcb8b", "#a3be8c", "#8fbcbb", "#5e81ac", "#b48ead"],
+      hues: ["#a04550", "#93503b", "#7b5e1c", "#51693b", "#3f6a69", "#42648d", "#7a5774"],
+      exact: true,
     },
     dark: {
+      // nord13, nord14 and nord8 as is; nord11, nord12, nord10 and nord15 lightened.
       bg: "#2e3440",
       fg: "#d8dee9",
-      hues: ["#bf616a", "#d08770", "#ebcb8b", "#a3be8c", "#88c0d0", "#81a1c1", "#b48ead"],
+      hues: ["#f6939a", "#e89d85", "#ebcb8b", "#a3be8c", "#88c0d0", "#92b3d3", "#caa3c3"],
+      exact: true,
     },
   },
   {

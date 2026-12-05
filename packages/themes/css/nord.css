@@ -11,13 +11,13 @@
     .pg-static,
     .pg-theme-nord
   ) {
-    --pgt-red: light-dark(#8b515b, #cda5af);
-    --pgt-orange: light-dark(#795a56, #d3a599);
-    --pgt-yellow: light-dark(#676157, #ebcb8b);
-    --pgt-green: light-dark(#58665b, #a3be8c);
-    --pgt-cyan: light-dark(#51656c, #88c0d0);
-    --pgt-blue: light-dark(#4c6483, #99b2cc);
-    --pgt-purple: light-dark(#6c5d72, #c0a8c0);
+    --pgt-red: light-dark(#a04550, #f6939a);
+    --pgt-orange: light-dark(#93503b, #e89d85);
+    --pgt-yellow: light-dark(#7b5e1c, #ebcb8b);
+    --pgt-green: light-dark(#51693b, #a3be8c);
+    --pgt-cyan: light-dark(#3f6a69, #88c0d0);
+    --pgt-blue: light-dark(#42648d, #92b3d3);
+    --pgt-purple: light-dark(#7a5774, #caa3c3);
     --pgt-bg: light-dark(#eceff4, #2e3440);
     --pgt-fg: light-dark(#2e3440, #d8dee9);
     --pgt-surface: light-dark(#e1e4e9, #383e4a);
@@ -37,12 +37,12 @@
     --pgt-ansi-0: light-dark(#454a56, #c4cad5);
     --pgt-ansi-7: light-dark(#5d626c, #a9afba);
     --pgt-ansi-8: light-dark(#5d626c, #a9afbb);
-    --pgt-ansi-9: light-dark(#784b56, #cfb0bb);
-    --pgt-ansi-10: light-dark(#505c56, #aec49f);
-    --pgt-ansi-11: light-dark(#5c5852, #e7cf9e);
-    --pgt-ansi-12: light-dark(#465a76, #a6bbd2);
-    --pgt-ansi-13: light-dark(#605568, #c5b3c8);
-    --pgt-ansi-14: light-dark(#4a5b63, #98c6d5);
+    --pgt-ansi-9: light-dark(#89424d, #f0a2aa);
+    --pgt-ansi-10: light-dark(#4a5e3c, #aec49f);
+    --pgt-ansi-11: light-dark(#6c5623, #e7cf9e);
+    --pgt-ansi-12: light-dark(#3e5a7e, #a0bcd7);
+    --pgt-ansi-13: light-dark(#6b506a, #cdafcb);
+    --pgt-ansi-14: light-dark(#3c5f61, #98c6d5);
     --pgt-ansi-15: light-dark(#545964, #b6bcc7);
     --pgt-radius: 6px;
     --pgt-font-mono:
