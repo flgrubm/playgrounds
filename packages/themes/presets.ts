@@ -1,0 +1,216 @@
+/**
+ * The twelve presets (docs/plan.md D83): a ground, a text colour and seven hues for each of
+ * light and dark. `theme.ts` derives every other value from these and from
+ * `packages/core/tokens.ts`, and moves a hue toward the text colour until it reads at the
+ * preset's contrast (4.5:1, 7:1 for `contrast`).
+ *
+ * The palettes follow the public colour schemes of the same names (Solarized, Nord,
+ * Dracula, gruvbox, Catppuccin, Tokyo Night, One), all MIT-licensed; `REUSE.toml` notes it.
+ */
+
+/** Red, orange, yellow, green, cyan, blue, purple. */
+export type Hues = [string, string, string, string, string, string, string];
+
+export interface Scheme {
+  bg: string;
+  fg: string;
+  hues: Hues;
+}
+
+export interface Preset {
+  name: string;
+  doc: string;
+  /** The contrast text colours reach on the editor's ground. */
+  target: number;
+  radius: string;
+  /** The code font; the default look's when absent. */
+  fontMono?: string;
+  /** Absent for `native`: the built-in look, whose colours follow the page. */
+  light?: Scheme;
+  dark?: Scheme;
+}
+
+export const PRESETS: Preset[] = [
+  {
+    name: "native",
+    doc: "The default look: the page's own text colour and font.",
+    target: 4.5,
+    radius: "8px",
+  },
+  {
+    name: "paper",
+    doc: "Warm paper and ink, square corners.",
+    target: 4.5,
+    radius: "2px",
+    light: {
+      bg: "#f7f2e8",
+      fg: "#2a2724",
+      hues: ["#a23b2f", "#a35a12", "#8a6a00", "#3d7a3a", "#1f7a7a", "#2f5f93", "#7a4b8c"],
+    },
+    dark: {
+      bg: "#1d1b18",
+      fg: "#e9e3d6",
+      hues: ["#e29a8c", "#e5a870", "#d9bd6a", "#a3c98a", "#84c9c4", "#8fb5e0", "#c6a3d6"],
+    },
+  },
+  {
+    name: "ink",
+    doc: "Near-white and near-black with saturated hues.",
+    target: 4.5,
+    radius: "6px",
+    light: {
+      bg: "#ffffff",
+      fg: "#0a0a0b",
+      hues: ["#b3261e", "#a8480a", "#7c5a00", "#1e7a34", "#05707a", "#1a56b8", "#6b3fb0"],
+    },
+    dark: {
+      bg: "#0b0c0f",
+      fg: "#ececf0",
+      hues: ["#ff8a80", "#ffa766", "#e8c25a", "#7fd493", "#5fd0dc", "#7aa8ff", "#b79cff"],
+    },
+  },
+  {
+    name: "contrast",
+    doc: "Black on white and white on black; text reaches 7:1 (WCAG AAA).",
+    target: 7,
+    radius: "0",
+    light: {
+      bg: "#ffffff",
+      fg: "#000000",
+      hues: ["#8c0000", "#7a3300", "#5c4400", "#00560f", "#005259", "#003f99", "#5a1f99"],
+    },
+    dark: {
+      bg: "#000000",
+      fg: "#ffffff",
+      hues: ["#ff9d94", "#ffb36b", "#ffe066", "#8dff9f", "#7df3ff", "#a5c8ff", "#e0b3ff"],
+    },
+  },
+  {
+    name: "mono",
+    doc: "Greys only.",
+    target: 4.5,
+    radius: "4px",
+    light: {
+      bg: "#fafafa",
+      fg: "#1a1a1a",
+      hues: ["#404040", "#4d4d4d", "#595959", "#333333", "#666666", "#262626", "#595959"],
+    },
+    dark: {
+      bg: "#151515",
+      fg: "#e8e8e8",
+      hues: ["#bdbdbd", "#c9c9c9", "#d4d4d4", "#a8a8a8", "#9a9a9a", "#e0e0e0", "#b0b0b0"],
+    },
+  },
+  {
+    name: "solarized",
+    doc: "Solarized light and dark.",
+    target: 4.5,
+    radius: "4px",
+    light: {
+      bg: "#fdf6e3",
+      fg: "#586e75",
+      hues: ["#dc322f", "#cb4b16", "#b58900", "#859900", "#2aa198", "#268bd2", "#6c71c4"],
+    },
+    dark: {
+      bg: "#002b36",
+      fg: "#93a1a1",
+      hues: ["#dc322f", "#cb4b16", "#b58900", "#859900", "#2aa198", "#268bd2", "#6c71c4"],
+    },
+  },
+  {
+    name: "nord",
+    doc: "Nord's snow storm and polar night.",
+    target: 4.5,
+    radius: "6px",
+    light: {
+      bg: "#eceff4",
+      fg: "#2e3440",
+      hues: ["#bf616a", "#d08770", "#ebcb8b", "#a3be8c", "#8fbcbb", "#5e81ac", "#b48ead"],
+    },
+    dark: {
+      bg: "#2e3440",
+      fg: "#d8dee9",
+      hues: ["#bf616a", "#d08770", "#ebcb8b", "#a3be8c", "#88c0d0", "#81a1c1", "#b48ead"],
+    },
+  },
+  {
+    name: "dracula",
+    doc: "Dracula, with Alucard as its light scheme.",
+    target: 4.5,
+    radius: "6px",
+    light: {
+      bg: "#fffbeb",
+      fg: "#1f1f1f",
+      hues: ["#cb3a2a", "#a34d14", "#846e15", "#14710a", "#036a96", "#3b5bdb", "#644ac9"],
+    },
+    dark: {
+      bg: "#282a36",
+      fg: "#f8f8f2",
+      hues: ["#ff5555", "#ffb86c", "#f1fa8c", "#50fa7b", "#8be9fd", "#8aa8ff", "#bd93f9"],
+    },
+  },
+  {
+    name: "gruvbox",
+    doc: "gruvbox light and dark.",
+    target: 4.5,
+    radius: "4px",
+    light: {
+      bg: "#fbf1c7",
+      fg: "#3c3836",
+      hues: ["#9d0006", "#af3a03", "#b57614", "#79740e", "#427b58", "#076678", "#8f3f71"],
+    },
+    dark: {
+      bg: "#282828",
+      fg: "#ebdbb2",
+      hues: ["#fb4934", "#fe8019", "#fabd2f", "#b8bb26", "#8ec07c", "#83a598", "#d3869b"],
+    },
+  },
+  {
+    name: "catppuccin",
+    doc: "Catppuccin Latte and Mocha.",
+    target: 4.5,
+    radius: "8px",
+    light: {
+      bg: "#eff1f5",
+      fg: "#4c4f69",
+      hues: ["#d20f39", "#fe640b", "#df8e1d", "#40a02b", "#179299", "#1e66f5", "#8839ef"],
+    },
+    dark: {
+      bg: "#1e1e2e",
+      fg: "#cdd6f4",
+      hues: ["#f38ba8", "#fab387", "#f9e2af", "#a6e3a1", "#94e2d5", "#89b4fa", "#cba6f7"],
+    },
+  },
+  {
+    name: "tokyo-night",
+    doc: "Tokyo Night Day and Night.",
+    target: 4.5,
+    radius: "6px",
+    light: {
+      bg: "#e1e2e7",
+      fg: "#343b58",
+      hues: ["#f52a65", "#b15c00", "#8c6c3e", "#587539", "#007197", "#2e7de9", "#9854f1"],
+    },
+    dark: {
+      bg: "#1a1b26",
+      fg: "#c0caf5",
+      hues: ["#f7768e", "#ff9e64", "#e0af68", "#9ece6a", "#7dcfff", "#7aa2f7", "#bb9af7"],
+    },
+  },
+  {
+    name: "one",
+    doc: "Atom's One Light and One Dark.",
+    target: 4.5,
+    radius: "4px",
+    light: {
+      bg: "#fafafa",
+      fg: "#383a42",
+      hues: ["#e45649", "#986801", "#c18401", "#50a14f", "#0184bc", "#4078f2", "#a626a4"],
+    },
+    dark: {
+      bg: "#282c34",
+      fg: "#abb2bf",
+      hues: ["#e06c75", "#d19a66", "#e5c07b", "#98c379", "#56b6c2", "#61afef", "#c678dd"],
+    },
+  },
+];

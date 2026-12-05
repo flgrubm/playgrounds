@@ -51,12 +51,19 @@
  *       `secret <hex>`. `--secret-file` reads a secret (hex) and makes tickets
  *       required.
  *       packages/remote is AGPL-3.0-or-later and not in the npm package.
+ *   playgrounds theme [<preset>] [--set <token>=<value>…] [--values <file.json>] [--name <name>] [--out <file>]
+ *       The CSS of a theme: a preset (default `native`; `--list` names them) with
+ *       tokens set from `--set` or a JSON object of token names to values
+ *       (`{"blue": "#0a7"}`; no `--pg-` prefix). It sets `--pgt-*` in the layer
+ *       `code-playgrounds.themes`, for the whole page, or with `--name` behind
+ *       `[data-pg-theme="<name>"]` and `.pg-theme-<name>`. A value that is not a
+ *       colour, a length, a number or a font-family list is refused (docs/styling.md).
  *   playgrounds compose <package-dir> (--code <file> [--setup <file>] [--prelude <file>]
  *                                      | --exercise <dir> [--part template|solution]) [--json]
  *       The document a host sends the package: the hidden parts, the manifest's
  *       terminator, then the code, and the line where the code starts.
  */
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -81,6 +88,7 @@ import {
   validateHeadersData,
 } from "../headers/index.ts";
 import { serveDirectory, toNodeHandler } from "../serve/index.ts";
+import { customValues, PRESETS, scopedCss, themeCss } from "../themes/theme.ts";
 import { writeEngine } from "./engines.ts";
 import { precomputeSite } from "./precompute.ts";
 import { verifySite } from "./verify.ts";
@@ -101,6 +109,7 @@ const USAGE = `usage: playgrounds <command> …
   serve [<dir>] [--base <base>] [--port <n>] [--html-handling none|cloudflare] [--precompressed]
         [--engines <dir>… [--origin <origin>…] [--listen <host:port>] --sandbox bubblewrap|unsafe-process
          [--seccomp <file>] [--bwrap <path>] [--cgroup <dir>] [--trusted-proxy <cidr>…] [--public-url <url>] [--limits-file <file>] [--secret-file <file>]]
+  theme [<preset>] [--list] [--set <token>=<value>…] [--values <file.json>] [--name <name>] [--out <file>]
   compose <package-dir> (--code <file> [--setup <file>] [--prelude <file>] | --exercise <dir> [--part template|solution]) [--json]
 
 --engines of serve runs the engine server of packages/remote beside <dir> (or alone, with no <dir>). It
@@ -527,6 +536,47 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
             ? JSON.stringify(document)
             : `${document.text}\n-- the code starts at line ${document.firstLine} (from 0), offset ${document.codeStart}`,
         );
+        return 0;
+      }
+      case "theme": {
+        const { positionals, values } = parseArgs({
+          args: rest,
+          allowPositionals: true,
+          options: {
+            list: { type: "boolean" },
+            set: { type: "string", multiple: true },
+            values: { type: "string" },
+            name: { type: "string" },
+            out: { type: "string" },
+          },
+        });
+        if (values.list) {
+          io.out(PRESETS.map((p) => `${p.name}\t${p.doc}`).join("\n"));
+          return 0;
+        }
+        const [preset = "native", ...more] = positionals;
+        if (more.length > 0) return usage("theme takes one preset");
+        const set: Record<string, string> = {};
+        if (values.values) {
+          const given: unknown = JSON.parse(await readFile(values.values, "utf8"));
+          if (typeof given !== "object" || given === null || Array.isArray(given))
+            return usage("--values is a JSON object of token names to values");
+          for (const [k, v] of Object.entries(given)) {
+            if (typeof v !== "string") return usage(`--values: ${k} is not a string`);
+            set[k.replace(/^--pg-/, "")] = v;
+          }
+        }
+        for (const entry of values.set ?? []) {
+          const at = entry.indexOf("=");
+          if (at < 1) return usage(`--set takes <token>=<value>, not ${entry}`);
+          set[entry.slice(0, at).replace(/^--pg-/, "")] = entry.slice(at + 1);
+        }
+        if (values.name !== undefined && !/^[a-z][a-z0-9-]*$/.test(values.name))
+          return usage("--name is lower-case letters, digits and hyphens");
+        const theme = customValues(preset, set);
+        const css = values.name ? scopedCss(values.name, theme) : themeCss(undefined, theme);
+        if (values.out) await writeFile(values.out, css);
+        else io.out(css.trimEnd());
         return 0;
       }
       case undefined:
