@@ -62,6 +62,7 @@ import {
 } from "../protocol/index.ts";
 import { type Finding, hasProbe, report } from "./findings.ts";
 import { type NodeWorker, startNodeWorker } from "./node-host.ts";
+import { checkSession } from "./session.ts";
 import {
   describeClose,
   probeClose,
@@ -757,6 +758,8 @@ async function checkVariant(
         (e: unknown) => note(at("definition"), false, String(e)),
       );
     }
+    // The same features through the host's session (D85), while the editor's library client remains.
+    await checkSession(router, init.capabilities, manifest, options, note, label);
     if (options.wordCompletion) {
       const { text, line, character, label } = options.wordCompletion;
       const wordChars = manifest.editor?.wordChars;

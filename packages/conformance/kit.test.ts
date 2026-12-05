@@ -31,6 +31,9 @@ describe("the conformance kit", () => {
     const findings = await checkPackage(await echo(), options);
     expect(report(findings)).not.toContain("FAIL");
     expect(findings.map((f) => f.check)).toContain("server:js: run on world");
+    // The same features answered through the host's session.
+    for (const feature of ["diagnostics", "hover", "completion"])
+      expect(findings.map((f) => f.check)).toContain(`server:js: session ${feature}`);
   });
 
   it("checks a change output on a document it cannot be produced from", async () => {
