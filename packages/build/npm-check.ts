@@ -229,12 +229,16 @@ if (import.meta.main) {
     for (const [key, value] of Object.entries(manifest.exports ?? {})) {
       const spec = key === "." ? manifest.name : `${manifest.name}/${key.slice(2)}`;
       if (key.includes("*")) {
-        const [before = "", after = ""] = key.slice(2).split("*");
+        // The subpaths a pattern export has: one per file its default target matches.
+        const target = targets(value).at(-1) ?? "";
+        const [before = "", after = ""] = target.slice(2).split("*");
         const dir = join(installed, manifest.name, before);
-        for (const f of readdirSync(dir).filter((name) => name.endsWith(after)))
+        for (const f of readdirSync(dir).filter((name) => name.endsWith(after))) {
+          const step = /\.(css|json)$/.test(f) ? "resolve" : "load";
           steps.push(
-            `resolve(${JSON.stringify(spec.replace("*", f.slice(0, f.length - after.length)))})`,
+            `${step}(${JSON.stringify(spec.replace("*", f.slice(0, f.length - after.length)))})`,
           );
+        }
       } else if (
         browserOnly[id]?.includes(key) ||
         targets(value).every((f) => /\.(css|json)$/.test(f))
