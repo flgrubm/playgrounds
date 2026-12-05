@@ -263,6 +263,8 @@ export function allImports(all: ElementModel[]): { imports: Imports; names: stri
       imports.map.set(from, have);
     }
   // `ExampleItem` and `TextChange` are printed in `elements.ts` itself.
-  const names = [...imports.map.values()].flatMap((s) => [...s]).concat(["ExampleItem", "TextChange"]);
+  const names = [...imports.map.values()]
+    .flatMap((s) => [...s])
+    .concat(["ExampleItem", "TextChange"]);
   return { imports, names: [...new Set(names)].sort() };
 }

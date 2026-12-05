@@ -42,9 +42,21 @@ export function App() {
       examples: [{ id: "one", label: "One", code: 'echo "one"' }],
     }),
     h(PlaygroundOutput, { htmlFor: "lesson", output: "run", controls: true }),
-    h("button", { type: "button", id: "set", onClick: () => setCode('echo "set by the page"') }, "Set"),
-    h("button", { type: "button", id: "run", onClick: () => void ref.current?.run() }, "Run from the page"),
-    h("button", { type: "button", id: "mark", onClick: () => ref.current?.link([{ from: 0, to: 4 }]) }, "Link"),
+    h(
+      "button",
+      { type: "button", id: "set", onClick: () => setCode('echo "set by the page"') },
+      "Set",
+    ),
+    h(
+      "button",
+      { type: "button", id: "run", onClick: () => void ref.current?.run() },
+      "Run from the page",
+    ),
+    h(
+      "button",
+      { type: "button", id: "mark", onClick: () => ref.current?.link([{ from: 0, to: 4 }]) },
+      "Link",
+    ),
     h(
       "ul",
       { id: "events" },

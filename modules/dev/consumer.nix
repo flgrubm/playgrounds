@@ -143,7 +143,7 @@
           grep -q '<code-playground ' $html || fail "$page: no element in the server's HTML"
           grep -q 'language-echo' $html || fail "$page: the code is not in the server's HTML"
           grep -q '<template data-setup' $html || fail "$page: the setup is not a template child"
-          grep -q 'content-security-policy' $html || fail "$page: no policy"
+          grep -qi 'content-security-policy' $html || fail "$page: no policy"
           if grep -q ' style=' $html; then fail "$page: a style attribute, which the policy refuses"; fi
         done
         [ -f $site/playgrounds/index.json ] || fail "no playgrounds directory"

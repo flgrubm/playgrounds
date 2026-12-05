@@ -217,7 +217,10 @@ await copyFile(
 );
 await copyFile(join(root, "LICENSE"), join(dir, "LICENSE"));
 await writeLicences(dir, "main", [
-  { path: ["protocol/**", "worker/**", "adapters/**", "element/generated/**"], license: "MIT OR Apache-2.0" },
+  {
+    path: ["protocol/**", "worker/**", "adapters/**", "element/generated/**"],
+    license: "MIT OR Apache-2.0",
+  },
 ]);
 await writeFile(
   join(dir, "README.md"),
