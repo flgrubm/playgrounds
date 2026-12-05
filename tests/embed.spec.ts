@@ -218,7 +218,7 @@ test("a tampered index is refused: no package, no frame", async ({ page }) => {
     .click({ timeout: 5000 })
     .catch(() => {});
   await page.waitForTimeout(1500);
-  expect(await page.locator("#p").innerText()).not.toContain("hello, ");
+  expect(await page.locator("#p").textContent()).not.toContain("hello, ");
   await expect(page.locator("iframe")).toHaveCount(0);
 });
 
@@ -227,7 +227,7 @@ test("a tampered frame document is refused: the frame is never made", async ({ p
   await page.goto(register("tamper-frame", { language: "echo" }));
   await page.locator("#p .pg-run").click();
   await page.waitForTimeout(1500);
-  expect(await page.locator("#p").innerText()).not.toContain("hello, ");
+  expect(await page.locator("#p").textContent()).not.toContain("hello, ");
   await expect(page.locator("iframe")).toHaveCount(0);
 });
 
