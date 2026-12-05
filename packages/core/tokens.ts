@@ -7,7 +7,9 @@
  * A page sets `--pg-<name>` on `.pg` or an ancestor. The defaults are
  * `--pgd-<name>`: `light-dark(light, dark)` for a colour, so they follow the
  * element's `color-scheme`, which a page sets (`color-scheme: light dark`
- * follows the reader's system). A token with a `from` is that other token by
+ * follows the reader's system). A theme preset (`packages/themes`, D83) sets
+ * `--pgt-<name>` on an ancestor; a default is that value when there is one, so
+ * a preset reaches through shadow roots and a page's `--pg-*` still wins. A token with a `from` is that other token by
  * default, so setting `--pg-red` recolours the error, deletions and more at
  * once. The neutral colours are mixes of `currentColor`: they fit any page.
  */
@@ -281,8 +283,8 @@ export function defaultOf(t: Token): string {
   return t.from ? `var(--pg-${t.from}, var(--pgd-${t.from}))` : plainOf(t);
 }
 
-/** A fallback chain for an editor outside a `.pg`: the page's, the default, the plain value. */
+/** A fallback chain for an editor outside a `.pg`: the page's, the default, the theme's, the plain value. */
 export function fallback(name: string): string {
   const t = ALL.find((x) => x.name === name);
-  return `var(--pg-${name}, var(--pgd-${name}, ${t ? plainOf(t) : "inherit"}))`;
+  return `var(--pg-${name}, var(--pgd-${name}, var(--pgt-${name}, ${t ? plainOf(t) : "inherit"})))`;
 }

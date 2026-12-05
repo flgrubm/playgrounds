@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { colour, hex, over, ratio } from "./contrast.ts";
 import { ALL, fallback, TOKENS } from "./tokens.ts";
 import { sameCss, withDefaults, withReference } from "./tokens-gen.ts";
 
@@ -28,38 +29,16 @@ describe("tokens", () => {
 
   test("a fallback chain ends in the plain value", () => {
     expect(fallback("surface")).toBe(
-      "var(--pg-surface, var(--pgd-surface, light-dark(#ffffff, #1e2127)))",
+      "var(--pg-surface, var(--pgd-surface, var(--pgt-surface, light-dark(#ffffff, #1e2127))))",
     );
-    expect(fallback("unknown")).toBe("var(--pg-unknown, var(--pgd-unknown, inherit))");
+    expect(fallback("unknown")).toBe(
+      "var(--pg-unknown, var(--pgd-unknown, var(--pgt-unknown, inherit)))",
+    );
   });
 });
 
 /** WCAG contrast of the default text colours on the default editor ground (docs/plan.md D76). */
 describe("contrast", () => {
-  type Rgb = [number, number, number];
-  const hex = (h: string): Rgb =>
-    [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16)) as Rgb;
-  /** `f` at opacity `a` over `b`: what `color-mix(in oklab, currentColor a%, transparent)` shows. */
-  const over = (f: Rgb, b: Rgb, a: number): Rgb =>
-    f.map((c, i) => c * a + (b[i] as number) * (1 - a)) as Rgb;
-  const luminance = (c: Rgb) => {
-    const [r, g, b] = c.map((v) => {
-      const x = v / 255;
-      return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
-    }) as Rgb;
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  const ratio = (a: Rgb, b: Rgb) => {
-    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-    return (hi + 0.05) / (lo + 0.05);
-  };
-  /** A token's colour over `ground` on a page whose text is `fg`; undefined for what is not a plain colour. */
-  const colour = (value: string, fg: Rgb, ground: Rgb): Rgb | undefined => {
-    if (/^#[0-9a-f]{6}$/.test(value)) return hex(value);
-    const mix = /^color-mix\(in oklab, currentColor (\d+)%, transparent\)$/.exec(value);
-    return mix ? over(fg, ground, Number(mix[1]) / 100) : undefined;
-  };
-
   /** A white page with near-black text and a dark one with near-white text; a cream and a blue-black page too. */
   const pages = [
     { name: "white", bg: "#ffffff", fg: "#111111", dark: false },
