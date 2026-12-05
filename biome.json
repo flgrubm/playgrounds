@@ -20,9 +20,13 @@
       "!!**/_build",
       "!!**/*.md",
       "!!schemas",
+      "!!**/generated",
+      "!!packages/element/html-custom-data.json",
+      "!!packages/element/web-types.json",
       "!!packages/conformance/fixtures",
       "!!tests/packages",
-      "!!tests/consumer/.playgrounds"
+      "!!tests/consumer/.playgrounds",
+      "!!tests/consumers/vite/.playgrounds*"
     ]
   },
   "formatter": {
@@ -39,6 +43,7 @@
     "experimentalFullSupportEnabled": true
   },
   "linter": {
+    "domains": { "react": "none" },
     "rules": {
       "preset": "recommended",
       "complexity": {
@@ -50,8 +55,20 @@
           "options": {
             "patterns": [
               {
-                "group": ["react", "react/**", "react-dom", "react-dom/**"],
-                "message": "Never React here: Solid only, in packages/solid and packages/element."
+                "group": [
+                  "react",
+                  "react/**",
+                  "react-dom",
+                  "react-dom/**",
+                  "preact",
+                  "preact/**",
+                  "vue",
+                  "vue/**",
+                  "svelte",
+                  "svelte/**",
+                  "@angular/**"
+                ],
+                "message": "Another framework's code lives only in packages/adapters/<name> (docs/plan.md D78); Solid, in packages/solid and packages/element."
               }
             ]
           }
@@ -67,6 +84,96 @@
     }
   },
   "overrides": [
+    {
+      "includes": ["tests/consumers/**"],
+      "linter": { "rules": { "style": { "noRestrictedImports": "off" } } }
+    },
+    {
+      "includes": ["packages/adapters/react/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "../**",
+                      "!../../element/define.ts",
+                      "!../../../element/define.ts",
+                      "!../../element/generated/**",
+                      "!../../../element/generated/**",
+                      "!../generated/**",
+                      "code-playgrounds",
+                      "code-playgrounds/**",
+                      "!code-playgrounds/element/define",
+                      "!code-playgrounds/loader",
+                      "@code-playgrounds/**",
+                      "@solidjs/**",
+                      "solid-js",
+                      "solid-js/**",
+                      "@codemirror/**",
+                      "@lezer/**",
+                      "preact",
+                      "preact/**",
+                      "vue",
+                      "svelte",
+                      "@angular/**"
+                    ],
+                    "message": "A wrapper imports its framework, the element's generated types, code-playgrounds/element/define and code-playgrounds/loader, nothing else (docs/plan.md D87)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/adapters/preact/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "../**",
+                      "!../../element/define.ts",
+                      "!../../../element/define.ts",
+                      "!../../element/generated/**",
+                      "!../../../element/generated/**",
+                      "!../generated/**",
+                      "code-playgrounds",
+                      "code-playgrounds/**",
+                      "!code-playgrounds/element/define",
+                      "!code-playgrounds/loader",
+                      "@code-playgrounds/**",
+                      "@solidjs/**",
+                      "solid-js",
+                      "solid-js/**",
+                      "@codemirror/**",
+                      "@lezer/**",
+                      "react",
+                      "react/**",
+                      "react-dom",
+                      "react-dom/**",
+                      "vue",
+                      "svelte",
+                      "@angular/**"
+                    ],
+                    "message": "A wrapper imports its framework, the element's generated types, code-playgrounds/element/define and code-playgrounds/loader, nothing else (docs/plan.md D87)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     {
       "includes": ["packages/protocol/**"],
       "linter": {

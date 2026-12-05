@@ -244,7 +244,9 @@ if (import.meta.main) {
         targets(value).every((f) => /\.(css|json)$/.test(f))
       )
         steps.push(`resolve(${JSON.stringify(spec)})`);
-      else steps.push(`load(${JSON.stringify(spec)})`);
+      // Types only (the JSX types of the bare elements): nothing to load.
+      else if (!targets(value).every((f) => f.endsWith(".d.ts")))
+        steps.push(`load(${JSON.stringify(spec)})`);
     }
   }
   writeFileSync(

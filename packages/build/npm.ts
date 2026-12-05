@@ -24,6 +24,7 @@ import {
   readRepo,
   rewriteTree,
   root,
+  walk,
   writeLicences,
 } from "./npm-common.ts";
 import { type Catalogue, checkCatalogue, english } from "../protocol/messages.ts";
@@ -92,7 +93,25 @@ const exports = {
   "./conformance": "./conformance/index.js",
   "./testing": "./testing/index.js",
   "./custom-elements.json": "./element/custom-elements.json",
+  "./html-custom-data.json": "./element/html-custom-data.json",
+  "./web-types.json": "./element/web-types.json",
+  // The wrappers (D87): a framework is an optional peer. `./react/server` is the same file
+  // for a server component, under the condition React's bundlers set for one.
+  "./react": { types: "./adapters/react/index.d.ts", default: "./adapters/react/index.js" },
+  "./react/server": {
+    types: "./adapters/react/server.d.ts",
+    "react-server": "./adapters/react/server.js",
+    default: "./adapters/react/server.js",
+  },
+  "./preact": { types: "./adapters/preact/index.d.ts", default: "./adapters/preact/index.js" },
+  // JSX and template types of the bare elements, for a site that uses no wrapper.
+  "./types/solid": { types: "./element/generated/solid.d.ts" },
+  "./types/vue": { types: "./element/generated/vue.d.ts" },
+  "./types/svelte": { types: "./element/generated/svelte.d.ts" },
 };
+
+// The frameworks a wrapper is for: peers that a site using none need not install.
+const frameworks = { react: ">=18", preact: ">=11" };
 
 const manifest = {
   name: names.main,
@@ -109,16 +128,18 @@ const manifest = {
   exports,
   peerDependencies: {
     ...pick(shared),
+    ...frameworks,
     // The Markdown and Vite entries take their host's objects structurally; the host is the site's.
     astro: ">=5",
     "markdown-it": ">=13",
     vite: ">=5",
   },
-  peerDependenciesMeta: {
-    astro: { optional: true },
-    "markdown-it": { optional: true },
-    vite: { optional: true },
-  },
+  peerDependenciesMeta: Object.fromEntries(
+    [...Object.keys(frameworks), "astro", "markdown-it", "vite"].map((name) => [
+      name,
+      { optional: true },
+    ]),
+  ),
   dependencies: {
     [names.protocol]: protocolRange(repo),
     [names.worker]: protocolRange(repo),
@@ -131,6 +152,16 @@ const manifest = {
 await rm(join(dir, "protocol"), { recursive: true, force: true });
 await rm(join(dir, "worker"), { recursive: true, force: true });
 await rewriteTree(dir, (path) => path === join(dir, "cdn"));
+// The wrappers load the elements' definition by an import that names its source file; the
+// package keeps that one built copy in `cdn/element/` (D82). The compiler also wrote the
+// element's sources it followed from there: only their declarations belong in `element/`.
+for await (const file of walk(join(dir, "adapters")))
+  if (file.endsWith(".js")) {
+    const before = await readFile(file, "utf8");
+    const after = before.replace(/((?:\.\.\/)+)element\/define\.js/g, "$1cdn/element/define.js");
+    if (after !== before) await writeFile(file, after);
+  }
+for await (const file of walk(join(dir, "element"))) if (/\.jsx?$/.test(file)) await rm(file);
 // The shims hold no framework code: the licence of what they re-export.
 const header = `// ${["SPDX", "License", "Identifier"].join("-")}: MIT OR Apache-2.0\n`;
 for (const part of ["protocol", "worker"]) {
@@ -154,6 +185,15 @@ await copyFile(
   join(root, "packages", "element", "custom-elements.json"),
   join(dir, "element", "custom-elements.json"),
 );
+// The editors' data, and the JSX and template types of the bare elements (D87).
+for (const file of ["html-custom-data.json", "web-types.json"])
+  await copyFile(join(root, "packages", "element", file), join(dir, "element", file));
+await mkdir(join(dir, "element", "generated"), { recursive: true });
+for (const file of ["solid.d.ts", "vue.d.ts", "svelte.d.ts"])
+  await copyFile(
+    join(root, "packages", "element", "generated", file),
+    join(dir, "element", "generated", file),
+  );
 // Message catalogues, `code-playgrounds/locales/<tag>` (D81): English, as the one to copy, and
 // each reviewed catalogue in packages/locales/<tag>.json. A bundler imports one and passes it
 // to `registerLocale`.
@@ -196,7 +236,9 @@ The framework of in-browser code playgrounds, for a site's own build. Exports:
 \`/element/define\`, \`/static.css\` (the static view's sheet), \`/highlight\`, \`/items\`, \`/astro\` (the Astro integration) and \`/astro/Playground.astro\`, \`/static\` (a playground as HTML, no DOM), \`/remark\`, \`/rehype\`, \`/markdown-it\` and \`/vite\` (the Markdown plugins and the Vite plugin), \`/headers\` (headers as data), \`/serve\` (a built
 directory's server), \`/build\` (the build and the site verifier), \`/precompute\` (outputs
 computed at build time), \`/exercises\`, \`/conformance\` (what a language's own checks use to
-drive its workers under Node.js), \`/testing\`, and \`/custom-elements.json\`.
+drive its workers under Node.js), \`/testing\`, \`/react\`, \`/react/server\` and \`/preact\` (wrappers; the
+framework is an optional peer), \`/types/solid\`, \`/types/vue\` and \`/types/svelte\` (types of the bare
+elements), and \`/custom-elements.json\`, \`/html-custom-data.json\` and \`/web-types.json\` (editor data).
 \`code-playgrounds/protocol\` and \`code-playgrounds/worker\` re-export
 \`@code-playgrounds/protocol\` and \`@code-playgrounds/worker\` for a release-candidate series:
 import the scoped packages. The elements' built files are one copy, in \`cdn/element/\`
