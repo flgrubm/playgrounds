@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.npm.json",
+  "include": ["packages/protocol", "packages/remote"],
+  "exclude": [
+    "**/*.test.ts",
+    "packages/protocol/write-schemas.ts",
+    "packages/protocol/fixtures.ts",
+    "packages/remote/fixtures",
+    "packages/remote/vm",
+    "packages/remote/jail"
+  ]
+}

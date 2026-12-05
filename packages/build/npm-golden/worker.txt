@@ -1,0 +1,6 @@
+LICENSES/Apache-2.0.txt
+LICENSES/MIT.txt
+README.md
+REUSE.toml
+index.js
+package.json

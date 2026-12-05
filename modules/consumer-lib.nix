@@ -24,6 +24,12 @@
 #       package as it was (and its place in a binary cache). Anything else
 #       that imports the framework (the conformance kit, a site) uses
 #       `npmOverrides'.
+#   lib.npmWorkerOverrides pkgs
+#       The scoped packages alone (D82): `@code-playgrounds/protocol' and
+#       `/worker' from `packages.npm-protocol' and `npm-worker', the node_modules
+#       a language's workers are built with once they import those names
+#       (`npmWorkersOverrides' stays until then). `npmOverrides' installs them
+#       too, for the full package's own imports.
 #   lib.mkNodeModules pkgs { npmRoot; }
 #       node_modules for a site, built with those: `npmRoot' holds the
 #       site's package.json and package-lock.json.
@@ -36,17 +42,37 @@
 let
   self = inputs.self;
 
+  scopedOverrides = config: {
+    "node_modules/@code-playgrounds/protocol" = config.packages.npm-protocol;
+    "node_modules/@code-playgrounds/worker" = config.packages.npm-worker;
+  };
+
   overridesWith =
     attr: pkgs:
     withSystem pkgs.stdenv.hostPlatform.system (
       { config, ... }:
       {
-        packageSourceOverrides."node_modules/code-playgrounds" = config.packages.${attr};
+        packageSourceOverrides = {
+          "node_modules/code-playgrounds" = config.packages.${attr};
+        }
+        # The scoped packages the full one imports by name (D82), taken from the
+        # store like it; an entry the site's lock lacks is ignored.
+        // lib.optionalAttrs (attr == "npm") (scopedOverrides config);
         env.npm_config_install_links = "true";
       }
     );
   npmOverrides = overridesWith "npm";
   npmWorkersOverrides = overridesWith "npm-workers";
+  # The scoped protocol and worker packages alone (D82).
+  npmWorkerOverrides =
+    pkgs:
+    withSystem pkgs.stdenv.hostPlatform.system (
+      { config, ... }:
+      {
+        packageSourceOverrides = scopedOverrides config;
+        env.npm_config_install_links = "true";
+      }
+    );
 
   mkNodeModules =
     pkgs:
@@ -119,6 +145,7 @@ in
     inherit
       npmOverrides
       npmWorkersOverrides
+      npmWorkerOverrides
       mkNodeModules
       mkLanguageModule
       checkFlakeModule

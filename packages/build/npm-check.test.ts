@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { goldenList, identifiers, normalize, targets } from "./npm-check.ts";
+import { moduleExports, rewriteImports } from "./npm-common.ts";
+
+describe("rewriteImports", () => {
+  it("names the scoped packages for the protocol layer's relative imports", () => {
+    expect(rewriteImports('import { a } from "../protocol/index.js";')).toBe(
+      'import { a } from "@code-playgrounds/protocol";',
+    );
+    expect(rewriteImports("export * from '../../protocol/text.ts';")).toBe(
+      "export * from '@code-playgrounds/protocol/text';",
+    );
+    expect(rewriteImports('import("../worker/index.js")')).toBe(
+      'import("@code-playgrounds/worker")',
+    );
+  });
+
+  it("leaves every other import as it is", () => {
+    for (const line of [
+      'import "./protocol-x.js";',
+      'import x from "../core/index.js";',
+      'import x from "node:worker_threads";',
+      'import x from "../protocol/sub/deep.js";',
+    ])
+      expect(rewriteImports(line)).toBe(line);
+  });
+});
+
+describe("the check's helpers", () => {
+  it("names chunks without their hash", () => {
+    expect(normalize("cdn/element/editor-Cj3AR-B9.js")).toBe("cdn/element/editor-HASH.js");
+    expect(normalize("cdn/element/define.js")).toBe("cdn/element/define.js");
+    expect(normalize("core/index.js")).toBe("core/index.js");
+  });
+
+  it("lists files sorted, without declarations", () => {
+    expect(goldenList(["b.js", "a.d.ts", "a.js"])).toEqual(["a.js", "b.js"]);
+  });
+
+  it("reads the licence identifiers a file declares", () => {
+    const tag = ["SPDX", "License", "Identifier"].join("-");
+    expect(identifiers(`// ${tag}: MIT OR Apache-2.0\nconst x = 1;`)).toEqual([
+      "MIT OR Apache-2.0",
+    ]);
+    expect(identifiers("no header")).toEqual([]);
+  });
+
+  it("finds the files an export names", () => {
+    expect(targets({ types: "./a.d.ts", default: "./a.js" })).toEqual(["./a.d.ts", "./a.js"]);
+    expect(targets("./x.css")).toEqual(["./x.css"]);
+  });
+});
+
+describe("moduleExports", () => {
+  it("exports the barrel as `.` and each other module as a subpath", () => {
+    expect(Object.keys(moduleExports(["index", "text", "ansi"]))).toEqual([
+      ".",
+      "./text",
+      "./ansi",
+    ]);
+  });
+});

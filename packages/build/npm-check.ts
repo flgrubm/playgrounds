@@ -1,0 +1,282 @@
+/**
+ * The npm packages' check (docs/plan.md D82): every tarball of
+ * `packages.npm-tarballs` is unpacked and held to
+ *
+ * - its golden file list (`npm-golden/<id>.txt`; declaration files are left
+ *   out and chunk hashes are `HASH`), so a file that appears or goes is a
+ *   change someone made on purpose,
+ * - its `package.json` (name, `license`, `engines`, the dependencies it may
+ *   have, every export's files present),
+ * - its licences: no file of another part (the SPDX identifiers it holds),
+ *   `reuse lint` on the unpacked directory,
+ * - no `/nix/store` string in any file,
+ * - its size budget (`npm-budget.json`, bytes),
+ * - a consumer: the packages installed into one `node_modules`, and every
+ *   export resolved, and imported where Node can (the elements and the Solid
+ *   components need a browser or a JSX plugin).
+ *
+ *   node packages/build/npm-check.ts <tarballs-dir> <node_modules> [--update]
+ *
+ * `--update` writes the golden lists and the budgets (measured sizes plus ten
+ * percent) instead of comparing; run it after `nix build .#npm-tarballs`, with
+ * `node_modules` of the dev shell, and read the diff.
+ */
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
+import { licenses, names, type PackageId } from "./npm-common.ts";
+
+const ids = Object.keys(names) as PackageId[];
+const here = import.meta.dirname;
+
+/** Exports that need a browser or a JSX plugin: resolved, not imported, under Node. */
+export const browserOnly: Partial<Record<PackageId, string[]>> = {
+  main: ["./element", "./element/define", "./solid"],
+};
+
+/** The dependencies each package may have (the protocol layer's have none). */
+const allowedDependencies: Record<PackageId, (name: string) => boolean> = {
+  protocol: () => false,
+  worker: (n) => n === names.protocol,
+  remote: (n) => n === names.protocol || n === "ws" || n === "@types/ws",
+  main: (n) => n !== names.remote,
+};
+
+/** A file's path as the golden list names it: a chunk's hash is `HASH`. */
+export function normalize(path: string): string {
+  return path.replace(/-[A-Za-z0-9_-]{8}(\.js)$/, "-HASH$1");
+}
+
+/** The golden list of a package's files: sorted, normalized, without declarations. */
+export function goldenList(files: string[]): string[] {
+  return files
+    .filter((f) => !f.endsWith(".d.ts"))
+    .map(normalize)
+    .sort();
+}
+
+/** The licence identifiers a text declares: the value of each SPDX tag line. */
+export function identifiers(text: string): string[] {
+  const tag = ["SPDX", "License", "Identifier"].join("-");
+  return [...text.matchAll(new RegExp(`${tag}:[ \\t]*([^\\n*"'\`]+)`, "g"))].map((m) =>
+    (m[1] ?? "").trim(),
+  );
+}
+
+/** The files an `exports` value names. */
+export function targets(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (value && typeof value === "object") return Object.values(value).flatMap(targets);
+  return [];
+}
+
+/** Every file of a directory, as paths relative to it, with `/`. */
+export function listFiles(dir: string, base = dir): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory()
+      ? listFiles(join(dir, e.name), base)
+      : [relative(base, join(dir, e.name)).split("\\").join("/")],
+  );
+}
+
+const isText = (file: string) => !/\.(png|jpg|jpeg|gif|ico|woff2?|wasm|bpf)$/.test(file);
+
+interface Manifest {
+  name: string;
+  license: string;
+  engines?: { node?: string };
+  dependencies?: Record<string, string>;
+  exports?: Record<string, unknown>;
+}
+
+function run(command: string, args: string[], cwd: string) {
+  const r = spawnSync(command, args, { cwd, encoding: "utf8" });
+  return { ok: r.status === 0, output: `${r.stdout}${r.stderr}` };
+}
+
+if (import.meta.main) {
+  const [tarballArg, moduleArg] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+  const tarballs = tarballArg && resolve(tarballArg);
+  const modules = moduleArg && resolve(moduleArg);
+  const update = process.argv.includes("--update");
+  if (!tarballs || !modules) {
+    console.error("usage: npm-check.ts <tarballs-dir> <node_modules> [--update]");
+    process.exit(2);
+  }
+  const problems: string[] = [];
+  const fail = (id: string, message: string) => problems.push(`${id}: ${message}`);
+  const work = mkdtempSync(join(tmpdir(), "npm-check-"));
+  const budgetFile = join(here, "npm-budget.json");
+  type Budget = Record<string, { packed: number; unpacked: number }>;
+  const budget: Budget = existsSync(budgetFile)
+    ? (JSON.parse(readFileSync(budgetFile, "utf8")) as Budget)
+    : {};
+  const measured: Budget = {};
+
+  // One node_modules: the packages unpacked, everything else linked from the project's.
+  const consumer = join(work, "consumer");
+  const installed = join(consumer, "node_modules");
+  mkdirSync(join(installed, "@code-playgrounds"), { recursive: true });
+  for (const entry of readdirSync(modules)) {
+    if (entry === ".bin" || entry === names.main || entry === "@code-playgrounds") continue;
+    symlinkSync(join(modules, entry), join(installed, entry));
+  }
+
+  const manifests: Partial<Record<PackageId, Manifest>> = {};
+  for (const id of ids) {
+    const prefix = names[id].replace("@", "").replace("/", "-");
+    const file = readdirSync(tarballs).find(
+      (f) => f.endsWith(".tgz") && f.replace(/-\d.*$/, "") === prefix,
+    );
+    if (!file) {
+      fail(id, "no tarball");
+      continue;
+    }
+    const dir = join(installed, names[id]);
+    mkdirSync(dir, { recursive: true });
+    const untar = run(
+      "tar",
+      ["-xzf", join(tarballs, file), "-C", dir, "--strip-components=1"],
+      work,
+    );
+    if (!untar.ok) {
+      fail(id, `tar: ${untar.output}`);
+      continue;
+    }
+    const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Manifest;
+    manifests[id] = manifest;
+    const files = listFiles(dir);
+
+    // The golden list.
+    const golden = join(here, "npm-golden", `${id}.txt`);
+    const list = `${goldenList(files).join("\n")}\n`;
+    if (update) writeFileSync(golden, list);
+    else if (!existsSync(golden) || readFileSync(golden, "utf8") !== list) {
+      const had = new Set(existsSync(golden) ? readFileSync(golden, "utf8").split("\n") : []);
+      const now = new Set(list.split("\n"));
+      const added = [...now].filter((f) => !had.has(f));
+      const gone = [...had].filter((f) => !now.has(f));
+      fail(id, `file list differs from npm-golden/${id}.txt: +[${added}] -[${gone}]`);
+    }
+
+    // The manifest.
+    if (manifest.name !== names[id]) fail(id, `name ${manifest.name}`);
+    if (manifest.license !== licenses[id].expression) fail(id, `license ${manifest.license}`);
+    if (!manifest.engines?.node) fail(id, "no engines.node");
+    for (const dep of Object.keys(manifest.dependencies ?? {}))
+      if (!allowedDependencies[id](dep)) fail(id, `dependency ${dep}`);
+    for (const [key, value] of Object.entries(manifest.exports ?? {}))
+      for (const t of targets(value))
+        if (!t.includes("*") && !existsSync(join(dir, t))) fail(id, `export ${key}: no file ${t}`);
+    const texts = readdirSync(join(dir, "LICENSES"))
+      .map((f) => f.replace(/\.txt$/, ""))
+      .sort();
+    if (texts.join() !== [...licenses[id].texts].sort().join()) fail(id, `LICENSES holds ${texts}`);
+
+    // The licences of the files, and the store.
+    const allowed = new Set(id === "remote" ? ["AGPL-3.0-or-later"] : ["MIT OR Apache-2.0"]);
+    for (const f of files) {
+      if (!isText(f)) continue;
+      const text = readFileSync(join(dir, f), "utf8");
+      if (text.includes("/nix/store")) fail(id, `${f}: a /nix/store path`);
+      if (f.startsWith("LICENSES/") || f === "LICENSE") continue;
+      for (const found of identifiers(text))
+        if (!allowed.has(found)) fail(id, `${f}: licence ${found}`);
+    }
+    const reuse = update ? { ok: true, output: "" } : run("reuse", ["lint"], dir);
+    if (!reuse.ok) fail(id, `reuse lint:\n${reuse.output}`);
+
+    measured[id] = {
+      packed: statSync(join(tarballs, file)).size,
+      unpacked: files.reduce((n, f) => n + statSync(join(dir, f)).size, 0),
+    };
+  }
+
+  // The size budgets.
+  const withRoom = (n: number) => Math.ceil((n * 1.1) / 1024) * 1024;
+  if (update) {
+    const rows = Object.entries(measured).map(([id, m]) => [
+      id,
+      { packed: withRoom(m.packed), unpacked: withRoom(m.unpacked) },
+    ]);
+    writeFileSync(budgetFile, `${JSON.stringify(Object.fromEntries(rows), null, 2)}\n`);
+  } else {
+    for (const [id, m] of Object.entries(measured)) {
+      const b = budget[id];
+      if (!b) fail(id, "no row in npm-budget.json");
+      else {
+        if (m.packed > b.packed) fail(id, `packed ${m.packed} bytes, budget ${b.packed}`);
+        if (m.unpacked > b.unpacked) fail(id, `unpacked ${m.unpacked} bytes, budget ${b.unpacked}`);
+      }
+    }
+  }
+
+  // The consumer: every export resolves, and imports where Node can.
+  const steps: string[] = [];
+  for (const id of ids) {
+    const manifest = manifests[id];
+    if (!manifest) continue;
+    for (const [key, value] of Object.entries(manifest.exports ?? {})) {
+      const spec = key === "." ? manifest.name : `${manifest.name}/${key.slice(2)}`;
+      if (key.includes("*")) {
+        const dir = join(installed, manifest.name, key.slice(2).replace("*", ""));
+        for (const f of readdirSync(dir))
+          steps.push(`resolve(${JSON.stringify(spec.replace("*", f))})`);
+      } else if (
+        browserOnly[id]?.includes(key) ||
+        targets(value).every((f) => /\.(css|json)$/.test(f))
+      )
+        steps.push(`resolve(${JSON.stringify(spec)})`);
+      else steps.push(`load(${JSON.stringify(spec)})`);
+    }
+  }
+  writeFileSync(
+    join(consumer, "check.mjs"),
+    `import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+const failures = [];
+const resolve = (spec) => {
+  const url = import.meta.resolve(spec);
+  if (!existsSync(fileURLToPath(url))) throw new Error("no file " + url);
+};
+const load = async (spec) => {
+  resolve(spec);
+  await import(spec);
+};
+const steps = [
+${steps.map((s) => `  [${JSON.stringify(s)}, async () => await ${s}],`).join("\n")}
+];
+for (const [name, step] of steps) {
+  try {
+    await step();
+  } catch (e) {
+    failures.push(name + ": " + (e && e.message));
+  }
+}
+if (failures.length) {
+  console.error(failures.join("\\n"));
+  process.exit(1);
+}
+console.log(steps.length + " exports resolve");
+`,
+  );
+  const imports = run("node", ["check.mjs"], consumer);
+  if (!imports.ok) fail("consumer", imports.output);
+  else console.log(`consumer: ${imports.output.trim()}`);
+
+  if (problems.length > 0) {
+    console.error(`npm-check:\n${problems.map((p) => `  ${p}`).join("\n")}`);
+    process.exit(1);
+  }
+  console.log(update ? "npm-check: golden lists and budgets written" : "npm-check: ok");
+}

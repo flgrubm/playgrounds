@@ -1,6 +1,10 @@
 {
   "name": "code-playgrounds",
   "version": "0.5.0",
+  "playgrounds": {
+    "version": "1.0.0-rc.0",
+    "protocolVersion": "1.0.0-rc.0"
+  },
   "private": true,
   "type": "module",
   "description": "In-browser code playgrounds: a framework for language packages (LSP plus run and output methods, sandboxed workers), with a sandboxed frame, a framework-free core, a Solid UI and custom elements",

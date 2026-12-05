@@ -1,37 +1,43 @@
 /**
- * Finishes the npm package `code-playgrounds` (docs/plan.md D35) in a directory
- * that `tsc -p tsconfig.npm.json` filled with the compiled framework: writes
- * its package.json, and copies the stylesheet, the licence texts and a README.
+ * Finishes the npm package `code-playgrounds` (docs/plan.md D35, D82) in a
+ * directory that `tsc -p tsconfig.npm.json` filled with the compiled framework
+ * and that `packages/element/build.ts` filled with the elements (`cdn/element/`):
+ * writes its package.json, and copies the stylesheet, the licence texts and a
+ * README.
  *
  *   node packages/build/npm.ts <dir>
  *
  * The package is JavaScript with types, the Solid components as JSX for the
  * site's Solid plugin to compile (the `solid` export condition). Packages a
  * page must hold once (Solid and its web renderer, CodeMirror, Lezer) are
- * peer dependencies; the rest are dependencies. Versions are this
- * repository's, as ranges.
+ * peer dependencies; the rest are dependencies, with `@code-playgrounds/protocol`
+ * and `/worker`, which the package imports by name; its own `protocol/` and
+ * `worker/` are shims that re-export them, for a release-candidate series.
+ * Versions are this repository's, as ranges.
  */
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import {
+  licenses,
+  names,
+  protocolRange,
+  readRepo,
+  rewriteTree,
+  root,
+  writeLicences,
+} from "./npm-common.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) {
   console.error("usage: npm.ts <dir>");
   process.exit(2);
 }
-const root = join(import.meta.dirname, "..", "..");
-const repo = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as {
-  version: string;
-  description: string;
-  keywords: string[];
-  repository: unknown;
-  dependencies: Record<string, string>;
-};
+const repo = await readRepo();
 
-// The package holds the framework (GPL) and the protocol layer, `protocol/` and
-// `worker/` (MIT OR Apache-2.0), each file with its own SPDX header (docs/plan.md
-// D73). `packages/remote` (AGPL) is not in it.
-const license = "GPL-3.0-or-later AND (MIT OR Apache-2.0)";
+// The framework (GPL) and the protocol layer's code that the element's chunks
+// bundle (MIT OR Apache-2.0, docs/plan.md D73); `packages/remote` (AGPL) is
+// not in it. `protocol/` and `worker/` are shims over the scoped packages.
+const license = licenses.main.expression;
 
 const shared = (name: string) =>
   name === "solid-js" ||
@@ -46,40 +52,73 @@ const pick = (keep: (name: string) => boolean) =>
       .map(([name, version]) => [name, range(version)]),
   );
 
+// The element's built files are one physical copy, `cdn/element/` (D82): the
+// exports point into it and a CDN serves it from the same path. Its types sit
+// beside it, in `element/`.
+const element = (types: string, js: string) => ({
+  types: `./element/${types}.d.ts`,
+  default: `./cdn/element/${js}.js`,
+});
+
+// The exports. A package that lands later adds one line here (D82).
+const exports = {
+  ".": "./core/index.js",
+  "./core": "./core/index.js",
+  "./protocol": { types: "./protocol/index.d.ts", default: "./protocol/index.js" },
+  "./worker": { types: "./worker/index.d.ts", default: "./worker/index.js" },
+  "./element": element("index", "index"),
+  "./element/define": element("define", "define"),
+  "./highlight": element("highlight", "highlight"),
+  "./items": element("items-api", "items"),
+  "./solid": { solid: "./solid/index.js", default: "./solid/index.js" },
+  "./solid/playground.css": "./solid/playground.css",
+  "./static.css": "./element/static.css",
+  "./headers": "./headers/index.js",
+  "./serve": "./serve/index.js",
+  "./build": "./build/index.js",
+  "./astro": "./astro/index.js",
+  "./precompute": "./build/precompute.js",
+  "./exercises": "./conformance/exercises.js",
+  "./conformance": "./conformance/index.js",
+  "./testing": "./testing/index.js",
+  "./custom-elements.json": "./element/custom-elements.json",
+};
+
 const manifest = {
-  name: "code-playgrounds",
-  version: repo.version,
+  name: names.main,
+  version: repo.playgrounds.version,
   description: repo.description,
   keywords: repo.keywords,
   license,
   repository: repo.repository,
   type: "module",
+  engines: { node: ">=22.12" },
   customElements: "./element/custom-elements.json",
-  sideEffects: ["*.css", "./element/define.js"],
+  sideEffects: ["*.css", "./cdn/element/define.js"],
   bin: { playgrounds: "./build/cli.js" },
-  exports: {
-    "./protocol": "./protocol/index.js",
-    "./core": "./core/index.js",
-    "./element": { types: "./element/index.d.ts", default: "./element/index.js" },
-    "./element/define": { types: "./element/define.d.ts", default: "./element/define.js" },
-    "./highlight": { types: "./element/highlight.d.ts", default: "./element/highlight.js" },
-    "./items": { types: "./element/items-api.d.ts", default: "./element/items.js" },
-    "./solid": { solid: "./solid/index.js", default: "./solid/index.js" },
-    "./solid/playground.css": "./solid/playground.css",
-    "./static.css": "./element/static.css",
-    "./headers": "./headers/index.js",
-    "./serve": "./serve/index.js",
-    "./build": "./build/index.js",
-    "./astro": "./astro/index.js",
-    "./precompute": "./build/precompute.js",
-    "./exercises": "./conformance/exercises.js",
-    "./conformance": "./conformance/index.js",
-    "./worker": "./worker/index.js",
-    "./testing": "./testing/index.js",
-  },
+  exports,
   peerDependencies: pick(shared),
-  dependencies: pick((name) => !shared(name)),
+  dependencies: {
+    [names.protocol]: protocolRange(repo),
+    [names.worker]: protocolRange(repo),
+    ...pick((name) => !shared(name)),
+  },
 };
+
+// `protocol/` and `worker/` were compiled with the rest to type-check it; the
+// scoped packages hold them, and the compiled files import those by name.
+await rm(join(dir, "protocol"), { recursive: true, force: true });
+await rm(join(dir, "worker"), { recursive: true, force: true });
+await rewriteTree(dir, (path) => path === join(dir, "cdn"));
+// The shims hold no framework code: the licence of what they re-export.
+const header = `// ${["SPDX", "License", "Identifier"].join("-")}: MIT OR Apache-2.0\n`;
+for (const part of ["protocol", "worker"]) {
+  await mkdir(join(dir, part), { recursive: true });
+  const reexport = `export * from "@code-playgrounds/${part}";\n`;
+  await writeFile(join(dir, part, "index.js"), header + reexport);
+  await writeFile(join(dir, part, "index.d.ts"), reexport);
+}
+
 await writeFile(join(dir, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 await copyFile(
   join(root, "packages", "solid", "playground.css"),
@@ -91,32 +130,33 @@ await copyFile(
   join(dir, "element", "custom-elements.json"),
 );
 await copyFile(join(root, "LICENSE"), join(dir, "LICENSE"));
-await mkdir(join(dir, "LICENSES"), { recursive: true });
-for (const id of ["GPL-3.0-or-later", "MIT", "Apache-2.0"])
-  await copyFile(join(root, "LICENSES", `${id}.txt`), join(dir, "LICENSES", `${id}.txt`));
+await writeLicences(dir, "main", [
+  { path: ["protocol/**", "worker/**"], license: "MIT OR Apache-2.0" },
+]);
 await writeFile(
   join(dir, "README.md"),
   `# code-playgrounds
 
 The framework of in-browser code playgrounds, for a site's own build. Exports:
-\`code-playgrounds/solid\` (components) and \`/solid/playground.css\`,
-\`code-playgrounds/element\` and \`/element/define\`, \`code-playgrounds/static.css\` (the
-static view's sheet), \`code-playgrounds/highlight\`,
-\`code-playgrounds/items\`, \`code-playgrounds/core\`, \`code-playgrounds/protocol\`,
-\`code-playgrounds/astro\` (the Astro integration), \`code-playgrounds/headers\` (headers as
-data), \`code-playgrounds/serve\` (a built directory's server), \`code-playgrounds/build\`
-(the build and the site verifier), \`code-playgrounds/precompute\` (outputs computed at build
-time), \`code-playgrounds/exercises\`, \`code-playgrounds/conformance\` (what a language's
-own checks use to drive its workers under Node.js), \`code-playgrounds/worker\` (\`serve()\`
-for a language's worker written in TypeScript) and \`code-playgrounds/testing\`. The
-\`playgrounds\` command (\`check\`, \`exercises\`, \`precompute\`, \`compose\`, \`headers\`,
-\`verify\`, \`serve\`) is its bin. Built from
-https://github.com/playgroundkit/code-playgrounds, whose README says how to use it ("In an npm build").
+\`code-playgrounds\` and \`/core\` (the framework-free model), \`/solid\` (components) and
+\`/solid/playground.css\`, \`/element\` and \`/element/define\`, \`/static.css\` (the static
+view's sheet), \`/highlight\`, \`/items\`, \`/astro\` (the Astro integration), \`/headers\` (headers as data), \`/serve\` (a built
+directory's server), \`/build\` (the build and the site verifier), \`/precompute\` (outputs
+computed at build time), \`/exercises\`, \`/conformance\` (what a language's own checks use to
+drive its workers under Node.js), \`/testing\`, and \`/custom-elements.json\`.
+\`code-playgrounds/protocol\` and \`code-playgrounds/worker\` re-export
+\`@code-playgrounds/protocol\` and \`@code-playgrounds/worker\` for a release-candidate series:
+import the scoped packages. The elements' built files are one copy, in \`cdn/element/\`
+(the exports point into it; a CDN serves it from there). The \`playgrounds\` command
+(\`check\`, \`exercises\`, \`precompute\`, \`compose\`, \`headers\`, \`verify\`, \`serve\`) is its bin.
+Built from https://github.com/playgroundkit/code-playgrounds, whose README says how to use it
+("In an npm build").
 
 ## Licence
 
-\`protocol/\` and \`worker/\` (\`code-playgrounds/protocol\`, \`code-playgrounds/worker\`) are
-MIT OR Apache-2.0: a worker or a server may link them whatever its own licence. The rest is
-GPL-3.0-or-later. Each file's SPDX header says which; the texts are in \`LICENSES/\`.
+GPL-3.0-or-later, except the shims \`protocol/\` and \`worker/\` and the protocol layer's code the
+elements bundle, which are MIT OR Apache-2.0 (\`@code-playgrounds/protocol\` and \`/worker\` are
+that alone, so a worker or a server may link them whatever its own licence). Each file's SPDX
+header or \`REUSE.toml\` says which; the texts are in \`LICENSES/\`.
 `,
 );

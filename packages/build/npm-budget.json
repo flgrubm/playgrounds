@@ -1,0 +1,18 @@
+{
+  "main": {
+    "packed": 638976,
+    "unpacked": 2338816
+  },
+  "protocol": {
+    "packed": 53248,
+    "unpacked": 225280
+  },
+  "worker": {
+    "packed": 10240,
+    "unpacked": 30720
+  },
+  "remote": {
+    "packed": 54272,
+    "unpacked": 171008
+  }
+}
