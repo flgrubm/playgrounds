@@ -6,8 +6,10 @@ ansi.js
 blobs.js
 directory.js
 features.js
+fence.js
 framing.js
 index.js
+items-html.js
 items.js
 json-schemas.js
 jsonrpc.js

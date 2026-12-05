@@ -4,12 +4,13 @@ LICENSES/GPL-3.0-or-later.txt
 LICENSES/MIT.txt
 README.md
 REUSE.toml
+astro/Playground.astro
 astro/index.js
-astro/remark.js
 astro/satteri.js
 build/assemble.js
 build/blobs.js
 build/cli.js
+build/copy-site.js
 build/engines.js
 build/index.js
 build/precompute.js
@@ -111,6 +112,11 @@ frame/render.js
 frame/world.js
 headers/index.js
 locales/en.js
+markdown/fences.js
+markdown/markdown-it.js
+markdown/rehype.js
+markdown/remark.js
+markdown/vite.js
 package.json
 protocol/index.js
 serve/index.js
@@ -132,6 +138,7 @@ solid/toolbar/Run.jsx
 solid/toolbar/Stop.jsx
 solid/toolbar/context.js
 solid/toolbar/index.jsx
+static/index.js
 testing/index.js
 testing/serve.js
 themes/all.css

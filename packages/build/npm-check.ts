@@ -41,7 +41,7 @@ const here = import.meta.dirname;
 
 /** Exports that need a browser or a JSX plugin: resolved, not imported, under Node. */
 export const browserOnly: Partial<Record<PackageId, string[]>> = {
-  main: ["./element", "./element/define", "./solid"],
+  main: ["./element", "./element/define", "./solid", "./astro/Playground.astro"],
 };
 
 /** The dependencies each package may have (the protocol layer's have none). */
