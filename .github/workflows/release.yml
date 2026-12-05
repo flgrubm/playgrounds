@@ -1,0 +1,100 @@
+# Publishes the npm packages (docs/plan.md D82). Not run yet: the author
+# publishes the first version of each name by hand, then sets a trusted
+# publisher on each package (npmjs.com: this repository, this file's name) and
+# "require two-factor authentication and disallow tokens".
+#
+# Starts on a tag the author pushes:
+#   v<version>        the framework train: code-playgrounds, @code-playgrounds/remote
+#   protocol-v<version>   the protocol train: @code-playgrounds/protocol, /worker
+# A version with a prerelease part (1.0.0-rc.1) goes under the `next` dist-tag,
+# a plain one under `latest`. Each package is staged (`npm stage publish`): the
+# version waits until a maintainer approves it on npmjs.com with two-factor
+# authentication. Provenance is attached by npm for a trusted publisher.
+name: release
+
+on:
+  push:
+    tags:
+      - "v[0-9]*"
+      - "protocol-v[0-9]*"
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: write # the GitHub release
+      id-token: write # trusted publishing (OIDC)
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24 # npm 11.5.1 or later and Node 22.14 or later are needed
+
+      - name: Which train, which version, which tag
+        id: train
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          case "$tag" in
+            protocol-v*) train=protocol; version="${tag#protocol-v}" ;;
+            v*) train=framework; version="${tag#v}" ;;
+          esac
+          case "$version" in
+            *-*) dist_tag=next ;;
+            *) dist_tag=latest ;;
+          esac
+          echo "train=$train" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "dist_tag=$dist_tag" >> "$GITHUB_OUTPUT"
+
+      - name: The tag matches the version of its train
+        env:
+          TRAIN: ${{ steps.train.outputs.train }}
+          VERSION: ${{ steps.train.outputs.version }}
+        run: |
+          field=version
+          [ "$TRAIN" = protocol ] && field=protocolVersion
+          have=$(node -p "require('./package.json').playgrounds.$field")
+          [ "$have" = "$VERSION" ] || { echo "package.json says $have, the tag $VERSION" >&2; exit 1; }
+
+      - name: Build the tarballs and run the checks
+        run: |
+          nix build .#npm-tarballs --out-link tarballs
+          nix build .#checks.x86_64-linux.npm --no-link
+
+      - name: Stage the packages of this train
+        env:
+          TRAIN: ${{ steps.train.outputs.train }}
+          DIST_TAG: ${{ steps.train.outputs.dist_tag }}
+        run: |
+          if [ "$TRAIN" = protocol ]; then
+            files="tarballs/code-playgrounds-protocol-*.tgz tarballs/code-playgrounds-worker-*.tgz"
+          else
+            files="tarballs/code-playgrounds-[0-9]*.tgz tarballs/code-playgrounds-remote-*.tgz"
+          fi
+          for f in $files; do
+            npm stage publish "$f" --tag "$DIST_TAG" --access public
+          done
+
+      - name: The release notes
+        env:
+          VERSION: ${{ steps.train.outputs.version }}
+        run: node packages/build/release-notes.ts "$VERSION" > release-notes.md
+
+      - name: The GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.train.outputs.version }}
+        run: |
+          prerelease=""
+          case "$VERSION" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" $prerelease --title "$GITHUB_REF_NAME" \
+            --notes-file release-notes.md tarballs/SHA512SUMS

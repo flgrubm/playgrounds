@@ -27,3 +27,10 @@ One or two plain sentences: what changed for the reader of the notes, and what t
 - **A breaking change** also adds its `sed` line or table row to `docs/migrating.md`.
 - **One fragment per change**, not per commit. A change with two audiences adds two files.
 - A change with no visible effect (a refactor, a test) adds none.
+
+## Release notes
+
+`node packages/build/release-notes.ts <version>` prints the release notes (grouped by audience,
+breaking changes first, each breaking change linking to `docs/migrating.md`); `--fold` also
+prepends them to `CHANGES.md` and removes the fragments. The release workflow does that
+(`.github/workflows/release.yml`, docs/plan.md D82).
