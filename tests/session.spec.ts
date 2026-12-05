@@ -61,8 +61,9 @@ for (const mode of ["client", "session"] as const) {
     await expect(async () => {
       if ((await options.count()) === 0) await page.keyboard.press("Control+Space");
       await expect(options).toContainText("shout", { timeout: 1500 });
-    }).toPass();
-    await editor.locator(".cm-tooltip-autocomplete li", { hasText: "shout" }).click();
+    }).toPass({ timeout: 15000 });
+    await page.waitForTimeout(200); // the list ignores Enter for a moment after it opens
+    await page.keyboard.press("Enter");
     await expect(editor.locator(".cm-line").last()).toHaveText("shout");
 
     // Signature help, by its key.

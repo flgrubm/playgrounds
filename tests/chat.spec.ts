@@ -67,7 +67,12 @@ test("highlight() colours static code with the editor's classes, and loads no en
       .locator(selector)
       .first()
       .evaluate((e) => getComputedStyle(e).color);
-  expect(await colour("#static .pg-t-keyword")).toBe(await colour("#echo .pg-t-keyword"));
+  // Polled: a loaded machine may not have applied the style sheet yet.
+  await expect
+    .poll(
+      async () => (await colour("#static .pg-t-keyword")) === (await colour("#echo .pg-t-keyword")),
+    )
+    .toBe(true);
   expect(await page.locator("iframe").count()).toBe(0);
 });
 
