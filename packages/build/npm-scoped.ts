@@ -8,9 +8,9 @@
  *
  *   node packages/build/npm-scoped.ts protocol|worker|remote <tsc-dir> <out-dir>
  *
- * `@code-playgrounds/protocol` and `/worker` are MIT OR Apache-2.0 and import
+ * `@paidia/protocol` and `/worker` are MIT OR Apache-2.0 and import
  * nothing else of this repository; the worker depends on the protocol,
- * the protocol on nothing. `@code-playgrounds/remote` is AGPL-3.0-or-later,
+ * the protocol on nothing. `@paidia/remote` is AGPL-3.0-or-later,
  * for operators; no site-facing package depends on it.
  */
 import { copyFile, cp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
@@ -56,8 +56,8 @@ const manifests = {
   protocol: {
     ...common,
     description:
-      "The code-playgrounds package protocol: the manifest, JSON-RPC and playground/* methods as types and validators, and the pure-data layer (items, snapshots, Markdown, ANSI)",
-    keywords: ["playground", "lsp", "json-rpc", "protocol", "code-playgrounds"],
+      "The Paidia package protocol: the manifest, JSON-RPC and playground/* methods as types and validators, and the pure-data layer (items, snapshots, Markdown, ANSI)",
+    keywords: ["playground", "lsp", "json-rpc", "protocol", "paidia"],
     sideEffects: false,
     exports: {
       ...moduleExports(modules),
@@ -67,8 +67,8 @@ const manifests = {
   worker: {
     ...common,
     description:
-      "serve() and stdioEndpoint() for a code-playgrounds language package's worker written in TypeScript",
-    keywords: ["playground", "worker", "lsp", "code-playgrounds"],
+      "serve() and stdioEndpoint() for a Paidia language package's worker written in TypeScript",
+    keywords: ["playground", "worker", "lsp", "paidia"],
     sideEffects: false,
     exports: { ".": { types: "./index.d.ts", default: "./index.js" } },
     dependencies: { [names.protocol]: protocolRange(repo) },
@@ -76,8 +76,8 @@ const manifests = {
   remote: {
     ...common,
     description:
-      "The supervisor that runs a site's code-playgrounds engines on a server: admission, limits and a jail for each worker",
-    keywords: ["playground", "sandbox", "websocket", "code-playgrounds"],
+      "The supervisor that runs a site's Paidia engines on a server: admission, limits and a jail for each worker",
+    keywords: ["playground", "sandbox", "websocket", "paidia"],
     sideEffects: false,
     bin: { "playgrounds-remote": "./cli.js" },
     exports: { ".": { types: "./index.d.ts", default: "./index.js" } },
@@ -102,28 +102,28 @@ if (id === "remote") {
 await writeLicences(out, id);
 
 const readmes = {
-  protocol: `# @code-playgrounds/protocol
+  protocol: `# @paidia/protocol
 
-The package protocol of [code-playgrounds](https://github.com/paidia-dev/paidia):
+The package protocol of [Paidia](https://github.com/paidia-dev/paidia):
 the manifest, JSON-RPC and the \`playground/*\` methods as TypeScript types and as validators of
 untrusted data, and the pure-data layer (items, snapshots, Markdown, ANSI). It imports nothing
-and depends on nothing. \`@code-playgrounds/protocol\` is the package a language package's own
+and depends on nothing. \`@paidia/protocol\` is the package a language package's own
 build and a program that reads items or snapshots install. Each module is a subpath
-(\`@code-playgrounds/protocol/text\`); \`schemas/*.json\` are the JSON Schemas.
+(\`@paidia/protocol/text\`); \`schemas/*.json\` are the JSON Schemas.
 
 MIT OR Apache-2.0 (\`LICENSES/\`).
 `,
-  worker: `# @code-playgrounds/worker
+  worker: `# @paidia/worker
 
 \`serve()\` and \`stdioEndpoint()\`, for a language package's worker written in TypeScript
-([code-playgrounds](https://github.com/paidia-dev/paidia)). Depends on
-\`@code-playgrounds/protocol\`.
+([Paidia](https://github.com/paidia-dev/paidia)). Depends on
+\`@paidia/protocol\`.
 
 MIT OR Apache-2.0 (\`LICENSES/\`).
 `,
-  remote: `# @code-playgrounds/remote
+  remote: `# @paidia/remote
 
-The supervisor that runs a site's [code-playgrounds](https://github.com/paidia-dev/paidia)
+The supervisor that runs a site's [Paidia](https://github.com/paidia-dev/paidia)
 engines on a server: a WebSocket endpoint, admission, limits, and a jail for each worker
 (bubblewrap, a seccomp filter and cgroups; \`jail/seccomp-gen.c\` is the filter's source).
 \`playgrounds-remote <engines-dir>… --sandbox bubblewrap|unsafe-process\` starts it;

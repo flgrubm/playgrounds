@@ -10,7 +10,7 @@
 #       assets accept no file over 25 MiB, and CDNs limit files too) as parts of
 #       at most that size, which the host joins. It
 #       references no store path (D74): a worker that names one fails the build.
-#   lib.mkLanguageNpm pkgs { package, name ? "@playgroundkit/<id>", version ? <the manifest's> }
+#   lib.mkLanguageNpm pkgs { package, name ? "@paidia/lang-<id>", version ? <the manifest's> }
 #       A language's built package directory as an npm package (D88): `package.json`
 #       (name, version and licence from the manifest), a README, and `cdn/`, a
 #       one-package built directory (`index.json` with the manifest's hash, the

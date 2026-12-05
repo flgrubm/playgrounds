@@ -4,9 +4,9 @@
  * rewrite of relative imports of the protocol layer into the scoped packages'
  * names, and the `REUSE.toml` and licence texts each package carries.
  *
- * Two version trains (D82): `code-playgrounds` and `@code-playgrounds/remote`
+ * Two version trains (D82): `paidia` and `@paidia/remote`
  * share `playgrounds.version` of the root `package.json` (its own `version` is
- * internal); `@code-playgrounds/protocol` and `@code-playgrounds/worker` share
+ * internal); `@paidia/protocol` and `@paidia/worker` share
  * `playgrounds.protocolVersion`
  * (its major is the protocol's version).
  */
@@ -31,10 +31,10 @@ export async function readRepo(): Promise<Repo> {
 
 /** The registry names of the packages this repository publishes. */
 export const names = {
-  main: "code-playgrounds",
-  protocol: "@code-playgrounds/protocol",
-  worker: "@code-playgrounds/worker",
-  remote: "@code-playgrounds/remote",
+  main: "paidia",
+  protocol: "@paidia/protocol",
+  worker: "@paidia/worker",
+  remote: "@paidia/remote",
 } as const;
 
 export type PackageId = keyof typeof names;
@@ -58,15 +58,15 @@ export const protocolRange = (repo: Repo) => `^${repo.playgrounds.protocolVersio
 
 /**
  * Relative imports of the protocol layer become the scoped packages' names:
- * `../protocol/index.js` is `@code-playgrounds/protocol`, `../protocol/text.ts`
- * is `@code-playgrounds/protocol/text`, `../worker/index.js` is
- * `@code-playgrounds/worker`. Applied to compiled `.js`, `.jsx` and `.d.ts`.
+ * `../protocol/index.js` is `@paidia/protocol`, `../protocol/text.ts`
+ * is `@paidia/protocol/text`, `../worker/index.js` is
+ * `@paidia/worker`. Applied to compiled `.js`, `.jsx` and `.d.ts`.
  */
 export function rewriteImports(source: string): string {
   return source.replace(
     /(["'])(?:\.\.?\/)+(protocol|worker)\/([a-z-]+)\.(?:js|ts)\1/g,
     (_all, quote: string, part: string, file: string) => {
-      const base = `@code-playgrounds/${part}`;
+      const base = `@paidia/${part}`;
       return `${quote}${file === "index" ? base : `${base}/${file}`}${quote}`;
     },
   );
@@ -96,7 +96,7 @@ export async function rewriteTree(dir: string, skip?: (path: string) => boolean)
 
 // The header's own words, written so that `reuse lint` does not read them as this file's.
 const tag = ["SPDX", "License", "Identifier"].join("-");
-const copyright = "2026 The code-playgrounds contributors";
+const copyright = "2026 The Paidia contributors";
 
 /**
  * Writes the licence texts a package holds, and its `REUSE.toml`: every file

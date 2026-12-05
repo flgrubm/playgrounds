@@ -1,11 +1,11 @@
-// A Preact page that uses `code-playgrounds/preact`: the server renders it, the client hydrates it.
+// A Preact page that uses `paidia/preact`: the server renders it, the client hydrates it.
 import {
   type PaidiaPlaygroundElement,
   Playground,
   PlaygroundOutput,
   useElementPlayground,
   usePlaygroundState,
-} from "code-playgrounds/preact";
+} from "paidia/preact";
 import { h } from "preact";
 import { useRef, useState } from "preact/hooks";
 

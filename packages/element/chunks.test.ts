@@ -35,7 +35,7 @@ describe("the chunk graph", () => {
     writeFileSync(join(d, "m.js"), source);
     expect(guardDynamicImports(d)).toEqual(["m.js"]);
     const guarded = readFileSync(join(d, "m.js"), "utf8");
-    expect(guarded).toContain('Symbol.for("code-playgrounds.guard")');
+    expect(guarded).toContain('Symbol.for("paidia.guard")');
     expect(guarded).toContain('.then(() => import("./lazy.js"))');
     expect(guarded.startsWith('import "./s.js";')).toBe(true);
     // The rewritten module still lists the lazy chunk as dynamic, never as static.

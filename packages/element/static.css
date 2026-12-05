@@ -2,7 +2,7 @@
  * Static view (docs/plan.md D80): the page's own pre/code in the final box,
  * until :state(mounted). Sizes are playground.css's. --_bar: toolbar height.
  */
-@layer code-playgrounds.static {
+@layer paidia.static {
   paidia-playground {
     display: block;
     min-width: 0;

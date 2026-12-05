@@ -32,7 +32,7 @@ interface State {
   applied: WeakMap<ShadowRoot, CSSStyleSheet[]>;
 }
 
-const KEY = Symbol.for("code-playgrounds.styles");
+const KEY = Symbol.for("paidia.styles");
 
 function state(): State {
   const g = globalThis as unknown as Record<symbol, State | undefined>;

@@ -159,12 +159,12 @@ editor's ground in every preset (a test holds that line).
 
 ```html
 <!-- one preset for the whole page -->
-<link rel="stylesheet" href="/node_modules/code-playgrounds/themes/nord.css">
+<link rel="stylesheet" href="/node_modules/paidia/themes/nord.css">
 ```
 
 ```css
 /* from a bundler */
-@import "code-playgrounds/themes/nord.css";
+@import "paidia/themes/nord.css";
 ```
 
 A page that switches loads `themes/all.css` once and names the preset on any ancestor, or on
@@ -181,7 +181,7 @@ the element:
 subtree can differ from the page. The class also works in `nord.css` and the other single files.
 
 How it works: a preset sets `--pgt-<name>` (the theme's value of a token) in the cascade layer
-`code-playgrounds.themes`, never `--pg-<name>`. The built-in default of each token, `--pgd-<name>`,
+`paidia.themes`, never `--pg-<name>`. The built-in default of each token, `--pgd-<name>`,
 is the theme's value when there is one. So a preset reaches the elements through their shadow
 roots (custom properties inherit), your own `--pg-*` on any ancestor still wins, and a token you
 leave alone keeps its derivation: your `--pg-blue` recolours the accent unless you set `--pg-accent`. A preset file loaded into the shadow roots (`addStyleSheet()`) works too.
@@ -252,7 +252,7 @@ A part can be styled from a state: `paidia-playground:state(running)::part(run) 
 add a constructed stylesheet:
 
 ```js
-import { addStyleSheet } from "code-playgrounds/element";
+import { addStyleSheet } from "paidia/element";
 
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(`
@@ -274,7 +274,7 @@ exports `addStyleSheet()`, `setDefaultStyles()` and `configure()`:
 
 A module is chosen over a static method on the element class: the functions are not about one
 element, they reach every playground, the editor's roots included, and the same names work for
-Solid. The registry is global (`Symbol.for("code-playgrounds.styles")`), so a bundle of the npm
+Solid. The registry is global (`Symbol.for("paidia.styles")`), so a bundle of the npm
 package and the built `define.js` on one page share it, whichever copy's `addStyleSheet()` is
 called (`tests/styles.spec.ts`).
 
@@ -284,13 +284,13 @@ removes it. A string is made into a constructed stylesheet. Sheets apply in the 
 added, after the default look, so at equal specificity yours wins. Nothing needs a `<style>`
 element, so a page policy without `'unsafe-inline'` is unaffected.
 
-**The default look is in a cascade layer**, `code-playgrounds`. A rule you add outside a layer
+**The default look is in a cascade layer**, `paidia`. A rule you add outside a layer
 beats every default whatever its specificity: `.pg-run { background: black }` is enough. Two
 things sit outside the layer: CodeMirror's own base theme, and the editor rules that must beat
 it. To override those, write CodeMirror's own selector (`.cm-editor .cm-gutters`, not
 `.cm-gutters`); a later sheet wins a tie. Tokens and `::part()` need none of this.
 
-`element/static.css` is the layer `code-playgrounds.static`: it draws the page's own
+`element/static.css` is the layer `paidia.static`: it draws the page's own
 `<pre><code>` in a `<paidia-playground>` (or an `attach`ed `<pre>`) in the final box of the playground,
 the toolbar's place included, until the element is `:state(mounted)`. It reads the same
 tokens (`--pg-*`) with the defaults as fallbacks, and your unlayered rules win over it.
@@ -322,7 +322,7 @@ tooltips. Everything else, colours, fonts, spacing, borders and the syntax colou
 add with `addStyleSheet()`:
 
 ```js
-import { addStyleSheet, setDefaultStyles } from "code-playgrounds/element";
+import { addStyleSheet, setDefaultStyles } from "paidia/element";
 
 setDefaultStyles(false);
 addStyleSheet(`
@@ -338,7 +338,7 @@ addStyleSheet(`
 The Solid front end draws in the page, not in a shadow root, so link or import
 `playground.css` as before (it is the same layered sheet) and style the classes as in any page:
 rules outside a layer beat it. The editor alone keeps a shadow root. `addStyleSheet()` and
-`setDefaultStyles()` are exported from `code-playgrounds/solid` (and `code-playgrounds/core`) and
+`setDefaultStyles()` are exported from `paidia/solid` (and `paidia/core`) and
 reach that root. The editor's host element carries `part="editor"` and exports the editor's
 parts, so `.pg-editor::part(editor-content) { … }` works in the page. For `unstyled`, leave out
 `playground.css` and call `setDefaultStyles(false)`.
@@ -385,8 +385,8 @@ and a browser show the same words. `pt-BR` falls back to `pt`, then to English, 
 Solid, `lang` is a prop of the components.
 
 ```js
-import { registerLocale } from "code-playgrounds/i18n";
-import de from "code-playgrounds/locales/de"; // a catalogue: { $lang: "de", run: "Ausführen", … }
+import { registerLocale } from "paidia/i18n";
+import de from "paidia/locales/de"; // a catalogue: { $lang: "de", run: "Ausführen", … }
 registerLocale(de); // the whole page, shared by copies of the library
 configure({ messages: { pt: { run: "Executar" } } }); // the same, from a bare object by tag
 document.querySelector("paidia-playground").messages = { run: "Los" }; // one element, partial
@@ -399,7 +399,7 @@ the hash and registers it; the file is read as data, never run. `playgrounds ver
 every listed catalogue.
 
 **Format.** A catalogue is a flat record from a key to a text (`Messages`, in
-`code-playgrounds/protocol`). A text has `{name}` placeholders and no markup. A plural is a
+`paidia/protocol`). A text has `{name}` placeholders and no markup. A plural is a
 family of keys with a suffix from `Intl.PluralRules`: `key_one` and `key_other`, and `key_zero`,
 `key_two`, `key_few`, `key_many` where the language needs them; `{count}` is the number. Numbers
 go through `Intl.NumberFormat`, lists through `Intl.ListFormat`, and durations through
@@ -536,7 +536,7 @@ paidia-playground::part(root) {
 ### Everything of your own
 
 ```js
-import { addStyleSheet, setDefaultStyles } from "code-playgrounds/element";
+import { addStyleSheet, setDefaultStyles } from "paidia/element";
 
 setDefaultStyles(false);
 addStyleSheet(`

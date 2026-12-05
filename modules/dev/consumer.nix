@@ -1,6 +1,6 @@
 # A consuming site, built the way one would build it (docs/plan.md D35):
 # tests/consumer is an Astro site with Solid, whose package-lock.json names
-# the npm package `code-playgrounds' as `file:.playgrounds'. Its node_modules come
+# the npm package `paidia' as `file:.playgrounds'. Its node_modules come
 # from nixpkgs' importNpmLock, with that entry taken from `packages.npm'
 # (`packageSourceOverrides'). The check builds the site with the Astro
 # integration and the echo fixture's playgrounds, then looks at the output.

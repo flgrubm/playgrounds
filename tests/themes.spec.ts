@@ -103,7 +103,7 @@ test.describe("the builder page", () => {
     expect(await page.evaluate(() => document.adoptedStyleSheets.length)).toBe(1);
 
     const css = page.locator("#css");
-    await expect(css).toHaveValue(/@layer code-playgrounds\.themes/);
+    await expect(css).toHaveValue(/@layer paidia\.themes/);
     await expect(css).not.toHaveValue(/--pg-[a-z]+\s*:/);
     await expect(page.locator("#report")).toContainText("all reach 4.5:1");
 

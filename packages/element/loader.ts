@@ -2,9 +2,9 @@
 /**
  * Loads the elements from a CDN with every file checked (docs/plan.md D88):
  *
- *   import { defineFrom } from "code-playgrounds/loader";
+ *   import { defineFrom } from "paidia/loader";
  *   const { configure } = await defineFrom(
- *     "https://cdn.jsdelivr.net/npm/code-playgrounds@1.0.0/cdn/element/",
+ *     "https://cdn.jsdelivr.net/npm/paidia@1.0.0/cdn/element/",
  *     { integrity: "sha384-…" },   // of element/chunks.json
  *   );
  *
@@ -71,7 +71,7 @@ export class ChunkError extends Error {
 }
 
 /** The guard's symbol (`chunks.ts`' `GUARD`). */
-const GUARD = Symbol.for("code-playgrounds.guard");
+const GUARD = Symbol.for("paidia.guard");
 
 type Guard = (spec: string, importer: string) => Promise<void> | undefined;
 type Slot = Record<symbol, Guard | undefined> & { [key: symbol]: unknown };

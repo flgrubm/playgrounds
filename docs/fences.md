@@ -2,7 +2,7 @@
 
 How a fenced code block says it is a playground, and what a Markdown plugin writes for it. One
 notation serves every pipeline, so a plugin in any language can follow it. The reference
-implementation is `parseFence`, `printFence` and `resolveMarkers` in `@code-playgrounds/protocol`
+implementation is `parseFence`, `printFence` and `resolveMarkers` in `@paidia/protocol`
 (`packages/protocol/fence.ts`).
 
 ````md
@@ -65,17 +65,17 @@ marked: a marked line is `<mark class="pg-line-mark">` (`<ins class="pg-line-ins
 `<mark class="pg-word-mark">`. The text of the `<pre>` is exactly the code, so the element reads
 it unchanged. A block for a language the playgrounds do not have is left as it is. With outputs
 computed in advance, `<template data-outputs>` and a `<div slot="output-<id>">` per output follow (`renderStatic`
-in `code-playgrounds/static`).
+in `paidia/static`).
 
 ## The plugins
 
 | Pipeline | Entry |
 |---|---|
-| unified, MDX, Docusaurus, Starlight | `code-playgrounds/remark`: `.use(remarkPlaygrounds, { dir, base })` before `remark-rehype` (`allowDangerousHtml: true`) |
-| HTML already produced (`pre > code.language-x`), or after `remark-rehype` | `code-playgrounds/rehype`: reads `code.data.meta`, `data-meta`, and `data-pg-id`, `-depends-on`, `-argv`, `-title`, `-label`, `-tabs`, `-markers` |
-| markdown-it: VitePress, Eleventy | `code-playgrounds/markdown-it`: `md.use(playgroundsPlugin, { dir, base })` |
-| Astro | the integration (`code-playgrounds/astro`); Sätteri and unified both |
-| a Vite site | `code-playgrounds/vite`: serves the built directory and copies it into the output |
+| unified, MDX, Docusaurus, Starlight | `paidia/remark`: `.use(remarkPlaygrounds, { dir, base })` before `remark-rehype` (`allowDangerousHtml: true`) |
+| HTML already produced (`pre > code.language-x`), or after `remark-rehype` | `paidia/rehype`: reads `code.data.meta`, `data-meta`, and `data-pg-id`, `-depends-on`, `-argv`, `-title`, `-label`, `-tabs`, `-markers` |
+| markdown-it: VitePress, Eleventy | `paidia/markdown-it`: `md.use(playgroundsPlugin, { dir, base })` |
+| Astro | the integration (`paidia/astro`); Sätteri and unified both |
+| a Vite site | `paidia/vite`: serves the built directory and copies it into the output |
 | MkDocs, Sphinx, Hugo, Jekyll, Quarto, mdBook | no plugin: they emit `<pre><code class="language-x">`; load the script with `data-upgrade` (`docs/elements.md`) |
 
 `dir` is the built playgrounds directory and `base` where the site serves it. The three plugins
@@ -84,7 +84,7 @@ write the same HTML for the same Markdown (a test holds them equal).
 ## Static HTML without a plugin
 
 ```ts
-import { renderStatic, itemsToHtml } from "code-playgrounds/static";
+import { renderStatic, itemsToHtml } from "paidia/static";
 
 renderStatic(
   { language: "python", code, markers: "{2}", outputs: snapshots, attributes: { id: "area" } },

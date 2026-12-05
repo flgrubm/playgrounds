@@ -1,10 +1,10 @@
 # The npm packages (docs/plan.md D35, D82): the framework compiled for a site's
 # own npm build, and the protocol layer, the worker library and the remote
-# as packages of their own. A site installs `code-playgrounds' from the store
+# as packages of their own. A site installs `paidia' from the store
 # through nixpkgs' importNpmLock (`packageSourceOverrides'); the registry gets
 # the tarballs.
 #
-#   packages.npm            `code-playgrounds' (GPL-3.0-or-later AND
+#   packages.npm            `paidia' (GPL-3.0-or-later AND
 #                           (MIT OR Apache-2.0)): JavaScript and types from
 #                           `tsc -p tsconfig.npm.json', the Solid components as
 #                           JSX, the elements built by packages/element/build.ts
@@ -13,14 +13,14 @@
 #                           tsconfig.npm-element.json in `element/', package.json
 #                           from packages/build/npm.ts. Its `protocol/' and
 #                           `worker/' re-export the two scoped packages below
-#   packages.npm-protocol   `@code-playgrounds/protocol' (MIT OR Apache-2.0)
-#   packages.npm-worker     `@code-playgrounds/worker' (MIT OR Apache-2.0)
-#   packages.npm-remote     `@code-playgrounds/remote' (AGPL-3.0-or-later), for
+#   packages.npm-protocol   `@paidia/protocol' (MIT OR Apache-2.0)
+#   packages.npm-worker     `@paidia/worker' (MIT OR Apache-2.0)
+#   packages.npm-remote     `@paidia/remote' (AGPL-3.0-or-later), for
 #                           operators; nothing a site installs depends on it
 #   packages.cdn            `cdn/' of packages.npm alone, to self-host
 #   packages.npm-tarballs   every package as an `npm pack' tarball, with SHA512SUMS
 #   packages.npm-workers    the old shape of the workers' part (D77): the
-#                           package name `code-playgrounds' with only
+#                           package name `paidia' with only
 #                           `protocol/' and `worker/', which node_modules of a
 #                           language project installs (`lib.npmWorkersOverrides'),
 #                           so that a change to the element, the Solid
@@ -161,12 +161,12 @@
         npm-worker = scoped "worker" "tsconfig.npm-workers.json";
         npm-remote = scoped "remote" "tsconfig.npm-remote.json";
 
-        cdn = pkgs.runCommand "code-playgrounds-cdn" { } ''
+        cdn = pkgs.runCommand "paidia-cdn" { } ''
           cp -r ${config.packages.npm}/cdn $out
         '';
 
         npm-tarballs =
-          pkgs.runCommand "code-playgrounds-tarballs"
+          pkgs.runCommand "paidia-tarballs"
             {
               nativeBuildInputs = [ config.nodejs ];
             }
@@ -204,7 +204,7 @@
           ${lib.concatMapStringsSep "\n" (p: "publint ${p} --strict") (lib.attrValues packages)}
           for t in ${config.packages.npm-tarballs}/*.tgz; do
             case $t in
-              */code-playgrounds-[0-9]*) extra="--exclude-entrypoints ./solid/playground.css ./static.css ./custom-elements.json ./html-custom-data.json ./web-types.json ./types/solid ./types/vue ./types/svelte ./astro/Playground.astro ./embed" ;;
+              */paidia-[0-9]*) extra="--exclude-entrypoints ./solid/playground.css ./static.css ./custom-elements.json ./html-custom-data.json ./web-types.json ./types/solid ./types/vue ./types/svelte ./astro/Playground.astro ./embed" ;;
               *) extra="" ;;
             esac
             attw "$t" --profile esm-only $extra

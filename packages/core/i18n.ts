@@ -48,7 +48,7 @@ interface State {
   listeners: Set<() => void>;
 }
 
-const KEY = Symbol.for("code-playgrounds.messages");
+const KEY = Symbol.for("paidia.messages");
 
 function state(): State {
   const g = globalThis as unknown as Record<symbol, State | undefined>;

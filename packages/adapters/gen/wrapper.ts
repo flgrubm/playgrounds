@@ -169,11 +169,11 @@ let defined: Promise<unknown> | undefined;
 
 /**
  * Loads the elements' definition, in the browser only; a wrapper calls it, so a
- * page need not import \`code-playgrounds/element/define\`. Resolves when they are defined.
+ * page need not import \`paidia/element/define\`. Resolves when they are defined.
  */
 export function defineElements(): Promise<void> {
   if (typeof customElements === "undefined") return Promise.resolve();
-  defined ??= import("code-playgrounds/element/define");
+  defined ??= import("paidia/element/define");
   return defined.then(() => undefined);
 }
 

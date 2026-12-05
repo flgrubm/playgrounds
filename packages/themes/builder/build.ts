@@ -17,7 +17,7 @@ const PAGE = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>code-playgrounds theme builder</title>
+<title>Paidia theme builder</title>
 <link rel="stylesheet" href="playground.css">
 <link rel="stylesheet" href="builder.css">
 <script type="module" src="builder.js"></script>

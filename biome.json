@@ -103,11 +103,11 @@
                       "!../../element/generated/**",
                       "!../../../element/generated/**",
                       "!../generated/**",
-                      "code-playgrounds",
-                      "code-playgrounds/**",
-                      "!code-playgrounds/element/define",
-                      "!code-playgrounds/loader",
-                      "@code-playgrounds/**",
+                      "paidia",
+                      "paidia/**",
+                      "!paidia/element/define",
+                      "!paidia/loader",
+                      "@paidia/**",
                       "@solidjs/**",
                       "solid-js",
                       "solid-js/**",
@@ -119,7 +119,7 @@
                       "svelte",
                       "@angular/**"
                     ],
-                    "message": "A wrapper imports its framework, the element's generated types, code-playgrounds/element/define and code-playgrounds/loader, nothing else (docs/plan.md D87)."
+                    "message": "A wrapper imports its framework, the element's generated types, paidia/element/define and paidia/loader, nothing else (docs/plan.md D87)."
                   }
                 ]
               }
@@ -143,11 +143,11 @@
                       "!../../element/generated/**",
                       "!../../../element/generated/**",
                       "!../generated/**",
-                      "code-playgrounds",
-                      "code-playgrounds/**",
-                      "!code-playgrounds/element/define",
-                      "!code-playgrounds/loader",
-                      "@code-playgrounds/**",
+                      "paidia",
+                      "paidia/**",
+                      "!paidia/element/define",
+                      "!paidia/loader",
+                      "@paidia/**",
                       "@solidjs/**",
                       "solid-js",
                       "solid-js/**",
@@ -161,7 +161,7 @@
                       "svelte",
                       "@angular/**"
                     ],
-                    "message": "A wrapper imports its framework, the element's generated types, code-playgrounds/element/define and code-playgrounds/loader, nothing else (docs/plan.md D87)."
+                    "message": "A wrapper imports its framework, the element's generated types, paidia/element/define and paidia/loader, nothing else (docs/plan.md D87)."
                   }
                 ]
               }
@@ -184,7 +184,7 @@
                     "message": "Never React here: Solid only, in packages/solid and packages/element."
                   },
                   {
-                    "group": ["../**", "code-playgrounds", "code-playgrounds/**"],
+                    "group": ["../**", "paidia", "paidia/**"],
                     "message": "The protocol layer is MIT OR Apache-2.0 and imports nothing from another package of this repository (docs/plan.md D73)."
                   }
                 ]
@@ -212,8 +212,8 @@
                       "../**",
                       "!../protocol",
                       "!../protocol/**",
-                      "code-playgrounds",
-                      "code-playgrounds/**"
+                      "paidia",
+                      "paidia/**"
                     ],
                     "message": "The worker library is MIT OR Apache-2.0 and imports only packages/protocol from this repository (docs/plan.md D73)."
                   }

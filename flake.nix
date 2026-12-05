@@ -1,4 +1,4 @@
-# code-playgrounds: in-browser code playgrounds as a framework (language
+# Paidia: in-browser code playgrounds as a framework (language
 # packages, a sandboxed engine frame, a framework-free core, a Solid UI and a
 # <paidia-playground> element). The ready-made languages are the repository
 # paidia-dev/languages (docs/plan.md D72). docs/plan.md has the

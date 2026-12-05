@@ -1,7 +1,7 @@
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/logo/code-playgrounds-horizontal-dark.svg">
-    <img src="docs/logo/code-playgrounds-horizontal.svg" alt="code-playgrounds" height="64">
+    <img src="docs/logo/code-playgrounds-horizontal.svg" alt="paidia" height="64">
   </picture>
 </h1>
 
@@ -86,7 +86,7 @@ For a site's own npm build (an Astro site, say), `lib.npmOverrides pkgs` and
 package (`packages.npm`) from the store, as `file:.playgrounds` in the site's lock
 (docs/guide.md §6). `lib.npmWorkersOverrides pkgs` does the same with `packages.npm-workers`, the
 package with `/protocol` and `/worker` only, for the builds that make a language's workers;
-`lib.npmWorkerOverrides pkgs` installs `@code-playgrounds/protocol` and `/worker` alone (D82).
+`lib.npmWorkerOverrides pkgs` installs `@paidia/protocol` and `/worker` alone (D82).
 
 On a page:
 
@@ -111,7 +111,7 @@ the editor moves nothing. The element reads it and never changes it.
 ```
 
 A page of plain Markdown output needs no markup: `upgrade("pre > code[class*='language-']")`
-(from `code-playgrounds/element`), or `data-upgrade` on the script tag of `define.js`, wraps each
+(from `paidia/element`), or `data-upgrade` on the script tag of `define.js`, wraps each
 block whose `language-x` class names a language of the index. A block gives the element only its
 text, its class and the `data-pg-*` attributes `id`, `depends-on`, `markers` (line and plain-text
 marks), `argv`, `title`, `label` and `tabs`; never a `src`, `remote`, `base`, `scope`, `storage`,
@@ -122,14 +122,14 @@ The wrap itself adds the toolbar's height once, when it runs.
 element answers before then. It also exports `addStyleSheet()`, `setDefaultStyles()` and
 `configure()`, for a page without a bundler. Every attribute, property, method, event and state
 is in [docs/elements.md](docs/elements.md), the look in [docs/styling.md](docs/styling.md).
-`code-playgrounds/element` exports the classes without defining them, for a page with its own tag
-names, and `code-playgrounds/core` is the model without any element (`createPlayground()`).
+`paidia/element` exports the classes without defining them, for a page with its own tag
+names, and `paidia/core` is the model without any element (`createPlayground()`).
 
 The model alone is enough for a chat, a REPL or a Markdown preview, and any framework can bind
 it (docs/plan.md D79):
 
 ```ts
-import { configure, createPlayground } from "code-playgrounds/core";
+import { configure, createPlayground } from "paidia/core";
 
 configure({ sources: ["/playgrounds/"] });
 const pg = createPlayground({ language: "python", code });
@@ -162,17 +162,17 @@ still the editor's library client until the session replaces it (docs/plan.md D8
 
 **Frameworks.** Each wrapper is the three elements as components with typed props and events,
 printed from the elements' API (`packages/element/api.ts`, D87). The framework is an optional peer
-dependency of `code-playgrounds`.
+dependency of `paidia`.
 
 | Framework | Install | Use |
 |---|---|---|
-| React 18, 19; Next.js, React Router | `npm i code-playgrounds react` | `import { Playground, PlaygroundOutput } from "code-playgrounds/react"` |
-| Preact 11 | `npm i code-playgrounds preact` | `import { Playground } from "code-playgrounds/preact"` |
-| Solid 2 | `npm i code-playgrounds solid-js` | `code-playgrounds/solid` (the components), or the bare elements with `import "code-playgrounds/types/solid"` |
-| Vue 3.5, Svelte 5 | `npm i code-playgrounds` | the bare elements; `code-playgrounds/types/vue` and `/types/svelte` type them in templates |
+| React 18, 19; Next.js, React Router | `npm i paidia react` | `import { Playground, PlaygroundOutput } from "paidia/react"` |
+| Preact 11 | `npm i paidia preact` | `import { Playground } from "paidia/preact"` |
+| Solid 2 | `npm i paidia solid-js` | `paidia/solid` (the components), or the bare elements with `import "paidia/types/solid"` |
+| Vue 3.5, Svelte 5 | `npm i paidia` | the bare elements; `paidia/types/vue` and `/types/svelte` type them in templates |
 
 ```tsx
-import { Playground, PlaygroundOutput } from "code-playgrounds/react";
+import { Playground, PlaygroundOutput } from "paidia/react";
 
 <Playground id="p" language="python" code={code} onCodeChange={setCode} onItems={(d) => …} />
 <PlaygroundOutput htmlFor="p" output="run" controls />
@@ -182,21 +182,21 @@ A wrapper renders the element with its attributes and the code as a `<pre><code>
 `setup`, `prelude`, `tests` and `examples` as `<template>` children, so the server's HTML has them.
 It sets the properties that are not text (`messages`) and listens to the events in a layout effect,
 so it works while hydrating and before the element is defined; it loads the elements' definition
-in the browser, so a page need not import `code-playgrounds/element/define`. `code` with
+in the browser, so a page need not import `paidia/element/define`. `code` with
 `onCodeChange` is controlled: the wrapper writes the element only when it differs, and a write of
 the page's own does not come back as an edit (`defaultCode` is the uncontrolled form). Handlers are
 `onCodeChange(code, detail)`, `onState`, `onItems`, `onDiagnostics`, `onLink`, `onBind` and `onRender`.
 `usePlaygroundState(model, pick?)` and `useElementPlayground(ref)` read the model. In a React Server
-Component, pass `<StaticCode language code html? />` from `code-playgrounds/react/server` as the
+Component, pass `<StaticCode language code html? />` from `paidia/react/server` as the
 children of `<Playground>`: the code reaches the page as HTML, none of it as JavaScript. A wrapper
 renders no `style` attribute, so a strict page policy holds.
 
-Editors: `code-playgrounds/html-custom-data.json` (VS Code: `"html.customData"`),
-`code-playgrounds/web-types.json` (JetBrains) and `code-playgrounds/custom-elements.json`.
+Editors: `paidia/html-custom-data.json` (VS Code: `"html.customData"`),
+`paidia/web-types.json` (JetBrains) and `paidia/custom-elements.json`.
 
 **Other languages.** Every word of the controls and messages is a key of a catalogue; English
 is built in. A playground speaks its own `lang`, else an ancestor's, else `<html lang>` (watched;
-never the browser's language). `registerLocale(catalogue)` from `code-playgrounds/i18n` adds a
+never the browser's language). `registerLocale(catalogue)` from `paidia/i18n` adds a
 language for the page, `el.messages = { run: "Go" }` overrides texts for one element, and
 `playgrounds site --messages <dir>` puts catalogues in the built directory for the elements to
 fetch. The format, the keys and right-to-left are in [docs/styling.md](docs/styling.md#strings-and-languages).
@@ -204,7 +204,7 @@ fetch. The format, the keys and right-to-left are in [docs/styling.md](docs/styl
 A page that draws its own controls and outputs (a chat, say) uses `chrome="none"`, the editor
 alone, with `run()`, `stop()` and the events; `<paidia-items for="p1" output="run">`
 draws the items it keeps, buttons included; `itemsToMarkdown(items)` gives a readable copy.
-`highlight(language, code)` from `code-playgrounds/highlight` colours static code as the editor does
+`highlight(language, code)` from `paidia/highlight` colours static code as the editor does
 (link `element/playground.css` and put it in a `.pg-code` element), and `--pg-line-height`,
 `--pg-editor-padding-block`, `--pg-editor-padding-inline`, `--pg-editor-bg`,
 `--pg-editor-border` and `--pg-editor-gutters` make the editor sit where a static block was
@@ -269,33 +269,33 @@ follow what is linked through `playground-link` (D52).
 
 ### In an npm build (Solid, Astro)
 
-`packages.npm` is the npm package `code-playgrounds`; `packages.npm-tarballs` holds it and its
-three companions as `npm pack` tarballs (D82): `@code-playgrounds/protocol` (the package
-protocol's types and validators) and `@code-playgrounds/worker` (`serve()`), both MIT OR
-Apache-2.0 and what a language's own build imports, and `@code-playgrounds/remote` (AGPL, for
-operators). `code-playgrounds` depends on the first two; its `/protocol` and `/worker` re-export
+`packages.npm` is the npm package `paidia`; `packages.npm-tarballs` holds it and its
+three companions as `npm pack` tarballs (D82): `@paidia/protocol` (the package
+protocol's types and validators) and `@paidia/worker` (`serve()`), both MIT OR
+Apache-2.0 and what a language's own build imports, and `@paidia/remote` (AGPL, for
+operators). `paidia` depends on the first two; its `/protocol` and `/worker` re-export
 them for the release-candidate series, so import the scoped names. `packages.cdn` is the
 elements' files alone (`cdn/element/*`, which the package's exports point into), to self-host.
-Its exports: `code-playgrounds` (the framework-free model, an alias of `/core`); `code-playgrounds/solid`
-(`<Playground>`, a headless `createPlayground()`) and `/solid/playground.css`; `code-playgrounds/themes/<name>.css` (theme presets);
-`code-playgrounds/astro` (the integration) and `/astro/Playground.astro`; `code-playgrounds/static` (`renderStatic`, `itemsToHtml`: a playground as HTML, no DOM); `code-playgrounds/remark`, `/rehype`, `/markdown-it` and `/vite` (Markdown and Vite plugins, docs/fences.md); `code-playgrounds/element` and `/element/define`;
-`code-playgrounds/loader` (`defineFrom()`: the elements from a CDN, each file checked by hash) and
+Its exports: `paidia` (the framework-free model, an alias of `/core`); `paidia/solid`
+(`<Playground>`, a headless `createPlayground()`) and `/solid/playground.css`; `paidia/themes/<name>.css` (theme presets);
+`paidia/astro` (the integration) and `/astro/Playground.astro`; `paidia/static` (`renderStatic`, `itemsToHtml`: a playground as HTML, no DOM); `paidia/remark`, `/rehype`, `/markdown-it` and `/vite` (Markdown and Vite plugins, docs/fences.md); `paidia/element` and `/element/define`;
+`paidia/loader` (`defineFrom()`: the elements from a CDN, each file checked by hash) and
 `/embed` (the one script for a page with no build);
-`code-playgrounds/highlight`; `code-playgrounds/items`; `code-playgrounds/core` and
-`/protocol`; `code-playgrounds/i18n` (`registerLocale`, `createTranslator`) and
-`code-playgrounds/locales/<language>` (a message catalogue to register); `code-playgrounds/headers`; `code-playgrounds/serve` (`serveDirectory`, a built
-directory with its headers); `code-playgrounds/build` (`assembleSite`, `verifySite`),
-`/precompute` and `/exercises`; `code-playgrounds/worker` (`serve()`, for a language's worker);
-`code-playgrounds/testing` (a server and a handle for browser tests, docs/guide.md);
-`code-playgrounds/conformance` (the engine, client and router a language's own checks drive);
-`code-playgrounds/react`, `/react/server` and `/preact` (wrappers), `/types/solid`, `/types/vue` and
+`paidia/highlight`; `paidia/items`; `paidia/core` and
+`/protocol`; `paidia/i18n` (`registerLocale`, `createTranslator`) and
+`paidia/locales/<language>` (a message catalogue to register); `paidia/headers`; `paidia/serve` (`serveDirectory`, a built
+directory with its headers); `paidia/build` (`assembleSite`, `verifySite`),
+`/precompute` and `/exercises`; `paidia/worker` (`serve()`, for a language's worker);
+`paidia/testing` (a server and a handle for browser tests, docs/guide.md);
+`paidia/conformance` (the engine, client and router a language's own checks drive);
+`paidia/react`, `/react/server` and `/preact` (wrappers), `/types/solid`, `/types/vue` and
 `/types/svelte` (types of the bare elements), `/html-custom-data.json`, `/web-types.json` and
 `/custom-elements.json` (editor data). It also
 installs the `playgrounds` command as a bin. A site built with nixpkgs' `importNpmLock`
 installs it from the store:
 
 1. Link `nix build .#npm` to `.playgrounds` in the site (git-ignored), add
-   `"code-playgrounds": "file:.playgrounds"` to its `package.json`, set `install-links=true` in its
+   `"paidia": "file:.playgrounds"` to its `package.json`, set `install-links=true` in its
    `.npmrc`, and run `npm install` to update the lock.
 2. Build `node_modules` with the store path in place of that entry:
 
@@ -306,14 +306,14 @@ installs it from the store:
      derivationArgs = {
        npmDeps = pkgs.importNpmLock {
          npmRoot = ./site;
-         packageSourceOverrides."node_modules/code-playgrounds" = inputs'.playgrounds.packages.npm;
+         packageSourceOverrides."node_modules/paidia" = inputs'.playgrounds.packages.npm;
        };
        env.npm_config_install_links = "true";
      };
    }
    ```
 
-3. In Astro, add `playgrounds({ dir, base: "/playgrounds/" })` from `code-playgrounds/astro`, with
+3. In Astro, add `playgrounds({ dir, base: "/playgrounds/" })` from `paidia/astro`, with
    `dir` the built playgrounds directory. Fences such as ` ```my-language playground ` become
    playgrounds, with Sätteri (Astro 7's default) or the unified processor. In a Solid island
    (Solid 2: `solid-js`, `@solidjs/web` and `@astrojs/solid-js` 8):
@@ -321,9 +321,9 @@ installs it from the store:
    the playgrounds are (default `/playgrounds/`). The props that make the playground
    (language, code, files) are read once.
    Without Solid, `<Playground language="my-language" code="…" />` from
-   `code-playgrounds/astro/Playground.astro` renders the static view at build time.
-   Other Markdown pipelines have a plugin each: `code-playgrounds/remark`, `/rehype`,
-   `/markdown-it`, and `/vite` serves and copies the built directory; `code-playgrounds/static`
+   `paidia/astro/Playground.astro` renders the static view at build time.
+   Other Markdown pipelines have a plugin each: `paidia/remark`, `/rehype`,
+   `/markdown-it`, and `/vite` serves and copies the built directory; `paidia/static`
    renders a playground as HTML on any server. The fence notation (marked lines and words, ids,
    titles) is in `docs/fences.md`.
 4. Add `precompute` to a fence (` ```my-language playground precompute `), or `precompute: "all"` to
@@ -347,9 +347,9 @@ the code blocks it names become playgrounds:
 
 ```html
 <link rel="stylesheet" crossorigin="anonymous" integrity="sha384-…"
-  href="https://cdn.jsdelivr.net/npm/code-playgrounds@VERSION/cdn/element/static.css">
+  href="https://cdn.jsdelivr.net/npm/paidia@VERSION/cdn/element/static.css">
 <script type="module" crossorigin="anonymous" integrity="sha384-…"
-  src="https://cdn.jsdelivr.net/npm/code-playgrounds@VERSION/cdn/embed.js"
+  src="https://cdn.jsdelivr.net/npm/paidia@VERSION/cdn/embed.js"
   data-sources="https://cdn.jsdelivr.net/npm/@scope/language@VERSION/cdn/ sha256-…"
   data-upgrade="pre > code[class*='language-']"></script>
 <pre><code class="language-x">…</code></pre>
@@ -362,7 +362,7 @@ others. The script holds the SHA-384 of every module, so one `integrity` pins th
 changed byte anywhere runs nothing. Under a strict page policy, `playgrounds headers --cdn …`
 prints the lines to add; the sandbox frame is made inline unless the page serves copies
 (`playgrounds frames`), see `docs/hosts.md`. The same loader is `defineFrom(base, { integrity })`
-of `code-playgrounds/loader`. A language's own embed, which names its languages, belongs to the
+of `paidia/loader`. A language's own embed, which names its languages, belongs to the
 languages repository.
 
 ## Adding a language
@@ -423,7 +423,7 @@ nixpkgs or flake-parts is not the root's revision.
 A language package depends on this repository's protocol layer (`packages/protocol`,
 `packages/worker`) and the builder, and on nothing else: a change to the element, the Solid
 components or the stylesheet leaves its derivation, and its entry in a binary cache, as it was.
-A language's workers are built in a `node_modules` that holds only `code-playgrounds/protocol`
+A language's workers are built in a `node_modules` that holds only `paidia/protocol`
 and `/worker` (`packages.npm-workers`, `lib.npmWorkersOverrides`); `lib.checkLanguageInputs`
 fails a build that reaches further, and `checks.language-inputs` runs it on the templates
 (docs/plan.md D77).
@@ -439,7 +439,7 @@ are in `LICENSES/`):
 | Part | Licence |
 |---|---|
 | `packages/protocol`, `packages/worker`, `schemas/`: the protocol layer a worker or a server links | MIT OR Apache-2.0 |
-| `packages/adapters/react`, `packages/adapters/preact` (the framework wrappers), `packages/element/generated` (the elements' TypeScript types) and `packages/element/loader.ts` (`code-playgrounds/loader`): a site of any licence uses them; they import the elements by package name only, the loader nothing of the framework | MIT OR Apache-2.0 |
+| `packages/adapters/react`, `packages/adapters/preact` (the framework wrappers), `packages/element/generated` (the elements' TypeScript types) and `packages/element/loader.ts` (`paidia/loader`): a site of any licence uses them; they import the elements by package name only, the loader nothing of the framework | MIT OR Apache-2.0 |
 | `README.md`, `CONTRIBUTING.md`, `llms.txt`, `docs/*.md`: the documentation, whose snippets go into sites, server configurations and language packages | MIT OR Apache-2.0 |
 | `templates/`, the conformance kit's echo fixture: made to be copied | 0BSD |
 | `packages/remote`: the engine server | AGPL-3.0-or-later |
@@ -447,9 +447,9 @@ are in `LICENSES/`):
 
 A language package that bundles the protocol layer into its workers owes the GPL nothing for
 that part; a copy of a template owes nothing at all, but a copy that depends on the protocol
-package takes its licence for that dependency. The `code-playgrounds` npm package holds the
-GPL and, bundled in the elements, permissive code, each file marked; `@code-playgrounds/protocol`
-and `@code-playgrounds/worker` are packages of their own, permissive alone (D82). See
+package takes its licence for that dependency. The `paidia` npm package holds the
+GPL and, bundled in the elements, permissive code, each file marked; `@paidia/protocol`
+and `@paidia/worker` are packages of their own, permissive alone (D82). See
 `CONTRIBUTING.md` to contribute.
 
 `packages/remote`, the supervisor that runs a site's engines on a machine the site operates, is
@@ -457,5 +457,5 @@ AGPL-3.0-or-later (`packages/remote/LICENSE`): a network service owes its source
 users, which the GPL's duties on distribution do not give. It combines with the rest by
 section 13 of both licences. The wire it speaks, `stdioEndpoint()`, the token signer and the
 ready-made workers are in the permissive layer, so a client, another remote or a worker in any
-language owes nothing to it. The `code-playgrounds` npm package does not contain it. An operator who changes it sets
+language owes nothing to it. The `paidia` npm package does not contain it. An operator who changes it sets
 `source`, the URL its welcome gives to its users.

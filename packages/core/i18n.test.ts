@@ -262,7 +262,7 @@ describe("registering", () => {
 
   test("is shared by copies of the library (a symbol on globalThis)", () => {
     registerLocale(german);
-    const sym = Symbol.for("code-playgrounds.messages");
+    const sym = Symbol.for("paidia.messages");
     expect(
       (globalThis as unknown as Record<symbol, { catalogues: Map<string, unknown> }>)[
         sym

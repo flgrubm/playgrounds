@@ -12,7 +12,7 @@ describe("playgrounds theme", () => {
     const a = capture();
     expect(await run(["theme", "nord", "--set", "blue=#0a7", "--set", "radius=0"], a.io)).toBe(0);
     const css = a.out.join("\n");
-    expect(css).toContain("@layer code-playgrounds.themes");
+    expect(css).toContain("@layer paidia.themes");
     expect(css).toContain("--pgt-blue: #0a7;");
     expect(css).toContain("--pgt-radius: 0;");
     expect(css).not.toMatch(/--pg-[a-z]+\s*:/);

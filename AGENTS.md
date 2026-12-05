@@ -8,7 +8,7 @@ Block comments like this one are stripped before an agent sees the file. -->
 
 ## What this is
 
-**code-playgrounds** is in-browser code playgrounds as a framework. A **language package** (a
+**Paidia** is in-browser code playgrounds as a framework. A **language package** (a
 manifest, a TextMate grammar, and workers speaking LSP plus `playground/*` methods) runs in a
 sandboxed frame on the reader's page. For any static site or app, with or without a framework;
 Solid and Astro get integrations of their own.
@@ -34,7 +34,7 @@ Done (decisions in `docs/plan.md`, by number):
   (`tests/consumer`, D35), `lib.*` and `flakeModules.default`; browser tests in Chromium,
   Firefox and WebKit.
 - The two templates (`templates/typescript`, `templates/rust`, D32), the conformance kit and
-  its echo fixture, `packages.test-harness`, and `code-playgrounds/conformance` for a language's
+  its echo fixture, `packages.test-harness`, and `paidia/conformance` for a language's
   own checks.
 - Host features: Vim keys, narrow screens, touch (D33, D34); outputs linked to the document,
   panes a site places, outputs computed at build time (D38 to D41, D52 to D54, D56);
@@ -51,7 +51,7 @@ Done (decisions in `docs/plan.md`, by number):
   (D77): `packages.npm-workers`, the builder's import closure, `lib.checkLanguageInputs`,
   `checks.language-inputs`.
 - A native default look and every part restylable (D76): tokens for every value, a `part` per
-  element, the default in the cascade layer `code-playgrounds`, `addStyleSheet()`,
+  element, the default in the cascade layer `paidia`, `addStyleSheet()`,
   `setDefaultStyles()` and `unstyled`.
 - Licences by part (D73): protocol layer MIT OR Apache-2.0, templates 0BSD, REUSE 3.3.
 - The name and the split (D72): the languages, the demo site and their checks moved to
@@ -101,13 +101,13 @@ Done (decisions in `docs/plan.md`, by number):
    - `packages/adapters/react`, `packages/adapters/preact`, `packages/element/generated` (D87) and
      `packages/element/loader.ts` (D88): **MIT OR Apache-2.0**, each file with the header of its
      neighbours (printed files get it from the generator). The wrappers import the elements by
-     package name only (`code-playgrounds/element/define`, `code-playgrounds/loader`,
-     `code-playgrounds/core` for types) and never a GPL file by a relative path; Biome's
+     package name only (`paidia/element/define`, `paidia/loader`,
+     `paidia/core` for types) and never a GPL file by a relative path; Biome's
      `noRestrictedImports` enforces it. The loader imports nothing of the framework: it declares
      its own types. The generators in `packages/adapters/gen` read the GPL element description and
      are GPL.
    - `packages/remote`: **AGPL-3.0-or-later** (its own `LICENSE`, an SPDX header in each file; a
-     network service owes its source to its users). Keep it out of the `code-playgrounds` npm
+     network service owes its source to its users). Keep it out of the `paidia` npm
      package.
    - Everything else: **GPL-3.0-or-later.** It may import the permissive layer.
    - `LICENSES/` holds exactly the five texts used; a new licence in the tree adds its text.
@@ -142,10 +142,10 @@ depends on (D72 lists it) needs that repository's lock moved.
 | `packages/frame/` | the sandbox frame and the worker's world |
 | `packages/solid/` | the Solid front end: `createPlayground()`, `<Playground>` (its toolbar items one file each in `toolbar/`), item components, `messages.ts` (the translator), `playground.css` |
 | `packages/element/` | the three custom elements as shells (`specs.ts`, `shell.ts`) and their implementations, `api.ts` (the documented API), `generated/` (the elements' interfaces and the Solid, Vue and Svelte types, printed), `upgrade.ts` and `static.css` (the static view, D80), the entries and their size budget; `loader.ts`, `chunks.ts`, `embed.ts`, `embed-build.ts`: the hash-checked load from a CDN and the one-script embed (D88) |
-| `packages/testing/` | `code-playgrounds/testing`: a test server for a built directory and a handle on a playground, for browser tests from any project |
+| `packages/testing/` | `paidia/testing`: a test server for a built directory and a handle on a playground, for browser tests from any project |
 | `packages/markdown/` | the Markdown plugins (`remark`, `rehype`, `markdown-it`) and the Vite plugin over one fence transform (`fences.ts`); optional peers, typed structurally (D86) |
-| `packages/static/` | `code-playgrounds/static`: `renderStatic`, `itemsToHtml`; pure strings, no DOM (D86) |
-| `packages/adapters/` | `gen/` (the generators: `node packages/adapters/gen/write.ts --write` prints `docs/elements.md`, `custom-elements.json`, `html-custom-data.json`, `web-types.json`, the interfaces, the JSX and framework types and the wrappers' components), `react/` (`index.ts`, `server.ts` with `StaticCode`, `hooks.ts`), `preact/`; each `generated/` is printed and compared in tests. A wrapper imports only its framework, the generated types, `code-playgrounds/element/define` and the loader (D87). `react/`, `preact/`: MIT OR Apache-2.0; `gen/`: GPL-3.0-or-later |
+| `packages/static/` | `paidia/static`: `renderStatic`, `itemsToHtml`; pure strings, no DOM (D86) |
+| `packages/adapters/` | `gen/` (the generators: `node packages/adapters/gen/write.ts --write` prints `docs/elements.md`, `custom-elements.json`, `html-custom-data.json`, `web-types.json`, the interfaces, the JSX and framework types and the wrappers' components), `react/` (`index.ts`, `server.ts` with `StaticCode`, `hooks.ts`), `preact/`; each `generated/` is printed and compared in tests. A wrapper imports only its framework, the generated types, `paidia/element/define` and the loader (D87). `react/`, `preact/`: MIT OR Apache-2.0; `gen/`: GPL-3.0-or-later |
 | `packages/worker/` | `serve()` and `stdioEndpoint()`, for workers written in TypeScript. MIT OR Apache-2.0 (D73) |
 | `packages/themes/` | the twelve theme presets (`presets.ts`, `theme.ts`, `values.ts`), the generated `css/` and the builder page (`builder/`) |
 | `packages/remote/` | the remote's supervisor: the wire on Node with `ws`, admission, limits, the jail (`bubblewrap.ts`, `cgroup.ts`, `jail/seccomp-gen.c`), `unsafeProcess`; `vm/` is the VM check's own tools. AGPL-3.0-or-later (D71) |

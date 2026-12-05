@@ -64,7 +64,7 @@ export function webTypes(): string {
   return `${JSON.stringify(
     {
       $schema: "https://json.schemastore.org/web-types",
-      name: "code-playgrounds",
+      name: "paidia",
       version: version(),
       "description-markup": "markdown",
       contributions: {

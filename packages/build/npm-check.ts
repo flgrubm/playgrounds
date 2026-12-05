@@ -135,9 +135,9 @@ if (import.meta.main) {
   // One node_modules: the packages unpacked, everything else linked from the project's.
   const consumer = join(work, "consumer");
   const installed = join(consumer, "node_modules");
-  mkdirSync(join(installed, "@code-playgrounds"), { recursive: true });
+  mkdirSync(join(installed, "@paidia"), { recursive: true });
   for (const entry of readdirSync(modules)) {
-    if (entry === ".bin" || entry === names.main || entry === "@code-playgrounds") continue;
+    if (entry === ".bin" || entry === names.main || entry === "@paidia") continue;
     symlinkSync(join(modules, entry), join(installed, entry));
   }
 

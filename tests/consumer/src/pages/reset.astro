@@ -1,6 +1,6 @@
 ---
-import { Playground } from "code-playgrounds/solid";
-import "code-playgrounds/solid/playground.css";
+import { Playground } from "paidia/solid";
+import "paidia/solid/playground.css";
 const wide = `echo "${"unbroken".repeat(30)}"`;
 ---
 <!doctype html>
@@ -15,7 +15,7 @@ const wide = `echo "${"unbroken".repeat(30)}"`;
       <Playground client:load language="echo" code={wide} />
     </main>
     <style is:global>
-      /* A reset: unlayered rules that beat every default in `@layer code-playgrounds`. */
+      /* A reset: unlayered rules that beat every default in `@layer paidia`. */
       pre,
       code {
         white-space: pre;

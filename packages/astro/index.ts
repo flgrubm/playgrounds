@@ -129,11 +129,11 @@ export async function solidHydrationHash(): Promise<string | undefined> {
   }
 }
 
-/** The Vite plugin behind `virtual:code-playgrounds`: the directory and its URL base. */
+/** The Vite plugin behind `virtual:paidia`: the directory and its URL base. */
 function configModule(value: { dir: string; base: string }) {
-  const id = "virtual:code-playgrounds";
+  const id = "virtual:paidia";
   return {
-    name: "code-playgrounds-config",
+    name: "paidia-config",
     resolveId: (source: string) => (source === id ? `\0${id}` : undefined),
     load: (loaded: string) =>
       loaded === `\0${id}` ? `export default ${JSON.stringify(value)};` : undefined,

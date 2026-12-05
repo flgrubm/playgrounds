@@ -1,12 +1,12 @@
 /**
- * A Vite plugin (`code-playgrounds/vite`; docs/plan.md D86): the built
+ * A Vite plugin (`paidia/vite`; docs/plan.md D86): the built
  * playgrounds directory (`packages.playgrounds`, or `playgrounds site`'s
  * output) in a Vite site. The dev server serves it at `base` with its
  * headers; a build copies it into the output, writable, and renders its
  * header rules for the site, as the Astro integration does.
  *
  *   // vite.config.ts
- *   import playgrounds from "code-playgrounds/vite";
+ *   import playgrounds from "paidia/vite";
  *   export default { plugins: [playgrounds({ dir: "./public-playgrounds" })] };
  *
  * Typed structurally, so this package needs no `vite`.
@@ -49,7 +49,7 @@ export default function playgrounds(options: ViteOptions) {
   /** The URL base of the directory: Vite's base, then ours. */
   const url = () => joinBase(config?.base ?? "/", own);
   return {
-    name: "code-playgrounds",
+    name: "paidia",
     configResolved(resolved: ResolvedConfig) {
       config = resolved;
     },

@@ -177,7 +177,7 @@ export class Fences {
   ): string {
     const language = this.languages.get(input.language);
     if (!language)
-      throw new Error(`code-playgrounds: no language "${input.language}" in ${this.options.dir}`);
+      throw new Error(`paidia: no language "${input.language}" in ${this.options.dir}`);
     return renderStatic(
       { ...input, language: language.id },
       {

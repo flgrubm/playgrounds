@@ -12,8 +12,8 @@ Two complete examples, the same λ-calculus with five outputs. Copy one to start
 | `templates/rust/` | about 900 lines of Rust and 20 of JavaScript, JSON-RPC by hand, with `cargo test` | `modules/templates/lambda-template-rust.nix` |
 
 The templates are 0BSD: a copy owes nothing, not even a notice. Set the copy's `license` (in
-`source.json`) to its own. A copy that imports `code-playgrounds/worker` or
-`code-playgrounds/protocol` (MIT OR Apache-2.0) takes that licence for that dependency.
+`source.json`) to its own. A copy that imports `paidia/worker` or
+`paidia/protocol` (MIT OR Apache-2.0) takes that licence for that dependency.
 
 The ready-made languages, in `paidia-dev/languages`, are larger examples; its `docs/guide.md`
 lists them by route.
@@ -80,8 +80,8 @@ by a grammar), `tree`, `graph`, `table`, `diagnostics`, `verdicts`, `image/svg+x
 host draws them in the page's style. Prefer them to a renderer of your own.
 
 **In TypeScript**, `serve()` does all of this: you write the handlers
-(`templates/typescript/src/server.ts`). Import it from `code-playgrounds/worker`, and the protocol's
-types from `code-playgrounds/protocol`: the npm package, installed as the README's "In an npm
+(`templates/typescript/src/server.ts`). Import it from `paidia/worker`, and the protocol's
+types from `paidia/protocol`: the npm package, installed as the README's "In an npm
 build" says. In this repository they are `packages/worker` and `packages/protocol`, which the
 templates import by path.
 
@@ -308,7 +308,7 @@ whose `languageId` keeps the id the language server knows the language by.
 ### A site's own npm build
 
 A site built with npm (Astro, say) installs the framework's npm package from the store:
-`"code-playgrounds": "file:.playgrounds"` in its `package.json`, and in the flake
+`"paidia": "file:.playgrounds"` in its `package.json`, and in the flake
 
 ```nix
 nodeModules = inputs.playgrounds.lib.mkNodeModules pkgs { npmRoot = ./.; };
@@ -316,10 +316,10 @@ nodeModules = inputs.playgrounds.lib.mkNodeModules pkgs { npmRoot = ./.; };
 
 where `npmRoot` holds the site's `package.json` and `package-lock.json`. `lib.npmOverrides
 pkgs` is `{ packageSourceOverrides; env; }` for nixpkgs' `importNpmLock`, if the site builds
-`node_modules` itself: it replaces the lock's `node_modules/code-playgrounds` by `packages.npm`,
+`node_modules` itself: it replaces the lock's `node_modules/paidia` by `packages.npm`,
 installed as a copy (`npm_config_install_links`; a link into the store would find no
-`node_modules` for the package's own imports). `lib.npmOverrides` also replaces the lock's `node_modules/@code-playgrounds/protocol` and `/worker` (the packages `code-playgrounds` depends on, D82; `lib.npmWorkerOverrides pkgs` installs those two alone). `lib.npmWorkersOverrides pkgs` is the same with `packages.npm-workers`, the package holding only
-`code-playgrounds/protocol` and `/worker`: build the `node_modules` that bundles a language's
+`node_modules` for the package's own imports). `lib.npmOverrides` also replaces the lock's `node_modules/@paidia/protocol` and `/worker` (the packages `paidia` depends on, D82; `lib.npmWorkerOverrides pkgs` installs those two alone). `lib.npmWorkersOverrides pkgs` is the same with `packages.npm-workers`, the package holding only
+`paidia/protocol` and `/worker`: build the `node_modules` that bundles a language's
 workers with it and a framework change to the UI leaves the language's derivation, and its
 binary-cache entry, as it was (docs/plan.md D77; the lock still names the whole package).
 `lib.checkLanguageInputs pkgs [ package… ]` is the check that a package reaches no other framework
@@ -331,17 +331,17 @@ version control (Biome: `"!!.playgrounds"` in `files.includes`; `tsconfig.json`:
 
 ## Browser tests of your package
 
-`code-playgrounds/testing` (from the npm package) runs a built directory in a real browser, from any
+`paidia/testing` (from the npm package) runs a built directory in a real browser, from any
 project: it reads nothing but the directory it serves. The directory is what `packages.playgrounds`
 builds (or `assemble` and `site`, docs/hosts.md) plus a page with the element.
 
 ```ts
 // playwright.config.ts: serve the built directory, with the strict headers (or `none`, `site`)
-webServer: { command: "node node_modules/code-playgrounds/testing/serve.js dist 4310 full", url: "http://127.0.0.1:4310/index.json" },
+webServer: { command: "node node_modules/paidia/testing/serve.js dist 4310 full", url: "http://127.0.0.1:4310/index.json" },
 ```
 
 ```ts
-import { playground } from "code-playgrounds/testing";
+import { playground } from "paidia/testing";
 
 test("runs", async ({ page }) => {
   await page.goto("http://127.0.0.1:4310/index.html");
@@ -364,8 +364,8 @@ A language of your own lives in your project: its workers, grammar and examples,
 that builds the package with `lib.mkLanguage` and checks it with `lib.checkLanguage` (§5), and a
 flake module a site imports (§6). The ready-made languages are the example, in
 `paidia-dev/languages`: its guide says what each one touches. The framework offers what a
-language's own checks need as `code-playgrounds/conformance` (the engine, client, router and
-node-worker helpers the kit uses), the `playgrounds` command, and `code-playgrounds/testing` for
+language's own checks need as `paidia/conformance` (the engine, client, router and
+node-worker helpers the kit uses), the `playgrounds` command, and `paidia/testing` for
 the browser (below).
 
 ## Checking a site's cells and exercises
@@ -407,7 +407,7 @@ request carries `firstLine`, the line where the code starts. `playgrounds compos
 hand.
 
 Without Nix: `playgrounds exercises <package-dir> <dir> [--output <id>] [--mode tests|gaps]`
-(or `node packages/conformance/exercises.ts …`, and `code-playgrounds/exercises` from the npm
+(or `node packages/conformance/exercises.ts …`, and `paidia/exercises` from the npm
 package). It names each failing cell or exercise and why, and exits 1.
 
 ## Checklist

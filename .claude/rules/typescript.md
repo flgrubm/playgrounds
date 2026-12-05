@@ -17,7 +17,7 @@ paths:
 - **No framework in `packages/protocol`, `core`, `frame`, `worker`, `conformance`, `build`.**
   Solid lives only in `packages/solid` and `packages/element`. Another framework's code (React,
   Preact, Vue, Svelte, Angular) lives only in `packages/adapters/<name>`, and each adapter has a
-  Biome `noRestrictedImports` rule: it may import its framework, `code-playgrounds/loader` and
+  Biome `noRestrictedImports` rule: it may import its framework, `paidia/loader` and
   the generated types, nothing else (`docs/plan.md` D78).
 - **Solid 2, not 1** (`docs/plan.md` D55). Check an API against
   `node_modules/solid-js/CHEATSHEET.md` before using it: effects take a compute and an apply

@@ -12,20 +12,20 @@
 #       there and not on a site.
 #   lib.npmOverrides pkgs
 #       `{ packageSourceOverrides; env; }' for nixpkgs' `importNpmLock':
-#       the npm package `code-playgrounds' from `packages.npm', installed as a
+#       the npm package `paidia' from `packages.npm', installed as a
 #       copy (`npm_config_install_links'), which a store link would break:
 #       its imports would find no node_modules. A site's lock names the
 #       package `file:.playgrounds' (docs/guide.md).
 #   lib.npmWorkersOverrides pkgs
 #       The same with `packages.npm-workers' (D77): the package name
-#       `code-playgrounds' with only `/protocol' and `/worker'. For the
+#       `paidia' with only `/protocol' and `/worker'. For the
 #       node_modules a language's workers are built with, so that a change to
 #       the element, the Solid components or the stylesheet leaves the language
 #       package as it was (and its place in a binary cache). Anything else
 #       that imports the framework (the conformance kit, a site) uses
 #       `npmOverrides'.
 #   lib.npmWorkerOverrides pkgs
-#       The scoped packages alone (D82): `@code-playgrounds/protocol' and
+#       The scoped packages alone (D82): `@paidia/protocol' and
 #       `/worker' from `packages.npm-protocol' and `npm-worker', the node_modules
 #       a language's workers are built with once they import those names
 #       (`npmWorkersOverrides' stays until then). `npmOverrides' installs them
@@ -43,8 +43,8 @@ let
   self = inputs.self;
 
   scopedOverrides = config: {
-    "node_modules/@code-playgrounds/protocol" = config.packages.npm-protocol;
-    "node_modules/@code-playgrounds/worker" = config.packages.npm-worker;
+    "node_modules/@paidia/protocol" = config.packages.npm-protocol;
+    "node_modules/@paidia/worker" = config.packages.npm-worker;
   };
 
   overridesWith =
@@ -53,7 +53,7 @@ let
       { config, ... }:
       {
         packageSourceOverrides = {
-          "node_modules/code-playgrounds" = config.packages.${attr};
+          "node_modules/paidia" = config.packages.${attr};
         }
         # The scoped packages the full one imports by name (D82), taken from the
         # store like it; an entry the site's lock lacks is ignored.

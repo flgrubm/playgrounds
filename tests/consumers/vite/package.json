@@ -3,9 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "A site that installs the npm package code-playgrounds and uses its React and Preact wrappers, rendered on a server and hydrated (docs/plan.md D87)",
+  "description": "A site that installs the npm package paidia and uses its React and Preact wrappers, rendered on a server and hydrated (docs/plan.md D87)",
   "dependencies": {
-    "code-playgrounds": "file:.playgrounds",
+    "paidia": "file:.playgrounds",
     "preact": "11.3.0",
     "preact-render-to-string": "6.8.3",
     "react": "19.3.1",

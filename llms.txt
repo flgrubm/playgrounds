@@ -1,4 +1,4 @@
-# code-playgrounds
+# Paidia
 
 > In-browser code playgrounds as a framework: language packages (a manifest, a TextMate
 > grammar, workers speaking LSP plus `playground/*` methods) run sandboxed in the reader's

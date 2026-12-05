@@ -1,10 +1,10 @@
 /**
- * `code-playgrounds/testing` (docs/plan.md D69): what a project needs to test, in
+ * `paidia/testing` (docs/plan.md D69): what a project needs to test, in
  * a real browser, a page that has playgrounds, without knowing how the
  * elements work inside. A language package's own repository uses it the same
  * way as this one:
  *
- *   import { startTestServer, playground } from "code-playgrounds/testing";
+ *   import { startTestServer, playground } from "paidia/testing";
  *
  *   const server = await startTestServer({ dir: "dist" });        // a built directory
  *   await page.goto(`${server.url}/index.html`);

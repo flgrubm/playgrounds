@@ -56,7 +56,7 @@ describe("presets", () => {
         const css = presetFile(preset);
         for (const name of THEMED) expect(css, name).toContain(`--pgt-${name}:`);
         expect(css).not.toMatch(/--pg-[a-z]+\s*:/);
-        expect(css).toContain("@layer code-playgrounds.themes");
+        expect(css).toContain("@layer paidia.themes");
       });
 
       test("every value is a colour, length, number or font", () => {

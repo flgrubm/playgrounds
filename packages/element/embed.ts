@@ -2,7 +2,7 @@
  * The one script a page adds to use playgrounds with no build (docs/plan.md D88):
  *
  *   <script type="module" crossorigin="anonymous" integrity="sha384-…"
- *     src="https://cdn.jsdelivr.net/npm/code-playgrounds@1.0.0/cdn/embed.js"
+ *     src="https://cdn.jsdelivr.net/npm/paidia@1.0.0/cdn/embed.js"
  *     data-sources="https://cdn.jsdelivr.net/npm/@scope/language@1.0.0/cdn/ sha256-…"
  *     data-upgrade="pre > code[class*='language-']"></script>
  *

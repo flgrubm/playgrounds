@@ -1,5 +1,5 @@
 /**
- * A markdown-it plugin (`code-playgrounds/markdown-it`; docs/plan.md D86), for
+ * A markdown-it plugin (`paidia/markdown-it`; docs/plan.md D86), for
  * VitePress, Eleventy and anything else on markdown-it: a fence whose info
  * string says `playground` becomes a `<paidia-playground>` for its language, in
  * the notation of docs/fences.md.
@@ -27,7 +27,7 @@ export type { MarkdownOptions } from "./fences.ts";
 export function playgroundsPlugin(md: MarkdownIt, options: MarkdownOptions): void {
   const fences = new Fences(options);
   // One document's state per parse.
-  const key = Symbol("code-playgrounds");
+  const key = Symbol("paidia");
   md.core.ruler.push("code_playgrounds", (state) => {
     state.env[key] = fences.document();
   });

@@ -329,13 +329,13 @@ export const EDITOR_REQUIRED_CSS = `
 
 /**
  * The editor's default look, in the shadow root, on the page's design tokens.
- * Its own classes sit in the cascade layer `code-playgrounds`, like the rest of
+ * Its own classes sit in the cascade layer `paidia`, like the rest of
  * the default look. CodeMirror's base theme is not in a layer, so the rules
  * that must outrank it are not either: they are `.cm-editor .cm-x`, the
  * specificity of its own, and a sheet a page adds comes later and wins ties.
  */
 export const EDITOR_CSS = `
-@layer code-playgrounds {
+@layer paidia {
 .pg-inlay-hint { color: ${v("muted")}; font-style: italic; }
 ${ROLES.map((r) => `.pg-t-${r} { color: ${v(`token-${r}`)}; }`).join("\n")}
 .pg-t-italic { font-style: italic; }

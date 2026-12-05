@@ -29,7 +29,7 @@ A page with no build adds one script (README, "A page with no build"). The files
 CDN that mirrors npm; each is checked by hash. What the page's policy needs:
 
 ```sh
-playgrounds headers --cdn https://cdn.jsdelivr.net/npm/code-playgrounds@1.0.0/ \
+playgrounds headers --cdn https://cdn.jsdelivr.net/npm/paidia@1.0.0/ \
   --cdn https://cdn.jsdelivr.net/npm/@scope/language@1.0.0/
 ```
 

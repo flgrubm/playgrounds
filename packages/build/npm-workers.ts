@@ -1,8 +1,8 @@
 /**
  * Finishes the workers' npm package (docs/plan.md D77) in a directory that
  * `tsc -p tsconfig.npm-workers.json` filled with `protocol/` and `worker/`:
- * the package `code-playgrounds` with only `code-playgrounds/protocol` and
- * `code-playgrounds/worker`, what a language's workers import. Its JavaScript
+ * the package `paidia` with only `paidia/protocol` and
+ * `paidia/worker`, what a language's workers import. Its JavaScript
  * is that of the full package (packages/build/npm.ts), byte for byte, so a
  * language's bundle is the same from either (the declaration files list the
  * same members in another order). It holds only the layer under MIT OR
@@ -28,7 +28,7 @@ const repo = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as {
 };
 
 const manifest = {
-  name: "code-playgrounds",
+  name: "paidia",
   version: repo.playgrounds.version,
   description: repo.description,
   keywords: repo.keywords,
@@ -49,10 +49,10 @@ for (const id of ["MIT", "Apache-2.0"])
   await copyFile(join(root, "LICENSES", `${id}.txt`), join(dir, "LICENSES", `${id}.txt`));
 await writeFile(
   join(dir, "README.md"),
-  `# code-playgrounds, the workers' part
+  `# paidia, the workers' part
 
-\`code-playgrounds/protocol\` (the package protocol: manifest, JSON-RPC, \`playground/*\`)
-and \`code-playgrounds/worker\` (\`serve()\`, for a language's worker written in TypeScript):
+\`paidia/protocol\` (the package protocol: manifest, JSON-RPC, \`playground/*\`)
+and \`paidia/worker\` (\`serve()\`, for a language's worker written in TypeScript):
 the part of the framework a language's own build imports. Both are MIT OR Apache-2.0
 (\`LICENSES/\`). The full package is built from
 https://github.com/paidia-dev/paidia.

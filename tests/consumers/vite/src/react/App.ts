@@ -1,4 +1,4 @@
-// A React page that uses `code-playgrounds/react` as a site would: the server renders it,
+// A React page that uses `paidia/react` as a site would: the server renders it,
 // the client hydrates it. Plain `createElement`, so Node renders it without a compiler.
 import {
   Playground,
@@ -6,7 +6,7 @@ import {
   usePlaygroundState,
   useElementPlayground,
   type PaidiaPlaygroundElement,
-} from "code-playgrounds/react";
+} from "paidia/react";
 import { createElement as h, useRef, useState } from "react";
 
 const MESSAGES = { runSized: "Go ({name}, {size})" };

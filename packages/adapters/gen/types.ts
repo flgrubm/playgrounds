@@ -67,7 +67,7 @@ ${tags(all, (e) => `HTMLAttributes<${e.element}> & ${e.className}Attributes`, " 
 `;
 }
 
-/** `packages/element/generated/solid.d.ts`, exported as `code-playgrounds/types/solid`. */
+/** `packages/element/generated/solid.d.ts`, exported as `paidia/types/solid`. */
 export function solidJsx(): string {
   const all = elements();
   return `${HEADER("Solid's JSX types of the bare elements")}
@@ -90,7 +90,7 @@ const pascalEvent = (event: string) =>
     .map((p) => (p[0] ?? "").toUpperCase() + p.slice(1))
     .join("");
 
-/** `packages/element/generated/vue.d.ts`, exported as `code-playgrounds/types/vue`. */
+/** `packages/element/generated/vue.d.ts`, exported as `paidia/types/vue`. */
 export function vueTypes(): string {
   const all = elements();
   const events = (e: ElementModel) =>
@@ -109,7 +109,7 @@ ${tags(all, (e) => `DefineComponent<${e.className}Attributes & ${e.className}Pro
 `;
 }
 
-/** `packages/element/generated/svelte.d.ts`, exported as `code-playgrounds/types/svelte`. */
+/** `packages/element/generated/svelte.d.ts`, exported as `paidia/types/svelte`. */
 export function svelteTypes(): string {
   const all = elements();
   const events = (e: ElementModel) =>

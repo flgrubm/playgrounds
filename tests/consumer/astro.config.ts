@@ -1,6 +1,6 @@
 import solid from "@astrojs/solid-js";
 import { defineConfig } from "astro/config";
-import playgrounds from "code-playgrounds/astro";
+import playgrounds from "paidia/astro";
 
 const dir = process.env["PLAYGROUNDS_DIR"];
 if (!dir) throw new Error("PLAYGROUNDS_DIR: the built playgrounds directory");

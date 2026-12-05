@@ -1,5 +1,5 @@
 /**
- * Finishes the npm package `code-playgrounds` (docs/plan.md D35, D82) in a
+ * Finishes the npm package `paidia` (docs/plan.md D35, D82) in a
  * directory that `tsc -p tsconfig.npm.json` filled with the compiled framework
  * and that `packages/element/build.ts` filled with the elements (`cdn/element/`):
  * writes its package.json, and copies the stylesheet, the licence texts and a
@@ -10,7 +10,7 @@
  * The package is JavaScript with types, the Solid components as JSX for the
  * site's Solid plugin to compile (the `solid` export condition). Packages a
  * page must hold once (Solid and its web renderer, CodeMirror, Lezer) are
- * peer dependencies; the rest are dependencies, with `@code-playgrounds/protocol`
+ * peer dependencies; the rest are dependencies, with `@paidia/protocol`
  * and `/worker`, which the package imports by name; its own `protocol/` and
  * `worker/` are shims that re-export them, for a release-candidate series.
  * Versions are this repository's, as ranges.
@@ -155,14 +155,14 @@ await rm(join(dir, "protocol"), { recursive: true, force: true });
 await rm(join(dir, "worker"), { recursive: true, force: true });
 await rewriteTree(dir, (path) => path === join(dir, "cdn"));
 // The compiler also wrote the element's sources that it followed from the wrappers' import of
-// `code-playgrounds/element/define`: only their declarations belong in `element/` (the built
+// `paidia/element/define`: only their declarations belong in `element/` (the built
 // copy is `cdn/element/`, D82).
 for await (const file of walk(join(dir, "element"))) if (/\.jsx?$/.test(file)) await rm(file);
 // The shims hold no framework code: the licence of what they re-export.
 const header = `// ${["SPDX", "License", "Identifier"].join("-")}: MIT OR Apache-2.0\n`;
 for (const part of ["protocol", "worker"]) {
   await mkdir(join(dir, part), { recursive: true });
-  const reexport = `export * from "@code-playgrounds/${part}";\n`;
+  const reexport = `export * from "@paidia/${part}";\n`;
   await writeFile(join(dir, part, "index.js"), header + reexport);
   await writeFile(join(dir, part, "index.d.ts"), reexport);
 }
@@ -190,7 +190,7 @@ for (const file of ["solid.d.ts", "vue.d.ts", "svelte.d.ts"])
     join(root, "packages", "element", "generated", file),
     join(dir, "element", "generated", file),
   );
-// Message catalogues, `code-playgrounds/locales/<tag>` (D81): English, as the one to copy, and
+// Message catalogues, `paidia/locales/<tag>` (D81): English, as the one to copy, and
 // each reviewed catalogue in packages/locales/<tag>.json. A bundler imports one and passes it
 // to `registerLocale`.
 await mkdir(join(dir, "locales"), { recursive: true });
@@ -209,7 +209,7 @@ for (const [tag, catalogue] of Object.entries(catalogues)) {
   );
   await writeFile(
     join(dir, "locales", `${tag}.d.ts`),
-    'import type { Catalogue } from "@code-playgrounds/protocol";\ndeclare const catalogue: Catalogue;\nexport default catalogue;\n',
+    'import type { Catalogue } from "@paidia/protocol";\ndeclare const catalogue: Catalogue;\nexport default catalogue;\n',
   );
 }
 // The Astro component is source: Astro compiles it in the site.
@@ -233,10 +233,10 @@ await writeLicences(dir, "main", [
 ]);
 await writeFile(
   join(dir, "README.md"),
-  `# code-playgrounds
+  `# paidia
 
 The framework of in-browser code playgrounds, for a site's own build. Exports:
-\`code-playgrounds\` and \`/core\` (the framework-free model), \`/i18n\` and
+\`paidia\` and \`/core\` (the framework-free model), \`/i18n\` and
 \`/locales/<language>\` (message catalogues), \`/solid\` (components) and
 \`/solid/playground.css\`, \`/themes/<name>.css\` (theme presets), \`/element\` and
 \`/element/define\`, \`/loader\` (\`defineFrom()\`: the elements from a CDN, every file checked by hash), \`/embed\` (the one script for a page with no build), \`/static.css\` (the static view's sheet), \`/highlight\`, \`/items\`, \`/astro\` (the Astro integration) and \`/astro/Playground.astro\`, \`/static\` (a playground as HTML, no DOM), \`/remark\`, \`/rehype\`, \`/markdown-it\` and \`/vite\` (the Markdown plugins and the Vite plugin), \`/headers\` (headers as data), \`/serve\` (a built
@@ -245,8 +245,8 @@ computed at build time), \`/exercises\`, \`/conformance\` (what a language's own
 drive its workers under Node.js), \`/testing\`, \`/react\`, \`/react/server\` and \`/preact\` (wrappers; the
 framework is an optional peer), \`/types/solid\`, \`/types/vue\` and \`/types/svelte\` (types of the bare
 elements), and \`/custom-elements.json\`, \`/html-custom-data.json\` and \`/web-types.json\` (editor data).
-\`code-playgrounds/protocol\` and \`code-playgrounds/worker\` re-export
-\`@code-playgrounds/protocol\` and \`@code-playgrounds/worker\` for a release-candidate series:
+\`paidia/protocol\` and \`paidia/worker\` re-export
+\`@paidia/protocol\` and \`@paidia/worker\` for a release-candidate series:
 import the scoped packages. The elements' built files are one copy, in \`cdn/element/\`
 (the exports point into it; a CDN serves it from there), with \`chunks.json\`, the hash of each
 file; \`cdn/embed.js\` and \`cdn/frames/\` (the frame documents) sit beside it. The \`playgrounds\` command
@@ -257,7 +257,7 @@ Built from https://github.com/paidia-dev/paidia, whose README says how to use it
 ## Licence
 
 GPL-3.0-or-later, except the shims \`protocol/\` and \`worker/\` and the protocol layer's code the
-elements bundle, which are MIT OR Apache-2.0 (\`@code-playgrounds/protocol\` and \`/worker\` are
+elements bundle, which are MIT OR Apache-2.0 (\`@paidia/protocol\` and \`/worker\` are
 that alone, so a worker or a server may link them whatever its own licence). Each file's SPDX
 header or \`REUSE.toml\` says which; the texts are in \`LICENSES/\`.
 `,

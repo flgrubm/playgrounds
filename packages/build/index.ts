@@ -1,5 +1,5 @@
 /**
- * `code-playgrounds/build`: what a site's own build calls (docs/plan.md D68),
+ * `paidia/build`: what a site's own build calls (docs/plan.md D68),
  * Node only. The `playgrounds` command (./cli.ts) runs the same functions.
  *
  *   assemble(dir, source)       a package's manifest from its source spec

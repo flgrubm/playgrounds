@@ -5,14 +5,12 @@ import { moduleExports, rewriteImports } from "./npm-common.ts";
 describe("rewriteImports", () => {
   it("names the scoped packages for the protocol layer's relative imports", () => {
     expect(rewriteImports('import { a } from "../protocol/index.js";')).toBe(
-      'import { a } from "@code-playgrounds/protocol";',
+      'import { a } from "@paidia/protocol";',
     );
     expect(rewriteImports("export * from '../../protocol/text.ts';")).toBe(
-      "export * from '@code-playgrounds/protocol/text';",
+      "export * from '@paidia/protocol/text';",
     );
-    expect(rewriteImports('import("../worker/index.js")')).toBe(
-      'import("@code-playgrounds/worker")',
-    );
+    expect(rewriteImports('import("../worker/index.js")')).toBe('import("@paidia/worker")');
   });
 
   it("leaves every other import as it is", () => {

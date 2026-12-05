@@ -69,7 +69,7 @@
  *       The CSS of a theme: a preset (default `native`; `--list` names them) with
  *       tokens set from `--set` or a JSON object of token names to values
  *       (`{"blue": "#0a7"}`; no `--pg-` prefix). It sets `--pgt-*` in the layer
- *       `code-playgrounds.themes`, for the whole page, or with `--name` behind
+ *       `paidia.themes`, for the whole page, or with `--name` behind
  *       `[data-pg-theme="<name>"]` and `.pg-theme-<name>`. A value that is not a
  *       colour, a length, a number or a font-family list is refused (docs/styling.md).
  *   playgrounds compose <package-dir> (--code <file> [--setup <file>] [--prelude <file>]

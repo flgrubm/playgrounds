@@ -44,7 +44,7 @@ describe("a language as an npm package", () => {
       version: string;
       license: string;
     };
-    expect(pkg.name).toBe("@playgroundkit/echo");
+    expect(pkg.name).toBe("@paidia/lang-echo");
     expect(pkg.license).toBe("0BSD");
     const index = JSON.parse(await readFile(join(out, "cdn", "index.json"), "utf8")) as {
       packages: { id: string; path: string; hash?: string }[];

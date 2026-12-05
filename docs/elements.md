@@ -1,20 +1,20 @@
 # Elements
 
 The reference of the three custom elements, generated from `packages/element/api.ts` (do not
-edit it by hand: `node packages/adapters/gen/write.ts --write`). `code-playgrounds/element/define` defines
-them under these names; `code-playgrounds/element` exports the classes alone. How to use them is in
+edit it by hand: `node packages/adapters/gen/write.ts --write`). `paidia/element/define` defines
+them under these names; `paidia/element` exports the classes alone. How to use them is in
 the README; the look, with every custom property and how to add a stylesheet, is in
 [styling.md](styling.md). A member that is not listed here is not
 part of the API.
 
-The same description prints the wrappers (`code-playgrounds/react`, `/preact`), the JSX and
+The same description prints the wrappers (`paidia/react`, `/preact`), the JSX and
 template types of the bare elements (`/types/solid`, `/types/vue`, `/types/svelte`) and the editors'
 data (`custom-elements.json`, `html-custom-data.json`, `web-types.json`). In a wrapper an attribute
 is a camelCase prop (`storageKey`, `readOnly`, `htmlFor`), `code`, `setup`, `prelude`, `tests` and
 `examples` are children of the element, and an event `playground-x` is the prop `onX`
 (`playground-change` is `onCodeChange(code, detail)`). The README's "Frameworks" section has the rest.
 
-`upgrade(selector?, options?)` (from `code-playgrounds/element`; or `data-upgrade="<selector>"` on the
+`upgrade(selector?, options?)` (from `paidia/element`; or `data-upgrade="<selector>"` on the
 script that loads `define.js`) wraps plain `<pre><code class="language-x">` blocks, the default
 selector, in a `<paidia-playground>`. A block gives the element its text, its `language-x` class
 and these `data-pg-*` attributes only: `id`, `depends-on`, `markers` (lines and plain text; a

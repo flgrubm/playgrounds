@@ -7,7 +7,7 @@
  *
  * It writes
  *
- *   <out>/package.json   name (default `@playgroundkit/<id>`), version and licence from the manifest
+ *   <out>/package.json   name (default `@paidia/lang-<id>`), version and licence from the manifest
  *   <out>/README.md
  *   <out>/cdn/           a one-package built directory: `index.json` (with the manifest's
  *                        hash), `packages/<id>.<hash>/`, `blobs/<sha256>.<ext>`, `frame/`
@@ -44,7 +44,7 @@ export async function writeLanguageNpm(options: LanguageNpmOptions): Promise<voi
     packages: [options.packageDir],
     headers: false,
   });
-  const name = options.name ?? `@playgroundkit/${manifest.id}`;
+  const name = options.name ?? `@paidia/lang-${manifest.id}`;
   const version = options.version ?? manifest.version;
   await writeFile(
     join(options.out, "package.json"),
@@ -52,8 +52,8 @@ export async function writeLanguageNpm(options: LanguageNpmOptions): Promise<voi
       {
         name,
         version,
-        description: `${manifest.name}, a language package for code-playgrounds`,
-        keywords: ["code-playgrounds", "playground", manifest.id],
+        description: `${manifest.name}, a language package for Paidia`,
+        keywords: ["paidia", "playground", manifest.id],
         license: manifest.license,
         type: "module",
         sideEffects: false,
@@ -68,11 +68,11 @@ export async function writeLanguageNpm(options: LanguageNpmOptions): Promise<voi
     join(options.out, "README.md"),
     `# ${name}
 
-${manifest.name} as a code-playgrounds language package: a built directory in \`cdn/\`
+${manifest.name} as a Paidia language package: a built directory in \`cdn/\`
 (\`index.json\`, the package's manifest, grammar and examples, its worker files under
 \`blobs/\`). Serve \`cdn/\` from a site, or put the package in a site's build with
 \`playgrounds site <out> node_modules/${name}\`, or point \`data-sources\` of
-\`code-playgrounds/embed\` at \`https://cdn.jsdelivr.net/npm/${name}@${version}/cdn/\`.
+\`paidia/embed\` at \`https://cdn.jsdelivr.net/npm/${name}@${version}/cdn/\`.
 Licence: ${manifest.license}.
 `,
   );

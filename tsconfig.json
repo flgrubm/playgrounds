@@ -20,9 +20,9 @@
     "noEmit": true,
     "types": ["node"],
     "paths": {
-      "code-playgrounds/core": ["./packages/core/index.ts"],
-      "code-playgrounds/i18n": ["./packages/core/i18n.ts"],
-      "code-playgrounds/element/define": ["./packages/element/define.ts"]
+      "paidia/core": ["./packages/core/index.ts"],
+      "paidia/i18n": ["./packages/core/i18n.ts"],
+      "paidia/element/define": ["./packages/element/define.ts"]
     },
     "jsx": "preserve",
     "jsxImportSource": "@solidjs/web"

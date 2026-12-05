@@ -1,12 +1,12 @@
 ---
 name: new-language
-description: Makes a programming language playable in the browser with the code-playgrounds framework (an editor with diagnostics, hover and completion, a Run button, and other outputs, sandboxed). Use when asked to add a playground, a browser editor or an in-browser runner for a language, from this repository or from the language's own project.
+description: Makes a programming language playable in the browser with the Paidia framework (an editor with diagnostics, hover and completion, a Run button, and other outputs, sandboxed). Use when asked to add a playground, a browser editor or an in-browser runner for a language, from this repository or from the language's own project.
 ---
 
 # Make a language playable
 
 Follow these steps in order. The protocol is `docs/protocol.md` and the route is
-`docs/guide.md` in the code-playgrounds repository (`github.com/paidia-dev/paidia`); read both
+`docs/guide.md` in the Paidia repository (`github.com/paidia-dev/paidia`); read both
 first. Working in another project? Copy this skill into its `.claude/skills/`.
 
 ## 1. Find the route
@@ -35,10 +35,10 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
    - `templates/typescript/` for a server in TypeScript. Replace `src/lambda.ts` with calls
      into your compiler; keep `src/server.ts`'s shape:
      `serve({ outputs, diagnose, hover, completion, produce })`. Outside this repository,
-     import `code-playgrounds/worker` and `code-playgrounds/protocol` from the npm package in place of
+     import `paidia/worker` and `paidia/protocol` from the npm package in place of
      the template's paths (`docs/guide.md` §2).
-   - The templates are 0BSD: set the copy's `license` to its own. `code-playgrounds/worker` and
-     `code-playgrounds/protocol` are MIT OR Apache-2.0.
+   - The templates are 0BSD: set the copy's `license` to its own. `paidia/worker` and
+     `paidia/protocol` are MIT OR Apache-2.0.
    - `templates/rust/` for a server in Rust, and the pattern for any language that compiles
      to WebAssembly. Replace `src/lambda.rs`; keep `src/server.rs` (JSON-RPC by hand) and
      `glue.js`. Copy `modules/templates/lambda-template-rust.nix` for the build.
@@ -72,7 +72,7 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
    `packages.playgrounds`, the site, the e2e packages and a spec, the docs.
 2. Open a page with `<paidia-playground language="<id>">`. Run, hover, and introduce an
    error. Try Chromium, Firefox and WebKit. A language's own project tests it in a browser with
-   `code-playgrounds/testing` (docs/guide.md, "Browser tests of your package").
+   `paidia/testing` (docs/guide.md, "Browser tests of your package").
 
 ## 6. Report
 

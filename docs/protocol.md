@@ -175,7 +175,7 @@ The frame's origin is opaque, and its policy allows no request.
   failures restart the worker (§4.4).
 
 You need no library for this. In TypeScript, `serve({ … })` gives you the loop
-(`code-playgrounds/worker` in the npm package, `packages/worker` here). `templates/rust` shows it
+(`paidia/worker` in the npm package, `packages/worker` here). `templates/rust` shows it
 by hand in Rust; `languages/koka` and `languages/rocq` drive an existing server from a worker
 of their own.
 
@@ -715,5 +715,5 @@ starts a remote of its own on loopback over an engines directory and does the sa
 port: the upgrade and `GET /info` are the remote's, every other request is the built directory's
 (none without `<dir>`). `bubblewrap` is the jail (`docs/remote.md`); `unsafe-process` contains
 nothing, so a `--listen` beyond loopback is refused for it alone. The remote's code (`packages/remote`) is
-AGPL-3.0-or-later and not in the `code-playgrounds` npm package: `--engines` works from this
+AGPL-3.0-or-later and not in the `paidia` npm package: `--engines` works from this
 repository only.

@@ -2,8 +2,8 @@
  * Builds what `tests/embed.spec.ts` serves (docs/plan.md D88), into `.cache/embed`
  * (or the given directory), the way a CDN that mirrors npm would hold it:
  *
- *   cdn-root/code-playgrounds/cdn/   embed.js, element/ (with chunks.json), frames/
- *   cdn-root/code-playgrounds/themes/   the theme presets
+ *   cdn-root/paidia/cdn/   embed.js, element/ (with chunks.json), frames/
+ *   cdn-root/paidia/themes/   the theme presets
  *   cdn-root/echo/cdn/, cdn-root/escape/cdn/   two languages as npm packages (`npm-language.ts`)
  *
  *   node tests/embed-prepare.ts [out]
@@ -25,7 +25,7 @@ const parts = await mkdtemp(join(tmpdir(), "embed-parts-"));
 const frames = join(parts, "frames");
 await buildFrames(frames);
 
-const framework = join(out, "cdn-root", "code-playgrounds");
+const framework = join(out, "cdn-root", "paidia");
 await mkdir(join(framework, "cdn"), { recursive: true });
 await buildElement(join(framework, "cdn", "element"));
 await cp(join(root, "packages", "themes", "css"), join(framework, "themes"), { recursive: true });

@@ -75,7 +75,7 @@ test.beforeAll(async () => {
     res.end(body);
   });
   CDN = await listen(cdn);
-  const frames = join(root, "code-playgrounds", "cdn", "frames");
+  const frames = join(root, "paidia", "cdn", "frames");
   site = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
     pageHits.push(`${req.method} ${url.pathname}`);
@@ -113,10 +113,10 @@ test.beforeEach(() => {
 });
 
 const read = (path: string) => readFileSync(join(dir ?? "", "cdn-root", path));
-const embedIntegrity = () => sri(read("code-playgrounds/cdn/embed.js"));
+const embedIntegrity = () => sri(read("paidia/cdn/embed.js"));
 const indexIntegrity = (language: string) => sri(read(`${language}/cdn/index.json`), "sha256");
 const frameName = (kind: string) =>
-  readdirSync(join(dir ?? "", "cdn-root", "code-playgrounds", "cdn", "frames", kind))[0] ?? "";
+  readdirSync(join(dir ?? "", "cdn-root", "paidia", "cdn", "frames", kind))[0] ?? "";
 
 interface PageOptions {
   language: string;
@@ -134,7 +134,7 @@ function register(name: string, options: PageOptions): string {
   const html = [
     "<!doctype html>",
     '<html lang="en"><head><meta charset="utf-8"><title>embed</title>',
-    `<script type="module" crossorigin="anonymous" integrity="${embedIntegrity()}" src="${CDN}/code-playgrounds/cdn/embed.js" data-sources="${CDN}/${options.language}/cdn/ ${hash}" ${options.attributes ?? ""}></script>`,
+    `<script type="module" crossorigin="anonymous" integrity="${embedIntegrity()}" src="${CDN}/paidia/cdn/embed.js" data-sources="${CDN}/${options.language}/cdn/ ${hash}" ${options.attributes ?? ""}></script>`,
     "</head><body><main>",
     `<paidia-playground id="p" language="${options.language}">${options.code ?? 'echo "hi"'}</paidia-playground>`,
     "</main></body></html>",
@@ -166,7 +166,7 @@ test("`data-upgrade` turns a plain code block into a playground", async ({ page 
     html: [
       "<!doctype html>",
       '<html lang="en"><head><meta charset="utf-8"><title>embed</title>',
-      `<script type="module" crossorigin="anonymous" integrity="${hash}" src="${CDN}/code-playgrounds/cdn/embed.js" data-sources="${CDN}/echo/cdn/ ${indexIntegrity("echo")}" data-upgrade="pre > code[class*='language-']"></script>`,
+      `<script type="module" crossorigin="anonymous" integrity="${hash}" src="${CDN}/paidia/cdn/embed.js" data-sources="${CDN}/echo/cdn/ ${indexIntegrity("echo")}" data-upgrade="pre > code[class*='language-']"></script>`,
       '</head><body><pre><code class="language-echo">echo "up"</code></pre></body></html>',
     ].join("\n"),
   });
@@ -181,7 +181,7 @@ test("several data-sources are merged, each pinned by its own hash", async ({ pa
     html: [
       "<!doctype html>",
       '<html lang="en"><head><meta charset="utf-8"><title>embed</title>',
-      `<script type="module" crossorigin="anonymous" integrity="${embedIntegrity()}" src="${CDN}/code-playgrounds/cdn/embed.js" data-sources="${CDN}/echo/cdn/ ${indexIntegrity("echo")} ${CDN}/escape/cdn/ ${indexIntegrity("escape")}"></script>`,
+      `<script type="module" crossorigin="anonymous" integrity="${embedIntegrity()}" src="${CDN}/paidia/cdn/embed.js" data-sources="${CDN}/echo/cdn/ ${indexIntegrity("echo")} ${CDN}/escape/cdn/ ${indexIntegrity("escape")}"></script>`,
       '</head><body><paidia-playground id="a" language="echo">echo "one"</paidia-playground>',
       '<paidia-playground id="b" language="escape">go</paidia-playground></body></html>',
     ].join("\n"),
@@ -223,7 +223,7 @@ test("a tampered index is refused: no package, no frame", async ({ page }) => {
 });
 
 test("a tampered frame document is refused: the frame is never made", async ({ page }) => {
-  tampered.set("/code-playgrounds/cdn/frames/", "<!-- x -->");
+  tampered.set("/paidia/cdn/frames/", "<!-- x -->");
   await page.goto(register("tamper-frame", { language: "echo" }));
   await page.locator("#p .pg-run").click();
   await page.waitForTimeout(1500);

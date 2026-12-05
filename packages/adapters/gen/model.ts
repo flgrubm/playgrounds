@@ -10,17 +10,17 @@ import { paidiaPlayground, paidiaItems, paidiaOutput } from "../../element/specs
 /** A name of the API's documented types, the type it is, and where it comes from (a package specifier, or a path from `packages/element/generated/`; none: printed in `elements.ts` itself). */
 const TYPES: Record<string, { name: string; from?: string }> = {
   // The model's type; `Playground` is also the name of the wrappers' component.
-  Playground: { name: "PlaygroundModel", from: "code-playgrounds/core" },
-  PlaygroundState: { name: "PlaygroundState", from: "code-playgrounds/core" },
-  Diagnostic: { name: "Diagnostic", from: "code-playgrounds/core" },
-  Hover: { name: "Hover", from: "code-playgrounds/core" },
-  InlayHint: { name: "InlayHint", from: "code-playgrounds/core" },
-  Live: { name: "Live", from: "code-playgrounds/core" },
-  StorageOption: { name: "StorageOption", from: "code-playgrounds/core" },
-  RunOptions: { name: "RunOptions", from: "code-playgrounds/core" },
-  PlaygroundEventMap: { name: "PlaygroundEventMap", from: "code-playgrounds/core" },
-  Token: { name: "Token", from: "code-playgrounds/core" },
-  MessageOverrides: { name: "MessageOverrides", from: "code-playgrounds/i18n" },
+  Playground: { name: "PlaygroundModel", from: "paidia/core" },
+  PlaygroundState: { name: "PlaygroundState", from: "paidia/core" },
+  Diagnostic: { name: "Diagnostic", from: "paidia/core" },
+  Hover: { name: "Hover", from: "paidia/core" },
+  InlayHint: { name: "InlayHint", from: "paidia/core" },
+  Live: { name: "Live", from: "paidia/core" },
+  StorageOption: { name: "StorageOption", from: "paidia/core" },
+  RunOptions: { name: "RunOptions", from: "paidia/core" },
+  PlaygroundEventMap: { name: "PlaygroundEventMap", from: "paidia/core" },
+  Token: { name: "Token", from: "paidia/core" },
+  MessageOverrides: { name: "MessageOverrides", from: "paidia/i18n" },
   RunInfo: { name: "RunInfo", from: "../../protocol/index.ts" },
   Item: { name: "Item", from: "../../protocol/index.ts" },
   Range: { name: "CodeRange", from: "../../protocol/index.ts" },
@@ -255,7 +255,7 @@ export const oneLine = (text: string): string =>
 export function allImports(all: ElementModel[]): { imports: Imports; names: string[] } {
   const imports = newImports();
   // The hooks read the model's snapshot.
-  imports.map.set("code-playgrounds/core", new Set(["PlaygroundSnapshot"]));
+  imports.map.set("paidia/core", new Set(["PlaygroundSnapshot"]));
   for (const e of all)
     for (const [from, names] of e.imports.map) {
       const have = imports.map.get(from) ?? new Set<string>();

@@ -10,14 +10,14 @@ version = 1
 [[annotations]]
 path = "**"
 precedence = "aggregate"
-SPDX-FileCopyrightText = "2026 The code-playgrounds contributors"
+SPDX-FileCopyrightText = "2026 The Paidia contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # The remote: AGPL. Its source files say so in a header too.
 [[annotations]]
 path = "packages/remote/**"
 precedence = "override"
-SPDX-FileCopyrightText = "2026 The code-playgrounds contributors"
+SPDX-FileCopyrightText = "2026 The Paidia contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # The protocol layer and its JSON Schemas.
@@ -28,12 +28,12 @@ path = [
   "schemas/**",
 ]
 precedence = "override"
-SPDX-FileCopyrightText = "2026 The code-playgrounds contributors"
+SPDX-FileCopyrightText = "2026 The Paidia contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
 # The framework wrappers, their JSX and element types, what they print, and the loader that
 # takes the elements from a CDN: permissive, so a site of any licence may use them. The wrappers
-# import the elements by package name only (`code-playgrounds/element/define`, the loader), the
+# import the elements by package name only (`paidia/element/define`, the loader), the
 # loader nothing of the framework; each carries an SPDX header. The generators in `gen/` read
 # the GPL element description and stay GPL.
 [[annotations]]
@@ -44,7 +44,7 @@ path = [
   "packages/element/loader.ts",
 ]
 precedence = "override"
-SPDX-FileCopyrightText = "2026 The code-playgrounds contributors"
+SPDX-FileCopyrightText = "2026 The Paidia contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
 # The documentation: its snippets go into sites, server configurations and
@@ -57,7 +57,7 @@ path = [
   "docs/*.md",
 ]
 precedence = "override"
-SPDX-FileCopyrightText = "2026 The code-playgrounds contributors"
+SPDX-FileCopyrightText = "2026 The Paidia contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
 # The theme presets' palettes follow the public colour schemes of the same names
@@ -79,5 +79,5 @@ path = [
   "packages/conformance/fixtures/echo/**",
 ]
 precedence = "override"
-SPDX-FileCopyrightText = "2026 The code-playgrounds contributors"
+SPDX-FileCopyrightText = "2026 The Paidia contributors"
 SPDX-License-Identifier = "0BSD"

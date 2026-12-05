@@ -19,7 +19,7 @@ import type { Asset, ChunkEntry, ChunkTable } from "./loader.ts";
 export type { Asset, ChunkEntry, ChunkTable };
 
 /** The symbol under which the loader leaves its guard (a global, so every copy of a chunk finds it). */
-export const GUARD = "code-playgrounds.guard";
+export const GUARD = "paidia.guard";
 
 export const sri = (bytes: Uint8Array | string, algorithm: "sha256" | "sha384" = "sha384") =>
   `${algorithm}-${createHash(algorithm).update(bytes).digest("base64")}`;
