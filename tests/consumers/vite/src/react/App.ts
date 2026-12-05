@@ -9,7 +9,7 @@ import {
 } from "code-playgrounds/react";
 import { createElement as h, useRef, useState } from "react";
 
-const MESSAGES = { run: "Go" };
+const MESSAGES = { runSized: "Go ({name}, {size})" };
 
 export function App() {
   const [code, setCode] = useState('echo "react"');

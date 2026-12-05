@@ -9,7 +9,7 @@ import {
 import { h } from "preact";
 import { useRef, useState } from "preact/hooks";
 
-const MESSAGES = { run: "Go" };
+const MESSAGES = { runSized: "Go ({name}, {size})" };
 
 export function App() {
   const [code, setCode] = useState('echo "preact"');
