@@ -8,7 +8,9 @@ import { createEditor, type Editor } from "../../packages/core/editor.ts";
 import { Engine } from "../../packages/core/engine.ts";
 import { type Grammar, Highlighter } from "../../packages/core/highlight.ts";
 import { flush } from "../../packages/core/flush.ts";
-import { languageClient, sanitize } from "../../packages/core/lsp.ts";
+import { languageClient } from "../../packages/core/lsp.ts";
+import { sanitize } from "../../packages/core/sanitize.ts";
+import { LspConnection, type LspSession } from "../../packages/core/lsp-session.ts";
 import { Client } from "../../packages/core/rpc.ts";
 import { addStyleSheet, setDefaultStyles } from "../../packages/core/styles.ts";
 import { openFrame } from "../../packages/core/sandbox.ts";
@@ -31,6 +33,7 @@ interface Index {
 const engines = new Map<string, { engine: Engine; client: Client }>();
 const editors = new Map<string, Editor>();
 const languageClients = new Map<string, ReturnType<typeof languageClient>>();
+const sessions = new Map<string, LspSession>();
 /** What the page sent each engine, by method: for tests. */
 const trace: string[] = [];
 let index: Index | undefined;
@@ -153,12 +156,13 @@ const harness = {
    * An editor for a document of the package: highlighted at once, then
    * connected to the language server once the engine is active.
    */
-  async editor(id: string, uri: string, text: string) {
+  async editor(id: string, uri: string, text: string, mode: "client" | "session" = "client") {
     const { engine } = get(id);
     const grammar = (await (
       await fetch(new URL(engine.manifest.grammar.path, packageBase(id)))
     ).json()) as Grammar;
     let client: ReturnType<typeof languageClient> | undefined;
+    let session: LspSession | undefined;
     const host = document.createElement("div");
     host.id = `editor-${id}`;
     document.body.append(host);
@@ -170,6 +174,7 @@ const harness = {
       ...(engine.manifest.editor?.wordChars ? { wordChars: engine.manifest.editor.wordChars } : {}),
       onRun: () => {
         // The editor's client batches changes: send them before the run.
+        session?.flush();
         void (client ? flush(client) : Promise.resolve())
           .then(() => {
             const streamed: Item[] = [];
@@ -186,6 +191,13 @@ const harness = {
     });
     editors.set(id, editor);
     await engine.activate();
+    if (mode === "session") {
+      const connection = await LspConnection.start(engine.channel);
+      session = connection.open(uri, id, text);
+      sessions.set(id, session);
+      editor.setSession(session);
+      return true;
+    }
     client = languageClient(engine);
     editor.setLanguageServer(client.plugin(uri, id));
     await client.initializing;
@@ -194,6 +206,8 @@ const harness = {
   },
   /** The server's hover for a position of an open document, as the editor asks. */
   async hover(id: string, uri: string, line: number, character: number) {
+    const session = sessions.get(id);
+    if (session) return session.hover({ line, character });
     const client = languageClients.get(id);
     if (!client) throw new Error(`${id} has no editor`);
     client.sync();

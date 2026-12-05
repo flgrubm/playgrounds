@@ -33,10 +33,12 @@ test("Escape, then Tab, leaves the editor, and the editor says so", async ({ pag
   await expect(content).not.toBeFocused();
 });
 
-test("the first edit starts the server: hints, Ctrl/⌘+I, the status line, kept edits", async ({
+// Once on the library client, once on the model's session (docs/plan.md D85).
+for (const lsp of ["client", "session"] as const)
+test(`${lsp}: the first edit starts the server: hints, Ctrl/⌘+I, the status line, kept edits`, async ({
   page,
 }) => {
-  await page.goto(`${FULL}/access.html`);
+  await page.goto(`${FULL}/access.html${lsp === "session" ? "?pg-lsp=session" : ""}`);
   const keys = page.locator("#keys");
   const content = keys.locator(".cm-content");
   await expect(keys.locator(".pg-run")).toHaveText(/^Run \(Echo/);

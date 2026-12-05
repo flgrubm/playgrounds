@@ -10,7 +10,9 @@ import { expect, test } from "@playwright/test";
 const SITE = FULL;
 const URI = "playground:///ed/main.echo";
 
-test("highlights, shows the server's diagnostics, runs on Mod+Enter, and breaks no policy", async ({
+// Once on the library client, once on the model's session (docs/plan.md D85).
+for (const mode of ["client", "session"] as const)
+test(`${mode}: highlights, shows the server's diagnostics, runs on Mod+Enter, and breaks no policy`, async ({
   page,
 }) => {
   const violations: string[] = [];
@@ -26,7 +28,11 @@ test("highlights, shows the server's diagnostics, runs on Mod+Enter, and breaks 
   await page.goto(`${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("echo"));
-  await page.evaluate((uri) => window.harness.editor("echo", uri, 'echo "hi"\n!wrong'), URI);
+  await page.evaluate(
+    ([uri, m]) =>
+      window.harness.editor("echo", uri as string, 'echo "hi"\n!wrong', m as "client" | "session"),
+    [URI, mode],
+  );
 
   const editor = page.locator("#editor-echo");
   // Playwright's locators pierce open shadow roots.
