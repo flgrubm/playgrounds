@@ -44,6 +44,18 @@ precedence = "override"
 SPDX-FileCopyrightText = "2026 The code-playgrounds contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
+# The theme presets' palettes follow the public colour schemes of the same names
+# (Solarized, Nord, Dracula, gruvbox, Catppuccin, Tokyo Night, One), all MIT. The
+# colours are adjusted for contrast; the notice stays with the file that holds them.
+[[annotations]]
+path = [
+  "packages/themes/presets.ts",
+  "packages/themes/css/**",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "The authors of the Solarized, Nord, Dracula, gruvbox, Catppuccin, Tokyo Night and One colour schemes"
+SPDX-License-Identifier = "MIT"
+
 # The templates and the echo fixture: made to be copied.
 [[annotations]]
 path = [

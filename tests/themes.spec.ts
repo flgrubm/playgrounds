@@ -1,0 +1,136 @@
+/**
+ * Theme presets (docs/plan.md D83): a preset reaches the playground through the shadow
+ * root, `data-pg-theme` switches it on a page that loads `themes/all.css`, `.pg-theme-<name>`
+ * scopes it to a subtree, a page's own `--pg-*` still wins, and the builder page runs under
+ * the strict policy and writes the CSS.
+ */
+import { expect, type Page, test } from "@playwright/test";
+import { hex } from "../packages/core/contrast.ts";
+import { PRESETS, presetValues, resolveAll } from "../packages/themes/theme.ts";
+import { FULL } from "./sites.ts";
+
+const rgb = (value: string) => `rgb(${hex(value).join(", ")})`;
+const preset = (name: string) => {
+  const p = PRESETS.find((x) => x.name === name);
+  if (!p) throw new Error(name);
+  return presetValues(p);
+};
+const ground = (name: string, scheme: "light" | "dark" = "light") =>
+  rgb(resolveAll(preset(name), scheme)["bg"] as string);
+const frame = (page: Page, id: string) => page.locator(`#${id} .pg`).first();
+
+test.describe("presets on a playground", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto(`${FULL}/themes.html`);
+    await expect(page.locator("#themed .cm-content")).toContainText("themed");
+  });
+
+  for (const name of ["nord", "paper", "dracula"]) {
+    for (const scheme of ["light", "dark"] as const) {
+      test(`${name} in ${scheme}: ground, text and radius`, async ({ page }) => {
+        await page.evaluate(
+          ([name, scheme]) => {
+            document.documentElement.dataset["pgTheme"] = name;
+            document.documentElement.dataset["scheme"] = scheme;
+          },
+          [name, scheme] as const,
+        );
+        const all = resolveAll(preset(name), scheme);
+        const pg = frame(page, "themed");
+        await expect(pg).toHaveCSS("background-color", rgb(all["bg"] as string));
+        await expect(pg).toHaveCSS("color", rgb(all["fg"] as string));
+        await expect(pg).toHaveCSS("border-top-left-radius", all["radius"] as string);
+        // A hue reaches the editor's syntax colours and the items (through the same tokens).
+        await expect(page.locator("#themed .pg-run")).toHaveCSS(
+          "background-color",
+          rgb(all["blue"] as string),
+        );
+      });
+    }
+  }
+
+  test("switching data-pg-theme changes a live playground", async ({ page }) => {
+    const pg = frame(page, "themed");
+    await expect(pg).toHaveCSS("background-color", ground("nord"));
+    await page.evaluate(() => {
+      document.documentElement.dataset["pgTheme"] = "gruvbox";
+    });
+    await expect(pg).toHaveCSS("background-color", ground("gruvbox"));
+  });
+
+  test(".pg-theme-<name> scopes a preset to a subtree", async ({ page }) => {
+    await expect(frame(page, "inner")).toHaveCSS("background-color", ground("gruvbox"));
+    await expect(frame(page, "themed")).toHaveCSS("background-color", ground("nord"));
+  });
+
+  test("a page's own --pg-* token beats the preset", async ({ page }) => {
+    await page.evaluate(() => {
+      document.querySelector<HTMLElement>("#themed")?.style.setProperty("--pg-bg", "rgb(1, 2, 3)");
+    });
+    await expect(frame(page, "themed")).toHaveCSS("background-color", "rgb(1, 2, 3)");
+    // A derived token follows a changed hue: --pg-blue recolours the Run button.
+    await page.evaluate(() => {
+      document
+        .querySelector<HTMLElement>("#themed")
+        ?.style.setProperty("--pg-blue", "rgb(9, 8, 7)");
+    });
+    await expect(page.locator("#themed .pg-run")).toHaveCSS("background-color", "rgb(9, 8, 7)");
+  });
+
+  test("one preset's file, linked on its own, themes the page's playgrounds", async ({ page }) => {
+    await page.evaluate(() => {
+      delete document.documentElement.dataset["pgTheme"];
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = "/themes/catppuccin.css";
+      document.head.append(link);
+    });
+    await expect(frame(page, "themed")).toHaveCSS("background-color", ground("catppuccin"));
+  });
+});
+
+test.describe("the builder page", () => {
+  test("runs under the strict policy and writes the CSS", async ({ page }) => {
+    const problems: string[] = [];
+    page.on("console", (m) => {
+      if (m.type() === "error" || m.type() === "warning") problems.push(m.text());
+    });
+    page.on("pageerror", (e) => problems.push(e.message));
+    await page.goto(`${FULL}/theme-builder/`);
+    await expect(page.locator("html[data-ready]")).toHaveCount(1);
+
+    expect(await page.evaluate(() => document.querySelectorAll("[style]").length)).toBe(0);
+    expect(await page.evaluate(() => document.adoptedStyleSheets.length)).toBe(1);
+
+    const css = page.locator("#css");
+    await expect(css).toHaveValue(/@layer code-playgrounds\.themes/);
+    await expect(css).not.toHaveValue(/--pg-[a-z]+\s*:/);
+    await expect(page.locator("#report")).toContainText("all reach 4.5:1");
+
+    // Another preset: the preview's ground follows.
+    await page.locator("#preset button[data-name=dracula]").click();
+    const all = resolveAll(preset("dracula"), "light");
+    await expect(page.locator("#preview")).toHaveCSS("background-color", rgb(all["bg"] as string));
+    await page.locator("#scheme button[data-name=dark]").click();
+    await expect(page.locator("#preview")).toHaveCSS(
+      "background-color",
+      rgb(resolveAll(preset("dracula"), "dark")["bg"] as string),
+    );
+
+    // An edited colour is written, and the text colour is adjusted to the contrast.
+    await page.locator('input[aria-label="ground, dark"]').fill("#101820");
+    await expect(css).toHaveValue(/--pgt-bg: [^;]*#101820/);
+    await expect(page.locator("#preview")).toHaveCSS("background-color", "rgb(16, 24, 32)");
+
+    // A value that is not a font is refused and not written.
+    const font = page.locator('input[name="font-mono"]');
+    await font.fill("monospace; } body { display: none");
+    await expect(font).toHaveAttribute("aria-invalid", "true");
+    await expect(page.locator("#errors")).toContainText("not a valid font");
+    await expect(css).not.toHaveValue(/display: none/);
+    await font.fill('"Fira Code", monospace');
+    await expect(css).toHaveValue(/--pgt-font-mono: "Fira Code", monospace;/);
+
+    expect(problems).toEqual([]);
+  });
+});

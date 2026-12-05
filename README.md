@@ -225,7 +225,7 @@ operators). `code-playgrounds` depends on the first two; its `/protocol` and `/w
 them for the release-candidate series, so import the scoped names. `packages.cdn` is the
 elements' files alone (`cdn/element/*`, which the package's exports point into), to self-host.
 Its exports: `code-playgrounds` (the framework-free model, an alias of `/core`); `code-playgrounds/solid`
-(`<Playground>`, a headless `createPlayground()`) and `/solid/playground.css`;
+(`<Playground>`, a headless `createPlayground()`) and `/solid/playground.css`; `code-playgrounds/themes/<name>.css` (theme presets);
 `code-playgrounds/astro` (the integration); `code-playgrounds/element` and `/element/define`;
 `code-playgrounds/highlight`; `code-playgrounds/items`; `code-playgrounds/core` and
 `/protocol`; `code-playgrounds/headers`; `code-playgrounds/serve` (`serveDirectory`, a built

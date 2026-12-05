@@ -1,0 +1,199 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+import { colour, hex, over, ratio } from "../core/contrast.ts";
+import { ALL } from "../core/tokens.ts";
+import { files } from "./generate.ts";
+import {
+  customValues,
+  grounds,
+  PRESETS,
+  presetFile,
+  presetValues,
+  refused,
+  resolveAll,
+  THEMED,
+} from "./theme.ts";
+import { isColour, isFont, isLength, isNumber, refusal } from "./values.ts";
+
+/** Text on the editor ground (as in `core/tokens.test.ts`). */
+const TEXT =
+  /^(muted|gutter|error|warning|ok|info|accent|token-(?!variable|punctuation).*|ansi-\d+|red|orange|yellow|green|cyan|blue|purple)$/;
+const EDITOR = /^(muted|gutter|token-.*)$/;
+
+describe("presets", () => {
+  test("there are twelve presets", () => {
+    expect(PRESETS.map((p) => p.name)).toEqual([
+      "native",
+      "paper",
+      "ink",
+      "contrast",
+      "mono",
+      "solarized",
+      "nord",
+      "dracula",
+      "gruvbox",
+      "catppuccin",
+      "tokyo-night",
+      "one",
+    ]);
+  });
+
+  test("the generated files are the committed ones", () => {
+    for (const [name, css] of Object.entries(files()))
+      expect(readFileSync(join(import.meta.dirname, "css", name), "utf8"), name).toBe(css);
+  });
+
+  for (const preset of PRESETS) {
+    describe(preset.name, () => {
+      const values = presetValues(preset);
+
+      test("sets every themed token, and no --pg-* property", () => {
+        expect(Object.keys(values).sort()).toEqual([...THEMED].sort());
+        const css = presetFile(preset);
+        for (const name of THEMED) expect(css, name).toContain(`--pgt-${name}:`);
+        expect(css).not.toMatch(/--pg-[a-z]+\s*:/);
+        expect(css).toContain("@layer code-playgrounds.themes");
+      });
+
+      test("every value is a colour, length, number or font", () => {
+        expect(refused(values)).toEqual([]);
+      });
+
+      for (const scheme of ["light", "dark"] as const) {
+        test(`every token has a value, and text reaches its contrast, in ${scheme}`, () => {
+          const all = resolveAll(values, scheme);
+          for (const t of ALL) expect(all[t.name], t.name).toBeTruthy();
+          // `native` follows the page: the same four pages as the default look's test.
+          const pages =
+            preset.light && preset.dark
+              ? [{ bg: all["bg"] as string, fg: all["fg"] as string }]
+              : scheme === "light"
+                ? [{ bg: "#ffffff", fg: "#111111" }]
+                : [{ bg: "#121212", fg: "#eeeeee" }];
+          for (const page of pages) {
+            const fg = hex(page.fg);
+            const [ground, line] = grounds(hex(page.bg), fg);
+            const low: string[] = [];
+            let seen = 0;
+            for (const t of ALL) {
+              if (!TEXT.test(t.name)) continue;
+              const on = EDITOR.test(t.name) ? [ground, line] : [ground];
+              for (const g of on) {
+                const c = colour(all[t.name] as string, fg, g);
+                if (!c) continue;
+                seen++;
+                const r = ratio(c, g);
+                if (r < preset.target) low.push(`${t.name}: ${r.toFixed(2)}`);
+              }
+            }
+            expect(seen).toBeGreaterThan(30);
+            expect(low).toEqual([]);
+            // The frame's own text and the tooltip's.
+            expect(ratio(fg, over(fg, hex(page.bg), 0.06))).toBeGreaterThanOrEqual(preset.target);
+            // Run's text on the accent.
+            expect(
+              ratio(hex(all["accent"] as string), hex(all["accent-fg"] as string)),
+            ).toBeGreaterThanOrEqual(preset.target === 7 ? 4.5 : 4.5);
+          }
+        });
+      }
+    });
+  }
+
+  test("a derived token follows the theme's hue, so a page's --pg-blue still recolours it", () => {
+    const css = presetFile(PRESETS[6] as (typeof PRESETS)[number]);
+    expect(css).toContain("--pgt-blue:");
+    expect(css).not.toContain("--pgt-accent:");
+    expect(css).not.toContain("--pgt-token-function:");
+  });
+
+  test("all.css scopes each preset to its attribute and class", () => {
+    const all = files()["all.css"] as string;
+    for (const p of PRESETS)
+      expect(all).toContain(`[data-pg-theme="${p.name}"], .pg-theme-${p.name}`);
+    expect(all).not.toMatch(/--pg-[a-z]+\s*:/);
+  });
+});
+
+describe("values", () => {
+  test("colours", () => {
+    for (const v of [
+      "#fff",
+      "#1e2127",
+      "#1e2127cc",
+      "rebeccapurple",
+      "transparent",
+      "currentColor",
+      "rgb(10 20 30 / 50%)",
+      "oklch(0.7 0.1 250)",
+      "color-mix(in oklab, currentColor 70%, transparent)",
+      "light-dark(#fff, #000)",
+    ])
+      expect(isColour(v), v).toBe(true);
+    for (const v of [
+      "red; } body { display: none",
+      "url(https://example.test/x)",
+      "var(--pg-red)",
+      "expression(alert(1))",
+      "red /* x */",
+      "red\nblue",
+      "#12",
+      "inherit",
+      "rgb()",
+      "rgb(1 2 3",
+      "@import 'x'",
+      '"red"',
+      "red!important",
+      "\\72ed",
+    ])
+      expect(isColour(v), v).toBe(false);
+  });
+
+  test("lengths, numbers and fonts", () => {
+    for (const v of ["0", "8px", "0.5rem", "-2px", ".75em", "50%"])
+      expect(isLength(v), v).toBe(true);
+    for (const v of ["8", "calc(1px + 2px)", "8px 4px", "1e3px", "var(--x)", "8px;"])
+      expect(isLength(v), v).toBe(false);
+    for (const v of ["1.5", "2", ".5"]) expect(isNumber(v), v).toBe(true);
+    for (const v of ["1.5x", "1,5", "NaN"]) expect(isNumber(v), v).toBe(false);
+    for (const v of [
+      'ui-monospace, "SF Mono", Menlo, monospace',
+      "'Berkeley Mono', monospace",
+      "system-ui",
+      "inherit",
+    ])
+      expect(isFont(v), v).toBe(true);
+    for (const v of [
+      "monospace; } a { b: c",
+      "x, url(https://example.test)",
+      '"unterminated',
+      'a"b',
+      "var(--f)",
+      "monospace, {",
+      '"a\\"b"',
+      "",
+    ])
+      expect(isFont(v), v).toBe(false);
+  });
+
+  test("a token takes its own kind of value", () => {
+    expect(refusal("red", "#a00")).toBeUndefined();
+    expect(refusal("red", "8px")).toMatch(/not a valid colour/);
+    expect(refusal("radius", "4px")).toBeUndefined();
+    expect(refusal("radius", "red")).toMatch(/not a valid length/);
+    expect(refusal("line-height", "1.4")).toBeUndefined();
+    expect(refusal("font-mono", '"Fira Code", monospace')).toBeUndefined();
+    expect(refusal("editor-border", "1px solid red")).toMatch(/not set by a theme/);
+    expect(refusal("editor-gutters", "none")).toMatch(/not set by a theme/);
+  });
+
+  test("a custom theme starts from a preset and refuses a bad value", () => {
+    const v = customValues("nord", { red: "#aa0000", radius: "0" });
+    expect(v["red"]?.light).toBe("#aa0000");
+    expect(v["blue"]).toEqual(presetValues(PRESETS[6] as (typeof PRESETS)[number])["blue"]);
+    expect(() => customValues("nord", { red: "red; }" })).toThrow(/not a valid colour/);
+    expect(() => customValues("nord", { nope: "red" })).toThrow(/no token/);
+    expect(() => customValues("nope", {})).toThrow(/no preset/);
+  });
+});

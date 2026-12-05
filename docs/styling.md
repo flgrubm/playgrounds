@@ -5,7 +5,8 @@ lines and tints from that colour, so it fits a white, a tinted and a dark page w
 configuration. Everything about it can be changed from the page, in four ways, from least to
 most work:
 
-1. [**Tokens**](#tokens): set a `--pg-*` custom property.
+1. [**Tokens**](#tokens): set a `--pg-*` custom property, or load a
+   [theme preset](#theme-presets).
 2. [**Parts**](#parts): style an element with `::part()`.
 3. [**A stylesheet**](#adding-a-stylesheet): add your own rules to every playground, inside its
    shadow roots.
@@ -147,6 +148,68 @@ information all change; set `--pg-accent` and only the accent does.
 
 The table is generated from `packages/core/tokens.ts`. Syntax colours also apply to code a page
 highlighted with `highlight()`: give the wrapper the class `pg-code`.
+
+## Theme presets
+
+Twelve ready-made looks, each for light and dark: `native` (the default look), `paper`, `ink`,
+`contrast` (text at 7:1, WCAG AAA), `mono`, `solarized`, `nord`, `dracula`, `gruvbox`,
+`catppuccin`, `tokyo-night` and `one`. A preset sets the hues, the ground and text colours, the
+colours that depend on them, the radius and the code font. Text colours reach 4.5:1 on the
+editor's ground in every preset (a test holds that line).
+
+```html
+<!-- one preset for the whole page -->
+<link rel="stylesheet" href="/node_modules/code-playgrounds/themes/nord.css">
+```
+
+```css
+/* from a bundler */
+@import "code-playgrounds/themes/nord.css";
+```
+
+A page that switches loads `themes/all.css` once and names the preset on any ancestor, or on
+the element:
+
+```html
+<link rel="stylesheet" href="/themes/all.css">
+<html data-pg-theme="nord">
+  …
+  <div class="pg-theme-gruvbox"><code-playground …></code-playground></div>
+```
+
+`[data-pg-theme="<name>"]` and the class `.pg-theme-<name>` set the preset for their subtree, so a
+subtree can differ from the page. The class also works in `nord.css` and the other single files.
+
+How it works: a preset sets `--pgt-<name>` (the theme's value of a token) in the cascade layer
+`code-playgrounds.themes`, never `--pg-<name>`. The built-in default of each token, `--pgd-<name>`,
+is the theme's value when there is one. So a preset reaches the elements through their shadow
+roots (custom properties inherit), your own `--pg-*` on any ancestor still wins, and a token you
+leave alone keeps its derivation: your `--pg-blue` recolours the accent unless you set `--pg-accent`. A preset file loaded into the shadow roots (`addStyleSheet()`) works too.
+
+### Your own preset
+
+`playgrounds theme` writes a preset's CSS with tokens set:
+
+```sh
+playgrounds theme nord --set blue=#0a7 --set radius=0 > theme.css
+playgrounds theme paper --values tokens.json --name mine > mine.css  # [data-pg-theme="mine"]
+playgrounds theme --list
+```
+
+`--set` takes a token name without `--pg-` and a value. Only a colour (`#rgb`, `rgb()`, `oklch()`,
+`color-mix()`, `light-dark(a, b)`, a name), a length (`8px`, `0.5rem`), a number (`line-height`)
+or a font-family list is accepted, for the tokens that hold one; anything else (a `url()`, a
+`var()`, a `;` or `}`) is refused, as is a token a theme does not set (`editor-border`,
+`editor-padding-*`, `editor-gutters`, `tooltip-border`). The same check guards the builder.
+
+The **theme builder** (`packages.theme-builder`, a static page) edits a preset's colours for
+light and dark, the radius and the code font; previews the playground's parts; shows the lowest
+contrast of the text colours; and writes the CSS. It needs no server and sets no `style`
+attribute.
+
+The presets are generated from `packages/core/tokens.ts` and `packages/themes/presets.ts`:
+`node packages/themes/generate.ts --write`. Each preset's colours are moved toward its text
+colour until they reach the target contrast.
 
 ## Parts
 

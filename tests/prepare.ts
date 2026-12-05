@@ -29,6 +29,7 @@ import { precomputeSite } from "../packages/build/precompute.ts";
 import { assembleSite } from "../packages/build/site.ts";
 import { buildElement } from "../packages/element/build.ts";
 import { buildFrames } from "../packages/frame/build.ts";
+import { buildThemeBuilder } from "../packages/themes/builder/build.ts";
 import { buildHarness } from "./pages/build.ts";
 
 const root = join(import.meta.dirname, "..");
@@ -160,6 +161,39 @@ await writeFile(
     "!bang",
     "</code-playground>",
     '<pre id="static" class="pg-code"></pre>',
+    "</main></body>",
+    "</html>",
+    "",
+  ].join("\n"),
+);
+
+// Theme presets (D83): the preset files, the builder page, and a page that switches
+// presets with `data-pg-theme` and links one preset to a second playground by `<link>`.
+await cp(join(root, "packages", "themes", "css"), join(out, "themes"), { recursive: true });
+await buildThemeBuilder(join(out, "theme-builder"));
+await writeFile(
+  join(out, "themes.css"),
+  'html[data-scheme="dark"] {\n  color-scheme: dark;\n}\nhtml[data-scheme="light"] {\n  color-scheme: light;\n}\n',
+);
+await writeFile(
+  join(out, "themes.html"),
+  [
+    "<!doctype html>",
+    '<html lang="en" data-scheme="light" data-pg-theme="nord">',
+    '<head><meta charset="utf-8"><title>Playgrounds theme test</title>',
+    '<link rel="stylesheet" href="/themes.css">',
+    '<link rel="stylesheet" href="/themes/all.css">',
+    '<script type="module" src="/element/code-playground.js"></script></head>',
+    "<body><main>",
+    '<code-playground id="themed" language="echo" base="/">',
+    '  echo "themed"',
+    "  Shout",
+    "</code-playground>",
+    '<div id="scoped" class="pg-theme-gruvbox">',
+    '<code-playground id="inner" language="echo" base="/">',
+    '  echo "inner"',
+    "</code-playground>",
+    "</div>",
     "</main></body>",
     "</html>",
     "",

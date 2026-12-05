@@ -13,7 +13,7 @@ on this repository, read AGENTS.md.
 ## Using it on a site
 
 - [docs/elements.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/elements.md): the three elements, their attributes, properties, methods and events
-- [docs/styling.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/styling.md): the default look, its design tokens, parts, adding a stylesheet (`addStyleSheet`), and starting from nothing (`unstyled`)
+- [docs/styling.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/styling.md): the default look, its design tokens, parts, theme presets (`themes/<name>.css`, `playgrounds theme`), adding a stylesheet (`addStyleSheet`), and starting from nothing (`unstyled`)
 - [docs/hosts.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/hosts.md): serving a built directory with its headers, per host, and for a host that sends no headers (GitHub Pages)
 - [docs/remote.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/remote.md): running engines on a server of the site's own (the page's side is not built yet)
 - [docs/migrating.md](https://raw.githubusercontent.com/playgroundkit/code-playgrounds/main/docs/migrating.md): the old names and what replaces them

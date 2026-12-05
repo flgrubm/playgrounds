@@ -15,7 +15,7 @@
  * `worker/` are shims that re-export them, for a release-candidate series.
  * Versions are this repository's, as ranges.
  */
-import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   licenses,
@@ -73,6 +73,7 @@ const exports = {
   "./solid": { solid: "./solid/index.js", default: "./solid/index.js" },
   "./solid/playground.css": "./solid/playground.css",
   "./static.css": "./element/static.css",
+  "./themes/*.css": "./themes/*.css",
   "./headers": "./headers/index.js",
   "./serve": "./serve/index.js",
   "./build": "./build/index.js",
@@ -125,6 +126,10 @@ await copyFile(
   join(dir, "solid", "playground.css"),
 );
 await copyFile(join(root, "packages", "element", "static.css"), join(dir, "element", "static.css"));
+// The theme presets (packages/themes/generate.ts): `themes/<name>.css` and `themes/all.css`.
+await mkdir(join(dir, "themes"), { recursive: true });
+for (const file of await readdir(join(root, "packages", "themes", "css")))
+  await copyFile(join(root, "packages", "themes", "css", file), join(dir, "themes", file));
 await copyFile(
   join(root, "packages", "element", "custom-elements.json"),
   join(dir, "element", "custom-elements.json"),
@@ -139,8 +144,8 @@ await writeFile(
 
 The framework of in-browser code playgrounds, for a site's own build. Exports:
 \`code-playgrounds\` and \`/core\` (the framework-free model), \`/solid\` (components) and
-\`/solid/playground.css\`, \`/element\` and \`/element/define\`, \`/static.css\` (the static
-view's sheet), \`/highlight\`, \`/items\`, \`/astro\` (the Astro integration), \`/headers\` (headers as data), \`/serve\` (a built
+\`/solid/playground.css\`, \`/themes/<name>.css\` (theme presets), \`/element\` and
+\`/element/define\`, \`/static.css\` (the static view's sheet), \`/highlight\`, \`/items\`, \`/astro\` (the Astro integration), \`/headers\` (headers as data), \`/serve\` (a built
 directory's server), \`/build\` (the build and the site verifier), \`/precompute\` (outputs
 computed at build time), \`/exercises\`, \`/conformance\` (what a language's own checks use to
 drive its workers under Node.js), \`/testing\`, and \`/custom-elements.json\`.
@@ -148,7 +153,7 @@ drive its workers under Node.js), \`/testing\`, and \`/custom-elements.json\`.
 \`@code-playgrounds/protocol\` and \`@code-playgrounds/worker\` for a release-candidate series:
 import the scoped packages. The elements' built files are one copy, in \`cdn/element/\`
 (the exports point into it; a CDN serves it from there). The \`playgrounds\` command
-(\`check\`, \`exercises\`, \`precompute\`, \`compose\`, \`headers\`, \`verify\`, \`serve\`) is its bin.
+(\`check\`, \`exercises\`, \`precompute\`, \`compose\`, \`headers\`, \`verify\`, \`serve\`, \`theme\`) is its bin.
 Built from https://github.com/playgroundkit/code-playgrounds, whose README says how to use it
 ("In an npm build").
 
