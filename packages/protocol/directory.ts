@@ -29,6 +29,8 @@ export const indexPackage = object({
   aliases: array(string()),
   /** The package's directory (manifest, grammar, renderers, examples). */
   path: string({ minLength: 1 }),
+  /** The sha256 (hex) of the package's `manifest.json`: a page that has the index checked can check the manifest. */
+  hash: optional(string({ minLength: 64, maxLength: 64 })),
   license: string({ minLength: 1 }),
   outputs: array(
     object({

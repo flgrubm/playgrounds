@@ -165,6 +165,7 @@ export const ERROR_CODES = [
   "frame-headers",
   "frame-blocked",
   "frame-silent",
+  "frame-policy",
   "worker-failed",
   "timeout",
   "cancelled",

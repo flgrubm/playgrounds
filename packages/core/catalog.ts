@@ -24,7 +24,8 @@ import {
   type Policy,
   validate,
 } from "../protocol/index.ts";
-import { configure, defaultBase } from "./config.ts";
+import { configure, defaultBase, frameSettings } from "./config.ts";
+import { type FrameSource, frameSource } from "./frames.ts";
 import { checkHash } from "./hash.ts";
 import { type Grammar, Highlighter } from "./highlight.ts";
 
@@ -35,6 +36,8 @@ export interface IndexEntry {
   aliases: string[];
   /** The package's directory, relative to `base`. */
   path: string;
+  /** The sha256 (hex) of its `manifest.json`, when the index pins it (D88). */
+  hash?: string;
 }
 
 /** A package as the catalog knows it: its manifest and what draws its code. */
@@ -65,7 +68,7 @@ export function httpError(url: URL, status: number): PlaygroundError {
 }
 
 /** What item views need of a catalog: a `Catalog`, or a `Registry`, which has the same members. */
-export type CatalogView = Pick<Catalog, "language" | "renderer" | "rendererFrame" | "messages">;
+export type CatalogView = Pick<Catalog, "language" | "renderer" | "rendererFrame" | "rendererFrameSource" | "messages">;
 
 export class Catalog {
   readonly #baseInput: string | URL;
@@ -110,8 +113,9 @@ export class Catalog {
     return JSON.parse(new TextDecoder().decode(bytes)) as Grammar;
   }
 
-  async #json(url: URL): Promise<unknown> {
-    const response = await fetch(url).catch((cause: unknown) => {
+  /** A JSON file; with `integrity` (a Subresource Integrity value) the browser refuses other bytes. */
+  async #json(url: URL, integrity?: string): Promise<unknown> {
+    const response = await fetch(url, integrity === undefined ? {} : { integrity }).catch((cause: unknown) => {
       throw new PlaygroundError(
         "network",
         `${url.pathname}: ${cause instanceof Error ? cause.message : String(cause)}`,
@@ -125,7 +129,10 @@ export class Catalog {
 
   /** `index.json` (the packages, the frame documents, the blobs' directory), fetched once; a failed fetch is tried again at the next use. */
   layout(): Promise<Index> {
-    this.#index ??= (this.#json(new URL("index.json", this.base)) as Promise<Index>).catch(
+    // `configure({ integrity })` pins `index.json`; the index pins each manifest (`hash`, D88).
+    this.#index ??= (
+      this.#json(new URL("index.json", this.base), frameSettings().integrity) as Promise<Index>
+    ).catch(
       (error: unknown) => {
         this.#index = undefined;
         throw error;
@@ -137,6 +144,11 @@ export class Catalog {
   /** The renderer frame document's URL (D13). */
   async rendererFrame(): Promise<string> {
     return new URL((await this.layout()).frames.render, this.base).href;
+  }
+
+  /** The renderer frame as the page opens it: served, or an inline document (D88). */
+  async rendererFrameSource(): Promise<FrameSource> {
+    return frameSource("render", (await this.layout()).frames.render, new URL("index.json", this.base));
   }
 
   /**
@@ -230,12 +242,22 @@ export class Catalog {
     return entry;
   }
 
+  /** `manifest.json`, checked against the index's hash when it lists one. */
+  async #manifest(url: URL, hash: string | undefined): Promise<unknown> {
+    if (hash === undefined) return this.#json(url);
+    const response = await fetch(url);
+    if (!response.ok) throw httpError(url, response.status);
+    const bytes = await response.arrayBuffer();
+    await checkHash(bytes, hash, "manifest.json");
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+
   async #load(id: string): Promise<CatalogEntry> {
     const index = await this.layout();
     const found = index.packages.find((p) => p.id === id) as IndexEntry;
     const base = new URL(found.path.endsWith("/") ? found.path : `${found.path}/`, this.base);
     const manifestUrl = new URL("manifest.json", base);
-    const result = validate(manifestSchema, await this.#json(manifestUrl));
+    const result = validate(manifestSchema, await this.#manifest(manifestUrl, found.hash));
     if (!result.ok)
       throw new PlaygroundError("package-invalid", `${found.id}: ${formatIssues(result.issues)}`, {
         url: manifestUrl.href,

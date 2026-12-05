@@ -86,6 +86,37 @@ export async function diagnoseSandbox(url: string): Promise<PlaygroundError> {
 /** How many refused requests a launched worker remembers. */
 const MAX_REFUSED = 100;
 
+/** How long an inline frame has to say `listening` (docs/plan.md D88). */
+export const INLINE_HELLO_MS = 2_000;
+
+/**
+ * Opens an inline frame, `<iframe sandbox="allow-scripts" srcdoc>` (D88), and
+ * waits two seconds for it to say `listening`. A page's policy that forbids the
+ * frame's script keeps it silent: the frame is removed and the error is
+ * `frame-policy`, which names the fixes. Nothing assumes the page allows it.
+ */
+export async function openInlineFrame(
+  html: string,
+  options: { parent?: HTMLElement; timeoutMs?: number } = {},
+): Promise<Launcher> {
+  try {
+    return await openFrameOnce(
+      { srcdoc: html },
+      { ...options, timeoutMs: options.timeoutMs ?? INLINE_HELLO_MS },
+    );
+  } catch (error) {
+    if (!(error instanceof FrameError)) throw error;
+    const failure = new PlaygroundError(
+      "frame-policy",
+      "the inline sandbox frame said nothing within 2 s: the page's Content-Security-Policy most likely forbids it (an inline frame inherits the page's policy). " +
+        "Either copy the frame files (`playgrounds frames <dir>`), serve them from the site, add `frame-src 'self'` to the page's policy and call configure({ frames: <their URL> }), " +
+        "or relax script-src and default-src for the page. `playgrounds headers --cdn <url>` prints the policy lines for a page that loads the files from a CDN.",
+    );
+    console.error(failure.message);
+    throw failure;
+  }
+}
+
 /** Opens a frame document and waits until it listens. */
 export async function openFrame(
   url: string,
@@ -93,7 +124,7 @@ export async function openFrame(
 ): Promise<Launcher> {
   // Failures are reported as the three frame codes: the cause goes to the console once.
   try {
-    return await openFrameOnce(url, options);
+    return await openFrameOnce({ url }, options);
   } catch (error) {
     if (!(error instanceof FrameError)) throw error;
     const diagnosis = await diagnoseSandbox(url);
@@ -103,16 +134,18 @@ export async function openFrame(
 }
 
 async function openFrameOnce(
-  url: string,
+  source: { url: string } | { srcdoc: string },
   options: { parent?: HTMLElement; timeoutMs?: number; loadGraceMs?: number },
 ): Promise<Launcher> {
+  const url = "url" in source ? source.url : "about:srcdoc";
   const iframe = document.createElement("iframe");
   iframe.setAttribute("sandbox", "allow-scripts");
   iframe.setAttribute("title", "Playground sandbox");
   iframe.setAttribute("aria-hidden", "true");
   iframe.tabIndex = -1;
   iframe.hidden = true;
-  iframe.src = url;
+  if ("url" in source) iframe.src = source.url;
+  else iframe.srcdoc = source.srcdoc;
   const parent = options.parent ?? document.body;
 
   const port = await new Promise<MessagePort>((resolve, reject) => {
@@ -136,7 +169,8 @@ async function openFrameOnce(
     // Chromium fires `load` after the frame's message, Firefox and WebKit
     // before it: only a frame that has not answered by then is suspect.
     iframe.addEventListener("load", () => {
-      if (answered) return;
+      // An inline frame has its two seconds (`openInlineFrame`), not this grace.
+      if (answered || "srcdoc" in source) return;
       grace = setTimeout(
         () => fail(`the sandbox frame was refused (${url})`),
         options.loadGraceMs ?? 3_000,

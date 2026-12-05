@@ -77,7 +77,8 @@ export const htmlRenderer = (): Blob => new Blob([HTML_RENDERER], { type: "text/
  */
 export function renderInFrame(options: {
   container: HTMLElement;
-  frameUrl: string;
+  /** The renderer frame's document: served at a URL, or inline text (docs/plan.md D88). */
+  frame: { url: string } | { srcdoc: string };
   module: Blob;
   data: unknown;
   onAction?: (id: string, args?: unknown) => void;
@@ -89,7 +90,8 @@ export function renderInFrame(options: {
   iframe.setAttribute("sandbox", "allow-scripts");
   iframe.setAttribute("title", options.title ?? "Output");
   iframe.className = "pg-render-frame";
-  iframe.src = options.frameUrl;
+  if ("url" in options.frame) iframe.src = options.frame.url;
+  else iframe.srcdoc = options.frame.srcdoc;
   let port: MessagePort | undefined;
   let latest: Links = { linked: [], marked: [] };
   let window0 = 0;

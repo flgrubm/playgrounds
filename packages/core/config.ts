@@ -3,6 +3,7 @@
  * A module of its own, so that setting it loads nothing else.
  */
 import type { Catalogue } from "../protocol/messages.ts";
+import type { Policy } from "../protocol/manifest.ts";
 
 /** Catalogues `configure` was given, until the translation module takes them. */
 const pending: Catalogue[] = [];
@@ -24,18 +25,44 @@ export function takeConfiguredMessages(): Catalogue[] {
 declare const __PLAYGROUNDS_BUILT__: boolean | undefined;
 let configured: string | undefined;
 
+/** The frame documents a page may ask for: the worker policies, and the renderer frame (D13). */
+export type FrameKind = Policy | "render";
+
 /**
- * Sets what a page needs once: the default base of its playgrounds, and message
- * catalogues by language tag (`{ de: { run: "Ausführen" } }`, D81).
+ * Where frame documents come from (docs/plan.md D88): `"auto"` (the default), `"inline"`,
+ * or the URL of a directory that holds a copy of the built directory's `frame/`
+ * (`playgrounds frames`).
+ */
+export type FramesOption = "auto" | "inline" | (string & {});
+
+/** Gives an inline frame its document: the text of the frame document for a policy. */
+export type FrameDocument = (kind: FrameKind) => Promise<string>;
+
+let framesMode: FramesOption = "auto";
+let frameDocument: FrameDocument | undefined;
+let indexIntegrity: string | undefined;
+
+/**
+ * Sets what a page needs once: the default base of its playgrounds, message
+ * catalogues by language tag (`{ de: { run: "Ausführen" } }`, D81), and where
+ * frame documents come from (D88): `frames`, with `frameDocument`, the source of
+ * an inline frame's document (`embed.js` and `defineFrom` set it), and `integrity`,
+ * the Subresource Integrity value `index.json` must match.
  */
 export function configure(options: {
   base?: string | URL;
   messages?: Record<string, Omit<Catalogue, "$lang">>;
   /** Which language-server client new playgrounds use (D85): `client` (default) or the model's `session`. */
   lsp?: LspMode;
+  frames?: FramesOption;
+  frameDocument?: FrameDocument;
+  integrity?: string;
 }): void {
   if (options.base !== undefined) configured = String(options.base);
   if (options.lsp !== undefined) lspMode = options.lsp;
+  if (options.frames !== undefined) framesMode = options.frames;
+  if (options.frameDocument !== undefined) frameDocument = options.frameDocument;
+  if (options.integrity !== undefined) indexIntegrity = options.integrity;
   for (const [$lang, texts] of Object.entries(options.messages ?? {}))
     pending.push({ ...texts, $lang });
 }
@@ -52,6 +79,15 @@ export function defaultLsp(): LspMode {
   if (typeof location !== "undefined" && /[?&]pg-lsp=session(&|$)/.test(location.search))
     return "session";
   return lspMode;
+}
+
+/** What `configure` set about frames and the index's integrity (D88). */
+export function frameSettings(): {
+  frames: FramesOption;
+  frameDocument: FrameDocument | undefined;
+  integrity: string | undefined;
+} {
+  return { frames: framesMode, frameDocument, integrity: indexIntegrity };
 }
 
 /** The default base: configured, else beside the built element, else `/playgrounds/`. */

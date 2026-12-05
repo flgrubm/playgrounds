@@ -22,8 +22,9 @@ import {
   type IndexEntry,
 } from "./catalog.ts";
 import { Engine } from "./engine.ts";
+import { type FrameSource, frameSource } from "./frames.ts";
 import type { LspConnection } from "./lsp-session.ts";
-import { openFrame } from "./sandbox.ts";
+import { openFrame, openInlineFrame } from "./sandbox.ts";
 
 export type { Catalog, CatalogEntry, IndexEntry };
 export { configure, defaultBase };
@@ -86,6 +87,11 @@ export class Registry {
 
   rendererFrame(): Promise<string> {
     return this.catalog.rendererFrame();
+  }
+
+  /** The renderer frame as the page opens it: served, or inline (D88). */
+  rendererFrameSource(): Promise<FrameSource> {
+    return this.catalog.rendererFrameSource();
   }
 
   messages(tag: string): ReturnType<Catalog["messages"]> {
@@ -162,7 +168,10 @@ export class Registry {
           manifest,
           base,
           ...(blobs === undefined ? {} : { blobs: new URL(blobs, root) }),
-          launch: (policy) => openFrame(new URL(frames[policy], root).href),
+          launch: async (policy) => {
+            const source = await frameSource(policy, frames[policy], root);
+            return "url" in source ? openFrame(source.url) : openInlineFrame(source.srcdoc);
+          },
         });
         // A stopped engine's client goes with its connection: the next activation makes a new one.
         e.onState((state) => {

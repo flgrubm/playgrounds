@@ -602,11 +602,11 @@ function RendererFrame(props: {
     ({ module, container, registry, data, onAction, linker }) => {
       let current = true;
       let mine: typeof frame;
-      void registry.rendererFrame().then((frameUrl) => {
+      void registry.rendererFrameSource().then((source) => {
         if (!current) return;
         mine = renderInFrame({
           container,
-          frameUrl,
+          frame: source,
           module,
           data,
           ...(onAction ? { onAction } : {}),
