@@ -120,6 +120,7 @@
         node packages/element/build.ts dist/cdn/element
         tsc -p tsconfig.npm-element.json
         node packages/build/npm.ts dist
+        node packages/element/embed-build.ts dist ${config.packages.frame}
       '';
 
       scoped =
@@ -203,7 +204,7 @@
           ${lib.concatMapStringsSep "\n" (p: "publint ${p} --strict") (lib.attrValues packages)}
           for t in ${config.packages.npm-tarballs}/*.tgz; do
             case $t in
-              */code-playgrounds-[0-9]*) extra="--exclude-entrypoints ./solid/playground.css ./static.css ./custom-elements.json ./html-custom-data.json ./web-types.json ./types/solid ./types/vue ./types/svelte ./astro/Playground.astro" ;;
+              */code-playgrounds-[0-9]*) extra="--exclude-entrypoints ./solid/playground.css ./static.css ./custom-elements.json ./html-custom-data.json ./web-types.json ./types/solid ./types/vue ./types/svelte ./astro/Playground.astro ./embed" ;;
               *) extra="" ;;
             esac
             attw "$t" --profile esm-only $extra

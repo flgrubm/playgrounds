@@ -74,6 +74,8 @@ const exports = {
   "./element/define": element("define", "define"),
   "./highlight": element("highlight", "highlight"),
   "./items": element("items-api", "items"),
+  "./loader": element("loader", "loader"),
+  "./embed": "./cdn/embed.js",
   "./solid": { solid: "./solid/index.js", default: "./solid/index.js" },
   "./solid/playground.css": "./solid/playground.css",
   "./static.css": "./element/static.css",
@@ -123,7 +125,7 @@ const manifest = {
   type: "module",
   engines: { node: ">=22.12" },
   customElements: "./element/custom-elements.json",
-  sideEffects: ["*.css", "./cdn/element/define.js"],
+  sideEffects: ["*.css", "./cdn/element/define.js", "./cdn/embed.js"],
   bin: { playgrounds: "./build/cli.js" },
   exports,
   peerDependencies: {
@@ -230,7 +232,7 @@ The framework of in-browser code playgrounds, for a site's own build. Exports:
 \`code-playgrounds\` and \`/core\` (the framework-free model), \`/i18n\` and
 \`/locales/<language>\` (message catalogues), \`/solid\` (components) and
 \`/solid/playground.css\`, \`/themes/<name>.css\` (theme presets), \`/element\` and
-\`/element/define\`, \`/static.css\` (the static view's sheet), \`/highlight\`, \`/items\`, \`/astro\` (the Astro integration) and \`/astro/Playground.astro\`, \`/static\` (a playground as HTML, no DOM), \`/remark\`, \`/rehype\`, \`/markdown-it\` and \`/vite\` (the Markdown plugins and the Vite plugin), \`/headers\` (headers as data), \`/serve\` (a built
+\`/element/define\`, \`/loader\` (\`defineFrom()\`: the elements from a CDN, every file checked by hash), \`/embed\` (the one script for a page with no build), \`/static.css\` (the static view's sheet), \`/highlight\`, \`/items\`, \`/astro\` (the Astro integration) and \`/astro/Playground.astro\`, \`/static\` (a playground as HTML, no DOM), \`/remark\`, \`/rehype\`, \`/markdown-it\` and \`/vite\` (the Markdown plugins and the Vite plugin), \`/headers\` (headers as data), \`/serve\` (a built
 directory's server), \`/build\` (the build and the site verifier), \`/precompute\` (outputs
 computed at build time), \`/exercises\`, \`/conformance\` (what a language's own checks use to
 drive its workers under Node.js), \`/testing\`, \`/react\`, \`/react/server\` and \`/preact\` (wrappers; the
@@ -239,8 +241,9 @@ elements), and \`/custom-elements.json\`, \`/html-custom-data.json\` and \`/web-
 \`code-playgrounds/protocol\` and \`code-playgrounds/worker\` re-export
 \`@code-playgrounds/protocol\` and \`@code-playgrounds/worker\` for a release-candidate series:
 import the scoped packages. The elements' built files are one copy, in \`cdn/element/\`
-(the exports point into it; a CDN serves it from there). The \`playgrounds\` command
-(\`check\`, \`exercises\`, \`precompute\`, \`compose\`, \`headers\`, \`verify\`, \`serve\`, \`theme\`) is its bin.
+(the exports point into it; a CDN serves it from there), with \`chunks.json\`, the hash of each
+file; \`cdn/embed.js\` and \`cdn/frames/\` (the frame documents) sit beside it. The \`playgrounds\` command
+(\`check\`, \`exercises\`, \`precompute\`, \`compose\`, \`headers\`, \`frames\`, \`verify\`, \`serve\`, \`theme\`) is its bin.
 Built from https://github.com/playgroundkit/code-playgrounds, whose README says how to use it
 ("In an npm build").
 

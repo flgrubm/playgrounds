@@ -2,17 +2,21 @@
  * Builds the elements: `node packages/element/build.ts <out>` writes
  * `<out>/define.js` (registers the three elements as small shells) and
  * `<out>/index.js` (the classes), `<out>/highlight.js` (`highlight()`, no
- * engine and no Solid) and `<out>/items.js` (items without a DOM), with each element's implementation, the
+ * engine and no Solid), `<out>/items.js` (items without a DOM) and `<out>/loader.js`
+ * (`defineFrom()`, D88), with each element's implementation, the
  * editor, the language server client and the item views as chunks beside
  * them; `<out>/code-playground.js`, which defines the elements and re-exports
  * the other entries' exports (the old name of the one file); and `<out>/playground.css`, the
  * stylesheet a page links to colour `highlight()`'s HTML (D65); and
- * `<out>/static.css`, the static view's sheet (D80).
+ * `<out>/static.css`, the static view's sheet (D80). Last, each lazy `import()` is
+ * wrapped in the loader's guard and `<out>/chunks.json` lists every module's
+ * SHA-384 and static imports (chunks.ts, D88).
  */
 import { copyFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import solid from "@solidjs/vite-plugin";
 import { build } from "vite";
+import { guardDynamicImports, writeChunkTable } from "./chunks.ts";
 
 export async function buildElement(out: string): Promise<void> {
   await build({
@@ -34,6 +38,7 @@ export async function buildElement(out: string): Promise<void> {
           index: join(import.meta.dirname, "index.ts"),
           highlight: join(import.meta.dirname, "highlight.ts"),
           items: join(import.meta.dirname, "items-api.ts"),
+          loader: join(import.meta.dirname, "loader.ts"),
         },
         formats: ["es"],
       },
@@ -54,6 +59,8 @@ export async function buildElement(out: string): Promise<void> {
     join(out, "playground.css"),
   );
   await copyFile(join(import.meta.dirname, "static.css"), join(out, "static.css"));
+  guardDynamicImports(out);
+  writeChunkTable(out);
 }
 
 if (import.meta.main) {

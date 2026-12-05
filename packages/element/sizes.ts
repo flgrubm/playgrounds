@@ -12,25 +12,15 @@
  * are ceilings with room to grow a little, not records: raise one with a
  * reason in the commit.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { brotliCompressSync, constants } from "node:zlib";
+import { importsOf } from "./chunks.ts";
 
 const brotli = (file: string): number =>
   brotliCompressSync(readFileSync(file), {
     params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: 0 },
   }).length;
-
-/** Specifiers of `import … from "./x.js"` and `import("./x.js")` in a file, static and dynamic apart. */
-function importsOf(source: string): { static: string[]; dynamic: string[] } {
-  const dynamic = [...source.matchAll(/import\(\s*["'](\.\/[^"']+)["']\s*\)/g)].map((m) => m[1]);
-  const all = [...source.matchAll(/(?:from|import)\s*["'](\.\/[^"']+)["']/g)].map((m) => m[1]);
-  const dyn = new Set(dynamic);
-  return {
-    static: all.filter((s): s is string => s !== undefined && !dyn.has(s)),
-    dynamic: dynamic.filter((s): s is string => s !== undefined),
-  };
-}
 
 export interface Report {
   files: Record<string, number>;
@@ -91,7 +81,14 @@ if (import.meta.main) {
   if (flag === "--check") {
     const budget = JSON.parse(
       readFileSync(join(import.meta.dirname, "size-budget.json"), "utf8"),
-    ) as { define: number; index: number; "static.css": number; chunks: Record<string, number> };
+    ) as {
+      define: number;
+      index: number;
+      "static.css": number;
+      "loader.js": number;
+      "embed.js": number;
+      chunks: Record<string, number>;
+    };
     const failures: string[] = [];
     const over = (what: string, size: number, max: number | undefined) => {
       if (max !== undefined && size > max) failures.push(`${what}: ${size} B > ${max} B`);
@@ -99,6 +96,10 @@ if (import.meta.main) {
     over("define.js", report.entries["define.js"] ?? 0, budget.define);
     over("index.js", report.entries["index.js"] ?? 0, budget.index);
     over("static.css", report.files["static.css"] ?? 0, budget["static.css"]);
+    over("loader.js", report.files["loader.js"] ?? 0, budget["loader.js"]);
+    // The embed script sits in `cdn/`, beside this directory (embed-build.ts, D88).
+    const embed = join(dir, "..", "embed.js");
+    if (existsSync(embed)) over("embed.js", brotli(embed), budget["embed.js"]);
     for (const [name, size] of Object.entries(report.lazy)) {
       const key = name.replace(/-[A-Za-z0-9_-]{8}\.js$/, "");
       over(name, size, budget.chunks[key]);

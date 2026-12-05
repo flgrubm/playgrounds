@@ -4,7 +4,8 @@
 #
 #   unit        vitest: the logic under packages/ (*.test.ts)
 #   typecheck   tsc --noEmit: strict TypeScript over the repository
-#   element-size   the elements' downloads (brotli) within packages/element/size-budget.json
+#   element-size   the elements' downloads (brotli), the loader and the embed script within
+#               packages/element/size-budget.json
 #   lint        biome lint, from biome.json
 #   deadnix     no unused nix bindings or arguments
 #   docs        docs/elements.md has a section per element, docs/styling.md its table
@@ -106,8 +107,10 @@ in
             fileSets.packages
           ];
           script = ''
-            node packages/element/build.ts dist
-            node packages/element/sizes.ts dist --check
+            node packages/frame/build.ts frames
+            node packages/element/build.ts dist/cdn/element
+            node packages/element/embed-build.ts dist frames
+            node packages/element/sizes.ts dist/cdn/element --check
           '';
         };
 

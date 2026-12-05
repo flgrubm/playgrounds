@@ -2,6 +2,8 @@
   "define": 3500,
   "index": 12500,
   "static.css": 1250,
+  "loader.js": 1500,
+  "embed.js": 8000,
   "chunks": {
     "code-playground": 126000,
     "output": 121000,

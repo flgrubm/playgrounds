@@ -41,7 +41,14 @@ const here = import.meta.dirname;
 
 /** Exports that need a browser or a JSX plugin: resolved, not imported, under Node. */
 export const browserOnly: Partial<Record<PackageId, string[]>> = {
-  main: ["./element", "./element/define", "./solid", "./astro/Playground.astro"],
+  main: [
+    "./element",
+    "./element/define",
+    "./loader",
+    "./embed",
+    "./solid",
+    "./astro/Playground.astro",
+  ],
 };
 
 /** The dependencies each package may have (the protocol layer's have none). */
@@ -54,7 +61,7 @@ const allowedDependencies: Record<PackageId, (name: string) => boolean> = {
 
 /** A file's path as the golden list names it: a chunk's hash is `HASH`. */
 export function normalize(path: string): string {
-  return path.replace(/-[A-Za-z0-9_-]{8}(\.js)$/, "-HASH$1");
+  return path.replace(/-[A-Za-z0-9_-]{8}(\.js)$/, "-HASH$1").replace(/\/[0-9a-f]{12}\.html$/, "/HASH.html");
 }
 
 /** The golden list of a package's files: sorted, normalized, without declarations. */
