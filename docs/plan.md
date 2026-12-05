@@ -4539,6 +4539,72 @@ passes every check, the languages' own included; a later package deletes it.
 - **Not done:** pull diagnostics, dynamic registration, progress, `$/progress` partial results,
   and the UI for format, rename, references, highlights, folding and code actions.
 
+### D86. Markdown and static rendering: one fence notation, `./static`, the pipelines (2026-12-05)
+
+One notation for a fenced block's info string, one HTML for a playground without a script, and
+the Markdown processors that write it. Part of D78.
+
+- **The notation** (`packages/protocol/fence.ts`, specified in `docs/fences.md`): `fenceInfo`
+  splits the language from the meta; `parseFence(meta, { regex? })` reads the words `playground`,
+  `readonly`, `precompute`, `twoslash`, the roles `prelude`, `setup`, `tests`, `stdin`, other
+  flags, `name=value` attributes (value bare or quoted) and markers (`{3,5-7}`, `ins={3}`,
+  `del={2}`, `{"A":6-10}`, `"text"`, `/regex/`); `printFence` writes it back (a parse prints
+  back to the same fence: a property test); `resolveMarkers(text, markers)` gives line ranges
+  clipped to the text and word columns per line. Everything is bounded (4000 characters of meta,
+  100 markers, 1000 characters per value, 2000 word marks, no regex on a text over 1 MiB) and
+  never throws. The old `label="…"`-first-regex of the Astro plugin is gone: `label` is an
+  ordinary attribute, trimmed.
+- **Trust.** A fence's author may be a stranger. A `/regex/` is read only with `regex: true`,
+  which no pipeline passes (a synchronous regular expression cannot be time-limited). Only
+  `FENCE_ATTRIBUTES` (`id`, `depends-on`, `argv`, `title`, `label`, `tabs`) reach the element,
+  checked by `cleanFenceAttribute` (names for `id`, `depends-on`, `tabs`; control characters out
+  of text), plus the flags `readonly` and `precompute`; `src`, `integrity`, `remote`, `base`,
+  `scope`, `storage`, `storage-key`, `share`, `load` and anything else are dropped, as `upgrade()`
+  drops them (D80). `scope=`, `live=` and `session=` are read by `parseFence` but not passed on.
+  `upgrade()`'s own `plainMarkers` keeps its text-preserving filter; folding it into
+  `parseFence` is left to the work package that draws marks in the editor.
+- **`itemsToHtml(items, { tokens?, words? })`** (`packages/protocol/items-html.ts`): applies the
+  ops, checks each item (`checkItem`), and draws text, ANSI (classes), code, table,
+  diagnostics, verdicts and tree with the classes the output pane uses (`pg-item pg-item-text`,
+  …). A graph is its `itemsToText`; `text/html`, SVG and a package's own kinds draw nothing (they
+  need a renderer frame, D13). Strings are escaped; a class name or attribute value that item
+  data reaches (a tree's `kind`, a code item's language, a token's classes) is cut to
+  `[A-Za-z0-9_-]`; no `style`, no `innerHTML` of item data. `codeHtml` is the code half: tokens
+  as `<span class>` (byte-equal to the highlighter's `toHtml` when nothing is marked), a marked
+  line as `<mark class="pg-line-mark">` (`<ins class="pg-line-ins">`, `<del class="pg-line-del">`)
+  holding its line feed, a label as `data-pg-label`, a word as `<mark class="pg-word-mark">`;
+  the text of the result is the code, so the element still reads its code from the `<pre>`.
+- **`code-playgrounds/static`** (`packages/static`): `renderStatic(input, options)` writes the
+  wrap form: `<code-playground language … ><pre class="pg-static"><code>…</code></pre>`, the
+  part templates, `<template data-outputs>` (JSON with `<`, `>`, `&` escaped; snapshots
+  validated with `validateSnapshot`) and `<div slot="outputs" class="pg-static-outputs">`.
+  Departure from the sketch: it is **synchronous** and takes the colours as `highlight(language,
+  code) → tokens`, not a directory; reading grammars from disk is the Markdown package's job,
+  so `./static` stays pure (no DOM, no files) for edge runtimes. The element has no
+  `slot="outputs"`, so the `<div>` is shown to a reader with no script and hidden once the
+  element mounts, which draws its own output pane. `static.css` draws the marks and that box.
+- **`packages/markdown`** (GPL-3.0-or-later): `fences.ts` (the directory's languages, one
+  highlighter, `Fences`, one `Document` per page: the element's script once, part fences handed
+  to the next playground of their language) and the shells `remark`, `rehype` (a `raw` node; reads
+  `code.data.meta`, `data-meta` and the allowlisted `data-pg-*`), `markdown-it` and `vite` (the
+  built directory served in development and copied, with its header rules, into the output;
+  `copyInto` moved to `packages/build/copy-site.ts`). Sätteri's plugin stays in `packages/astro`
+  and uses the same `Fences`. All are typed structurally: `unified`, `markdown-it` and `vite`
+  are not dependencies, and `astro`, `markdown-it` and `vite` are optional peers of the npm
+  package. A test runs one Markdown file through remark, rehype and markdown-it and compares
+  the elements: equal. `unified`, `remark-parse`, `remark-rehype`, `rehype-parse`,
+  `rehype-stringify`, `markdown-it` and their types are development dependencies (all MIT; `markdown-it`'s
+  `argparse` is Python-2.0, development only).
+- **The Astro component** (`code-playgrounds/astro/Playground.astro`): `language`, `code`,
+  `markers`, the allowlisted attributes and `outputs`, rendered at build time by `Fences.render`;
+  the integration registers `virtual:code-playgrounds` (directory and base). No island.
+- **Not here:** the `diff` fence and `lang="python"` (read, not drawn: a later package), notes,
+  and the editor drawing the marks (a `markers` attribute is written for it).
+- **Tests:** fast-check properties for the grammar (a parse prints back; resolved ranges stay in
+  the text; a word mark is the word; the HTML's text is the code under any marks); escape tests
+  of `itemsToHtml` in Vitest and in three browsers (`tests/static.spec.ts`); the three pipelines
+  on one fixture; `renderStatic`'s allowlist.
+
 ## 4. Repository layout
 
 ```

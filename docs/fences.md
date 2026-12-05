@@ -1,0 +1,98 @@
+# Fences
+
+How a fenced code block says it is a playground, and what a Markdown plugin writes for it. One
+notation serves every pipeline, so a plugin in any language can follow it. The reference
+implementation is `parseFence`, `printFence` and `resolveMarkers` in `@code-playgrounds/protocol`
+(`packages/protocol/fence.ts`).
+
+````md
+```python playground id=area title="Area" {2} ins={3} "math" precompute
+import math
+r = 2
+print(math.pi * r ** 2)
+```
+````
+
+## The info string
+
+The language is the text up to the first white space; the rest is the **meta**, a list of words
+separated by white space. A word that is not understood is skipped; a quote or a brace that never
+closes skips to the next white space. Nothing throws.
+
+| Word | Meaning |
+|---|---|
+| `playground` | The block becomes a playground. |
+| `readonly`, `precompute`, `twoslash` | Flags. `precompute`: outputs are computed when the site builds. |
+| `prelude`, `setup`, `tests`, `stdin` | Without `playground`: the block's code goes to the next playground of its language, as a child template, and the block is removed. |
+| `name=value` | An attribute. The value is bare (`id=area`) or quoted (`title="A & B"`; `\"` and `\\` escape). |
+| `{3}`, `{5-7}`, `{1,3-5}` | Marked lines, counted from 1 in the reader's code. A reversed range is turned round; line 0 is dropped. |
+| `ins={3}`, `del={2}`, `mark={4}` | The same, typed. `mark` is the default. |
+| `{"A":6-10}` | A labelled range. |
+| `"text"` or `'text'` (typed: `ins="x"`) | Every occurrence of the text, line by line. |
+| `/regex/flags` | Every match. **Never read from Markdown** (below). Flags `gimsuy`; a pattern over 200 characters, or one that does not compile, is dropped. |
+
+A diff fence (`diff lang="python" playground`) is read (`lang` is an attribute) but not yet drawn.
+
+Limits: 4000 characters of meta, 100 markers, 32 attributes, 32 flags, 1000 characters per value;
+a text over 1 MiB gets no regex; at most 2000 word marks are resolved.
+
+## What reaches the element
+
+A fence may be written by a stranger, so the plugins pass on very little:
+
+- `id`, `depends-on`, `argv`, `title`, `label`, `tabs`, cleaned (`id` is a plain name;
+  `depends-on` and `tabs` are lists of names; text loses control characters);
+- the flags `readonly` and `precompute`, and `markers` (the plain marks, printed back);
+- never `src`, `integrity`, `remote`, `base`, `scope`, `storage`, `storage-key`, `share`, `load`,
+  or any other name. `base` is the site's own, written by the plugin.
+
+`/regex/` markers are the page author's: `parseFence(meta, { regex: true })` keeps them, and no
+plugin passes that option. `upgrade()` and `data-upgrade` drop them too.
+
+## What a plugin writes
+
+```html
+<script type="module" src="/playgrounds/element/define.js"></script>   <!-- once per page -->
+<code-playground language="python" base="/playgrounds/" id="area" title="Area" markers="{2} ins={3} &quot;math&quot;" precompute>
+  <pre class="pg-static"><code>…</code></pre>
+  <template data-setup>…</template>        <!-- a part fence before it -->
+</code-playground>
+```
+
+The code is coloured by the language's grammar (`pg-t-*` classes, no `style` attributes) and
+marked: a marked line is `<mark class="pg-line-mark">` (`<ins class="pg-line-ins">`,
+`<del class="pg-line-del">`) holding its line feed, a label is `data-pg-label`, a word is
+`<mark class="pg-word-mark">`. The text of the `<pre>` is exactly the code, so the element reads
+it unchanged. A block for a language the playgrounds do not have is left as it is. With outputs
+computed in advance, `<template data-outputs>` and a `<div slot="outputs">` follow (`renderStatic`
+in `code-playgrounds/static`).
+
+## The plugins
+
+| Pipeline | Entry |
+|---|---|
+| unified, MDX, Docusaurus, Starlight | `code-playgrounds/remark`: `.use(remarkPlaygrounds, { dir, base })` before `remark-rehype` (`allowDangerousHtml: true`) |
+| HTML already produced (`pre > code.language-x`), or after `remark-rehype` | `code-playgrounds/rehype`: reads `code.data.meta`, `data-meta`, and `data-pg-id`, `-depends-on`, `-argv`, `-title`, `-label`, `-tabs`, `-markers` |
+| markdown-it: VitePress, Eleventy | `code-playgrounds/markdown-it`: `md.use(playgroundsPlugin, { dir, base })` |
+| Astro | the integration (`code-playgrounds/astro`); Sätteri and unified both |
+| a Vite site | `code-playgrounds/vite`: serves the built directory and copies it into the output |
+| MkDocs, Sphinx, Hugo, Jekyll, Quarto, mdBook | no plugin: they emit `<pre><code class="language-x">`; load the script with `data-upgrade` (`docs/elements.md`) |
+
+`dir` is the built playgrounds directory and `base` where the site serves it. The three plugins
+write the same HTML for the same Markdown (a test holds them equal).
+
+## Static HTML without a plugin
+
+```ts
+import { renderStatic, itemsToHtml } from "code-playgrounds/static";
+
+renderStatic(
+  { language: "python", code, markers: "{2}", outputs: snapshots, attributes: { id: "area" } },
+  { base: "/playgrounds/", highlight: (language, code) => highlighter.tokenize(language, code) },
+);
+```
+
+Pure: no DOM, no files, so it runs in Node, Deno, Bun and edge runtimes. `itemsToHtml(items)` draws
+text, ANSI, code, tables, diagnostics, verdicts and trees as escaped text in fixed tags, with no
+`style` attribute; `text/html`, SVG and a package's own kinds draw nothing (a renderer frame
+draws them), and a graph draws as text.

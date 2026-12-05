@@ -244,7 +244,7 @@ them for the release-candidate series, so import the scoped names. `packages.cdn
 elements' files alone (`cdn/element/*`, which the package's exports point into), to self-host.
 Its exports: `code-playgrounds` (the framework-free model, an alias of `/core`); `code-playgrounds/solid`
 (`<Playground>`, a headless `createPlayground()`) and `/solid/playground.css`; `code-playgrounds/themes/<name>.css` (theme presets);
-`code-playgrounds/astro` (the integration); `code-playgrounds/element` and `/element/define`;
+`code-playgrounds/astro` (the integration) and `/astro/Playground.astro`; `code-playgrounds/static` (`renderStatic`, `itemsToHtml`: a playground as HTML, no DOM); `code-playgrounds/remark`, `/rehype`, `/markdown-it` and `/vite` (Markdown and Vite plugins, docs/fences.md); `code-playgrounds/element` and `/element/define`;
 `code-playgrounds/highlight`; `code-playgrounds/items`; `code-playgrounds/core` and
 `/protocol`; `code-playgrounds/i18n` (`registerLocale`, `createTranslator`) and
 `code-playgrounds/locales/<language>` (a message catalogue to register); `code-playgrounds/headers`; `code-playgrounds/serve` (`serveDirectory`, a built
@@ -281,6 +281,12 @@ installs it from the store:
    `<Playground client:visible language="my-language" code="…" />`. Its `base` prop sets where
    the playgrounds are (default `/playgrounds/`). The props that make the playground
    (language, code, files) are read once.
+   Without Solid, `<Playground language="my-language" code="…" />` from
+   `code-playgrounds/astro/Playground.astro` renders the static view at build time.
+   Other Markdown pipelines have a plugin each: `code-playgrounds/remark`, `/rehype`,
+   `/markdown-it`, and `/vite` serves and copies the built directory; `code-playgrounds/static`
+   renders a playground as HTML on any server. The fence notation (marked lines and words, ids,
+   titles) is in `docs/fences.md`.
 4. Add `precompute` to a fence (` ```my-language playground precompute `), or `precompute: "all"` to
    the integration's options, and its outputs are computed when the site builds: readers see
    them before any engine downloads. Other static sites run
