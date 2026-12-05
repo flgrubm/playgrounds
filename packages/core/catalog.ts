@@ -68,7 +68,10 @@ export function httpError(url: URL, status: number): PlaygroundError {
 }
 
 /** What item views need of a catalog: a `Catalog`, or a `Registry`, which has the same members. */
-export type CatalogView = Pick<Catalog, "language" | "renderer" | "rendererFrame" | "rendererFrameSource" | "messages">;
+export type CatalogView = Pick<
+  Catalog,
+  "language" | "renderer" | "rendererFrame" | "rendererFrameSource" | "messages"
+>;
 
 export class Catalog {
   readonly #baseInput: string | URL;
@@ -115,14 +118,16 @@ export class Catalog {
 
   /** A JSON file; with `integrity` (a Subresource Integrity value) the browser refuses other bytes. */
   async #json(url: URL, integrity?: string): Promise<unknown> {
-    const response = await fetch(url, integrity === undefined ? {} : { integrity }).catch((cause: unknown) => {
-      throw new PlaygroundError(
-        "network",
-        `${url.pathname}: ${cause instanceof Error ? cause.message : String(cause)}`,
-        { url: url.href },
-        { cause },
-      );
-    });
+    const response = await fetch(url, integrity === undefined ? {} : { integrity }).catch(
+      (cause: unknown) => {
+        throw new PlaygroundError(
+          "network",
+          `${url.pathname}: ${cause instanceof Error ? cause.message : String(cause)}`,
+          { url: url.href },
+          { cause },
+        );
+      },
+    );
     if (!response.ok) throw httpError(url, response.status);
     return response.json();
   }
@@ -132,12 +137,10 @@ export class Catalog {
     // `configure({ integrity })` pins `index.json`; the index pins each manifest (`hash`, D88).
     this.#index ??= (
       this.#json(new URL("index.json", this.base), frameSettings().integrity) as Promise<Index>
-    ).catch(
-      (error: unknown) => {
-        this.#index = undefined;
-        throw error;
-      },
-    );
+    ).catch((error: unknown) => {
+      this.#index = undefined;
+      throw error;
+    });
     return this.#index;
   }
 
@@ -148,7 +151,11 @@ export class Catalog {
 
   /** The renderer frame as the page opens it: served, or an inline document (D88). */
   async rendererFrameSource(): Promise<FrameSource> {
-    return frameSource("render", (await this.layout()).frames.render, new URL("index.json", this.base));
+    return frameSource(
+      "render",
+      (await this.layout()).frames.render,
+      new URL("index.json", this.base),
+    );
   }
 
   /**

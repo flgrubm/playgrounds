@@ -25,6 +25,7 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 path = [
   "packages/protocol/**",
   "packages/worker/**",
+  "packages/element/loader.ts",
   "schemas/**",
 ]
 precedence = "override"

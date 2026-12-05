@@ -61,7 +61,9 @@ const allowedDependencies: Record<PackageId, (name: string) => boolean> = {
 
 /** A file's path as the golden list names it: a chunk's hash is `HASH`. */
 export function normalize(path: string): string {
-  return path.replace(/-[A-Za-z0-9_-]{8}(\.js)$/, "-HASH$1").replace(/\/[0-9a-f]{12}\.html$/, "/HASH.html");
+  return path
+    .replace(/-[A-Za-z0-9_-]{8}(\.js)$/, "-HASH$1")
+    .replace(/\/[0-9a-f]{12}\.html$/, "/HASH.html");
 }
 
 /** The golden list of a package's files: sorted, normalized, without declarations. */

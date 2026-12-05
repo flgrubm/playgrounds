@@ -416,7 +416,9 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
         const from = join(values.from ?? frameworkCdn(), "frames");
         const found = await readdir(from).catch(() => undefined);
         if (found === undefined)
-          return usage(`no frame documents in ${from}: run this from the npm package, or pass --from <cdn dir>`);
+          return usage(
+            `no frame documents in ${from}: run this from the npm package, or pass --from <cdn dir>`,
+          );
         await cp(from, target, { recursive: true });
         io.out(
           `copied the frame documents to ${target}: serve that directory (as text/html) and call configure({ frames: "<its URL>" }); the page's policy needs frame-src 'self'`,
@@ -436,7 +438,8 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
           },
         });
         const [out, ...packages] = positionals;
-        if (!out || packages.length === 0) return usage("site needs an output directory and a package");
+        if (!out || packages.length === 0)
+          return usage("site needs an output directory and a package");
         const cdn = frameworkCdn();
         const frames = values.frames ?? cdn;
         const element = values.element ?? join(cdn, "element");

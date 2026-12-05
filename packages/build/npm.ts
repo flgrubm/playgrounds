@@ -220,7 +220,14 @@ await copyFile(
 await copyFile(join(root, "LICENSE"), join(dir, "LICENSE"));
 await writeLicences(dir, "main", [
   {
-    path: ["protocol/**", "worker/**", "adapters/**", "element/generated/**"],
+    path: [
+      "protocol/**",
+      "worker/**",
+      "adapters/**",
+      "element/generated/**",
+      "cdn/element/loader.js",
+      "element/loader.d.ts",
+    ],
     license: "MIT OR Apache-2.0",
   },
 ]);

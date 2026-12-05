@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /**
  * Loads the elements from a CDN with every file checked (docs/plan.md D88):
  *
@@ -20,12 +21,49 @@
  * message catalogues of the same release; `defineFrom` gives an inline frame its
  * document from that list (`frames: "inline"` or `"auto"`, `configure()`).
  *
- * This file imports nothing from the framework: it is one small module.
+ * This file imports nothing from the framework: it is one small module under the
+ * permissive licence (MIT OR Apache-2.0, docs/plan.md D88), so any page or tool may
+ * copy it. The elements it loads are GPL-3.0-or-later.
  */
-import type { ChunkTable } from "./chunks.ts";
 
-/** What `define.js` exports. */
-export type DefineModule = typeof import("./define.ts");
+/** What the table says of one module. */
+export interface ChunkEntry {
+  /** `sha384-<base64>` of the file. */
+  hash: string;
+  /** Files it imports statically, by name, in the directory. */
+  imports: string[];
+}
+
+/** A file the page fetches as data or as a style, besides the modules. */
+export interface Asset {
+  /** Relative to the table's directory. */
+  path: string;
+  hash: string;
+}
+
+/** `chunks.json`. */
+export interface ChunkTable {
+  chunks: Record<string, ChunkEntry>;
+  /** The frame documents by kind (`wasm`, `eval`, `plain`, `render`), for an inline frame. */
+  frames?: Record<string, Asset>;
+  /** The theme presets' sheets by name. */
+  styles?: Record<string, Asset>;
+  /** The message catalogues by language tag, each `export default <JSON>;`. */
+  locales?: Record<string, Asset>;
+}
+
+/** What `define.js` exports of use here: `configure()` (the page's settings, `docs/elements.md`). */
+export interface DefineModule {
+  configure(options: {
+    base?: string | URL;
+    messages?: Record<string, Record<string, string>>;
+    frames?: string;
+    frameDocument?: (kind: "wasm" | "eval" | "plain" | "render") => Promise<string>;
+    integrity?: string;
+  }): void;
+  addStyleSheet(sheet: string | CSSStyleSheet): () => void;
+  setDefaultStyles(on: boolean): void;
+}
 
 /** A file whose bytes did not match the table, or that could not be fetched. */
 export class ChunkError extends Error {

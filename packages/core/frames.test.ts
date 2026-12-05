@@ -16,7 +16,9 @@ describe("which way a frame document is opened (D88)", () => {
 
   it("serves by URL, whatever the origin, while nothing can make an inline document", async () => {
     page("https://site.example");
-    expect(await frameSource("wasm", path, root)).toEqual({ url: `https://cdn.example/npm/lang@1/cdn/${path}` });
+    expect(await frameSource("wasm", path, root)).toEqual({
+      url: `https://cdn.example/npm/lang@1/cdn/${path}`,
+    });
   });
 
   it("serves a document from the page's own origin by URL", async () => {

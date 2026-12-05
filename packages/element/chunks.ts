@@ -14,32 +14,9 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Asset, ChunkEntry, ChunkTable } from "./loader.ts";
 
-/** What the table says of one module. */
-export interface ChunkEntry {
-  /** `sha384-<base64>` of the file. */
-  hash: string;
-  /** Files it imports statically, by name, in the directory. */
-  imports: string[];
-}
-
-/** A file the page fetches as data or as a style, besides the modules. */
-export interface Asset {
-  /** Relative to the table's directory. */
-  path: string;
-  hash: string;
-}
-
-/** `chunks.json`. */
-export interface ChunkTable {
-  chunks: Record<string, ChunkEntry>;
-  /** The frame documents by kind (`wasm`, `eval`, `plain`, `render`), for an inline frame. */
-  frames?: Record<string, Asset>;
-  /** The theme presets' sheets by name. */
-  styles?: Record<string, Asset>;
-  /** The message catalogues by language tag, each `export default <JSON>;`. */
-  locales?: Record<string, Asset>;
-}
+export type { Asset, ChunkEntry, ChunkTable };
 
 /** The symbol under which the loader leaves its guard (a global, so every copy of a chunk finds it). */
 export const GUARD = "code-playgrounds.guard";

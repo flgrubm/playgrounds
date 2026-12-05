@@ -163,6 +163,7 @@ in
               fileset = lib.fileset.unions [
                 ../../packages/protocol
                 ../../packages/worker
+                ../../packages/element/loader.ts
                 ../../packages/conformance/fixtures/echo
                 ../../templates
               ];
@@ -183,6 +184,8 @@ in
             done
             head -n 1 templates/rust/Cargo.toml | grep -qx '# SPDX-License-Identifier: 0BSD' \
               || { echo "templates/rust/Cargo.toml: no 0BSD header"; fail=1; }
+            head -n 1 packages/element/loader.ts | grep -qx '// SPDX-License-Identifier: MIT OR Apache-2.0' \
+              || { echo "packages/element/loader.ts: no MIT OR Apache-2.0 header"; fail=1; }
             # REUSE-IgnoreEnd
             [ $fail = 0 ] && touch $out
           '';

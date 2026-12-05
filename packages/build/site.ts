@@ -33,16 +33,7 @@
  *   node packages/build/site.ts [--precompress] [--base <base>] [--messages <dir>] <out> <frames-dir> <element-dir|-> <package-dir>…
  */
 import { createHash } from "node:crypto";
-import {
-  chmod,
-  copyFile,
-  cp,
-  mkdir,
-  readdir,
-  readFile,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, copyFile, cp, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { promisify } from "node:util";
 import { brotliCompress, constants } from "node:zlib";
@@ -315,7 +306,10 @@ export async function assembleSite(options: SiteOptions): Promise<void> {
       const target = join(out, "blobs", blobName(piece.hash, piece.file));
       if (!(await stat(target).catch(() => undefined))) await copyFile(source, target);
     }
-    entries.push({ ...indexEntry(manifest, path), hash: createHash("sha256").update(text).digest("hex") });
+    entries.push({
+      ...indexEntry(manifest, path),
+      hash: createHash("sha256").update(text).digest("hex"),
+    });
   }
 
   const messages = options.messages ? await writeMessages(options.messages, out) : undefined;

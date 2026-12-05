@@ -4784,6 +4784,14 @@ the CDN layout) and D6 (the frame); D78 records the whole design.
   `import()` of the same URL fetch once (the hash chain's premise; the browser tests hold it). An
   inline frame inherits the page's policy and a policy of `script-src 'self'` stops its script,
   so `hello` is the only sign. jsDelivr limits and its content types: D82.
+- **Licence and breaks (the author, 2026-12-05).** `loader.ts` and its types are MIT OR Apache-2.0
+  (the protocol layer's SPDX header; `REUSE.toml`, the tarball's `REUSE.toml` and
+  `checks.license-headers` say so), and import nothing of the framework by relative path: it
+  declares the table and `define.js`'s shape itself, and `chunks.ts` (GPL) imports the table's
+  types from it. `embed.js` bundles the elements and stays GPL-3.0-or-later. Breaking changes are
+  allowed (no site or package outside the author's own): no shim or alias is kept for an old name,
+  and each removal or rename is a row of `docs/migrating.md`. This package removes none; the part
+  size default changes (a row).
 - **Not here.** Several sources in one page; `embed-client.js` and `embed.html` (the framed embed);
   a languages embed with its table; publishing. A framework CDN's `static.css` is linked by the page.
 
