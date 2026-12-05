@@ -242,7 +242,7 @@ async function addBuilt(dir: string, out: string): Promise<IndexPackage[]> {
     ? join(dir, "cdn")
     : dir;
   const index = JSON.parse(await readFile(join(root, "index.json"), "utf8")) as DirectoryIndex;
-  if (index.playgrounds !== 2) throw new Error(`${root}/index.json is not a version 2 index`);
+  if (index.paidia !== 2) throw new Error(`${root}/index.json is not a version 2 index`);
   for (const entry of index.packages) {
     const path = entry.path.endsWith("/") ? entry.path : `${entry.path}/`;
     await cp(join(root, path), join(out, path), { recursive: true, dereference: true });
@@ -319,7 +319,7 @@ export async function assembleSite(options: SiteOptions): Promise<void> {
   ) as DirectoryIndex["frames"];
   const base = options.base === undefined ? undefined : normaliseBase(options.base);
   const index: DirectoryIndex = {
-    playgrounds: 2,
+    paidia: 2,
     ...(options.version === undefined ? {} : { version: options.version }),
     blobs: "blobs/",
     packages: entries,

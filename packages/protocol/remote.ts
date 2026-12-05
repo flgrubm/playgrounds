@@ -30,14 +30,14 @@ import { identifier } from "./manifest.ts";
 /** The wire's major version; the subprotocol name carries it. */
 export const REMOTE_PROTOCOL = 1;
 /** The WebSocket subprotocol a page asks for. */
-export const REMOTE_SUBPROTOCOL = `playgrounds-remote.${REMOTE_PROTOCOL}`;
+export const REMOTE_SUBPROTOCOL = `paidia-remote.${REMOTE_PROTOCOL}`;
 
 const hexHash = string({ pattern: /^[0-9a-f]{64}$/ });
 
 /** The page's first frame, within 5 s of the open. */
 export const helloSchema = object(
   {
-    playgrounds: literal(REMOTE_PROTOCOL),
+    paidia: literal(REMOTE_PROTOCOL),
     /** The package's id. */
     package: identifier,
     /** sha256 (hex) of the `manifest.json` the page holds. */
@@ -59,7 +59,7 @@ export type Hello = Infer<typeof helloSchema>;
 
 /** What the remote says while a worker waits for room: the places ahead. */
 export const queuedSchema = object(
-  { playgrounds: literal(REMOTE_PROTOCOL), queued: number({ integer: true, minimum: 0 }) },
+  { paidia: literal(REMOTE_PROTOCOL), queued: number({ integer: true, minimum: 0 }) },
   { strict: true },
 );
 export type Queued = Infer<typeof queuedSchema>;
@@ -67,7 +67,7 @@ export type Queued = Infer<typeof queuedSchema>;
 /** The remote's last frame before the worker's own. */
 export const welcomeSchema = object(
   {
-    playgrounds: literal(REMOTE_PROTOCOL),
+    paidia: literal(REMOTE_PROTOCOL),
     session: string({ minLength: 1, maxLength: 128 }),
     resumed: boolean(),
     /** Frames the remote received after the previous welcome (for `resume`). */
@@ -100,7 +100,7 @@ export type Before = Queued | Welcome;
 /** `GET <url>info`: what an operator or `verify --online` reads. A page never asks. */
 export const infoSchema = object(
   {
-    "playgrounds-remote": literal(REMOTE_PROTOCOL),
+    "paidia-remote": literal(REMOTE_PROTOCOL),
     version: string({ maxLength: 64 }),
     engines: array(object({ id: identifier, build: hexHash }, { strict: true }), {
       maxItems: 4096,

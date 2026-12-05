@@ -52,8 +52,8 @@ plugin passes that option. `upgrade()` and `data-upgrade` drop them too.
 ## What a plugin writes
 
 ```html
-<script type="module" src="/playgrounds/element/define.js"></script>   <!-- once per page -->
-<paidia-playground language="python" base="/playgrounds/" id="area" title="Area" markers="{2} ins={3} &quot;math&quot;" precompute>
+<script type="module" src="/paidia/element/define.js"></script>   <!-- once per page -->
+<paidia-playground language="python" base="/paidia/" id="area" title="Area" markers="{2} ins={3} &quot;math&quot;" precompute>
   <pre class="pg-static"><code>…</code></pre>
   <template data-setup>…</template>        <!-- a part fence before it -->
 </paidia-playground>
@@ -88,7 +88,7 @@ import { renderStatic, itemsToHtml } from "paidia/static";
 
 renderStatic(
   { language: "python", code, markers: "{2}", outputs: snapshots, attributes: { id: "area" } },
-  { base: "/playgrounds/", highlight: (language, code) => highlighter.tokenize(language, code) },
+  { base: "/paidia/", highlight: (language, code) => highlighter.tokenize(language, code) },
 );
 ```
 

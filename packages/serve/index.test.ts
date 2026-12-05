@@ -14,16 +14,16 @@ describe("serveDirectory", () => {
   it("serves a frame document with its own policy, framed by its site, whatever the site sends", async () => {
     const dir = await echoDirectory({ precompress: true });
     const handle = serveDirectory(dir, {
-      base: "/playgrounds/",
+      base: "/paidia/",
       siteHeaders: () => ({
         "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
         "X-Frame-Options": "DENY",
       }),
     });
-    const index = (await (await handle(get("/playgrounds/index.json")))?.json()) as {
+    const index = (await (await handle(get("/paidia/index.json")))?.json()) as {
       frames: { eval: string };
     };
-    const frame = await handle(get(`/playgrounds/${index.frames.eval}`));
+    const frame = await handle(get(`/paidia/${index.frames.eval}`));
     expect(frame?.status).toBe(200);
     const csp = frame?.headers.get("Content-Security-Policy") ?? "";
     expect(csp).toContain("'unsafe-eval'");
@@ -103,7 +103,7 @@ describe("serveDirectory", () => {
       const ok = await fetch(`${origin}/index.json`);
       expect(ok.status).toBe(200);
       expect(ok.headers.get("Cache-Control")).toContain("must-revalidate");
-      expect(((await ok.json()) as { playgrounds: number }).playgrounds).toBe(2);
+      expect(((await ok.json()) as { paidia: number }).paidia).toBe(2);
       expect((await fetch(`${origin}/missing`)).status).toBe(418);
     } finally {
       server.close();

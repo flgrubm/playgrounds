@@ -39,8 +39,8 @@ In a flake built with flake-parts, import the module and choose languages:
 
 ```nix
 {
-  imports = [ inputs.playgrounds.flakeModules.default ];
-  perSystem.playgrounds = {
+  imports = [ inputs.paidia.flakeModules.default ];
+  perSystem.paidia = {
     # A language from any flake: a package from `lib.mkLanguage`.
     languages.my-language.package = inputs'.my-language.packages.default;
     # An engine of a flake of ready-made languages, which fills `engines`
@@ -59,13 +59,13 @@ whatever the engine takes). `package` needs no registry.
 checks it. It contains `index.json`, the files of every package as `blobs/<sha256>.<ext>`, the
 sandbox frames (`frame/<policy>/`), the element and `headers.json`: the response headers as
 data, which hold no base, so one build serves anywhere. The headers for a host come from the
-`playgrounds` command, for where the directory is served:
+`paidia` command, for where the directory is served:
 
 ```sh
-playgrounds headers result --base /playgrounds/ --for cloudflare   # or netlify, nginx, caddy
-playgrounds verify site --base /playgrounds/ --host cloudflare     # a built site, as the host serves it
-playgrounds verify site --base /playgrounds/ --host none           # a host that sends no headers
-playgrounds serve result --base /playgrounds/                      # the directory with its headers
+paidia headers result --base /paidia/ --for cloudflare   # or netlify, nginx, caddy
+paidia verify site --base /paidia/ --host cloudflare     # a built site, as the host serves it
+paidia verify site --base /paidia/ --host none           # a host that sends no headers
+paidia serve result --base /paidia/                      # the directory with its headers
 ```
 
 Set `base` (and `host`) to have the directory carry `headers/` for that place, and set `site`
@@ -74,16 +74,16 @@ to a built site to get `checks.playgrounds-site`, which runs `verify` on it
 file a host would compress gets a brotli `<file>.br`, and the nginx (with ngx_brotli) and Caddy
 headers serve them. docs/hosts.md has each host's recipe. Your pages' CSP needs `frame-src
 'self'` and `connect-src 'self'`. Without flake-parts, call
-`inputs.playgrounds.lib.mkPlaygrounds pkgs { packages = [ … ]; }`.
+`inputs.paidia.lib.mkPlaygrounds pkgs { packages = [ … ]; }`.
 
 The flake keeps a consumer's lock small: its own inputs are `nixpkgs` and `flake-parts`, so a
-site that follows both locks one more node, `playgrounds`. The inputs of development (the
+site that follows both locks one more node, `paidia`. The inputs of development (the
 formatter, the Rust toolchain for the template) belong to a partition with a lock of its own
 (`nix/inputs/`), which Nix reads only for this repository's own checks and dev shell.
 
 For a site's own npm build (an Astro site, say), `lib.npmOverrides pkgs` and
 `lib.mkNodeModules pkgs { npmRoot = ./.; }` give `node_modules` that install this flake's npm
-package (`packages.npm`) from the store, as `file:.playgrounds` in the site's lock
+package (`packages.npm`) from the store, as `file:.paidia` in the site's lock
 (docs/guide.md §6). `lib.npmWorkersOverrides pkgs` does the same with `packages.npm-workers`, the
 package with `/protocol` and `/worker` only, for the builds that make a language's workers;
 `lib.npmWorkerOverrides pkgs` installs `@paidia/protocol` and `/worker` alone (D82).
@@ -91,7 +91,7 @@ package with `/protocol` and `/worker` only, for the builds that make a language
 On a page:
 
 ```html
-<script type="module" src="/playgrounds/element/define.js"></script>
+<script type="module" src="/paidia/element/define.js"></script>
 <paidia-playground language="my-language">
   print("Hello")
 </paidia-playground>
@@ -103,7 +103,7 @@ the box the playground will have, with the toolbar's place reserved, so mounting
 the editor moves nothing. The element reads it and never changes it.
 
 ```html
-<link rel="stylesheet" href="/playgrounds/element/static.css">
+<link rel="stylesheet" href="/paidia/element/static.css">
 <paidia-playground language="my-language"><pre><code>print("Hello")</code></pre></paidia-playground>
 
 <pre><code>print("Hello")</code></pre>      <!-- attach: the <pre> just before the element -->
@@ -131,7 +131,7 @@ it (docs/plan.md D79):
 ```ts
 import { configure, createPlayground } from "paidia/core";
 
-configure({ sources: ["/playgrounds/"] });
+configure({ sources: ["/paidia/"] });
 const pg = createPlayground({ language: "python", code });
 button.onclick = async () => {                       // the reader's action
   const run = pg.run("run");
@@ -198,7 +198,7 @@ Editors: `paidia/html-custom-data.json` (VS Code: `"html.customData"`),
 is built in. A playground speaks its own `lang`, else an ancestor's, else `<html lang>` (watched;
 never the browser's language). `registerLocale(catalogue)` from `paidia/i18n` adds a
 language for the page, `el.messages = { run: "Go" }` overrides texts for one element, and
-`playgrounds site --messages <dir>` puts catalogues in the built directory for the elements to
+`paidia site --messages <dir>` puts catalogues in the built directory for the elements to
 fetch. The format, the keys and right-to-left are in [docs/styling.md](docs/styling.md#strings-and-languages).
 
 A page that draws its own controls and outputs (a chat, say) uses `chrome="none"`, the editor
@@ -291,11 +291,11 @@ directory with its headers); `paidia/build` (`assembleSite`, `verifySite`),
 `paidia/react`, `/react/server` and `/preact` (wrappers), `/types/solid`, `/types/vue` and
 `/types/svelte` (types of the bare elements), `/html-custom-data.json`, `/web-types.json` and
 `/custom-elements.json` (editor data). It also
-installs the `playgrounds` command as a bin. A site built with nixpkgs' `importNpmLock`
+installs the `paidia` command as a bin. A site built with nixpkgs' `importNpmLock`
 installs it from the store:
 
-1. Link `nix build .#npm` to `.playgrounds` in the site (git-ignored), add
-   `"paidia": "file:.playgrounds"` to its `package.json`, set `install-links=true` in its
+1. Link `nix build .#npm` to `.paidia` in the site (git-ignored), add
+   `"paidia": "file:.paidia"` to its `package.json`, set `install-links=true` in its
    `.npmrc`, and run `npm install` to update the lock.
 2. Build `node_modules` with the store path in place of that entry:
 
@@ -306,19 +306,19 @@ installs it from the store:
      derivationArgs = {
        npmDeps = pkgs.importNpmLock {
          npmRoot = ./site;
-         packageSourceOverrides."node_modules/paidia" = inputs'.playgrounds.packages.npm;
+         packageSourceOverrides."node_modules/paidia" = inputs'.paidia.packages.npm;
        };
        env.npm_config_install_links = "true";
      };
    }
    ```
 
-3. In Astro, add `playgrounds({ dir, base: "/playgrounds/" })` from `paidia/astro`, with
+3. In Astro, add `paidia({ dir, base: "/paidia/" })` from `paidia/astro`, with
    `dir` the built playgrounds directory. Fences such as ` ```my-language playground ` become
    playgrounds, with Sätteri (Astro 7's default) or the unified processor. In a Solid island
    (Solid 2: `solid-js`, `@solidjs/web` and `@astrojs/solid-js` 8):
    `<Playground client:visible language="my-language" code="…" />`. Its `base` prop sets where
-   the playgrounds are (default `/playgrounds/`). The props that make the playground
+   the playgrounds are (default `/paidia/`). The props that make the playground
    (language, code, files) are read once.
    Without Solid, `<Playground language="my-language" code="…" />` from
    `paidia/astro/Playground.astro` renders the static view at build time.
@@ -359,9 +359,9 @@ The `<link>` draws the code block before any script runs, so the page links it i
 is a list: the directory of a language's packages and, after a space, the hash of its `index.json`,
 repeated for each language package (a name two have is the first's); `data-frames`, `data-lang` (message catalogues) and `data-theme` (a preset) are the
 others. The script holds the SHA-384 of every module, so one `integrity` pins the whole graph; a
-changed byte anywhere runs nothing. Under a strict page policy, `playgrounds headers --cdn …`
+changed byte anywhere runs nothing. Under a strict page policy, `paidia headers --cdn …`
 prints the lines to add; the sandbox frame is made inline unless the page serves copies
-(`playgrounds frames`), see `docs/hosts.md`. The same loader is `defineFrom(base, { integrity })`
+(`paidia frames`), see `docs/hosts.md`. The same loader is `defineFrom(base, { integrity })`
 of `paidia/loader`. A language's own embed, which names its languages, belongs to the
 languages repository.
 
@@ -372,21 +372,21 @@ Read `docs/guide.md`, then copy a template: `templates/typescript/` or `template
 by Emscripten, Rust by wasm-bindgen, GHC, JavaScript, OCaml), all in
 [`paidia-dev/languages`](https://github.com/paidia-dev/languages).
 `docs/protocol.md` is the full protocol. Check a package with the conformance kit, with the
-`playgrounds` command (the dev shell has it; the npm package installs it as a bin):
+`paidia` command (the dev shell has it; the npm package installs it as a bin):
 
 ```bash
-playgrounds check path/to/package [options.json]
+paidia check path/to/package [options.json]
 ```
 
 A site's own cells and exercises are checked against a built package with
-`lib.checkExercises` or `playgrounds exercises <package> <dir> [--mode gaps]` (`docs/guide.md`,
-"Checking a site's cells and exercises"). `playgrounds compose` prints the document a host sends
-for a playground's hidden parts, and `playgrounds precompute` fills a built site's
+`lib.checkExercises` or `paidia exercises <package> <dir> [--mode gaps]` (`docs/guide.md`,
+"Checking a site's cells and exercises"). `paidia compose` prints the document a host sends
+for a playground's hidden parts, and `paidia precompute` fills a built site's
 `<paidia-playground precompute>` elements.
 
 A package's workers can run on a remote the site operates instead of in the reader's browser
-(`docs/protocol.md` §3.2, §8; `docs/plan.md` D71). `playgrounds engines <package> <dir>` writes
-what a remote serves, and `playgrounds check <package> --engines <dir>` runs the kit through a
+(`docs/protocol.md` §3.2, §8; `docs/plan.md` D71). `paidia engines <package> <dir>` writes
+what a remote serves, and `paidia check <package> --engines <dir>` runs the kit through a
 remote of its own on loopback (`--remote <url>` through one that runs). The page's side is not
 built yet.
 
@@ -402,13 +402,13 @@ check        # every check, the gate before a commit
 ```
 
 To try a site with engines on a remote, build a package, write its engines directory and serve both
-from the repository (the engine server is AGPL-3.0-or-later and not in the `playgrounds` npm
+from the repository (the engine server is AGPL-3.0-or-later and not in the `paidia` npm
 package; `unsafe-process` contains nothing, so it listens on loopback only; `--sandbox
 bubblewrap` is the jail, for a machine set up as `docs/remote.md` says):
 
 ```bash
-playgrounds engines <package-dir> engines                    # a built language package
-playgrounds serve result --engines engines --sandbox unsafe-process --listen 127.0.0.1:8080
+paidia engines <package-dir> engines                    # a built language package
+paidia serve result --engines engines --sandbox unsafe-process --listen 127.0.0.1:8080
 ```
 
 It serves the directory with its headers, answers the wire and `GET /info` on the same port, and

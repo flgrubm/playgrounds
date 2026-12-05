@@ -109,8 +109,8 @@ export async function openInlineFrame(
     const failure = new PlaygroundError(
       "frame-policy",
       "the inline sandbox frame said nothing within 2 s: the page's Content-Security-Policy most likely forbids it (an inline frame inherits the page's policy). " +
-        "Either copy the frame files (`playgrounds frames <dir>`), serve them from the site, add `frame-src 'self'` to the page's policy and call configure({ frames: <their URL> }), " +
-        "or relax script-src and default-src for the page. `playgrounds headers --cdn <url>` prints the policy lines for a page that loads the files from a CDN.",
+        "Either copy the frame files (`paidia frames <dir>`), serve them from the site, add `frame-src 'self'` to the page's policy and call configure({ frames: <their URL> }), " +
+        "or relax script-src and default-src for the page. `paidia headers --cdn <url>` prints the policy lines for a page that loads the files from a CDN.",
     );
     console.error(failure.message);
     throw failure;

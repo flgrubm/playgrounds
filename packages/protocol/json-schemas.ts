@@ -21,7 +21,7 @@ import {
 import { beforeSchema, helloSchema, infoSchema, remoteSpecSchema } from "./remote.ts";
 import { document, type JsonSchema, object } from "./schema.ts";
 
-const BASE = "https://playgrounds.invalid/schemas/";
+const BASE = "https://paidia.invalid/schemas/";
 
 export function jsonSchemas(): Record<string, JsonSchema> {
   return {

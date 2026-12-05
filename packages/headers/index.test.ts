@@ -24,7 +24,7 @@ const frames = {
   },
 };
 const data = headersData({ frames });
-const fixture = rulesFor(data, { base: "/playgrounds" });
+const fixture = rulesFor(data, { base: "/paidia" });
 
 /** The renderers' output against golden files; UPDATE_GOLDEN=1 rewrites them. */
 const golden = (name: string, text: string) => {
@@ -36,8 +36,8 @@ const golden = (name: string, text: string) => {
 describe("headers", () => {
   it("give each frame policy one rule over its directory, framed only by its site", () => {
     const [wasm, evaluates] = fixture;
-    expect(wasm?.pattern).toBe("/playgrounds/frame/wasm/*");
-    expect(evaluates?.pattern).toBe("/playgrounds/frame/eval/*");
+    expect(wasm?.pattern).toBe("/paidia/frame/wasm/*");
+    expect(evaluates?.pattern).toBe("/paidia/frame/eval/*");
     expect(wasm?.detach).toEqual(["Content-Security-Policy", "Cross-Origin-Resource-Policy"]);
     expect(wasm?.set["Content-Security-Policy"]).toMatch(/; frame-ancestors 'self'$/);
     expect(wasm?.set["Content-Security-Policy"]).toContain("sandbox allow-scripts");
@@ -79,20 +79,18 @@ describe("headers", () => {
 
   it("serve brotli siblings from nginx and Caddy when precompressed, under a nested base", () => {
     const nested = rulesFor(headersData({ frames, precompressed: true }), {
-      base: "/chat/playgrounds/",
+      base: "/chat/paidia/",
     });
     expect(nested.map((r) => r.pattern)).toEqual([
-      "/chat/playgrounds/frame/wasm/*",
-      "/chat/playgrounds/frame/eval/*",
-      "/chat/playgrounds/blobs/*",
-      "/chat/playgrounds/packages/*",
-      "/chat/playgrounds/index.json",
-      "/chat/playgrounds/element/*",
+      "/chat/paidia/frame/wasm/*",
+      "/chat/paidia/frame/eval/*",
+      "/chat/paidia/blobs/*",
+      "/chat/paidia/packages/*",
+      "/chat/paidia/index.json",
+      "/chat/paidia/element/*",
     ]);
     // `_headers` hosts compress by themselves: the same file as without.
-    expect(toHeadersFile(nested)).toBe(
-      toHeadersFile(rulesFor(data, { base: "/chat/playgrounds/" })),
-    );
+    expect(toHeadersFile(nested)).toBe(toHeadersFile(rulesFor(data, { base: "/chat/paidia/" })));
     golden("nginx-precompressed.conf", toNginx(nested));
     golden("Caddyfile-precompressed", toCaddy(nested));
   });
@@ -100,8 +98,8 @@ describe("headers", () => {
   it("write X-Frame-Options detaches where a host can", () => {
     const rendered = rulesFor(data, { base: "/p/", xFrameOptions: "detach" });
     expect(toHeadersFile(rendered)).toContain("  ! X-Frame-Options");
-    expect(toCaddy(rendered)).toContain("header @playgrounds0 -X-Frame-Options");
-    expect(toCaddy(rendered)).not.toContain("header @playgrounds2 -X-Frame-Options");
+    expect(toCaddy(rendered)).toContain("header @paidia0 -X-Frame-Options");
+    expect(toCaddy(rendered)).not.toContain("header @paidia2 -X-Frame-Options");
   });
 
   it("keep headers.json valid, and refuse one that is not", () => {

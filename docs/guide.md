@@ -152,15 +152,15 @@ A package references no store path (a copy of the built directory then moves not
 build, whose module comments name the store path that `node_modules` links to, and pass
 `lib.rustRemapFlags { toolchain, cargoVendorDir }` as `CARGO_BUILD_RUSTFLAGS` in a Rust build,
 whose panic locations name the toolchain and the vendored crates (D74).
-Then, in your project's flake, with this repository as an input `playgrounds`:
+Then, in your project's flake, with this repository as an input `paidia`:
 
 ```nix
-packages.my-language = inputs.playgrounds.lib.mkLanguage pkgs {
+packages.my-language = inputs.paidia.lib.mkLanguage pkgs {
   id = "my-language";
   src = myWorkers;                       # a derivation with the files source.json lists
   source = lib.importJSON ./playground/source.json;
 };
-checks.my-language-playground = inputs.playgrounds.lib.checkLanguage pkgs
+checks.my-language-playground = inputs.paidia.lib.checkLanguage pkgs
   config.packages.my-language {
     diagnostic.text = "an erroneous program";
     invalid.text = "a program that does not parse";
@@ -174,9 +174,9 @@ To offer the package to other flakes as a module, see "From your project's flake
 
 ### The conformance kit
 
-`checkLanguage` runs the conformance kit under Node.js; `playgrounds check <package-dir>
+`checkLanguage` runs the conformance kit under Node.js; `paidia check <package-dir>
 [options.json]` runs it on a built package, with the same options as JSON. `lib.checkLanguageRemote`
-and `playgrounds check <package-dir> --engines <dir>` run the same checks with every worker hosted
+and `paidia check <package-dir> --engines <dir>` run the same checks with every worker hosted
 by a remote (`docs/protocol.md` §8); `--remote <url>` does it against a remote that is running.
 It checks:
 - the manifest, the files and the grammar (a warning for each `markup.*` scope);
@@ -211,7 +211,7 @@ an output of any trigger), `status`, and the hidden parts `setup`, `prelude` and
 kit composes the document (`composeDocument`), sends `firstLine`, and passes the tests in
 `context`, so an example with a hidden setup is checked as a page would run it.
 
-`playgrounds check <package-dir> --update <examples-dir>` writes the files it would compare
+`paidia check <package-dir> --update <examples-dir>` writes the files it would compare
 (`expected`, `expectedOutputs`) into `<examples-dir>`, named relative to their example's
 directory, instead of comparing them. Review the diff, then commit. In a flake, run it from an app
 (`nix run .#<id>-expected`), never as a check.
@@ -222,7 +222,7 @@ A site whose flake imports `flakeModules.default`:
 
 ```nix
 perSystem = { inputs', ... }: {
-  playgrounds.languages.my-language.package = inputs'.my-language.packages.my-language;
+  paidia.languages.my-language.package = inputs'.my-language.packages.my-language;
 };
 ```
 
@@ -232,13 +232,13 @@ On a page:
 <paidia-playground language="my-language">your example</paidia-playground>
 ```
 
-`playgrounds.languages.<name>` is one language of the directory: `package` (a package from
+`paidia.languages.<name>` is one language of the directory: `package` (a package from
 `lib.mkLanguage` or another flake) or `engine` (a built-in engine, by default the name itself,
-with its arguments); `enable` is on when either is set. `playgrounds.custom.<name>` is the
+with its arguments); `enable` is on when either is set. `paidia.custom.<name>` is the
 old form of `package`, kept for one release. `packages.playgrounds` is the directory and
 `checks.playgrounds` checks it: it builds, its index lists a valid manifest for each
 package, every blob is there, and no id or alias names two. The directory holds each file as
-`blobs/<sha256>.<ext>` and no base; `playgrounds.site` (a built site) adds
+`blobs/<sha256>.<ext>` and no base; `paidia.site` (a built site) adds
 `checks.playgrounds-site`, which verifies the site's headers as its host serves them
 (`lib.checkSite`, docs/hosts.md).
 
@@ -250,30 +250,30 @@ naming its package.
 
 ```nix
 # The project's flake: the module for a language of its own...
-flake.flakeModules.playgrounds = inputs.playgrounds.lib.mkLanguageModule {
+flake.flakeModules.paidia = inputs.paidia.lib.mkLanguageModule {
   id = "my-language";
   package = pkgs: self.packages.${pkgs.stdenv.hostPlatform.system}.my-language;
 };
 # ...and a check that a site importing it gets a package that passes the kit.
 perSystem = { pkgs, ... }: {
-  checks.my-language-module = inputs.playgrounds.lib.checkFlakeModule pkgs {
-    module = self.flakeModules.playgrounds;
+  checks.my-language-module = inputs.paidia.lib.checkFlakeModule pkgs {
+    module = self.flakeModules.paidia;
     id = "my-language";
   };
 };
 ```
 
 `package` is a package, `pkgs: package` or `{ <system> = package; }`. A module that adds
-a library to an engine of `paidia-dev/languages` sets `playgrounds.languages.ocaml.libraries` itself, from
+a library to an engine of `paidia-dev/languages` sets `paidia.languages.ocaml.libraries` itself, from
 `withSystem` (the project's own, so the exported module reaches the project's packages from
 the site's flake):
 
 ```nix
 { withSystem, ... }:
 {
-  flake.flakeModules.playgrounds-library = {
+  flake.flakeModules.paidia-library = {
     perSystem = { system, ... }: {
-      playgrounds.languages.ocaml.libraries =
+      paidia.languages.ocaml.libraries =
         [ (withSystem system ({ config, ... }: config.packages.my-library)) ];
     };
   };
@@ -283,10 +283,10 @@ the site's flake):
 ```nix
 # The site's flake.
 imports = [
-  inputs.playgrounds.flakeModules.default
-  inputs.my-project.flakeModules.playgrounds
+  inputs.paidia.flakeModules.default
+  inputs.my-project.flakeModules.paidia
 ];
-perSystem.playgrounds.languages.ocaml = { enable = true; libraries = [ /* the site's own */ ]; };
+perSystem.paidia.languages.ocaml = { enable = true; libraries = [ /* the site's own */ ]; };
 ```
 
 ### Engines
@@ -294,7 +294,7 @@ perSystem.playgrounds.languages.ocaml = { enable = true; libraries = [ /* the si
 An **engine** is `pkgs: args: package`: the function that builds a package from arguments such as
 `id`, `name`, `aliases`, `libraries` and `sources`. A flake that offers languages exports its
 engines (`lib.mkEngine` makes one) and sets the registry of the module,
-`perSystem.playgrounds.engines`, which is empty by default; `playgrounds.languages.<name>` then
+`perSystem.paidia.engines`, which is empty by default; `paidia.languages.<name>` then
 builds `engine` (by default the name) from the registry with the arguments given. Several
 packages from one engine, each under its own id, name and aliases, are several attributes of
 `languages` with the same `engine`. Contributions to one language from several modules merge: a
@@ -308,10 +308,10 @@ whose `languageId` keeps the id the language server knows the language by.
 ### A site's own npm build
 
 A site built with npm (Astro, say) installs the framework's npm package from the store:
-`"paidia": "file:.playgrounds"` in its `package.json`, and in the flake
+`"paidia": "file:.paidia"` in its `package.json`, and in the flake
 
 ```nix
-nodeModules = inputs.playgrounds.lib.mkNodeModules pkgs { npmRoot = ./.; };
+nodeModules = inputs.paidia.lib.mkNodeModules pkgs { npmRoot = ./.; };
 ```
 
 where `npmRoot` holds the site's `package.json` and `package-lock.json`. `lib.npmOverrides
@@ -324,10 +324,10 @@ workers with it and a framework change to the UI leaves the language's derivatio
 binary-cache entry, as it was (docs/plan.md D77; the lock still names the whole package).
 `lib.checkLanguageInputs pkgs [ package… ]` is the check that a package reaches no other framework
 file. To refresh the lock, link `nix build
-.#npm` to `.playgrounds` and run `npm install` (the lock only). The link is a build input,
-not source: put `.playgrounds` in the ignore lists of the site's linters, formatters and
-version control (Biome: `"!!.playgrounds"` in `files.includes`; `tsconfig.json`:
-`"exclude": [".playgrounds"]`).
+.#npm` to `.paidia` and run `npm install` (the lock only). The link is a build input,
+not source: put `.paidia` in the ignore lists of the site's linters, formatters and
+version control (Biome: `"!!.paidia"` in `files.includes`; `tsconfig.json`:
+`"exclude": [".paidia"]`).
 
 ## Browser tests of your package
 
@@ -365,7 +365,7 @@ that builds the package with `lib.mkLanguage` and checks it with `lib.checkLangu
 flake module a site imports (§6). The ready-made languages are the example, in
 `paidia-dev/languages`: its guide says what each one touches. The framework offers what a
 language's own checks need as `paidia/conformance` (the engine, client, router and
-node-worker helpers the kit uses), the `playgrounds` command, and `paidia/testing` for
+node-worker helpers the kit uses), the `paidia` command, and `paidia/testing` for
 the browser (below).
 
 ## Checking a site's cells and exercises
@@ -374,7 +374,7 @@ A site that keeps its code cells and exercises in files can have its flake prove
 behave, in each worker variant of the built package, under Node:
 
 ```nix
-checks.cells = inputs.playgrounds.lib.checkExercises pkgs {
+checks.cells = inputs.paidia.lib.checkExercises pkgs {
   package = config.packages.my-language; # a built language package
   src = ./cells;
 };
@@ -393,7 +393,7 @@ missing:
   warnings), and the solution must run clean, as a cell does.
 
 ```nix
-checks.gaps = inputs.playgrounds.lib.checkExercises pkgs {
+checks.gaps = inputs.paidia.lib.checkExercises pkgs {
   package = config.packages.my-language;
   src = ./gap-exercises;
   mode = "gaps";      # output = "verdicts" names another output for the tests
@@ -402,11 +402,11 @@ checks.gaps = inputs.playgrounds.lib.checkExercises pkgs {
 
 Setup and prelude go at the start of the document as the host composes it (`composeDocument`,
 protocol §4.2): each closed by the manifest's `document.terminator`, if it has one, and the
-request carries `firstLine`, the line where the code starts. `playgrounds compose <package-dir>
+request carries `firstLine`, the line where the code starts. `paidia compose <package-dir>
 --exercise <dir> [--part solution]` prints that document, so a failing exercise can be run by
 hand.
 
-Without Nix: `playgrounds exercises <package-dir> <dir> [--output <id>] [--mode tests|gaps]`
+Without Nix: `paidia exercises <package-dir> <dir> [--output <id>] [--mode tests|gaps]`
 (or `node packages/conformance/exercises.ts …`, and `paidia/exercises` from the npm
 package). It names each failing cell or exercise and why, and exits 1.
 

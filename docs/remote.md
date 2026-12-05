@@ -3,10 +3,10 @@
 For an operator who serves a site's engines (docs/plan.md D71): the machine that runs a
 language package's workers when the reader's browser cannot. The wire is `docs/protocol.md`
 §8; this is the machine's side. The language packages come from anywhere: a flake of their
-own, a directory built by `playgrounds engines`. Nothing here names a language.
+own, a directory built by `paidia engines`. Nothing here names a language.
 
 **Not built yet: the page's side** (D71, S2), which connects a playground on a page to a
-remote. Today a remote serves the conformance kit (`playgrounds check <dir> --remote <url>`).
+remote. Today a remote serves the conformance kit (`paidia check <dir> --remote <url>`).
 
 ## What you are taking on
 
@@ -42,24 +42,24 @@ So:
 
 ```nix
 {
-  inputs.playgrounds.url = "github:paidia-dev/paidia";
+  inputs.paidia.url = "github:paidia-dev/paidia";
   inputs.my-language.url = "…";   # a flake that builds a language package
 
-  outputs = { nixpkgs, playgrounds, my-language, ... }: {
+  outputs = { nixpkgs, paidia, my-language, ... }: {
     nixosConfigurations.remote = nixpkgs.lib.nixosSystem {
       modules = [
-        playgrounds.nixosModules.default
+        paidia.nixosModules.default
         ({ pkgs, ... }: {
-          services.playgrounds-remote = {
+          services.paidia-remote = {
             enable = true;
             engines = [
-              (playgrounds.lib.mkRemoteEngines pkgs [
+              (paidia.lib.mkRemoteEngines pkgs [
                 my-language.packages.${pkgs.system}.default
               ])
             ];
             origins = [ "https://example.org" ];
             publicUrl = "wss://example.org/remote/";
-            tokenSecretFile = "/var/lib/secrets/playgrounds-ticket";   # openssl rand -hex 32
+            tokenSecretFile = "/var/lib/secrets/paidia-ticket";   # openssl rand -hex 32
             nginx.virtualHost = "example.org";
           };
         })
@@ -71,7 +71,7 @@ So:
 
 `engines` takes directories of `<id>.<build>/` from anywhere. `mkRemoteEngines` writes one
 from built packages (hosted: the package's own browser build runs under Node). A package that
-brings a native program writes its own with `playgrounds engines` and lists its closure
+brings a native program writes its own with `paidia engines` and lists its closure
 (`--closure`). Several directories may be listed, so the old build stays while a site switches.
 
 The module runs the service as a `DynamicUser` with no capabilities, a read-only system and a
@@ -87,11 +87,11 @@ service on other addresses).
 
 ## Without NixOS
 
-`playgrounds serve` (the framework's CLI) is the built site and the remote on one port;
-`playgrounds-remote` (`packages.remote`) is the remote alone. Both are the same program:
+`paidia serve` (the framework's CLI) is the built site and the remote on one port;
+`paidia-remote` (`packages.remote`) is the remote alone. Both are the same program:
 
 ```sh
-playgrounds-remote engines/ --sandbox bubblewrap --seccomp seccomp.bpf \
+paidia-remote engines/ --sandbox bubblewrap --seccomp seccomp.bpf \
   --listen 127.0.0.1:8081 --origin https://example.org \
   --public-url wss://example.org/remote/ --secret-file ticket-secret \
   --trusted-proxy 127.0.0.1/32
@@ -184,7 +184,7 @@ with a filter that allows sockets shows that the empty namespace and `IPAddressD
 without it.
 
 The check uses the framework's echo fixture and a test package, not a language, so a language
-package's own checks decide that it runs hosted (`playgrounds check <dir> --engines`).
+package's own checks decide that it runs hosted (`paidia check <dir> --engines`).
 
 ## Running it well
 

@@ -62,7 +62,7 @@ jobs:
         run: |
           field=version
           [ "$TRAIN" = protocol ] && field=protocolVersion
-          have=$(node -p "require('./package.json').playgrounds.$field")
+          have=$(node -p "require('./package.json').paidia.$field")
           [ "$have" = "$VERSION" ] || { echo "package.json says $have, the tag $VERSION" >&2; exit 1; }
 
       - name: Build the tarballs and run the checks

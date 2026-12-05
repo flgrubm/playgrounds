@@ -5,9 +5,9 @@
  * names, and the `REUSE.toml` and licence texts each package carries.
  *
  * Two version trains (D82): `paidia` and `@paidia/remote`
- * share `playgrounds.version` of the root `package.json` (its own `version` is
+ * share `paidia.version` of the root `package.json` (its own `version` is
  * internal); `@paidia/protocol` and `@paidia/worker` share
- * `playgrounds.protocolVersion`
+ * `paidia.protocolVersion`
  * (its major is the protocol's version).
  */
 import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
@@ -22,7 +22,7 @@ export interface Repo {
   repository: unknown;
   dependencies: Record<string, string>;
   devDependencies: Record<string, string>;
-  playgrounds: { version: string; protocolVersion: string };
+  paidia: { version: string; protocolVersion: string };
 }
 
 export async function readRepo(): Promise<Repo> {
@@ -54,7 +54,7 @@ export const licenses: Record<PackageId, { expression: string; texts: string[] }
 };
 
 /** The version range a dependent package gives the protocol layer. */
-export const protocolRange = (repo: Repo) => `^${repo.playgrounds.protocolVersion}`;
+export const protocolRange = (repo: Repo) => `^${repo.paidia.protocolVersion}`;
 
 /**
  * Relative imports of the protocol layer become the scoped packages' names:

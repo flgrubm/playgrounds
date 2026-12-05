@@ -1,61 +1,61 @@
-@playgrounds0 path /chat/playgrounds/frame/wasm/*
-header @playgrounds0 {
+@paidia0 path /chat/paidia/frame/wasm/*
+header @paidia0 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"
 	>Content-Security-Policy "default-src 'none'; script-src 'sha256-AAAA' blob: 'wasm-unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'"
 	>Cache-Control "public, max-age=31536000, immutable"
 }
-file_server @playgrounds0 {
+file_server @paidia0 {
 	precompressed br
 }
 
-@playgrounds1 path /chat/playgrounds/frame/eval/*
-header @playgrounds1 {
+@paidia1 path /chat/paidia/frame/eval/*
+header @paidia1 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"
 	>Content-Security-Policy "default-src 'none'; script-src 'sha256-AAAA' blob: 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'"
 	>Cache-Control "public, max-age=31536000, immutable"
 }
-file_server @playgrounds1 {
+file_server @paidia1 {
 	precompressed br
 }
 
-@playgrounds2 path /chat/playgrounds/blobs/*
-header @playgrounds2 {
+@paidia2 path /chat/paidia/blobs/*
+header @paidia2 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"
 	>Cache-Control "public, max-age=31536000, immutable"
 }
-file_server @playgrounds2 {
+file_server @paidia2 {
 	precompressed br
 }
 
-@playgrounds3 path /chat/playgrounds/packages/*
-header @playgrounds3 {
+@paidia3 path /chat/paidia/packages/*
+header @paidia3 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"
 	>Cache-Control "public, max-age=31536000, immutable"
 }
-file_server @playgrounds3 {
+file_server @paidia3 {
 	precompressed br
 }
 
-@playgrounds4 path /chat/playgrounds/index.json
-header @playgrounds4 {
+@paidia4 path /chat/paidia/index.json
+header @paidia4 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"
 	>Cache-Control "public, max-age=0, must-revalidate"
 }
-file_server @playgrounds4 {
+file_server @paidia4 {
 	precompressed br
 }
 
-@playgrounds5 path /chat/playgrounds/element/*
-header @playgrounds5 {
+@paidia5 path /chat/paidia/element/*
+header @paidia5 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"
 	>Cache-Control "public, max-age=0, must-revalidate"
 }
-file_server @playgrounds5 {
+file_server @paidia5 {
 	precompressed br
 }

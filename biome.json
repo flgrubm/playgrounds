@@ -25,8 +25,8 @@
       "!!packages/element/web-types.json",
       "!!packages/conformance/fixtures",
       "!!tests/packages",
-      "!!tests/consumer/.playgrounds",
-      "!!tests/consumers/vite/.playgrounds*"
+      "!!tests/consumer/.paidia",
+      "!!tests/consumers/vite/.paidia*"
     ]
   },
   "formatter": {
@@ -208,13 +208,7 @@
                     "message": "Never React here: Solid only, in packages/solid and packages/element."
                   },
                   {
-                    "group": [
-                      "../**",
-                      "!../protocol",
-                      "!../protocol/**",
-                      "paidia",
-                      "paidia/**"
-                    ],
+                    "group": ["../**", "!../protocol", "!../protocol/**", "paidia", "paidia/**"],
                     "message": "The worker library is MIT OR Apache-2.0 and imports only packages/protocol from this repository (docs/plan.md D73)."
                   }
                 ]

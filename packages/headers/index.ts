@@ -78,7 +78,7 @@ export interface DataOptions {
 }
 
 export interface RenderOptions {
-  /** Where the playgrounds are served, with slashes at both ends: `/playgrounds/`. */
+  /** Where the playgrounds are served, with slashes at both ends: `/paidia/`. */
   base: string;
   /** Who may frame the frame documents (default `'self'`). */
   frameAncestors?: string;
@@ -290,12 +290,10 @@ export function toCaddy(list: Rule[]): string {
       // The one detach written: Caddy cannot defer a deletion (`->Name` reads as
       // a header named `>Name`), so it runs in its handler's order, not last.
       const detachFrameOptions = rule.detach.includes("X-Frame-Options")
-        ? `\nheader @playgrounds${i} -X-Frame-Options`
+        ? `\nheader @paidia${i} -X-Frame-Options`
         : "";
-      const serve = rule.precompressed
-        ? `\nfile_server @playgrounds${i} {\n\tprecompressed br\n}`
-        : "";
-      return `@playgrounds${i} path ${rule.pattern}\nheader @playgrounds${i} {\n${lines.join("\n")}\n}${detachFrameOptions}${serve}`;
+      const serve = rule.precompressed ? `\nfile_server @paidia${i} {\n\tprecompressed br\n}` : "";
+      return `@paidia${i} path ${rule.pattern}\nheader @paidia${i} {\n${lines.join("\n")}\n}${detachFrameOptions}${serve}`;
     })
     .join("\n\n")
     .concat("\n");

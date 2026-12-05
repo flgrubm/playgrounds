@@ -4,7 +4,7 @@
  * string says `playground` becomes a `<paidia-playground>` for its language, in
  * the notation of docs/fences.md.
  *
- *   md.use(playgroundsPlugin, { dir, base: "/playgrounds/" })
+ *   md.use(playgroundsPlugin, { dir, base: "/paidia/" })
  *
  * Typed structurally, so this package needs no `markdown-it`.
  */

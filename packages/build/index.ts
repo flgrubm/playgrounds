@@ -1,6 +1,6 @@
 /**
  * `paidia/build`: what a site's own build calls (docs/plan.md D68),
- * Node only. The `playgrounds` command (./cli.ts) runs the same functions.
+ * Node only. The `paidia` command (./cli.ts) runs the same functions.
  *
  *   assemble(dir, source)       a package's manifest from its source spec
  *   assembleSite(options)       a playgrounds directory: blobs, index.json, headers.json

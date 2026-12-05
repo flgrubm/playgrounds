@@ -3,12 +3,12 @@
  * its implementation with its first instance; the editor loads when one is
  * first needed.
  *
- *   <script type="module" src="/playgrounds/element/define.js"></script>
+ *   <script type="module" src="/paidia/element/define.js"></script>
  *
  * Also exports `configure()`, `addStyleSheet()` and `setDefaultStyles()`, so a
  * page without a bundler has them from the file it already loads:
  *
- *   import { addStyleSheet } from "/playgrounds/element/define.js";
+ *   import { addStyleSheet } from "/paidia/element/define.js";
  *
  * The style registry is global (docs/plan.md D76), so a bundled copy of the
  * library on the same page shares it.

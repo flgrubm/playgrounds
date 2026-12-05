@@ -89,8 +89,8 @@
           "**/generated/**"
           "packages/element/html-custom-data.json"
           "packages/element/web-types.json"
-          "tests/consumer/.playgrounds/**"
-          "tests/consumers/vite/.playgrounds*/**"
+          "tests/consumer/.paidia/**"
+          "tests/consumers/vite/.paidia*/**"
           "packages/conformance/fixtures/**"
           "tests/packages/**"
         ];

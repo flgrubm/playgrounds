@@ -26,7 +26,7 @@ Removed without a replacement of the same name:
 | `packages.npm-workers`, `lib.npmWorkersOverrides` | `lib.npmWorkerOverrides` (the scoped packages alone); the old pair stays until the languages have moved |
 | a deep import of `paidia/element/…` files | `paidia/element`, `/element/define`; the files are in `cdn/element/` now |
 | `playgrounds/core/*` imports | `paidia/core`, `paidia/element`, `paidia/highlight`, `paidia/items` |
-| imports from `playgrounds/*` (the npm package's former name) | `paidia/*`; the `playgrounds` command keeps its name |
+| imports from `playgrounds/*` (the npm package's former name) | `paidia/*` |
 | graph SVG in item events | `graphSvg(item)` from `paidia/items` |
 | `remarkPlaygrounds`, `satteriPlaygrounds`, `copyInto`, `joinBase` from `paidia/astro` | `remarkPlaygrounds` from `paidia/remark` (the integration adds it itself); `copyInto` and `joinBase` are in `paidia/build`'s source (`build/copy-site.ts`), not exported; Sätteri's plugin is the integration's alone |
 | `RemarkOptions`, `playgroundHtml`, `partOf`, `PartsByLanguage` of the Astro plugin | `MarkdownOptions` (`paidia/remark`); `renderStatic` from `paidia/static` writes the element |
@@ -51,11 +51,11 @@ framework and holds no real language. A flake that used a language from here cha
 
 | Before | Now |
 |---|---|
-| `inputs.playgrounds.url = "github:paidia-dev/paidia"`, used for its languages | `github:paidia-dev/languages`, whose `flakeModules.default` imports the framework's module and fills its registry; the framework is its input `paidia` |
+| `inputs.paidia.url = "github:paidia-dev/paidia"`, used for its languages | `github:paidia-dev/languages`, whose `flakeModules.default` imports the framework's module and fills its registry; the framework is its input `paidia` |
 | `packages.<lang>` (`.#ocaml`, `.#haskell`, …) | the same names in `languages` |
-| `engines.<id>` (`inputs.playgrounds.engines.ocaml pkgs { … }`) | `inputs.languages.engines.<id>`, with the same arguments |
+| `engines.<id>` (`inputs.paidia.engines.ocaml pkgs { … }`) | `inputs.languages.engines.<id>`, with the same arguments |
 | `lib.ocamlCheck`, `lib.mk<Lang>Engine` (`mkOcamlEngine`, …) | the same names on `languages`' `lib`; `mk<Lang>Engine` is `engines.<lang>` and still works for one release |
-| the flake module's built-in engines, `playgrounds.languages.<id>.enable` of a language | the same option, once `languages`' module is imported; with only this repository's module, `playgrounds.engines` is empty and a language needs `package` or an engine registered there |
+| the flake module's built-in engines, `paidia.languages.<id>.enable` of a language | the same option, once `languages`' module is imported; with only this repository's module, `paidia.engines` is empty and a language needs `package` or an engine registered there |
 | `packages.site` (the repository's site) | `packages.site` in `languages` |
 
 A site that only makes a language (`lib.mkLanguage`, `lib.checkLanguage`) or builds the

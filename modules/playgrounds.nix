@@ -1,7 +1,7 @@
 # Playgrounds for a site, and the flake module other flakes use to get them
 # (docs/plan.md D17, D19, D70, D72). A root module: it needs nixpkgs and
 # flake-parts only. The framework builds no language of its own: the engines
-# a site names come from `playgrounds.engines', which a language
+# a site names come from `paidia.engines', which a language
 # repository's flake module fills (the languages repository's does).
 #
 #   lib.mkPlaygrounds pkgs { packages, base ? null, precompress ? false }
@@ -9,7 +9,7 @@
 #       element, each package without its worker files, every worker file once
 #       in blobs/, index.json and headers.json (packages/build/site.ts). With a
 #       `base' (where the site serves it) it also holds headers/{_headers,
-#       nginx.conf,Caddyfile} for that base; without, `playgrounds headers'
+#       nginx.conf,Caddyfile} for that base; without, `paidia headers'
 #       renders them. `precompress' adds a brotli `<file>.br' beside each file
 #       a host would compress, and headers that serve them from nginx and
 #       Caddy. The directory references no store path (D74), so copying or
@@ -27,8 +27,8 @@
 #       checked instead, D75).
 #   flakeModules.default
 #       For dendritic consumers, per system:
-#         playgrounds.engines.<id> = pkgs: { id ? ; name ? ; aliases ? ; libraries ? ; sources ? ; … }: package;
-#         playgrounds.languages.<name> = { engine ? <name>; package ? ; enable ? ; …args };
+#         paidia.engines.<id> = pkgs: { id ? ; name ? ; aliases ? ; libraries ? ; sources ? ; … }: package;
+#         paidia.languages.<name> = { engine ? <name>; package ? ; enable ? ; …args };
 #       `engines' is a registry that other modules fill: the languages
 #       repository's flake module sets every language it builds, and a project
 #       may add its own (`lib.mkEngine' makes one from a package function).
@@ -41,14 +41,14 @@
 #       attribute sets join by name), `packages' and `extensions' (lists; a
 #       function of `pkgs.haskellPackages' becomes its list). So a project's
 #       module can add its libraries beside a site's own.
-#         playgrounds.custom.<id> = <a package>;   (the old form of `package')
-#         playgrounds.base = null;      (or where the site serves them: also renders headers/)
-#         playgrounds.precompress = false;
-#         playgrounds.site = <a built site>;   (optional)
-#         playgrounds.host = "cloudflare";
+#         paidia.custom.<id> = <a package>;   (the old form of `package')
+#         paidia.base = null;      (or where the site serves them: also renders headers/)
+#         paidia.precompress = false;
+#         paidia.site = <a built site>;   (optional)
+#         paidia.host = "cloudflare";
 #       gives packages.playgrounds and checks.playgrounds, and with `site'
-#       checks.playgrounds-site (`checkSite' at `base', "/playgrounds/" when
-#       null); `playgrounds.languagePackages' is each language's package,
+#       checks.playgrounds-site (`checkSite' at `base', "/paidia/" when
+#       null); `paidia.languagePackages' is each language's package,
 #       read only.
 {
   inputs,
@@ -115,7 +115,7 @@ let
       for f in index.json headers.json element/define.js; do
         [ -s "$dir/$f" ] || { echo "missing $f" >&2; exit 1; }
       done
-      jq -e '.playgrounds == 2 and .blobs == "blobs/"' "$dir/index.json" >/dev/null \
+      jq -e '.paidia == 2 and .blobs == "blobs/"' "$dir/index.json" >/dev/null \
         || { echo "index.json is not version 2 with blobs/" >&2; exit 1; }
       [ "$(jq '.packages | length' "$dir/index.json")" -gt 0 ] || { echo "index.json lists no package" >&2; exit 1; }
       for f in $(jq -r '.frames[]' "$dir/index.json"); do
@@ -152,7 +152,7 @@ let
   # What a consumer's flake imports. A `key' so that a language project's
   # module (lib.mkLanguageModule) may import it beside the site's own import.
   flakeModule = {
-    key = "playgrounds/flakeModules.default";
+    key = "paidia/flakeModules.default";
     imports = [ perSystemModule ];
   };
 
@@ -166,7 +166,7 @@ let
           ...
         }:
         let
-          cfg = config.playgrounds;
+          cfg = config.paidia;
           enabled = lib.filterAttrs (_: l: l.enable) cfg.languages;
           identity = [
             "id"
@@ -196,7 +196,7 @@ let
             else if cfg.engines ? ${engineName} then
               cfg.engines.${engineName} pkgs args
             else
-              throw "playgrounds: no engine ${engineName} in playgrounds.engines (a language repository's flake module adds its engines)";
+              throw "paidia: no engine ${engineName} in paidia.engines (a language repository's flake module adds its engines)";
           languagePackages = lib.mapAttrs packageOf enabled // cfg.custom;
           # Collections that several modules may add to.
           collection = lib.types.nullOr (
@@ -212,7 +212,7 @@ let
             };
         in
         {
-          options.playgrounds = {
+          options.paidia = {
             engines = lib.mkOption {
               type = lib.types.lazyAttrsOf lib.types.raw;
               default = { };
@@ -221,7 +221,7 @@ let
             base = lib.mkOption {
               type = lib.types.nullOr lib.types.str;
               default = null;
-              description = "Where the site serves the playgrounds; set, the directory also holds the header files for it. The checks of `site` use \"/playgrounds/\" when it is null.";
+              description = "Where the site serves the playgrounds; set, the directory also holds the header files for it. The checks of `site` use \"/paidia/\" when it is null.";
             };
             site = lib.mkOption {
               type = lib.types.nullOr lib.types.package;
@@ -330,7 +330,7 @@ let
             (lib.mkIf (languagePackages != { } && cfg.site != null) {
               checks.playgrounds-site = checkSite pkgs {
                 inherit (cfg) site host;
-                base = if cfg.base == null then "/playgrounds/" else cfg.base;
+                base = if cfg.base == null then "/paidia/" else cfg.base;
               };
             })
           ];

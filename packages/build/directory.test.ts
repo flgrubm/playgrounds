@@ -15,7 +15,7 @@ describe("a playgrounds directory", () => {
   it("stores worker files once under blobs/, and describes the packages in index.json", async () => {
     const dir = await echoDirectory({ version: "1.2.3" });
     const index = validateIndex(JSON.parse(await read(join(dir, "index.json"))));
-    expect(index).toMatchObject({ playgrounds: 2, version: "1.2.3", blobs: "blobs/" });
+    expect(index).toMatchObject({ paidia: 2, version: "1.2.3", blobs: "blobs/" });
     expect(index.frames.plain).toMatch(/^frame\/plain\//);
     expect(index.headers).toBeUndefined();
     const entry = index.packages[0];
@@ -51,12 +51,10 @@ describe("a playgrounds directory", () => {
     const data = validateHeadersData(JSON.parse(await read(join(plain, "headers.json"))));
     expect(data.rules).toHaveLength(8);
     await expect(stat(join(plain, "headers"))).rejects.toThrow();
-    const based = await echoDirectory({ base: "chat/playgrounds" });
+    const based = await echoDirectory({ base: "chat/paidia" });
     const index = JSON.parse(await read(join(based, "index.json"))) as DirectoryIndex;
-    expect(index.headers).toEqual({ base: "/chat/playgrounds/" });
-    expect(await read(join(based, "headers", "_headers"))).toContain(
-      "/chat/playgrounds/frame/wasm/*\n",
-    );
+    expect(index.headers).toEqual({ base: "/chat/paidia/" });
+    expect(await read(join(based, "headers", "_headers"))).toContain("/chat/paidia/frame/wasm/*\n");
   });
 
   it("refuses a package whose file is not the one its manifest lists", async () => {

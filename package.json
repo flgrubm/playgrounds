@@ -1,7 +1,7 @@
 {
   "name": "paidia",
   "version": "0.5.0",
-  "playgrounds": {
+  "paidia": {
     "version": "1.0.0-rc.0",
     "protocolVersion": "1.0.0-rc.0"
   },

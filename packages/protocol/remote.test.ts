@@ -23,7 +23,7 @@ const secret = new Uint8Array(32).fill(7);
 const audience = "wss://run.example.org/";
 
 describe("the hello", () => {
-  const hello = { playgrounds: 1, package: "echo", build: hash, worker: "server" };
+  const hello = { paidia: 1, package: "echo", build: hash, worker: "server" };
 
   it("accepts the shape, with a ticket", () => {
     expect(is(helloSchema, hello)).toBe(true);
@@ -32,7 +32,7 @@ describe("the hello", () => {
 
   it("is strict: an extra key, a wrong version, a bad hash and a missing field are refused", () => {
     expect(is(helloSchema, { ...hello, extra: 1 })).toBe(false);
-    expect(is(helloSchema, { ...hello, playgrounds: 2 })).toBe(false);
+    expect(is(helloSchema, { ...hello, paidia: 2 })).toBe(false);
     expect(is(helloSchema, { ...hello, build: "abc" })).toBe(false);
     expect(is(helloSchema, { ...hello, worker: undefined })).toBe(false);
     expect(is(helloSchema, { ...hello, package: "../x" })).toBe(false);
@@ -42,7 +42,7 @@ describe("the hello", () => {
 
 describe("the frames before the worker's", () => {
   const welcome = {
-    playgrounds: 1,
+    paidia: 1,
     session: "s",
     resumed: false,
     received: 0,
@@ -51,11 +51,11 @@ describe("the frames before the worker's", () => {
   };
 
   it("are a queue place or a welcome, strictly", () => {
-    expect(is(beforeSchema, { playgrounds: 1, queued: 3 })).toBe(true);
+    expect(is(beforeSchema, { paidia: 1, queued: 3 })).toBe(true);
     expect(is(beforeSchema, welcome)).toBe(true);
     expect(is(beforeSchema, { ...welcome, source: "https://example.org/src" })).toBe(true);
-    expect(is(beforeSchema, { playgrounds: 1, queued: -1 })).toBe(false);
-    expect(is(beforeSchema, { playgrounds: 1, queued: 1, extra: 1 })).toBe(false);
+    expect(is(beforeSchema, { paidia: 1, queued: -1 })).toBe(false);
+    expect(is(beforeSchema, { paidia: 1, queued: 1, extra: 1 })).toBe(false);
     expect(is(beforeSchema, { ...welcome, extra: 1 })).toBe(false);
     expect(is(beforeSchema, { ...welcome, limits: { up: 1 } })).toBe(false);
   });

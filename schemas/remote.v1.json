@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://playgrounds.invalid/schemas/remote.v1.json",
+  "$id": "https://paidia.invalid/schemas/remote.v1.json",
   "type": "object",
   "properties": {
     "hello": {
       "type": "object",
       "properties": {
-        "playgrounds": {
+        "paidia": {
           "const": 1
         },
         "package": {
@@ -46,7 +46,7 @@
         }
       },
       "required": [
-        "playgrounds",
+        "paidia",
         "package",
         "build",
         "worker"
@@ -58,7 +58,7 @@
         {
           "type": "object",
           "properties": {
-            "playgrounds": {
+            "paidia": {
               "const": 1
             },
             "queued": {
@@ -67,7 +67,7 @@
             }
           },
           "required": [
-            "playgrounds",
+            "paidia",
             "queued"
           ],
           "additionalProperties": false
@@ -75,7 +75,7 @@
         {
           "type": "object",
           "properties": {
-            "playgrounds": {
+            "paidia": {
               "const": 1
             },
             "session": {
@@ -137,7 +137,7 @@
             }
           },
           "required": [
-            "playgrounds",
+            "paidia",
             "session",
             "resumed",
             "received",
@@ -151,7 +151,7 @@
     "info": {
       "type": "object",
       "properties": {
-        "playgrounds-remote": {
+        "paidia-remote": {
           "const": 1
         },
         "version": {
@@ -186,7 +186,7 @@
         }
       },
       "required": [
-        "playgrounds-remote",
+        "paidia-remote",
         "version",
         "engines"
       ],

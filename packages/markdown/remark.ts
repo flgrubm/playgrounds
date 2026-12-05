@@ -5,7 +5,7 @@
  * Docusaurus, Starlight and Astro's unified processor (Sätteri's is
  * `packages/astro/satteri.ts`):
  *
- *   unified().use(remarkParse).use(remarkPlaygrounds, { dir, base: "/playgrounds/" })
+ *   unified().use(remarkParse).use(remarkPlaygrounds, { dir, base: "/paidia/" })
  *     .use(remarkRehype, { allowDangerousHtml: true })
  *     .use(rehypeStringify, { allowDangerousHtml: true })
  *

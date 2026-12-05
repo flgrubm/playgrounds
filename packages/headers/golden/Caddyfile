@@ -1,42 +1,42 @@
-@playgrounds0 path /playgrounds/frame/wasm/*
-header @playgrounds0 {
+@paidia0 path /paidia/frame/wasm/*
+header @paidia0 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"
 	>Content-Security-Policy "default-src 'none'; script-src 'sha256-AAAA' blob: 'wasm-unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'"
 	>Cache-Control "public, max-age=31536000, immutable"
 }
 
-@playgrounds1 path /playgrounds/frame/eval/*
-header @playgrounds1 {
+@paidia1 path /paidia/frame/eval/*
+header @paidia1 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"
 	>Content-Security-Policy "default-src 'none'; script-src 'sha256-AAAA' blob: 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'"
 	>Cache-Control "public, max-age=31536000, immutable"
 }
 
-@playgrounds2 path /playgrounds/blobs/*
-header @playgrounds2 {
+@paidia2 path /paidia/blobs/*
+header @paidia2 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"
 	>Cache-Control "public, max-age=31536000, immutable"
 }
 
-@playgrounds3 path /playgrounds/packages/*
-header @playgrounds3 {
+@paidia3 path /paidia/packages/*
+header @paidia3 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"
 	>Cache-Control "public, max-age=31536000, immutable"
 }
 
-@playgrounds4 path /playgrounds/index.json
-header @playgrounds4 {
+@paidia4 path /paidia/index.json
+header @paidia4 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"
 	>Cache-Control "public, max-age=0, must-revalidate"
 }
 
-@playgrounds5 path /playgrounds/element/*
-header @playgrounds5 {
+@paidia5 path /paidia/element/*
+header @paidia5 {
 	>X-Content-Type-Options "nosniff"
 	>Cross-Origin-Resource-Policy "same-origin"
 	>Cache-Control "public, max-age=0, must-revalidate"

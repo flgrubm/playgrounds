@@ -48,8 +48,6 @@ export async function copyInto(
   }
   const file = join(site, "_headers");
   const exists = await stat(file).catch(() => undefined);
-  const separator = exists
-    ? "\n# Playgrounds (packages/headers)\n"
-    : "# Playgrounds (packages/headers)\n";
+  const separator = exists ? "\n# Paidia (packages/headers)\n" : "# Paidia (packages/headers)\n";
   await appendFile(file, separator + text);
 }

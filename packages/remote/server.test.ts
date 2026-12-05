@@ -145,7 +145,7 @@ class Client {
 
 const helloFor = async (over: object = {}, token = true) =>
   JSON.stringify({
-    playgrounds: REMOTE_PROTOCOL,
+    paidia: REMOTE_PROTOCOL,
     package: "native",
     build: nativeBuild,
     worker: "stdio",
@@ -232,7 +232,7 @@ describe("a worker through the remote", () => {
     const client = await start("stdio");
     const welcome = JSON.parse(await client.frame(0)) as Before;
     expect(welcome).toMatchObject({
-      playgrounds: 1,
+      paidia: 1,
       resumed: false,
       received: 0,
       limits: { up: 1048576, down: 4194304, resumeMs: 0 },
@@ -297,7 +297,7 @@ describe("a worker through the remote", () => {
   it("answers GET info with the engines and the source", async () => {
     const url = `http${server.url.slice(2)}info`;
     const info = (await (await fetch(url)).json()) as { engines: { id: string }[]; source: string };
-    expect(info["playgrounds-remote" as never]).toBe(1);
+    expect(info["paidia-remote" as never]).toBe(1);
     expect(info.engines.map((e) => e.id).sort()).toEqual(["echo", "native"]);
     expect(info.source).toBe("https://github.com/paidia-dev/paidia");
     expect((await fetch(`http${server.url.slice(2)}elsewhere`)).status).toBe(404);
@@ -306,7 +306,7 @@ describe("a worker through the remote", () => {
 
 describe("refusals", () => {
   it("a bad hello: not JSON, wrong shape, binary, or none in time", async () => {
-    for (const text of ["nope", JSON.stringify({ playgrounds: 1 }), JSON.stringify([])]) {
+    for (const text of ["nope", JSON.stringify({ paidia: 1 }), JSON.stringify([])]) {
       const client = new Client(server.url);
       await client.opened();
       client.send(text);
@@ -375,7 +375,7 @@ describe("refusals", () => {
     await right.opened();
     right.send(
       JSON.stringify({
-        playgrounds: 1,
+        paidia: 1,
         package: "native",
         build: nativeBuild,
         worker: "stdio",
@@ -405,7 +405,7 @@ describe("limits", () => {
     const small = await startEngineServer({ engines: [engines], limits: { jails: 1 } });
     const hello = async (worker: string) =>
       JSON.stringify({
-        playgrounds: 1,
+        paidia: 1,
         package: "native",
         build: nativeBuild,
         worker,
@@ -418,7 +418,7 @@ describe("limits", () => {
     const second = new Client(small.url);
     await second.opened();
     second.send(await hello("silent"));
-    expect(JSON.parse(await second.frame(0))).toEqual({ playgrounds: 1, queued: 1 });
+    expect(JSON.parse(await second.frame(0))).toEqual({ paidia: 1, queued: 1 });
     first.ws.close(1000);
     await first.closed;
     expect(JSON.parse(await second.frame(1))).toMatchObject({ resumed: false });
@@ -434,7 +434,7 @@ describe("limits", () => {
     });
     const hello = async () =>
       JSON.stringify({
-        playgrounds: 1,
+        paidia: 1,
         package: "native",
         build: nativeBuild,
         worker: "silent",
@@ -464,7 +464,7 @@ describe("limits", () => {
     const small = await startEngineServer({ engines: [engines], limits: { perClient: 1 } });
     const hello = async () =>
       JSON.stringify({
-        playgrounds: 1,
+        paidia: 1,
         package: "native",
         build: nativeBuild,
         worker: "silent",
@@ -488,7 +488,7 @@ describe("limits", () => {
     await client.opened();
     client.send(
       JSON.stringify({
-        playgrounds: 1,
+        paidia: 1,
         package: "native",
         build: nativeBuild,
         worker: "silent",
@@ -505,7 +505,7 @@ describe("limits", () => {
     await client.opened();
     client.send(
       JSON.stringify({
-        playgrounds: 1,
+        paidia: 1,
         package: "native",
         build: nativeBuild,
         worker: "silent",
@@ -524,7 +524,7 @@ describe("limits", () => {
     await client.opened();
     client.send(
       JSON.stringify({
-        playgrounds: 1,
+        paidia: 1,
         package: "native",
         build: nativeBuild,
         worker: "silent",
@@ -629,7 +629,7 @@ describe("setup", () => {
     await open.opened();
     open.send(
       JSON.stringify({
-        playgrounds: 1,
+        paidia: 1,
         package: "native",
         build: nativeBuild,
         worker: "silent",
@@ -646,7 +646,7 @@ describe("setup", () => {
 describe("the limits the supervisor enforces from outside", () => {
   const hello = async (remote: { ticket(): Promise<string> }, worker: string) =>
     JSON.stringify({
-      playgrounds: REMOTE_PROTOCOL,
+      paidia: REMOTE_PROTOCOL,
       package: "native",
       build: nativeBuild,
       worker,

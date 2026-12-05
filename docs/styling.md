@@ -188,12 +188,12 @@ leave alone keeps its derivation: your `--pg-blue` recolours the accent unless y
 
 ### Your own preset
 
-`playgrounds theme` writes a preset's CSS with tokens set:
+`paidia theme` writes a preset's CSS with tokens set:
 
 ```sh
-playgrounds theme nord --set blue=#0a7 --set radius=0 > theme.css
-playgrounds theme paper --values tokens.json --name mine > mine.css  # [data-pg-theme="mine"]
-playgrounds theme --list
+paidia theme nord --set blue=#0a7 --set radius=0 > theme.css
+paidia theme paper --values tokens.json --name mine > mine.css  # [data-pg-theme="mine"]
+paidia theme --list
 ```
 
 `--set` takes a token name without `--pg-` and a value. Only a colour (`#rgb`, `rgb()`, `oklch()`,
@@ -267,7 +267,7 @@ exports `addStyleSheet()`, `setDefaultStyles()` and `configure()`:
 
 ```html
 <script type="module">
-  import { addStyleSheet } from "/playgrounds/element/define.js";
+  import { addStyleSheet } from "/paidia/element/define.js";
   addStyleSheet("paidia-playground { --pg-radius: 0 }");
 </script>
 ```
@@ -392,10 +392,10 @@ configure({ messages: { pt: { run: "Executar" } } }); // the same, from a bare o
 document.querySelector("paidia-playground").messages = { run: "Los" }; // one element, partial
 ```
 
-**From the built directory.** `playgrounds site --messages <dir>` (or `assembleSite({ messages })`)
+**From the built directory.** `paidia site --messages <dir>` (or `assembleSite({ messages })`)
 writes each `<dir>/<tag>.json` as `messages/<tag>.js` and lists it, with its hash, in
 `index.json`. A playground whose language has no registered catalogue fetches that file, checks
-the hash and registers it; the file is read as data, never run. `playgrounds verify` checks
+the hash and registers it; the file is read as data, never run. `paidia verify` checks
 every listed catalogue.
 
 **Format.** A catalogue is a flat record from a key to a text (`Messages`, in

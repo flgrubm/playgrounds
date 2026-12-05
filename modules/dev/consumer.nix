@@ -1,6 +1,6 @@
 # A consuming site, built the way one would build it (docs/plan.md D35):
 # tests/consumer is an Astro site with Solid, whose package-lock.json names
-# the npm package `paidia' as `file:.playgrounds'. Its node_modules come
+# the npm package `paidia' as `file:.paidia'. Its node_modules come
 # from nixpkgs' importNpmLock, with that entry taken from `packages.npm'
 # (`packageSourceOverrides'). The check builds the site with the Astro
 # integration and the echo fixture's playgrounds, then looks at the output.
@@ -11,7 +11,7 @@
 #                           <paidia-playground>, a precompute fence's outputs
 #                           computed at build time, the CSP meta element, no
 #                           style attribute and no inline script on the Markdown
-#                           page, the playgrounds directory at /playgrounds/,
+#                           page, the playgrounds directory at /paidia/,
 #                           its header rules in _headers
 #   checks.consumer-playgrounds-site
 #                           `lib.checkSite` on the output (D68)
@@ -22,7 +22,7 @@
 #                           Astro site's); tests/frameworks.spec.ts runs it (E2E_FRAMEWORKS)
 #
 # To change the site's dependencies: link `nix build .#npm' to
-# tests/consumer/.playgrounds and run `npm install' there (the lock only).
+# tests/consumer/.paidia and run `npm install' there (the lock only).
 { self, ... }:
 {
   perSystem =
@@ -95,7 +95,7 @@
       # The site, as Cloudflare would serve it: the frames' policies, the meta policy's sources.
       checks.consumer-playgrounds-site = self.lib.checkSite pkgs {
         site = config.packages.consumer-site;
-        base = "/playgrounds/";
+        base = "/paidia/";
       };
 
       checks.consumer = pkgs.runCommand "check-consumer" { } ''
@@ -106,7 +106,7 @@
         grep -q '<paidia-playground' $site/fence/index.html || fail "the fence did not become <paidia-playground>"
         grep -q '<template data-outputs>' $site/fence/index.html || fail "the precompute fence got no outputs at build time"
         grep -q 'content-security-policy' $site/index.html || fail "no CSP meta element"
-        [ -f $site/playgrounds/index.json ] || fail "no playgrounds directory at /playgrounds/"
+        [ -f $site/paidia/index.json ] || fail "no playgrounds directory at /paidia/"
         grep -q 'frame-ancestors' $site/_headers || fail "no header rules in _headers"
         # The island's page has Astro's hashed inline script and style; the Markdown page has none.
         if grep -l ' style=' $site/index.html $site/fence/index.html; then
@@ -146,7 +146,7 @@
           grep -qi 'content-security-policy' $html || fail "$page: no policy"
           if grep -q ' style=' $html; then fail "$page: a style attribute, which the policy refuses"; fi
         done
-        [ -f $site/playgrounds/index.json ] || fail "no playgrounds directory"
+        [ -f $site/paidia/index.json ] || fail "no playgrounds directory"
         touch $out
       '';
     };

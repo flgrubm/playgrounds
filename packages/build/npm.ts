@@ -117,7 +117,7 @@ const frameworks = { react: ">=18", preact: ">=11" };
 
 const manifest = {
   name: names.main,
-  version: repo.playgrounds.version,
+  version: repo.paidia.version,
   description: repo.description,
   keywords: repo.keywords,
   license,
@@ -126,7 +126,7 @@ const manifest = {
   engines: { node: ">=22.12" },
   customElements: "./element/custom-elements.json",
   sideEffects: ["*.css", "./cdn/element/define.js", "./cdn/embed.js"],
-  bin: { playgrounds: "./build/cli.js" },
+  bin: { paidia: "./build/cli.js" },
   exports,
   peerDependencies: {
     ...pick(shared),
@@ -249,7 +249,7 @@ elements), and \`/custom-elements.json\`, \`/html-custom-data.json\` and \`/web-
 \`@paidia/protocol\` and \`@paidia/worker\` for a release-candidate series:
 import the scoped packages. The elements' built files are one copy, in \`cdn/element/\`
 (the exports point into it; a CDN serves it from there), with \`chunks.json\`, the hash of each
-file; \`cdn/embed.js\` and \`cdn/frames/\` (the frame documents) sit beside it. The \`playgrounds\` command
+file; \`cdn/embed.js\` and \`cdn/frames/\` (the frame documents) sit beside it. The \`paidia\` command
 (\`check\`, \`exercises\`, \`precompute\`, \`compose\`, \`headers\`, \`frames\`, \`verify\`, \`serve\`, \`theme\`) is its bin.
 Built from https://github.com/paidia-dev/paidia, whose README says how to use it
 ("In an npm build").

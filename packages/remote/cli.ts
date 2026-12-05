@@ -3,8 +3,8 @@
 /**
  * `node packages/remote/cli.ts <engines-dir>… --sandbox bubblewrap|unsafe-process
  * --origin <origin>… [--listen <host:port>]`: a remote over directories of
- * engines (`playgrounds engines`), the process the NixOS module runs
- * (docs/plan.md D71, docs/remote.md). `playgrounds serve --engines` does the
+ * engines (`paidia engines`), the process the NixOS module runs
+ * (docs/plan.md D71, docs/remote.md). `paidia serve --engines` does the
  * same beside a built directory; this one needs no build package.
  *
  *   --sandbox bubblewrap   the jail: needs `--seccomp <file>` and a delegated

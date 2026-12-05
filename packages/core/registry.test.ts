@@ -102,7 +102,7 @@ const serve = (served: string, aliases: string[] = []) => {
     fetched.push(url.pathname);
     if (url.pathname.endsWith("index.json"))
       return Response.json({
-        playgrounds: 2,
+        paidia: 2,
         packages: [{ id: "toy", aliases, path: "toy" }],
         frames: { wasm: "w.html", eval: "e.html", plain: "p.html", render: "r.html" },
         blobs: "blobs/",

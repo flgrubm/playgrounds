@@ -11,8 +11,8 @@ import { API } from "../../element/api.ts";
 const version = (): string => {
   const pkg = JSON.parse(
     readFileSync(join(import.meta.dirname, "..", "..", "..", "package.json"), "utf8"),
-  ) as { playgrounds: { version: string } };
-  return pkg.playgrounds.version;
+  ) as { paidia: { version: string } };
+  return pkg.paidia.version;
 };
 
 const markdown = (value: string) => ({ kind: "markdown", value });

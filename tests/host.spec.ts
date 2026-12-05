@@ -375,7 +375,7 @@ test("runs under a nested base, from a precompressed directory", async ({ page }
   await expect(el.locator(".pg-run")).toHaveText(/^Run \(Echo, \d+ (B|kB)\)$/);
   await el.locator(".pg-run").click();
   await expect(el.locator(".pg-output")).toContainText('echo "nested"');
-  const response = await page.request.get(`${FULL}/chat/playgrounds/index.json.br`);
+  const response = await page.request.get(`${FULL}/chat/paidia/index.json.br`);
   expect(response.ok()).toBe(true);
 });
 

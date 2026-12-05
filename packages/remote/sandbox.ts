@@ -74,7 +74,7 @@ export function unsafeProcess(): Sandbox {
     async spawn(spec) {
       const [file, ...args] = spec.command;
       if (file === undefined) throw new Error("the worker has no command");
-      const work = await mkdtemp(join(tmpdir(), "playgrounds-jail-"));
+      const work = await mkdtemp(join(tmpdir(), "paidia-jail-"));
       let child: ChildProcess;
       try {
         child = spawn(file, args, {

@@ -62,12 +62,12 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
 
 1. Add `lib.mkLanguage` and `lib.checkLanguage` to the project's flake (`docs/guide.md` §5).
 2. Run the check until it passes: `nix build .#checks.<system>.<name>`. On a built package,
-   `playgrounds check <dir>` runs the same kit and names each failure.
+   `paidia check <dir>` runs the same kit and names each failure.
 3. Fix what it reports; never weaken the check.
 
 ## 5. Try it in a page
 
-1. Add the package to a site with `playgrounds.languages.<id>.package`. In `paidia-dev/languages`,
+1. Add the package to a site with `paidia.languages.<id>.package`. In `paidia-dev/languages`,
    wire it in as that repository's `docs/guide.md` ("In this repository") lists: the module,
    `packages.playgrounds`, the site, the e2e packages and a spec, the docs.
 2. Open a page with `<paidia-playground language="<id>">`. Run, hover, and introduce an

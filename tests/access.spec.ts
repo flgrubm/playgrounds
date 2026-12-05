@@ -65,9 +65,7 @@ for (const lsp of ["client", "session"] as const)
     await expect
       .poll(() =>
         page.evaluate(() =>
-          Object.keys(localStorage).find(
-            (k) => k.startsWith("playgrounds:") && k.endsWith("#keys"),
-          ),
+          Object.keys(localStorage).find((k) => k.startsWith("paidia:") && k.endsWith("#keys")),
         ),
       )
       .toBeTruthy();

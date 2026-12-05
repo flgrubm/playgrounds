@@ -15,7 +15,7 @@
 # copy first. Command names avoid shell builtins (`test'), hence `tests'.
 #
 #   tests, lint, check   the verify commands; `e2e' is defined in e2e.nix
-#   playgrounds          the package author's command (packages/build/cli.ts)
+#   paidia               the package author's command (packages/build/cli.ts)
 #   up                   update flake.lock and nix/inputs/flake.lock and commit them with jj
 { inputs, ... }:
 {
@@ -129,8 +129,8 @@
           }
           {
             category = "verify";
-            name = "playgrounds";
-            help = "The playgrounds command: check, exercises, precompute, compose, engines, worker world, headers, verify, serve";
+            name = "paidia";
+            help = "The paidia command: check, exercises, precompute, compose, engines, worker world, headers, verify, serve";
             command = ''exec node "$PRJ_ROOT/packages/build/cli.ts" "$@"'';
           }
           {

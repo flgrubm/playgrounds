@@ -16,7 +16,7 @@ import {
 const PAGE_POLICY =
   "default-src 'none'; script-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self' blob:";
 
-/** A site as the Astro integration leaves it: pages, the directory at /playgrounds/, `_headers`. */
+/** A site as the Astro integration leaves it: pages, the directory at /paidia/, `_headers`. */
 async function site(
   change: (parts: {
     headers: string;
@@ -26,11 +26,11 @@ async function site(
   }) => Promise<void> | void = () => {},
 ): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "site-"));
-  const dir = join(root, "playgrounds");
+  const dir = join(root, "paidia");
   await assembleSite({ out: dir, frames: await fakeFrames(), packages: [await echoPackage()] });
   const data = JSON.parse(await readFile(join(dir, "headers.json"), "utf8")) as HeadersData;
   const parts = {
-    headers: `/*\n  Content-Security-Policy: ${PAGE_POLICY}\n  X-Frame-Options: DENY\n${toHeadersFile(rulesFor(data, { base: "/playgrounds/" }))}`,
+    headers: `/*\n  Content-Security-Policy: ${PAGE_POLICY}\n  X-Frame-Options: DENY\n${toHeadersFile(rulesFor(data, { base: "/paidia/" }))}`,
     page: `<!doctype html><meta http-equiv="content-security-policy" content="${PAGE_POLICY.replaceAll("'", "&#39;")}"><paidia-playground language="echo">x</paidia-playground>`,
     dir,
     root,
@@ -44,20 +44,20 @@ async function site(
 
 const failures = async (
   root: string,
-  options: Parameters<typeof verifySite>[1] = { base: "/playgrounds/" },
+  options: Parameters<typeof verifySite>[1] = { base: "/paidia/" },
 ) => (await verifySite(root, options)).filter((f) => !f.ok);
 
 describe("verifySite", () => {
   it("passes a site whose _headers is the integration's output", async () => {
     const root = await site();
-    const findings = await verifySite(root, { base: "/playgrounds/" });
+    const findings = await verifySite(root, { base: "/paidia/" });
     expect(findings.filter((f) => !f.ok)).toEqual([]);
     expect(findings.map((f) => f.check)).toContain("pages");
   });
 
   it("notes X-Frame-Options a frame still carries, and passes once detached", async () => {
     const root = await site();
-    const note = (await verifySite(root, { base: "/playgrounds/" })).find((f) =>
+    const note = (await verifySite(root, { base: "/paidia/" })).find((f) =>
       f.message?.includes("X-Frame-Options: DENY"),
     );
     expect(note?.ok).toBe(true);
@@ -67,7 +67,7 @@ describe("verifySite", () => {
         "  ! Cross-Origin-Resource-Policy\n  ! X-Frame-Options\n",
       );
     });
-    const findings = await verifySite(detached, { base: "/playgrounds/", xFrameOptions: "detach" });
+    const findings = await verifySite(detached, { base: "/paidia/", xFrameOptions: "detach" });
     expect(findings.some((f) => f.message?.includes("X-Frame-Options: DENY"))).toBe(false);
   });
 
@@ -84,7 +84,7 @@ describe("verifySite", () => {
     ).toBe(true);
     // The directory's rules first, the site's after: both policies join.
     const joined = await site((parts) => {
-      parts.headers = `${parts.headers.replace(/^\/\*[\s\S]*?\n\/playgrounds/, "/playgrounds")}\n/*\n  Content-Security-Policy: ${PAGE_POLICY}\n`;
+      parts.headers = `${parts.headers.replace(/^\/\*[\s\S]*?\n\/paidia/, "/paidia")}\n/*\n  Content-Security-Policy: ${PAGE_POLICY}\n`;
     });
     expect((await failures(joined)).some((f) => /more than one policy/.test(f.message ?? ""))).toBe(
       true,
@@ -101,7 +101,7 @@ describe("verifySite", () => {
     });
     expect((await failures(many)).map((f) => f.check)).toContain("_headers rules");
     // Netlify has no such limit.
-    expect(await failures(many, { base: "/playgrounds/", host: "netlify" })).toEqual([]);
+    expect(await failures(many, { base: "/paidia/", host: "netlify" })).toEqual([]);
   });
 
   it("fails a page whose policy lacks frame-src or connect-src, in its header or its meta element", async () => {
@@ -122,33 +122,31 @@ describe("verifySite", () => {
   it("fails a missing blob, a changed blob and an index that is not valid", async () => {
     const missing = await site();
     const { readdir } = await import("node:fs/promises");
-    const [blob] = await readdir(join(missing, "playgrounds", "blobs"));
-    await rm(join(missing, "playgrounds", "blobs", blob ?? ""));
+    const [blob] = await readdir(join(missing, "paidia", "blobs"));
+    await rm(join(missing, "paidia", "blobs", blob ?? ""));
     expect((await failures(missing)).some((f) => f.check.startsWith("blob "))).toBe(true);
     const changed = await site();
-    const [name] = await readdir(join(changed, "playgrounds", "blobs"));
-    await writeFile(join(changed, "playgrounds", "blobs", name ?? ""), "changed");
+    const [name] = await readdir(join(changed, "paidia", "blobs"));
+    await writeFile(join(changed, "paidia", "blobs", name ?? ""), "changed");
     expect((await failures(changed)).some((f) => /sha256/.test(f.message ?? ""))).toBe(true);
     const broken = await site();
-    await writeFile(join(broken, "playgrounds", "index.json"), '{"playgrounds":1}');
-    expect((await failures(broken))[0]?.check).toBe("the directory at /playgrounds/");
+    await writeFile(join(broken, "paidia", "index.json"), '{"paidia":1}');
+    expect((await failures(broken))[0]?.check).toBe("the directory at /paidia/");
   });
 
   it("holds nginx and Caddy to the file headers.json renders for the base", async () => {
     const root = await site();
-    const dir = join(root, "playgrounds");
+    const dir = join(root, "paidia");
     const data = JSON.parse(await readFile(join(dir, "headers.json"), "utf8")) as Parameters<
       typeof rulesFor
     >[0];
-    const list = rulesFor(data, { base: "/playgrounds/" });
+    const list = rulesFor(data, { base: "/paidia/" });
     await mkdir(join(dir, "headers"), { recursive: true });
-    expect(await failures(root, { base: "/playgrounds/", host: "nginx" })).toHaveLength(1);
+    expect(await failures(root, { base: "/paidia/", host: "nginx" })).toHaveLength(1);
     await writeFile(join(dir, "headers", "nginx.conf"), toNginx(list));
     await writeFile(join(dir, "headers", "Caddyfile"), `${toCaddy(list)}# edited\n`);
-    expect(await failures(root, { base: "/playgrounds/", host: "nginx" })).toEqual([]);
-    expect((await failures(root, { base: "/playgrounds/", host: "caddy" }))[0]?.check).toBe(
-      "Caddyfile",
-    );
+    expect(await failures(root, { base: "/paidia/", host: "nginx" })).toEqual([]);
+    expect((await failures(root, { base: "/paidia/", host: "caddy" }))[0]?.check).toBe("Caddyfile");
   });
 });
 
@@ -162,7 +160,7 @@ describe("a host that sends no headers", () => {
     await rm(join(root, "_headers"));
     return root;
   };
-  const none = { base: "/playgrounds/", host: "none" } as const;
+  const none = { base: "/paidia/", host: "none" } as const;
 
   it("passes with no _headers when the page's meta policy comes first", async () => {
     const root = await bare();
@@ -198,7 +196,7 @@ describe("a host that sends no headers", () => {
 
   it("holds a frame document to its own first meta policy", async () => {
     const root = await bare();
-    const dir = join(root, "playgrounds");
+    const dir = join(root, "paidia");
     const index = JSON.parse(await readFile(join(dir, "index.json"), "utf8")) as {
       frames: Record<string, string>;
     };

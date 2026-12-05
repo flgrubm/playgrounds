@@ -24,7 +24,7 @@ export function satteriPlaygrounds(options: MarkdownOptions) {
   return () => {
     const document = fences.document();
     return {
-      name: "playgrounds",
+      name: "paidia",
       code(node: Code, ctx: Context) {
         const html = document.convert(node);
         if (html !== undefined) ctx.replaceNode(node, { type: "html", value: html });

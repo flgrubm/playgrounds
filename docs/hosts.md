@@ -1,13 +1,13 @@
 # Hosts
 
 A built playgrounds directory holds no base and no host's syntax. You say where it is served
-and for which host, and the `playgrounds` command renders the response headers it needs
+and for which host, and the `paidia` command renders the response headers it needs
 (docs/plan.md D68). Why headers at all: the sandbox frames must carry a policy of their own
 (`frame/<policy>/`, one each), and the page's policy must not replace it.
 
 ```sh
-playgrounds headers dist/playgrounds --base /playgrounds/ --for cloudflare
-playgrounds verify dist --base /playgrounds/ --host cloudflare
+paidia headers dist/paidia --base /paidia/ --for cloudflare
+paidia verify dist --base /paidia/ --host cloudflare
 ```
 
 `headers --for` is `cloudflare`, `netlify`, `nginx` or `caddy`; `verify --host` also takes
@@ -29,7 +29,7 @@ A page with no build adds one script (README, "A page with no build"). The files
 CDN that mirrors npm; each is checked by hash. What the page's policy needs:
 
 ```sh
-playgrounds headers --cdn https://cdn.jsdelivr.net/npm/paidia@1.0.0/ \
+paidia headers --cdn https://cdn.jsdelivr.net/npm/paidia@1.0.0/ \
   --cdn https://cdn.jsdelivr.net/npm/@scope/language@1.0.0/
 ```
 
@@ -45,7 +45,7 @@ as `text/plain`, and a CDN may add a policy that forbids scripts. So `configure(
 | `frames` | The frame document | Works when |
 |---|---|---|
 | `"inline"` | `srcdoc` of `<iframe sandbox="allow-scripts">`, its text fetched from the CDN with its hash | the page's policy does not restrict scripts or `default-src`: an inline frame inherits it |
-| a URL | `<url><policy>/<hash>.html`: a copy that the site serves (`playgrounds frames <dir>`) or a frame host serves as `text/html` | always; the page's policy adds `frame-src 'self'` (or the host) |
+| a URL | `<url><policy>/<hash>.html`: a copy that the site serves (`paidia frames <dir>`) or a frame host serves as `text/html` | always; the page's policy adds `frame-src 'self'` (or the host) |
 | `"auto"` (default) | the URL form when the document is on the page's own origin, else inline | |
 
 A frame is never assumed to work inline: it must say `hello` within two seconds, else it is
@@ -53,9 +53,9 @@ removed and the error `frame-policy` names the two fixes and prints this command
 is not blocked by `frame-src`. A frame document opened as a page does nothing: it runs only with
 an opaque origin and a parent.
 
-`playgrounds site <out> node_modules/@scope/language …` builds a playgrounds directory from npm
+`paidia site <out> node_modules/@scope/language …` builds a playgrounds directory from npm
 language packages (a package's `cdn/` is a one-package built directory; `lib.mkLanguageNpm`
-makes it) with the framework's frames and elements; `playgrounds frames <dir>` copies the frame
+makes it) with the framework's frames and elements; `paidia frames <dir>` copies the frame
 documents alone.
 
 ## Cloudflare and Netlify
@@ -85,8 +85,8 @@ set the site's `X-Frame-Options` outside the frame paths.
 ## Hosts without headers (GitHub Pages)
 
 A host that cannot send response headers (GitHub Pages, an object bucket, a file server) uses
-`host: "none"` (Astro integration; also `playgrounds verify --host none`, and `host = "none"`
-for `lib.checkSite` and `playgrounds.host`). Nothing is written to `_headers`, and `verify`
+`host: "none"` (Astro integration; also `paidia verify --host none`, and `host = "none"`
+for `lib.checkSite` and `paidia.host`). Nothing is written to `_headers`, and `verify`
 does not look for headers. The sandbox still holds; a few protections are lost.
 
 What `host: "none"` checks instead, besides the directory itself (index, manifests, blobs,
@@ -128,7 +128,7 @@ A deploy from a workflow does not need it. The directory's own files are served 
 
 ```ts
 // astro.config.ts
-integrations: [playgrounds({ dir: process.env.PLAYGROUNDS, host: "none" })],
+integrations: [paidia({ dir: process.env.PLAYGROUNDS, host: "none" })],
 ```
 
 For a site on Astro with `security.csp`, the policy is already a meta element at the start of

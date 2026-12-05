@@ -2,7 +2,7 @@
 # (docs/plan.md D71, docs/remote.md; `requiredSystemFeatures` has `kvm`, so a
 # builder without it fails loudly instead of skipping).
 #
-# Two machines. `server` runs `services.playgrounds-remote` behind nginx, with
+# Two machines. `server` runs `services.paidia-remote` behind nginx, with
 # the unit exactly as the module writes it, over a directory of engines: the
 # echo fixture hosted (`lib.mkRemoteEngines`), and the hostile
 # package, whose one worker tries to get out. `client` is a reader's machine:
@@ -16,7 +16,7 @@
 # resource limit, and checks that nothing is left: no process, no cgroup, even
 # after the supervisor is killed.
 #
-# A second unit, `playgrounds-remote-nofilter`, is the same remote whose seccomp
+# A second unit, `paidia-remote-nofilter`, is the same remote whose seccomp
 # filter does not stop sockets. The network probes run against it too: they
 # show the empty network namespace and the unit's `IPAddressDeny=` hold without
 # the filter's help.
@@ -103,7 +103,7 @@
       common =
         { ... }:
         {
-          environment.etc."playgrounds-ticket-secret".text = secret;
+          environment.etc."paidia-ticket-secret".text = secret;
           environment.systemPackages = [
             vmTools
             pkgs.curl
@@ -134,7 +134,7 @@
               net.createServer((c) => c.end("reached")).listen(9999, "0.0.0.0");
             ''}"
             "${nodejs}/bin/node"
-            "${config.packages.remote-kit}/bin/playgrounds"
+            "${config.packages.remote-kit}/bin/paidia"
           ]
           (builtins.readFile (vm + "/test.py"));
     in
@@ -166,7 +166,7 @@
                 virtualHosts.server = { };
               };
 
-              services.playgrounds-remote = {
+              services.paidia-remote = {
                 enable = true;
                 engines = [
                   hosted
@@ -174,7 +174,7 @@
                 ];
                 origins = [ "https://example.org" ];
                 publicUrl = "ws://server/remote/";
-                tokenSecretFile = "/etc/playgrounds-ticket-secret";
+                tokenSecretFile = "/etc/paidia-ticket-secret";
                 nginx.virtualHost = "server";
                 limits = {
                   jails = 4;
@@ -186,7 +186,7 @@
               };
 
               # The same remote, with a filter that leaves sockets alone, on its own port.
-              services.playgrounds-remote.extraInstances.nofilter = {
+              services.paidia-remote.extraInstances.nofilter = {
                 listen = "127.0.0.1:8082";
                 publicUrl = "ws://127.0.0.1:8082/";
                 extraArgs = [

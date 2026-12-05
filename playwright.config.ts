@@ -41,8 +41,8 @@ export default defineConfig({
     ...(consumer
       ? [
           {
-            command: `node packages/testing/serve.ts ${consumer} ${PORTS.site} site /playgrounds/`,
-            url: `${SITE}/playgrounds/index.json`,
+            command: `node packages/testing/serve.ts ${consumer} ${PORTS.site} site /paidia/`,
+            url: `${SITE}/paidia/index.json`,
             reuseExistingServer: reuse,
           },
         ]
@@ -51,8 +51,8 @@ export default defineConfig({
     ...(frameworks
       ? [
           {
-            command: `node packages/testing/serve.ts ${frameworks} ${PORTS.frameworks} site /playgrounds/`,
-            url: `${FRAMEWORKS}/playgrounds/index.json`,
+            command: `node packages/testing/serve.ts ${frameworks} ${PORTS.frameworks} site /paidia/`,
+            url: `${FRAMEWORKS}/paidia/index.json`,
             reuseExistingServer: !process.env["CI"],
           },
         ]

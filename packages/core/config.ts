@@ -19,10 +19,10 @@ export function takeConfiguredMessages(): Catalogue[] {
 
 /**
  * Where playgrounds are served when nothing says (D69): beside the element's
- * module in a built directory (the build defines `__PLAYGROUNDS_BUILT__`), else
- * `/playgrounds/`; `configure({ base })` sets it for a page.
+ * module in a built directory (the build defines `__PAIDIA_BUILT__`), else
+ * `/paidia/`; `configure({ base })` sets it for a page.
  */
-declare const __PLAYGROUNDS_BUILT__: boolean | undefined;
+declare const __PAIDIA_BUILT__: boolean | undefined;
 let configured: string | undefined;
 
 /** The frame documents a page may ask for: the worker policies, and the renderer frame (D13). */
@@ -31,7 +31,7 @@ export type FrameKind = Policy | "render";
 /**
  * Where frame documents come from (docs/plan.md D88): `"auto"` (the default), `"inline"`,
  * or the URL of a directory that holds a copy of the built directory's `frame/`
- * (`playgrounds frames`).
+ * (`paidia frames`).
  */
 export type FramesOption = "auto" | "inline" | (string & {});
 
@@ -108,11 +108,11 @@ export function frameSettings(): {
   return { frames: framesMode, frameDocument, integrity: indexIntegrity, sources };
 }
 
-/** The default base: configured, else beside the built element, else `/playgrounds/`. */
+/** The default base: configured, else beside the built element, else `/paidia/`. */
 export function defaultBase(): string {
   if (configured !== undefined) return configured;
-  if (typeof __PLAYGROUNDS_BUILT__ !== "undefined" && __PLAYGROUNDS_BUILT__) return builtBase();
-  return "/playgrounds/";
+  if (typeof __PAIDIA_BUILT__ !== "undefined" && __PAIDIA_BUILT__) return builtBase();
+  return "/paidia/";
 }
 
 /**

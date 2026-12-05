@@ -1,5 +1,5 @@
 /**
- * `playgrounds worker world <package-dir> <worker>`: a package's browser
+ * `paidia worker world <package-dir> <worker>`: a package's browser
  * worker, hosted under Node on stdin and stdout, for a remote (docs/plan.md
  * D71, docs/protocol.md §3.2). It is the kit's world (./node-host.ts,
  * ../frame/world.ts) behind LSP framing: the worker's first variant whose

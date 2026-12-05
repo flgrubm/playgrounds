@@ -4,7 +4,7 @@
  * documents, the element, the test packages and their blobs, `index.json`,
  * `headers.json`), and the harness page with its bundled script.
  *
- * `chat/playgrounds/` is a second playgrounds directory, assembled by
+ * `chat/paidia/` is a second playgrounds directory, assembled by
  * `site.ts` under that nested base, precompressed, with the echo package
  * (`nested.html`). `host.html` has the element's script and an empty main,
  * for tests that make elements themselves.
@@ -400,7 +400,7 @@ await writeFile(
 );
 
 // Under a nested base, as `lib.mkPlaygrounds pkgs { base; precompress = true; }` builds it.
-const nested = "/chat/playgrounds/";
+const nested = "/chat/paidia/";
 await assembleSite({
   out: join(out, nested),
   base: nested,

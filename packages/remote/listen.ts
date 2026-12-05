@@ -5,7 +5,7 @@
  * sandbox that contains nothing (`unsafe`) it listens on loopback only and
  * makes its own ticket secret, so that only a holder of the secret may start
  * a worker. Requests the remote does not answer go to `fallback`, so that
- * a built directory can be served beside the engines (`playgrounds serve
+ * a built directory can be served beside the engines (`paidia serve
  * --engines`, docs/plan.md D71).
  */
 import { randomBytes } from "node:crypto";

@@ -134,7 +134,8 @@ export async function precomputePage(
     if (!outputs || Object.keys(outputs).length === 0) continue;
     const start = match.index ?? 0;
     out +=
-      html.slice(at, start + whole.length - "</paidia-playground>".length) + outputsTemplate(outputs);
+      html.slice(at, start + whole.length - "</paidia-playground>".length) +
+      outputsTemplate(outputs);
     at = start + whole.length - "</paidia-playground>".length;
   }
   return out + html.slice(at);
@@ -319,7 +320,7 @@ export class Precomputer {
       blobs?: string;
     };
     if (index.blobs === undefined) return join(playgrounds, entry.path);
-    const target = await mkdtemp(join(tmpdir(), "playgrounds-package-"));
+    const target = await mkdtemp(join(tmpdir(), "paidia-package-"));
     this.#unpacked.push(target);
     await materialize(playgrounds, entry.path, target);
     return target;

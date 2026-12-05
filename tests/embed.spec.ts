@@ -205,7 +205,9 @@ test("a tampered lazy chunk is refused before it is fetched into the page", asyn
   tampered.set("/element/playground-", PAYLOAD);
   await page.goto(register("tamper-lazy", { language: "echo" }));
   await page.waitForTimeout(1500);
-  expect(await page.evaluate(() => customElements.get("paidia-playground") !== undefined)).toBe(true);
+  expect(await page.evaluate(() => customElements.get("paidia-playground") !== undefined)).toBe(
+    true,
+  );
   expect(await pwned(page)).toBeUndefined();
   await expect(page.locator("#p .pg-run")).toHaveCount(0);
 });
@@ -247,7 +249,7 @@ test("a strict page policy turns the inline frame into the error frame-policy", 
       timeout: 10_000,
     })
     .toBe(true);
-  expect(messages.join("\n")).toContain("playgrounds frames");
+  expect(messages.join("\n")).toContain("paidia frames");
   // The frame was removed, not left over.
   await expect(page.locator("iframe")).toHaveCount(0);
 });

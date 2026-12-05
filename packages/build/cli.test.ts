@@ -33,7 +33,7 @@ const capture = () => {
   return { io: { out: (t: string) => out.push(t), err: (t: string) => err.push(t) }, out, err };
 };
 
-describe("the playgrounds command", () => {
+describe("the paidia command", () => {
   it("composes an exercise's document as a host sends it", async () => {
     const { pkg, exercise } = await setup();
     const a = capture();
@@ -69,7 +69,7 @@ describe("the playgrounds command", () => {
     expect(a.out.join("")).toContain("ok   manifest");
     const b = capture();
     expect(await run(["check"], b.io)).toBe(2);
-    expect(b.err.join("")).toContain("usage: playgrounds");
+    expect(b.err.join("")).toContain("usage: paidia");
     const c = capture();
     expect(await run(["frobnicate"], c.io)).toBe(2);
     expect(c.err.join("")).toContain("unknown command frobnicate");
@@ -108,8 +108,8 @@ describe("the playgrounds command", () => {
 
   it("lets the jail listen beyond loopback, and wants its filter", async () => {
     const c = capture();
-    const saved = process.env["PLAYGROUNDS_SECCOMP"];
-    delete process.env["PLAYGROUNDS_SECCOMP"];
+    const saved = process.env["PAIDIA_SECCOMP"];
+    delete process.env["PAIDIA_SECCOMP"];
     try {
       const engines = await mkdtemp(join(tmpdir(), "engines-"));
       expect(
@@ -119,7 +119,7 @@ describe("the playgrounds command", () => {
         ),
       ).toBe(1);
     } finally {
-      if (saved !== undefined) process.env["PLAYGROUNDS_SECCOMP"] = saved;
+      if (saved !== undefined) process.env["PAIDIA_SECCOMP"] = saved;
     }
     expect(c.err.join("")).toContain("needs the seccomp filter");
     expect(c.err.join("")).not.toContain("loopback");
@@ -135,10 +135,10 @@ describe("the playgrounds command", () => {
   it("renders headers for a base and a host, with the options", async () => {
     const dir = await echoDirectory();
     const a = capture();
-    expect(
-      await run(["headers", dir, "--base", "/chat/playgrounds", "--for", "cloudflare"], a.io),
-    ).toBe(0);
-    expect(a.out.join("")).toContain("/chat/playgrounds/frame/wasm/*\n  ! Content-Security-Policy");
+    expect(await run(["headers", dir, "--base", "/chat/paidia", "--for", "cloudflare"], a.io)).toBe(
+      0,
+    );
+    expect(a.out.join("")).toContain("/chat/paidia/frame/wasm/*\n  ! Content-Security-Policy");
     expect(a.out.join("")).toContain("frame-ancestors 'self'");
     expect(a.out.join("")).not.toContain("X-Frame-Options");
     const b = capture();
@@ -166,20 +166,20 @@ describe("the playgrounds command", () => {
 
   it("verifies a site, and fails with the findings", async () => {
     const root = await mkdtemp(join(tmpdir(), "cli-site-"));
-    const dir = join(root, "playgrounds");
+    const dir = join(root, "paidia");
     await mkdir(dir);
-    const built = await echoDirectory({ base: "/playgrounds/" });
+    const built = await echoDirectory({ base: "/paidia/" });
     await cp(built, dir, { recursive: true });
     await writeFile(
       join(root, "_headers"),
       await readFile(join(dir, "headers", "_headers"), "utf8"),
     );
     const a = capture();
-    expect(await run(["verify", root, "--base", "/playgrounds/"], a.io)).toBe(0);
+    expect(await run(["verify", root, "--base", "/paidia/"], a.io)).toBe(0);
     expect(a.out.join("")).toContain("checks passed");
     await writeFile(join(root, "_headers"), "");
     const b = capture();
-    expect(await run(["verify", root, "--base", "/playgrounds/"], b.io)).toBe(1);
+    expect(await run(["verify", root, "--base", "/paidia/"], b.io)).toBe(1);
     expect(b.out.join("")).toContain("FAIL frame wasm");
   });
 });

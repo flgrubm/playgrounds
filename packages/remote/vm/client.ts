@@ -100,7 +100,7 @@ class Session {
       this.ws.once("error", reject);
     });
     this.ws.send(
-      JSON.stringify({ playgrounds: 1, package: pkg, build, worker, ...(token ? { token } : {}) }),
+      JSON.stringify({ paidia: 1, package: pkg, build, worker, ...(token ? { token } : {}) }),
     );
   }
 

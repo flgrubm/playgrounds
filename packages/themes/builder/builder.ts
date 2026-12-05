@@ -2,7 +2,7 @@
  * The theme builder page (docs/plan.md D83): pick a preset, edit its ground, text colour and
  * hues for light and dark, the radius and the code font, see a playground's parts under it,
  * read the contrast of every text colour, and copy the CSS (the same `themeCss` that
- * `playgrounds theme` writes). Static: no engine, no network, no `style` attribute; the
+ * `paidia theme` writes). Static: no engine, no network, no `style` attribute; the
  * preview takes the theme through one constructed style sheet.
  */
 import { colour, hex, ratio } from "../../core/contrast.ts";

@@ -13,7 +13,7 @@
  *          header
  *
  * The directory at `base` (default `/`) is the playgrounds directory; one at
- * `chat/playgrounds/` (a nested base, precompressed) is served too when there.
+ * `chat/paidia/` (a nested base, precompressed) is served too when there.
  * `GET /__requests` returns the log and clears it.
  *
  * As a command (a Playwright `webServer`):
@@ -47,7 +47,7 @@ export interface TestServer {
   close(): Promise<void>;
 }
 
-const NESTED = "/chat/playgrounds/";
+const NESTED = "/chat/paidia/";
 
 const PAGE_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";

@@ -112,7 +112,7 @@ export interface KitOptions {
   /**
    * A directory to write the expected files into, in place of comparing
    * them: each `expected` and `expectedOutputs` file of the manifest, named
-   * relative to its example's directory (`playgrounds check <package>
+   * relative to its example's directory (`paidia check <package>
    * --update <examples-dir>`).
    */
   update?: string;
@@ -127,7 +127,7 @@ export interface KitOptions {
   patienceMs?: number;
   /**
    * Run every worker through a remote (docs/protocol.md §8) instead of in a
-   * local world: the remote chooses what runs. `playgrounds check --remote`
+   * local world: the remote chooses what runs. `paidia check --remote`
    * and `--engines` set it.
    */
   remote?: RemoteOptions;
@@ -485,7 +485,7 @@ async function checkRemote(
     await probeClose(
       target,
       JSON.stringify({
-        playgrounds: REMOTE_PROTOCOL,
+        paidia: REMOTE_PROTOCOL,
         package: manifest.id,
         worker: manifest.workers[0]?.id,
         build: "0".repeat(64),

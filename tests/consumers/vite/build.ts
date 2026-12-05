@@ -1,7 +1,7 @@
 // Builds the site of a consuming project that uses the React and Preact wrappers
 // (docs/plan.md D87): Vite bundles the client of each page, Node renders each page on
 // the server (the way a framework's server rendering would) into its HTML, and the built
-// playgrounds directory is copied in at /playgrounds/.
+// playgrounds directory is copied in at /paidia/.
 //
 //   PLAYGROUNDS_DIR=<built directory> node build.ts <out>
 import { cp, mkdir, writeFile } from "node:fs/promises";
@@ -64,4 +64,4 @@ for (const [name, body, client] of pages) {
   await mkdir(join(out, name), { recursive: true });
   await writeFile(join(out, name, "index.html"), page(`${name} wrappers`, body, client));
 }
-await cp(playgrounds, join(out, "playgrounds"), { recursive: true });
+await cp(playgrounds, join(out, "paidia"), { recursive: true });

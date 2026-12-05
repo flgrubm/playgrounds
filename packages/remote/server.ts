@@ -379,8 +379,7 @@ export async function serveEngines(options: RemoteOptions): Promise<Remote> {
       if (entry.place() > 0) {
         this.#state = "queued";
         const tell = (place: number) => {
-          if (place > 0)
-            this.#send(JSON.stringify({ playgrounds: REMOTE_PROTOCOL, queued: place }));
+          if (place > 0) this.#send(JSON.stringify({ paidia: REMOTE_PROTOCOL, queued: place }));
         };
         tell(entry.place());
         entry.onPlace(tell);
@@ -424,7 +423,7 @@ export async function serveEngines(options: RemoteOptions): Promise<Remote> {
       this.#attach(jail);
       this.#watch(jail, jailLimits);
       const welcome: Welcome = {
-        playgrounds: REMOTE_PROTOCOL,
+        paidia: REMOTE_PROTOCOL,
         session: randomBytes(16).toString("hex"),
         resumed: false,
         received: 0,
@@ -625,7 +624,7 @@ export async function serveEngines(options: RemoteOptions): Promise<Remote> {
       const url = new URL(request.url);
       if (request.method !== "GET" || url.pathname !== `${path}info`) return undefined;
       const info: Info = {
-        "playgrounds-remote": REMOTE_PROTOCOL,
+        "paidia-remote": REMOTE_PROTOCOL,
         version: VERSION,
         engines: [...engines.values()].map((e) => ({ id: e.id, build: e.build })),
         ...(source === undefined ? {} : { source }),

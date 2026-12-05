@@ -34,7 +34,7 @@ if ((which !== "protocol" && which !== "worker" && which !== "remote") || !tscDi
 }
 const id: PackageId = which;
 const repo = await readRepo();
-const version = id === "remote" ? repo.playgrounds.version : repo.playgrounds.protocolVersion;
+const version = id === "remote" ? repo.paidia.version : repo.paidia.protocolVersion;
 
 await rm(out, { recursive: true, force: true });
 await cp(join(tscDir, id), out, { recursive: true });
@@ -79,7 +79,7 @@ const manifests = {
       "The supervisor that runs a site's Paidia engines on a server: admission, limits and a jail for each worker",
     keywords: ["playground", "sandbox", "websocket", "paidia"],
     sideEffects: false,
-    bin: { "playgrounds-remote": "./cli.js" },
+    bin: { "paidia-remote": "./cli.js" },
     exports: { ".": { types: "./index.d.ts", default: "./index.js" } },
     dependencies: {
       [names.protocol]: protocolRange(repo),
@@ -126,7 +126,7 @@ MIT OR Apache-2.0 (\`LICENSES/\`).
 The supervisor that runs a site's [Paidia](https://github.com/paidia-dev/paidia)
 engines on a server: a WebSocket endpoint, admission, limits, and a jail for each worker
 (bubblewrap, a seccomp filter and cgroups; \`jail/seccomp-gen.c\` is the filter's source).
-\`playgrounds-remote <engines-dir>… --sandbox bubblewrap|unsafe-process\` starts it;
+\`paidia-remote <engines-dir>… --sandbox bubblewrap|unsafe-process\` starts it;
 \`docs/remote.md\` in the repository says how to run it, and its NixOS module is the supported
 way. For operators only: no package a site installs depends on it.
 

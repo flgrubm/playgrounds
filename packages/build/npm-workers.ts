@@ -21,7 +21,7 @@ if (!dir) {
 }
 const root = join(import.meta.dirname, "..", "..");
 const repo = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as {
-  playgrounds: { version: string };
+  paidia: { version: string };
   description: string;
   keywords: string[];
   repository: unknown;
@@ -29,7 +29,7 @@ const repo = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as {
 
 const manifest = {
   name: "paidia",
-  version: repo.playgrounds.version,
+  version: repo.paidia.version,
   description: repo.description,
   keywords: repo.keywords,
   license: "MIT OR Apache-2.0",

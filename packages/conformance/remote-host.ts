@@ -57,7 +57,7 @@ export function startRemoteWorker(
     socket.addEventListener("open", () => {
       void (async () => {
         const hello: Hello = {
-          playgrounds: REMOTE_PROTOCOL,
+          paidia: REMOTE_PROTOCOL,
           ...worker,
           ...(target.token ? { token: await target.token() } : {}),
         };

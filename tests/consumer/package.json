@@ -1,5 +1,5 @@
 {
-  "name": "playgrounds-consumer",
+  "name": "paidia-consumer",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -8,7 +8,7 @@
     "@astrojs/solid-js": "8.0.0",
     "@solidjs/web": "2.0.4",
     "astro": "7.4.11",
-    "paidia": "file:.playgrounds",
+    "paidia": "file:.paidia",
     "solid-js": "2.0.4"
   },
   "devDependencies": {

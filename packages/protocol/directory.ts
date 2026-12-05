@@ -55,7 +55,7 @@ export const indexPackage = object({
 });
 
 export const directoryIndex = object({
-  playgrounds: literal(2),
+  paidia: literal(2),
   version: optional(string()),
   /** The directory of every worker file and part, `blobs/<sha256>.<ext>`. */
   blobs: string({ minLength: 1 }),

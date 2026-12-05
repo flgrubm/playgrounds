@@ -27,7 +27,7 @@ export function App() {
       ref,
       id: "lesson",
       language: "echo",
-      base: "/playgrounds/",
+      base: "/paidia/",
       code,
       onCodeChange: (next: string) => {
         setCode(next);

@@ -3,7 +3,7 @@
 #   lib.mkLanguageModule { id; package; }
 #       The flake-parts module a language project exports (its
 #       `flakeModules.default'): a site that imports it, and this flake's
-#       module, gets the language as `playgrounds.languages.<id>'. `package' is
+#       module, gets the language as `paidia.languages.<id>'. `package' is
 #       a package, `pkgs: package', or `{ <system> = package; }'.
 #   lib.checkFlakeModule pkgs { module; id; }
 #       A derivation that evaluates a site importing `module', and runs the
@@ -15,7 +15,7 @@
 #       the npm package `paidia' from `packages.npm', installed as a
 #       copy (`npm_config_install_links'), which a store link would break:
 #       its imports would find no node_modules. A site's lock names the
-#       package `file:.playgrounds' (docs/guide.md).
+#       package `file:.paidia' (docs/guide.md).
 #   lib.npmWorkersOverrides pkgs
 #       The same with `packages.npm-workers' (D77): the package name
 #       `paidia' with only `/protocol' and `/worker'. For the
@@ -97,12 +97,12 @@ let
   mkLanguageModule =
     { id, package }:
     {
-      key = "playgrounds/language/${id}";
+      key = "paidia/language/${id}";
       imports = [ self.flakeModules.default ];
       perSystem =
         { pkgs, system, ... }:
         {
-          playgrounds.languages.${id}.package =
+          paidia.languages.${id}.package =
             if lib.isFunction package then
               package pkgs
             else if lib.isDerivation package then
@@ -135,8 +135,8 @@ let
             perSystem._module.args.pkgs = pkgs;
           };
       package =
-        site.allSystems.${system}.playgrounds.languagePackages.${id}
-          or (throw "playgrounds: a site importing the module gets no language ${id}");
+        site.allSystems.${system}.paidia.languagePackages.${id}
+          or (throw "paidia: a site importing the module gets no language ${id}");
     in
     self.lib.checkLanguage pkgs package { };
 in

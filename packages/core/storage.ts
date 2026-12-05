@@ -56,7 +56,7 @@ export function noStorage(): Storage {
 }
 
 /** IndexedDB on the page's origin: per reader, per browser. */
-export function browserStorage(name = "playgrounds"): Storage {
+export function browserStorage(name = "paidia"): Storage {
   const open = () =>
     new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(name, 1);
@@ -157,7 +157,7 @@ export type WebStore = Pick<
 export interface WebStorageOptions {
   /** Where entries live (default `localStorage`). */
   store?: WebStore;
-  /** Put before every key in the store (default `playgrounds:`). */
+  /** Put before every key in the store (default `paidia:`). */
   prefix?: string;
   /**
    * Reads a stored value; the default reads what `write` writes (JSON). A site
@@ -182,7 +182,7 @@ export interface WebStorageOptions {
  */
 export function webStorage(options: WebStorageOptions = {}): Storage {
   const store = options.store ?? globalThis.localStorage;
-  const prefix = options.prefix ?? "playgrounds:";
+  const prefix = options.prefix ?? "paidia:";
   type Saved = Program & { updated?: string };
   const read =
     options.read ??

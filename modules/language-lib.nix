@@ -15,7 +15,7 @@
 #       (name, version and licence from the manifest), a README, and `cdn/`, a
 #       one-package built directory (`index.json` with the manifest's hash, the
 #       package, `blobs/`, the framework's frame documents). The same tarball serves
-#       `npm install`, `playgrounds site` and a CDN that mirrors npm.
+#       `npm install`, `paidia site` and a CDN that mirrors npm.
 #   lib.checkLanguage pkgs package { diagnostic?, hover?, completion?, inlayHints?,
 #                                    signatureHelp?, definition?, wordCompletion?, invalid? }
 #       A derivation that runs the conformance kit (packages/conformance) on
@@ -24,9 +24,9 @@
 #
 #   lib.checkLanguageRemote pkgs package { …the kit's options… }
 #       The same kit, with every worker hosted by a remote (D71): the package
-#       is written as an engine (`playgrounds engines`), a remote starts on a
+#       is written as an engine (`paidia engines`), a remote starts on a
 #       loopback port over it, and the kit runs the package through that remote
-#       (`playgrounds check --engines`). The remote runs the `unsafeProcess`
+#       (`paidia check --engines`). The remote runs the `unsafeProcess`
 #       sandbox, which is fine in a build's own sandbox.
 #
 #   lib.mkRemoteEngines pkgs [ package… ]
@@ -70,7 +70,7 @@ let
     ../packages/core
     ../packages/frame/world.ts
     ../packages/conformance
-    # `playgrounds theme' (D83): the preset code, not the builder page or the generated CSS.
+    # `paidia theme' (D83): the preset code, not the builder page or the generated CSS.
     ../packages/themes/theme.ts
     ../packages/themes/presets.ts
     ../packages/themes/values.ts
@@ -117,7 +117,7 @@ let
   };
 
   # `tools', and the remote (AGPL-3.0-or-later) with the worker library its
-  # fixtures use: only what a hosted check starts. It runs the `playgrounds`
+  # fixtures use: only what a hosted check starts. It runs the `paidia`
   # command, which imports the headers and the server of a built directory.
   remoteTools = lib.fileset.toSource {
     root = ../.;
@@ -230,7 +230,7 @@ let
         ''
     );
 
-  # A directory of engines for a remote (`playgrounds engines`, D71): each
+  # A directory of engines for a remote (`paidia engines`, D71): each
   # package as `<id>.<build>/`, whose hosted workers run through the world
   # alone (`packages.remote-world`: Node and a few files, no npm packages) and
   # whose jails may read the closure of those two. `passthru.closure` is that
@@ -249,10 +249,10 @@ let
           ];
         };
       in
-      pkgs.runCommand "playgrounds-engines" { passthru = { inherit closure; }; } ''
+      pkgs.runCommand "paidia-engines" { passthru = { inherit closure; }; } ''
         mkdir $out
         ${lib.concatMapStringsSep "\n" (package: ''
-          ${config.packages.remote-kit}/bin/playgrounds engines ${package} $out \
+          ${config.packages.remote-kit}/bin/paidia engines ${package} $out \
             --node ${node}/bin/node --cli ${world}/packages/conformance/world-cli.ts \
             --closure ${closure}/store-paths
         '') packages}
@@ -375,16 +375,14 @@ in
     in
     {
       # The kit and the build tools as a command, with their npm packages, for
-      # a machine that runs `playgrounds check --remote` (checks.remote-vm).
-      packages.remote-kit =
-        pkgs.runCommand "playgrounds-kit" { nativeBuildInputs = [ pkgs.makeWrapper ]; }
-          ''
-            mkdir -p $out/lib
-            cp -r ${remoteTools}/. $out/lib/
-            chmod -R u+w $out/lib
-            ln -s ${config.packages.node-modules}/node_modules $out/lib/node_modules
-            makeWrapper ${pkgs.nodejs_24}/bin/node $out/bin/playgrounds --add-flags $out/lib/packages/build/cli.ts
-          '';
+      # a machine that runs `paidia check --remote` (checks.remote-vm).
+      packages.remote-kit = pkgs.runCommand "paidia-kit" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
+        mkdir -p $out/lib
+        cp -r ${remoteTools}/. $out/lib/
+        chmod -R u+w $out/lib
+        ln -s ${config.packages.node-modules}/node_modules $out/lib/node_modules
+        makeWrapper ${pkgs.nodejs_24}/bin/node $out/bin/paidia --add-flags $out/lib/packages/build/cli.ts
+      '';
 
       # The echo fixture as an npm package (`lib.mkLanguageNpm`, D88).
       packages.echo-npm = mkLanguageNpm pkgs {

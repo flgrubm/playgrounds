@@ -34,7 +34,7 @@ its own), and the host fetches it from there. `index.json` lists the packages, `
 
 An `index.json` entry may carry `hash`, the sha256 (hex) of the package's `manifest.json`: a
 host that checked the index (`configure({ integrity })`, `data-sources` of the embed) then checks
-each manifest against it, and the manifest checks every file (D88). `playgrounds site` and
+each manifest against it, and the manifest checks every file (D88). `paidia site` and
 `mkLanguageNpm` write it.
 
 `index.json` may also list `messages`, the catalogues of the host's own words (docs/plan.md D81;
@@ -186,7 +186,7 @@ configuration, never the package. A worker runs there in one of two ways:
 
 | Way | The manifest says | The remote runs |
 |---|---|---|
-| hosted | nothing: the worker has variants | the first variant whose `probes` the remote's Node.js passes, in the conformance kit's world: the package's files are read from disk, `fetch` answers only them, no `process`, no network. `playgrounds worker world <package-dir> <worker>` |
+| hosted | nothing: the worker has variants | the first variant whose `probes` the remote's Node.js passes, in the conformance kit's world: the package's files are read from disk, `fetch` answers only them, no `process`, no network. `paidia worker world <package-dir> <worker>` |
 | native | `remote` | the program named by the worker's entry in `remote.json` |
 
 Either way the remote starts one process per connection, and the worker is that process:
@@ -264,7 +264,7 @@ your worker. `languageId` is the manifest's `languageId`, or else its `id`.
 
 **What the document holds.** The host this repository builds composes a playground's document
 from its parts, and the same function (`composeDocument` in `packages/protocol`, the
-`playgrounds compose` command) serves the editor, the build-time step, the conformance kit and
+`paidia compose` command) serves the editor, the build-time step, the conformance kit and
 the exercises harness, so their line numbers agree:
 
 ```
@@ -580,7 +580,7 @@ colours, if your server offers them.
   without `demand`.
 - **`workers[].remote` (§3) and the wire (§8) are additions, each optional.** An older host
   ignores `remote` and refuses a worker with no variants, rightly: it cannot run one. The wire
-  has a version of its own in the subprotocol's name, `playgrounds-remote.1`.
+  has a version of its own in the subprotocol's name, `paidia-remote.1`.
 - **`parts` (§1) is such an addition.** A host that does not know it fetches the file's own
   path, which a package with parts does not have, and fails with `HTTP 404` for it. It never
   loads part of a file.
@@ -618,18 +618,18 @@ check the shapes; this section says what each side does with them.
 
 ### 8.1 One WebSocket, one worker
 
-A host opens a WebSocket with the subprotocol `playgrounds-remote.1` (a client that does not
+A host opens a WebSocket with the subprotocol `paidia-remote.1` (a client that does not
 offer it fails the handshake). The socket's life is the worker's: opening starts a process,
 closing ends it. Text frames only, no compression.
 
 1. **`Hello`**, the client's first frame, within 5 s of the open (strict; any other key is
    refused):
-   `{ playgrounds: 1, package, build, worker, token?, resume? }`. `package` is the package's id;
+   `{ paidia: 1, package, build, worker, token?, resume? }`. `package` is the package's id;
    `build` the sha256 (hex) of the `manifest.json` the client holds; `worker` a worker's id;
    `token` a ticket (§8.3); `resume` is reserved.
-2. **`queued`**, zero or more times while the remote has no room: `{ playgrounds: 1, queued: n }`,
+2. **`queued`**, zero or more times while the remote has no room: `{ paidia: 1, queued: n }`,
    `n` places ahead, sent again as it changes.
-3. **`welcome`**, once: `{ playgrounds: 1, session, resumed, received, limits: { up, down,
+3. **`welcome`**, once: `{ paidia: 1, session, resumed, received, limits: { up, down,
    idleMs, sessionMs, resumeMs }, features, source? }`. `up` and `down` are the largest frame
    each way, in bytes; `features` lists what the remote adds within version 1 (a side sends only
    what the other announced); `source` says where the remote's source is (an AGPL service owes
@@ -686,10 +686,10 @@ files, as a site serves them, and `remote.json`:
   file (its JSON with sorted keys and no whitespace), not of the file, so the manifest's hash,
   which holds it, and `remote.json`'s `build`, which is the manifest's, are not circular.
   `assemble`, the remote's loader and the kit check both.
-- `playgrounds engines <package-dir> <engines-dir>` writes this directory for a package whose
+- `paidia engines <package-dir> <engines-dir>` writes this directory for a package whose
   workers are hosted.
 
-`GET <url>info` answers `{ "playgrounds-remote": 1, version, engines: [{ id, build }], source? }`
+`GET <url>info` answers `{ "paidia-remote": 1, version, engines: [{ id, build }], source? }`
 for operators; a client never asks.
 
 ### 8.3 Tickets
@@ -704,12 +704,12 @@ and `exp`. The ticket goes in the hello, never in a URL, and never in a close re
 
 ### 8.4 Checking a remote
 
-`playgrounds check <package-dir> --remote <url> [--secret-file <file>]` runs the kit's checks of a
+`paidia check <package-dir> --remote <url> [--secret-file <file>]` runs the kit's checks of a
 worker's behaviour with every worker through the remote, after two refusals every remote
 owes: a hello that is not one (4400) and a build it does not hold (4404). `--engines <dir>`
 starts a remote of its own on loopback over an engines directory and does the same.
 
-`playgrounds serve [<dir>] --engines <dir> --sandbox bubblewrap|unsafe-process [--origin <origin>]…
+`paidia serve [<dir>] --engines <dir> --sandbox bubblewrap|unsafe-process [--origin <origin>]…
 [--listen <host:port>] [--secret-file <file>] [--seccomp <file>] [--bwrap <path>] [--cgroup <dir>]
 [--trusted-proxy <cidr>]… [--public-url <url>] [--limits-file <file>]` runs a remote over engines directories on one
 port: the upgrade and `GET /info` are the remote's, every other request is the built directory's

@@ -1,6 +1,6 @@
 /**
  * A language's built package directory as an npm package (docs/plan.md D88), for
- * `lib.mkLanguageNpm`: the same tarball serves `npm install`, `playgrounds site`
+ * `lib.mkLanguageNpm`: the same tarball serves `npm install`, `paidia site`
  * and a CDN that mirrors npm.
  *
  *   node packages/build/npm-language.ts <out> <package-dir> <frames-dir> [--name <name>] [--version <version>]
@@ -71,7 +71,7 @@ export async function writeLanguageNpm(options: LanguageNpmOptions): Promise<voi
 ${manifest.name} as a Paidia language package: a built directory in \`cdn/\`
 (\`index.json\`, the package's manifest, grammar and examples, its worker files under
 \`blobs/\`). Serve \`cdn/\` from a site, or put the package in a site's build with
-\`playgrounds site <out> node_modules/${name}\`, or point \`data-sources\` of
+\`paidia site <out> node_modules/${name}\`, or point \`data-sources\` of
 \`paidia/embed\` at \`https://cdn.jsdelivr.net/npm/${name}@${version}/cdn/\`.
 Licence: ${manifest.license}.
 `,

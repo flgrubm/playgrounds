@@ -1,61 +1,61 @@
 #!/usr/bin/env node
 /**
- * The `playgrounds` command (docs/plan.md D67): what a language package's or a
+ * The `paidia` command (docs/plan.md D67): what a language package's or a
  * site's author runs, in place of paths to scripts. Nix wraps the same
  * functions (`lib.checkLanguage`, `lib.checkExercises`).
  *
- *   playgrounds check <package-dir> [options.json] [--update <examples-dir>]
+ *   paidia check <package-dir> [options.json] [--update <examples-dir>]
  *       The conformance kit on a built package. `options.json` holds the
  *       kit's options (docs/guide.md). With `--update`, the expected files
  *       the manifest names are written into `<examples-dir>`, not compared.
- *   playgrounds exercises <package-dir> <dir> [--output <id>] [--mode tests|gaps]
+ *   paidia exercises <package-dir> <dir> [--output <id>] [--mode tests|gaps]
  *       The cells and exercises under `<dir>`, on the package.
  *       `--remote <url>` runs every worker through a running remote instead
  *       (`--secret-file <file>`: its ticket secret, hex); `--engines <dir>`
  *       starts a remote of its own on loopback over a directory of engines
- *       (`playgrounds engines`) and runs them through it (docs/plan.md D71).
- *   playgrounds engines <package-dir> <engines-dir> [--node <path>] [--cli <path>] [--closure <file>]
+ *       (`paidia engines`) and runs them through it (docs/plan.md D71).
+ *   paidia engines <package-dir> <engines-dir> [--node <path>] [--cli <path>] [--closure <file>]
  *       Writes `<engines-dir>/<id>.<build>/`: the package and its `remote.json`,
  *       what a remote serves. A hosted worker runs `worker world` through
  *       `--node` and `--cli` (default: this process's); `--cli` may be
  *       packages/conformance/world-cli.ts, which holds the world alone. A jail
  *       binds `--closure`, a file of store paths one to a line (what
  *       `closureInfo` writes), read-only.
- *   playgrounds worker world <package-dir> <worker>
+ *   paidia worker world <package-dir> <worker>
  *       The worker's browser variant under Node, JSON-RPC with LSP framing on
  *       stdin and stdout: what a remote starts for a hosted worker.
- *   playgrounds precompute <site-dir> <playgrounds-dir>
+ *   paidia precompute <site-dir> <playgrounds-dir>
  *       Fills each `<paidia-playground precompute>` of a built site.
- *   playgrounds headers <dir> --base <base> --for cloudflare|netlify|nginx|caddy
+ *   paidia headers <dir> --base <base> --for cloudflare|netlify|nginx|caddy
  *                       [--frame-ancestors <sources>] [--x-frame-options keep|detach]
  *       The header file for a playgrounds directory served under `<base>`
  *       (D68), from its `headers.json`, on the standard output.
- *   playgrounds headers --cdn <url>… [--connect <source>…] [--served-frames] [--styles]
+ *   paidia headers --cdn <url>… [--connect <source>…] [--served-frames] [--styles]
  *       What a page that loads the elements and languages from a CDN adds to its
  *       policy (D88): `script-src` and `connect-src` for the CDN's prefixes,
  *       `frame-src 'self'` with `--served-frames` (frames copied to the site),
  *       `style-src` with `--styles` (a linked theme preset). Never `'unsafe-eval'`.
- *   playgrounds frames <out-dir> [--from <dir>]
+ *   paidia frames <out-dir> [--from <dir>]
  *       Copies the frame documents (`<policy>/<hash>.html`) of the framework's
  *       npm package (`cdn/frames/`, or `--from`) into `<out-dir>`, for a page that
  *       serves them itself: `configure({ frames: "<their URL>" })`, `frame-src 'self'`.
- *   playgrounds site <out> [--base <base>] [--precompress] [--messages <dir>]
+ *   paidia site <out> [--base <base>] [--precompress] [--messages <dir>]
  *                    [--frames <dir>] [--element <dir>] <package>…
  *       A playgrounds directory (D68) from built package directories and from npm
  *       language packages (a directory with `cdn/index.json`), with the framework's
  *       frame documents and elements (default: this npm package's `cdn/`).
- *   playgrounds verify <site-dir> --base <base> [--host cloudflare|netlify|nginx|caddy|none]
+ *   paidia verify <site-dir> --base <base> [--host cloudflare|netlify|nginx|caddy|none]
  *                      [--frame-ancestors <sources>] [--x-frame-options keep|detach]
  *       Checks a built site that holds the directory at `<base>`, as its host
  *       serves it (packages/build/verify.ts).
- *   playgrounds serve [<dir>] [--base <base>] [--port <n>] [--html-handling none|cloudflare]
+ *   paidia serve [<dir>] [--base <base>] [--port <n>] [--html-handling none|cloudflare]
  *                     [--precompressed] [--engines <dir>… [--origin <origin>…]
  *                     [--listen <host:port>] --sandbox bubblewrap|unsafe-process [--seccomp <file>]
  *                     [--bwrap <path>] [--cgroup <dir>] [--trusted-proxy <cidr>…]
  *                     [--public-url <url>] [--limits-file <file>] [--secret-file <file>]]
  *       Serves a playgrounds directory with its headers (packages/serve).
  *       `--engines` also runs the engine server of packages/remote, over
- *       directories of engines (`playgrounds engines`), on the same port: the
+ *       directories of engines (`paidia engines`), on the same port: the
  *       wire upgrades and `GET /info` are its, everything else is the
  *       directory's. With no `<dir>` it is the engine server alone.
  *       `--sandbox bubblewrap` is the jail (docs/remote.md): it needs `--seccomp`
@@ -65,14 +65,14 @@
  *       `secret <hex>`. `--secret-file` reads a secret (hex) and makes tickets
  *       required.
  *       packages/remote is AGPL-3.0-or-later and not in the npm package.
- *   playgrounds theme [<preset>] [--set <token>=<value>…] [--values <file.json>] [--name <name>] [--out <file>]
+ *   paidia theme [<preset>] [--set <token>=<value>…] [--values <file.json>] [--name <name>] [--out <file>]
  *       The CSS of a theme: a preset (default `native`; `--list` names them) with
  *       tokens set from `--set` or a JSON object of token names to values
  *       (`{"blue": "#0a7"}`; no `--pg-` prefix). It sets `--pgt-*` in the layer
  *       `paidia.themes`, for the whole page, or with `--name` behind
  *       `[data-pg-theme="<name>"]` and `.pg-theme-<name>`. A value that is not a
  *       colour, a length, a number or a font-family list is refused (docs/styling.md).
- *   playgrounds compose <package-dir> (--code <file> [--setup <file>] [--prelude <file>]
+ *   paidia compose <package-dir> (--code <file> [--setup <file>] [--prelude <file>]
  *                                      | --exercise <dir> [--part template|solution]) [--json]
  *       The document a host sends the package: the hidden parts, the manifest's
  *       terminator, then the code, and the line where the code starts.
@@ -114,7 +114,7 @@ export interface Io {
   err: (text: string) => void;
 }
 
-const USAGE = `usage: playgrounds <command> …
+const USAGE = `usage: paidia <command> …
   check <package-dir> [options.json] [--update <examples-dir>] [--remote <url> [--secret-file <file>] | --engines <dir>]
   engines <package-dir> <engines-dir> [--node <path>] [--cli <path>] [--closure <file>]
   worker world <package-dir> <worker>

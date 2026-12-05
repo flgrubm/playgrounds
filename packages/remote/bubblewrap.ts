@@ -128,7 +128,7 @@ export function bubblewrap(options: BubblewrapOptions): Sandbox {
         cpus: 1,
       });
       // The arguments go through a file: a closure has thousands of paths.
-      const scratch = await mkdtemp(join(tmpdir(), "playgrounds-args-"));
+      const scratch = await mkdtemp(join(tmpdir(), "paidia-args-"));
       let seccompFd = -1;
       let argsFd = -1;
       let child: ChildProcess;

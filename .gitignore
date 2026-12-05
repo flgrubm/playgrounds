@@ -25,10 +25,10 @@ __pycache__/
 # Notes about the projects that use this one: never public (AGENTS.md).
 /private/
 /templates/rust/target/
-/tests/consumer/.playgrounds
+/tests/consumer/.paidia
 /tests/consumer/node_modules/
 /tests/consumer/dist/
 /tests/consumer/.astro/
-/tests/consumers/*/.playgrounds*
+/tests/consumers/*/.paidia*
 /tests/consumers/*/node_modules/
 /tests/consumers/*/dist/

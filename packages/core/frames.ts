@@ -8,7 +8,7 @@
  *   `.html` as `text/plain`, or with a policy that forbids scripts);
  * - `"inline"`: always the inline frame;
  * - a URL: the document `<url><policy>/<hash>.html`, a copy of the built directory's
- *   `frame/` that the site serves (`playgrounds frames`) or a frame host serves as `text/html`.
+ *   `frame/` that the site serves (`paidia frames`) or a frame host serves as `text/html`.
  *
  * The inline form needs `configure({ frameDocument })`, the source of its text
  * (`embed.js` and `defineFrom` set it, each checking the text against a hash);

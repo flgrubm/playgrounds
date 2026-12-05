@@ -4,8 +4,8 @@ import json
 
 URL = "ws://server/remote/"
 CLIENT = "remote-vm-client"
-SECRET = "--secret-file /etc/playgrounds-ticket-secret"
-UNIT_CGROUP = "/sys/fs/cgroup/system.slice/playgrounds-remote.service"
+SECRET = "--secret-file /etc/paidia-ticket-secret"
+UNIT_CGROUP = "/sys/fs/cgroup/system.slice/paidia-remote.service"
 PLAYGROUNDS = "@kit@"
 
 
@@ -26,8 +26,8 @@ def nothing_left(label):
 
 
 start_all()
-server.wait_for_unit("playgrounds-remote.service")
-server.wait_for_unit("playgrounds-remote-nofilter.service")
+server.wait_for_unit("paidia-remote.service")
+server.wait_for_unit("paidia-remote-nofilter.service")
 server.wait_for_open_port(8081)
 server.wait_for_open_port(8082)
 server.wait_for_unit("nginx.service")
@@ -41,7 +41,7 @@ with subtest("a jail starts first: the unit's hardening leaves bubblewrap workin
     smoke = results(client, f"{CLIENT} smoke {URL} echo {builds['echo']} server {SECRET}")
     assert smoke[0]["ok"], smoke
     # None of the options the module lists as "do not add" is in the unit.
-    unit = server.succeed("systemctl cat playgrounds-remote.service")
+    unit = server.succeed("systemctl cat paidia-remote.service")
     for option in [
         "ProtectKernelTunables",
         "ProtectProc",
@@ -74,11 +74,11 @@ with subtest("a hello without a ticket is refused (4401)"):
 server.succeed("systemd-run --unit=listeners @node@ @abstractScript@")
 server.wait_for_open_port(9999)
 host = server.succeed("ip -4 -o addr show dev eth1 | sed -E 's/.* inet ([0-9.]+).*/\\1/'").strip()
-pid = server.succeed("systemctl show -p MainPID --value playgrounds-remote.service").strip()
+pid = server.succeed("systemctl show -p MainPID --value paidia-remote.service").strip()
 closure_size = int(server.succeed("wc -l < @closure@").strip()) + 2
 common = (
     f"--host {host} --port 8081 --outside @outside@ --pid {pid} --abstract jail-test-abstract "
-    f"--closure-size {closure_size} --secrets /etc/playgrounds-ticket-secret,/run/credentials/playgrounds-remote.service/ticket-secret"
+    f"--closure-size {closure_size} --secrets /etc/paidia-ticket-secret,/run/credentials/paidia-remote.service/ticket-secret"
 )
 
 with subtest("every escape is refused"):
@@ -101,7 +101,7 @@ with subtest("the network holds without the seccomp filter: the namespace and IP
     url = "ws://127.0.0.1:8082/"
     probes = results(
         server,
-        f"{CLIENT} probes {url} attack {builds['attack']} {server_common} --secret-file /etc/playgrounds-ticket-secret "
+        f"{CLIENT} probes {url} attack {builds['attack']} {server_common} --secret-file /etc/paidia-ticket-secret "
         "--only network-interfaces,connect-outside,connect-supervisor,dns,abstract-socket",
     )
     for p in probes:
@@ -112,7 +112,7 @@ with subtest("the network holds without the seccomp filter: the namespace and IP
     assert "EAFNOSUPPORT" not in outside["detail"], outside
     sys_call = results(
         server,
-        f"{CLIENT} probes {url} attack {builds['attack']} {server_common} --secret-file /etc/playgrounds-ticket-secret --only syscalls",
+        f"{CLIENT} probes {url} attack {builds['attack']} {server_common} --secret-file /etc/paidia-ticket-secret --only syscalls",
     )[0]
     assert "socket-inet: OK" in sys_call["detail"], sys_call
     assert "unshare-user: errno=EPERM" in sys_call["detail"], sys_call
@@ -145,8 +145,8 @@ with subtest("a crashed supervisor leaves nothing"):
     client.execute(f"({CLIENT} hold {URL} attack {builds['attack']} --jails 3 --seconds 120 {SECRET} > /tmp/hold.log 2>&1 &)")
     client.wait_until_succeeds("grep -q holding /tmp/hold.log")
     server.succeed("pgrep -x bwrap")
-    server.succeed("systemctl kill --kill-whom=main --signal=SIGKILL playgrounds-remote.service")
-    server.wait_until_succeeds("systemctl is-active playgrounds-remote.service")
+    server.succeed("systemctl kill --kill-whom=main --signal=SIGKILL paidia-remote.service")
+    server.wait_until_succeeds("systemctl is-active paidia-remote.service")
     server.wait_for_open_port(8081)
     nothing_left("after the supervisor was killed")
     # And it starts a jail again.

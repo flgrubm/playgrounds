@@ -1,6 +1,6 @@
 /**
  * Checks a site that holds a playgrounds directory, as its host will serve
- * it (docs/plan.md D68): `verifySite(siteDir, { base, host })`, `playgrounds
+ * it (docs/plan.md D68): `verifySite(siteDir, { base, host })`, `paidia
  * verify`, `lib.checkSite`. It reads the site's final header file and applies
  * it as the host does, with no server:
  *
@@ -18,7 +18,7 @@
  *     or a meta element), the sources `headers.json` lists for pages.
  *
  * `cloudflare` and `netlify` read `_headers`; `nginx` and `caddy` have no
- * header file to apply here, so the file `playgrounds headers` renders for
+ * header file to apply here, so the file `paidia headers` renders for
  * them (`headers/nginx.conf`, `headers/Caddyfile` in the directory) must be
  * the one `headers.json` renders for the base.
  *
@@ -74,7 +74,7 @@ export interface VerifyOptions extends Pick<RenderOptions, "frameAncestors" | "x
   base: string;
   /**
    * The directory's path in `siteDir`, when it is not `base` (a site served
-   * under a prefix, as `/sub/`, keeps the directory at `playgrounds/`).
+   * under a prefix, as `/sub/`, keeps the directory at `paidia/`).
    */
   directory?: string;
   /** Default `cloudflare`. `none`: a host that sends no headers. */
@@ -406,7 +406,7 @@ const headersFileCheck: Check = async ({ site, base, host, index, data, options 
     return [
       fail(
         "_headers",
-        `the site has no _headers: render it with playgrounds headers <dir> --base ${base} --for ${host}`,
+        `the site has no _headers: render it with paidia headers <dir> --base ${base} --for ${host}`,
       ),
     ];
   const { blocks, longest } = parseHeadersFile(text);
@@ -475,7 +475,7 @@ const renderedFileCheck: Check = async ({ dir, base, host, data, options }) => {
     return [
       fail(
         name,
-        `no headers/${name}: render it with playgrounds headers <dir> --base ${base} --for ${host}`,
+        `no headers/${name}: render it with paidia headers <dir> --base ${base} --for ${host}`,
       ),
     ];
   return got === want

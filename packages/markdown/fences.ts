@@ -32,7 +32,7 @@ import { renderStatic, type StaticInput } from "../static/index.ts";
 export interface MarkdownOptions {
   /** The built playgrounds directory (`packages.playgrounds`). */
   dir: string;
-  /** Where the site serves it: `/playgrounds/`. */
+  /** Where the site serves it: `/paidia/`. */
   base: string;
   /** Mark every playground for outputs computed at build time, not only `precompute` blocks. */
   precomputeAll?: boolean;

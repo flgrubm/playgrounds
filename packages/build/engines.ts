@@ -4,7 +4,7 @@
  * and a `remote.json` that says how each worker runs there. `build` is the
  * sha256 of the package's `manifest.json`.
  *
- * A worker with browser variants runs hosted: its command is `playgrounds
+ * A worker with browser variants runs hosted: its command is `paidia
  * worker world` on the directory. A worker that declares `remote` in the
  * manifest brings its own entry, whose hash the manifest lists; `assemble`
  * and the loader both check it.
@@ -23,7 +23,7 @@ import {
 } from "../protocol/index.ts";
 
 export interface EngineOptions {
-  /** The argv that runs `playgrounds`: `[node, cli]`. A hosted worker's command starts with it. */
+  /** The argv that runs `paidia`: `[node, cli]`. A hosted worker's command starts with it. */
   hosted: string[];
   /** Store paths a hosted worker's jail may read (a later sandbox binds them). */
   closure?: string[];

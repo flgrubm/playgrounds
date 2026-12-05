@@ -1,9 +1,9 @@
 /**
  * The Astro integration (docs/plan.md §5, D68):
  *
- *   import playgrounds from "<this repo>/packages/astro/index.ts";
+ *   import paidia from "paidia/astro";
  *   export default defineConfig({
- *     integrations: [playgrounds({ dir: process.env.PLAYGROUNDS, base: "/playgrounds/" })],
+ *     integrations: [paidia({ dir: process.env.PLAYGROUNDS, base: "/paidia/" })],
  *   });
  *
  * - Markdown: ```<language> playground fences become `<paidia-playground>`.
@@ -32,7 +32,7 @@
  * - Dev server: serves the directory at `base` with its headers (`astro dev`,
  *   packages/serve).
  * - Astro's own `base` (a site served at /sub/) prefixes the URLs only: the
- *   pages load /sub/playgrounds/…, the copy goes to <output>/playgrounds/. The
+ *   pages load /sub/paidia/…, the copy goes to <output>/paidia/. The
  *   directory has no base of its own, so its rules name the full URL.
  * - The site's own pages need `frame-src 'self'` and `connect-src 'self'`
  *   in their CSP: `pageAdditions()` and `mergeCsp()` from packages/headers.
@@ -56,7 +56,7 @@ import { satteriPlaygrounds } from "./satteri.ts";
 export interface Options {
   /** The built playgrounds directory (`packages.playgrounds`). */
   dir: string;
-  /** Where the site serves it (default `/playgrounds/`). */
+  /** Where the site serves it (default `/paidia/`). */
   base?: string;
   /** Render the header rules for the site (default true): `_headers`, or nginx's and Caddy's file. Never for `host: "none"`. */
   headers?: boolean;
@@ -140,11 +140,11 @@ function configModule(value: { dir: string; base: string }) {
   };
 }
 
-export default function playgrounds(options: Options) {
-  const base = joinBase(options.base ?? "/playgrounds/");
+export default function paidia(options: Options) {
+  const base = joinBase(options.base ?? "/paidia/");
   let url = base;
   return {
-    name: "playgrounds",
+    name: "paidia",
     hooks: {
       "astro:config:setup": async ({ config, updateConfig, injectScript }: SetupContext) => {
         url = joinBase(config.base ?? "/", base);

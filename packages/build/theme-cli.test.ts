@@ -7,7 +7,7 @@ const capture = () => {
   return { io: { out: (t: string) => out.push(t), err: (t: string) => err.push(t) }, out, err };
 };
 
-describe("playgrounds theme", () => {
+describe("paidia theme", () => {
   it("writes a preset with tokens set, and lists the presets", async () => {
     const a = capture();
     expect(await run(["theme", "nord", "--set", "blue=#0a7", "--set", "radius=0"], a.io)).toBe(0);

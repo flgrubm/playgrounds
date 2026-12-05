@@ -63,7 +63,9 @@ const FIXTURE = [
 /** Each playground element and the script, as the page holds them. */
 const elements = (html: string) =>
   [
-    ...html.matchAll(/(?:<script[^>]*><\/script>\n?)?<paidia-playground[\s\S]*?<\/paidia-playground>/g),
+    ...html.matchAll(
+      /(?:<script[^>]*><\/script>\n?)?<paidia-playground[\s\S]*?<\/paidia-playground>/g,
+    ),
   ].map((m) => m[0].trim());
 
 async function viaRemark(options: { dir: string; base: string }) {
@@ -92,7 +94,7 @@ function viaMarkdownIt(options: { dir: string; base: string }) {
 
 describe("the three pipelines", () => {
   test("write the same HTML for one Markdown file", async () => {
-    const options = { dir: await playgroundsDir(), base: "/playgrounds/" };
+    const options = { dir: await playgroundsDir(), base: "/paidia/" };
     const [a, b, c] = [await viaRemark(options), await viaRehype(options), viaMarkdownIt(options)];
     const first = elements(a);
     expect(first).toHaveLength(2);
@@ -107,11 +109,11 @@ describe("the three pipelines", () => {
   });
 
   test("the element has the fence's allowed attributes, marks and parts, and nothing else", async () => {
-    const options = { dir: await playgroundsDir(), base: "/playgrounds" };
+    const options = { dir: await playgroundsDir(), base: "/paidia" };
     const [one, two] = elements(await viaRemark(options));
-    expect(one).toContain('<script type="module" src="/playgrounds/element/define.js"></script>');
+    expect(one).toContain('<script type="module" src="/paidia/element/define.js"></script>');
     expect(one).toContain(
-      '<paidia-playground language="echo" base="/playgrounds/" id="first" title="A &amp; B" markers="{2} ins={1} &quot;world&quot;">',
+      '<paidia-playground language="echo" base="/paidia/" id="first" title="A &amp; B" markers="{2} ins={1} &quot;world&quot;">',
     );
     // Lines are marked, a word is marked, and the regex is not read.
     expect(one).toContain('<mark class="pg-line-mark">');
@@ -123,13 +125,13 @@ describe("the three pipelines", () => {
     // The second: no script, its own flags, no setup.
     expect(two).not.toContain("<script");
     expect(two).toContain(
-      '<paidia-playground language="echo" base="/playgrounds/" depends-on="first" readonly precompute>',
+      '<paidia-playground language="echo" base="/paidia/" depends-on="first" readonly precompute>',
     );
     expect(two).not.toContain("<template");
   });
 
   test("rehype reads meta and attributes a generator left as data-*", async () => {
-    const options = { dir: await playgroundsDir(), base: "/playgrounds/" };
+    const options = { dir: await playgroundsDir(), base: "/paidia/" };
     const out = await unified()
       .use((await import("rehype-parse")).default, { fragment: true })
       .use(rehypePlaygrounds, options)

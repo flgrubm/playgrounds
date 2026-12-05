@@ -10,7 +10,7 @@
  * (docs/fences.md); nothing else of the block reaches the element.
  *
  *   unified().use(remarkParse).use(remarkRehype, { allowDangerousHtml: true })
- *     .use(rehypePlaygrounds, { dir, base: "/playgrounds/" })
+ *     .use(rehypePlaygrounds, { dir, base: "/paidia/" })
  *     .use(rehypeStringify, { allowDangerousHtml: true })
  *
  * The element is a `raw` node: the serializer must let raw HTML through.

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The jail on a host that has what it needs: bubblewrap, user namespaces and
 // a delegated cgroup. Run them with
-//   PLAYGROUNDS_SECCOMP=<file> systemd-run --user --scope -p Delegate=yes \
-//     --setenv=PLAYGROUNDS_SECCOMP vitest run packages/remote/bubblewrap.test.ts
+//   PAIDIA_SECCOMP=<file> systemd-run --user --scope -p Delegate=yes \
+//     --setenv=PAIDIA_SECCOMP vitest run packages/remote/bubblewrap.test.ts
 // Elsewhere they are skipped; `checks.remote-vm` runs the same jail, and the
 // escape list, on a NixOS machine in every `check`.
 import { execFileSync } from "node:child_process";
@@ -14,7 +14,7 @@ import { encodeFrame, FrameDecoder } from "../protocol/index.ts";
 import { bubblewrap, bubblewrapArgs } from "./bubblewrap.ts";
 import type { Jail, JailLimits } from "./sandbox.ts";
 
-const seccomp = process.env["PLAYGROUNDS_SECCOMP"];
+const seccomp = process.env["PAIDIA_SECCOMP"];
 const limits: JailLimits = {
   memoryMiB: 128,
   cpuSeconds: 60,

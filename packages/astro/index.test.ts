@@ -7,7 +7,7 @@ import { echoDirectory } from "../build/fixtures.ts";
 import { verifySite } from "../build/verify.ts";
 import { copyInto, joinBase } from "../build/copy-site.ts";
 import { remarkPlaygrounds } from "../markdown/remark.ts";
-import playgrounds, { solidHydrationHash } from "./index.ts";
+import paidia, { solidHydrationHash } from "./index.ts";
 
 /** A playgrounds directory with the echo language. */
 async function playgroundsDir(): Promise<string> {
@@ -32,7 +32,7 @@ async function playgroundsDir(): Promise<string> {
   );
   await writeFile(
     join(dir, "headers", "_headers"),
-    "/playgrounds/frame/x.html\n  ! Content-Security-Policy\n",
+    "/paidia/frame/x.html\n  ! Content-Security-Policy\n",
   );
   return dir;
 }
@@ -43,7 +43,7 @@ const isVite = (update: unknown) =>
 
 describe("the remark plugin", () => {
   it("gives a prelude or setup fence to the next playground of its language, as templates", async () => {
-    const plugin = remarkPlaygrounds({ dir: await playgroundsDir(), base: "/playgrounds" });
+    const plugin = remarkPlaygrounds({ dir: await playgroundsDir(), base: "/paidia" });
     const tree = {
       type: "root",
       children: [
@@ -65,7 +65,7 @@ describe("the remark plugin", () => {
   });
 
   it("turns playground fences into elements, highlighted, with one script per page", async () => {
-    const plugin = remarkPlaygrounds({ dir: await playgroundsDir(), base: "/playgrounds" });
+    const plugin = remarkPlaygrounds({ dir: await playgroundsDir(), base: "/paidia" });
     const tree = {
       type: "root",
       children: [
@@ -79,9 +79,9 @@ describe("the remark plugin", () => {
     const [first, second, plain, unknown] = tree.children as { type: string; value: string }[];
     expect(first?.type).toBe("html");
     expect(first?.value).toContain(
-      '<script type="module" src="/playgrounds/element/define.js"></script>',
+      '<script type="module" src="/paidia/element/define.js"></script>',
     );
-    expect(first?.value).toContain('<paidia-playground language="echo" base="/playgrounds/">');
+    expect(first?.value).toContain('<paidia-playground language="echo" base="/paidia/">');
     expect(first?.value).toContain('<span class="pg-t-keyword">echo</span>');
     expect(first?.value).toContain("&lt;b&gt;");
     expect(first?.value).not.toMatch(/style=/);
@@ -92,7 +92,7 @@ describe("the remark plugin", () => {
   });
 
   it("reads a label with spaces, and escapes it into the attribute", async () => {
-    const plugin = remarkPlaygrounds({ dir: await playgroundsDir(), base: "/playgrounds/" });
+    const plugin = remarkPlaygrounds({ dir: await playgroundsDir(), base: "/paidia/" });
     const tree = {
       type: "root",
       children: [
@@ -113,32 +113,32 @@ describe("the build hook", () => {
     const from = await echoDirectory();
     const site = await mkdtemp(join(tmpdir(), "pg-site-"));
     await writeFile(join(site, "_headers"), "/*\n  X-Frame-Options: DENY\n");
-    await copyInto(from, site, "/playgrounds/", true, { base: "/sub/playgrounds/" });
-    expect(await readFile(join(site, "playgrounds", "index.json"), "utf8")).toContain('"echo"');
+    await copyInto(from, site, "/paidia/", true, { base: "/sub/paidia/" });
+    expect(await readFile(join(site, "paidia", "index.json"), "utf8")).toContain('"echo"');
     const headers = await readFile(join(site, "_headers"), "utf8");
     expect(headers.startsWith("/*\n  X-Frame-Options: DENY\n")).toBe(true);
-    expect(headers).toContain("# Playgrounds (packages/headers)\n/sub/playgrounds/frame/wasm/*");
+    expect(headers).toContain("# Paidia (packages/headers)\n/sub/paidia/frame/wasm/*");
     expect(headers).not.toContain("X-Frame-Options: DENY\n  X-Frame");
   });
 
   it("writes no header file for a host that sends none", async () => {
     const from = await echoDirectory();
     const site = await mkdtemp(join(tmpdir(), "pg-site-"));
-    await copyInto(from, site, "/playgrounds/", true, { host: "none" });
-    expect(await readFile(join(site, "playgrounds", "index.json"), "utf8")).toContain('"echo"');
+    await copyInto(from, site, "/paidia/", true, { host: "none" });
+    expect(await readFile(join(site, "paidia", "index.json"), "utf8")).toContain('"echo"');
     await expect(stat(join(site, "_headers"))).rejects.toThrow();
-    await expect(stat(join(site, "playgrounds", "headers", "nginx.conf"))).rejects.toThrow();
+    await expect(stat(join(site, "paidia", "headers", "nginx.conf"))).rejects.toThrow();
   });
 
   it("renders nginx's file into the copy instead, and with the options", async () => {
     const from = await echoDirectory();
     const site = await mkdtemp(join(tmpdir(), "pg-site-"));
-    await copyInto(from, site, "/playgrounds/", true, {
+    await copyInto(from, site, "/paidia/", true, {
       host: "nginx",
       frameAncestors: "'self' https://example.org",
     });
-    const conf = await readFile(join(site, "playgrounds", "headers", "nginx.conf"), "utf8");
-    expect(conf).toContain("location ^~ /playgrounds/frame/wasm/");
+    const conf = await readFile(join(site, "paidia", "headers", "nginx.conf"), "utf8");
+    expect(conf).toContain("location ^~ /paidia/frame/wasm/");
     expect(conf).toContain("frame-ancestors 'self' https://example.org");
     await expect(stat(join(site, "_headers"))).rejects.toThrow();
   });
@@ -146,21 +146,21 @@ describe("the build hook", () => {
   it("builds a site that verifies, and fails the build when it does not", async () => {
     const from = await echoDirectory();
     const site = await mkdtemp(join(tmpdir(), "pg-site-"));
-    const hooks = playgrounds({ dir: from, precompute: false }).hooks;
+    const hooks = paidia({ dir: from, precompute: false }).hooks;
     const context = { dir: pathToFileURL(`${site}/`) };
     await writeFile(join(site, "index.html"), "<p>no playground</p>");
     await hooks["astro:build:done"](context);
-    expect((await verifySite(site, { base: "/playgrounds/" })).filter((f) => !f.ok)).toEqual([]);
+    expect((await verifySite(site, { base: "/paidia/" })).filter((f) => !f.ok)).toEqual([]);
     // A site that turns the rules off has frames with the site's own policy.
     const other = await mkdtemp(join(tmpdir(), "pg-site-"));
     await writeFile(join(other, "_headers"), "/*\n  Content-Security-Policy: default-src 'none'\n");
     await expect(
-      playgrounds({ dir: from, precompute: false, headers: false }).hooks["astro:build:done"]({
+      paidia({ dir: from, precompute: false, headers: false }).hooks["astro:build:done"]({
         dir: pathToFileURL(`${other}/`),
       }),
     ).rejects.toThrow(/does not serve the playgrounds as cloudflare would/);
     await expect(
-      playgrounds({ dir: from, precompute: false, headers: false, verify: "warn" }).hooks[
+      paidia({ dir: from, precompute: false, headers: false, verify: "warn" }).hooks[
         "astro:build:done"
       ]({ dir: pathToFileURL(`${other}/`) }),
     ).resolves.toBeUndefined();
@@ -170,7 +170,7 @@ describe("the build hook", () => {
     const hash = await solidHydrationHash();
     expect(hash).toMatch(/^sha256-[A-Za-z0-9+/]{43}=$/);
     const updates: unknown[] = [];
-    const hooks = playgrounds({ dir: await echoDirectory() }).hooks;
+    const hooks = paidia({ dir: await echoDirectory() }).hooks;
     const setup = (config: object) =>
       hooks["astro:config:setup"]({
         config: {
@@ -188,7 +188,7 @@ describe("the build hook", () => {
   });
 
   it("joins the Markdown processor's own plugin list, and falls back to markdown.remarkPlugins", async () => {
-    const hooks = playgrounds({ dir: await echoDirectory() }).hooks;
+    const hooks = paidia({ dir: await echoDirectory() }).hooks;
     const lists = { remarkPlugins: [] as unknown[], mdastPlugins: [] as unknown[] };
     const updates: unknown[] = [];
     for (const name of ["unified", "satteri"])
@@ -209,16 +209,16 @@ describe("the build hook", () => {
 
 describe("the integration's helpers", () => {
   it("joins Astro's base and the playgrounds' into one URL path", () => {
-    expect(joinBase("/", "/playgrounds/")).toBe("/playgrounds/");
-    expect(joinBase("/sub", "playgrounds")).toBe("/sub/playgrounds/");
-    expect(joinBase("/sub/", "/playgrounds/")).toBe("/sub/playgrounds/");
+    expect(joinBase("/", "/paidia/")).toBe("/paidia/");
+    expect(joinBase("/sub", "paidia")).toBe("/sub/paidia/");
+    expect(joinBase("/sub/", "/paidia/")).toBe("/sub/paidia/");
   });
 
   it("copies read-only files as writable ones", async () => {
     const from = await playgroundsDir();
     await chmod(join(from, "index.json"), 0o444);
     const site = await mkdtemp(join(tmpdir(), "pg-site-"));
-    await copyInto(from, site, "/playgrounds/", false);
-    expect((await stat(join(site, "playgrounds", "index.json"))).mode & 0o200).toBe(0o200);
+    await copyInto(from, site, "/paidia/", false);
+    expect((await stat(join(site, "paidia", "index.json"))).mode & 0o200).toBe(0o200);
   });
 });

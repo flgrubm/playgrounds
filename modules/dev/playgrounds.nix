@@ -7,7 +7,7 @@
 #                           assembles, and index.json lists each package
 #   checks.playgrounds-nested   echo under a nested base, precompressed
 #   checks.flake-module     a consumer flake that enables languages through
-#                           flakeModules.default and `playgrounds.engines'
+#                           flakeModules.default and `paidia.engines'
 #                           gets the same packages, locks only nixpkgs and
 #                           flake-parts (the root's two inputs), and `engine',
 #                           `id' and `aliases' name languages
@@ -71,7 +71,7 @@ in
             systems = [ system ];
             imports = [ self.flakeModules.default ] ++ modules;
             perSystem._module.args.pkgs = pkgs;
-            perSystem.playgrounds = { inherit engines; };
+            perSystem.paidia = { inherit engines; };
           };
 
       # What the root's lock holds: a consumer that makes nixpkgs and
@@ -94,7 +94,7 @@ in
         let
           site = consumer [
             {
-              perSystem.playgrounds.languages = {
+              perSystem.paidia.languages = {
                 echo.enable = true;
                 lambda-template = {
                   engine = "lambda";
@@ -104,7 +104,7 @@ in
               };
             }
           ];
-          # A consumer's lock: its root, this flake's node (`playgrounds') and
+          # A consumer's lock: its root, this flake's node (`paidia') and
           # the two inputs that follow, never the partition's.
           expectedNodes = [
             "flake-parts"
@@ -128,7 +128,7 @@ in
         let
           site = consumer [
             {
-              perSystem.playgrounds.languages = {
+              perSystem.paidia.languages = {
                 echo.enable = true;
                 echo-two = {
                   engine = "echo";
@@ -145,7 +145,7 @@ in
               };
             }
           ];
-          made = site.allSystems.${system}.playgrounds.languagePackages;
+          made = site.allSystems.${system}.paidia.languagePackages;
         in
         assert lib.assertMsg (
           lib.attrNames made == [
@@ -166,10 +166,8 @@ in
       # A language the registry does not know is an error that names the engine.
       checks.flake-module-unknown =
         let
-          site = consumer [ { perSystem.playgrounds.languages.nope.enable = true; } ];
-          tried = builtins.tryEval (
-            builtins.deepSeq site.allSystems.${system}.playgrounds.languagePackages true
-          );
+          site = consumer [ { perSystem.paidia.languages.nope.enable = true; } ];
+          tried = builtins.tryEval (builtins.deepSeq site.allSystems.${system}.paidia.languagePackages true);
         in
         assert lib.assertMsg (!tried.success) "an unknown engine built a package";
         pkgs.runCommand "check-flake-module-unknown" { } "touch $out";
@@ -179,14 +177,14 @@ in
         let
           site = consumer [
             {
-              perSystem.playgrounds.languages = {
+              perSystem.paidia.languages = {
                 echo.libraries = [ "a" ];
                 echo.sources.x = "x.txt";
                 echo.packages = [ "lens" ];
               };
             }
             {
-              perSystem.playgrounds.languages = {
+              perSystem.paidia.languages = {
                 echo.libraries = [ "b" ];
                 echo.sources.y = "y.txt";
                 echo.packages = _: [ "optics" ];
@@ -194,7 +192,7 @@ in
               };
             }
           ];
-          merged = site.allSystems.${system}.playgrounds.languages;
+          merged = site.allSystems.${system}.paidia.languages;
           got = {
             libraries = lib.sort lib.lessThan merged.echo.libraries;
             inherit (merged.echo) sources;
@@ -223,7 +221,7 @@ in
       checks.playgrounds-nested =
         let
           nested = self.lib.mkPlaygrounds pkgs {
-            base = "/chat/playgrounds/";
+            base = "/chat/paidia/";
             precompress = true;
             packages = [ echo ];
           };
@@ -239,23 +237,23 @@ in
             dir=${nested}
             path=$(jq -r '.packages[0].path' "$dir/index.json")
             # The index says the base the header files were rendered for.
-            [ "$(jq -r '.headers.base' "$dir/index.json")" = /chat/playgrounds/ ]
+            [ "$(jq -r '.headers.base' "$dir/index.json")" = /chat/paidia/ ]
             # Every rule is under the nested base; each frame policy has its own, over its directory.
             for policy in $(jq -r '.frames | keys[]' "$dir/index.json"); do
-              grep -qx "/chat/playgrounds/frame/$policy/\*" "$dir/headers/_headers"
+              grep -qx "/chat/paidia/frame/$policy/\*" "$dir/headers/_headers"
             done
             for f in $(jq -r '.frames[]' "$dir/index.json"); do
               [ -s "$dir/$f.br" ] || { echo "no $f.br" >&2; exit 1; }
             done
-            grep -qx "/chat/playgrounds/blobs/\*" "$dir/headers/_headers"
-            grep -qx "/chat/playgrounds/packages/\*" "$dir/headers/_headers"
-            grep -q "location ^~ /chat/playgrounds/packages/" "$dir/headers/nginx.conf"
+            grep -qx "/chat/paidia/blobs/\*" "$dir/headers/_headers"
+            grep -qx "/chat/paidia/packages/\*" "$dir/headers/_headers"
+            grep -q "location ^~ /chat/paidia/packages/" "$dir/headers/nginx.conf"
             grep -q "brotli_static on;" "$dir/headers/nginx.conf"
             grep -q "precompressed br" "$dir/headers/Caddyfile"
             # Caddy deletes after it sets, so a `-Name` would remove what the block sets.
             grep -qP '^	>Content-Security-Policy "' "$dir/headers/Caddyfile"
             ! grep -qP '^	-' "$dir/headers/Caddyfile"
-            ! grep -v '^\(/chat/playgrounds/\|  \)' "$dir/headers/_headers"
+            ! grep -v '^\(/chat/paidia/\|  \)' "$dir/headers/_headers"
             # A sibling decodes to its file; the headers have none.
             for f in index.json headers.json element/define.js "$path"manifest.json $(cd "$dir" && echo blobs/*.js); do
               brotli -dc "$dir/$f.br" | cmp - "$dir/$f"

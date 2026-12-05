@@ -623,11 +623,11 @@ out of date.** GHC itself has run in the browser since 2025-10-25 [H1].
 - **`flakeModules.default`**, for dendritic consumers:
 
   ```nix
-  playgrounds = {
+  paidia = {
     languages.ocaml = { enable = true; libraries = [ config.packages.optics ]; };
     languages.koka.enable = true;
     custom.my-prover = inputs.my-prover.packages.${system}.playground;
-    base = "/playgrounds/";        # where the site serves them
+    base = "/paidia/";        # where the site serves them
   };
   ```
 
@@ -1423,7 +1423,7 @@ Answers O6. `packages.npm` is the npm package `paidia`, for sites that build wit
 - **Peers and dependencies.** What a page must hold once (Solid, CodeMirror, Lezer) is a peer
   dependency; the rest (Shiki, dagre, codemirror-vim) are dependencies. Ranges from this
   repository's exact versions.
-- **From the store, by importNpmLock.** The site locks `"paidia": "file:.playgrounds"`
+- **From the store, by importNpmLock.** The site locks `"paidia": "file:.paidia"`
   with npm's `install-links=true`, so the package is a copy with its dependencies at the top
   of `node_modules`, each fetched by its hash; `packageSourceOverrides` puts the store path in
   place of the `file:` entry. Why not a link: Node and Vite resolve a link to its store path,
@@ -1511,7 +1511,7 @@ A fragment is the logic, mode, system or calculus a cell is read in. Two places 
 - **The package's default,** from Nix: `lib.mkLogicEngine pkgs { fragment = "intuitionistic"; }`,
   and `mkLinearLogicEngine`, `mkModalLogicEngine`, `mkLambdaEngine`, `mkCalculusEngine`
   (one function per package: the fragments differ in kind, so one option name with one meaning
-  would not fit). Through `flakeModules.default`: `playgrounds.languages.logic = { enable = true;
+  would not fit). Through `flakeModules.default`: `paidia.languages.logic = { enable = true;
   fragment = "intuitionistic"; }`. It goes to the package's `config.json`, which the server
   reads. A default that names no fragment makes the package unavailable (the worker fails at
   start); a cell never meets it.
@@ -1715,15 +1715,15 @@ all. Asked for by such a host, approved by the author 2026-12-02.
 - **One name, one package.** `site.ts` refuses an alias that another package has as its id or
   alias, as it refused an id twice.
 - **Precompressed files**: `lib.mkPlaygrounds { precompress = true; }`, and
-  `playgrounds.precompress` in the flake module. `site.ts --precompress` writes a brotli
+  `paidia.precompress` in the flake module. `site.ts --precompress` writes a brotli
   `<file>.br` (quality 11) beside each file whose extension hosts compress (D19's list), and
   beside each part of one; the files `assemble` stored gzipped have other extensions and get
   none. The nginx rules then turn on `brotli_static` (the ngx_brotli module) and
-  `gzip_vary`; the Caddy rules add `file_server @playgroundsN { precompressed br }`, which
+  `gzip_vary`; the Caddy rules add `file_server @paidiaN { precompressed br }`, which
   Caddy orders before a site's own `file_server` (checked with `caddy adapt` and a running
   nginx). `_headers` is unchanged: those hosts compress by themselves. Why: a host that
   serves the directory itself gets brotli at quality 11 without compressing on each request.
-- **A nested base works**: `checks.playgrounds-nested` (echo under `/chat/playgrounds/`,
+- **A nested base works**: `checks.playgrounds-nested` (echo under `/chat/paidia/`,
   precompressed) and `tests/host.spec.ts` (it runs there).
 - **Engine arguments merge across modules.** In `flakeModules.default`, `libraries`,
   `modules` and `sources` are lists or attribute sets that concatenate or join by name;
@@ -2786,7 +2786,7 @@ Asked for by a learning site that moves its OCaml cells and exercises onto the O
   items name the package's own language and keep their highlighting. Ids and aliases must be
   unique on a site. Tested by `checks.ocaml-engines`: two packages (Astring, Re), each sees its
   own library in the toplevel and in Merlin, and the other's is unbound. `docs/guide.md` §6
-  shows the use. The site's `playgrounds.languages.ocaml` entry stays one engine; more go
+  shows the use. The site's `paidia.languages.ocaml` entry stays one engine; more go
   through `custom`.
 - **The reader's first line: `firstLine`.** An optional field of `playground/produce`, the line
   (from 0) where the reader's code starts in the document (`docs/protocol.md` §5.2).
@@ -3031,7 +3031,7 @@ follow as their own decisions). Everything here is additive within protocol vers
   warnings; the solution must run clean, as a cell does). The harness composes with
   `composeDocument` and sends `firstLine`. Nix: `checkExercises pkgs { package; src; output ?
   "check"; mode ? "tests"; }`; the script takes `--output` and `--mode`.
-- **`playgrounds` command** (`packages/build/cli.ts`; a bin of the npm package, a command of the dev
+- **`paidia` command** (`packages/build/cli.ts`; a bin of the npm package, a command of the dev
   shell): `check` (`--update <dir>`), `exercises`, `precompute`, `compose` (flags or an exercise
   directory). It calls the functions Nix wraps. The scripts at `packages/conformance/cli.ts` and
   `exercises.ts` stay, since Nix runs them.
@@ -3062,7 +3062,7 @@ The part of the API overhaul that makes a playgrounds directory one thing a host
   given. **No base is baked in**: every URL is relative to `index.json`, so one build serves
   under any path. `frames.json` is no longer in the directory; `index.json` has `frames` and `blobs`.
   `runBytes` is the bytes a run fetches (the variant's files).
-- **`index.json` 2** (`packages/protocol/directory.ts`, `validateIndex`): `playgrounds: 2`,
+- **`index.json` 2** (`packages/protocol/directory.ts`, `validateIndex`): `paidia: 2`,
   `blobs`, `packages[{id, name, aliases, path, license, outputs, variants[{runtime, probes, bytes,
   runBytes}]}]`, `frames{wasm, eval, plain, render}`, `headers{base}` when built with one.
   Reserved: a top-level `remote` and a per-package `remote` (D71).
@@ -3082,7 +3082,7 @@ The part of the API overhaul that makes a playgrounds directory one thing a host
   `toNodeHandler()`. It applies the same rules as the files, so what a test sees is what a host
   serves. `htmlHandling: "cloudflare"` serves `x.html` at `x` and redirects `x.html` (308).
   Brotli siblings when `precompressed`. The Astro dev server and the e2e server use it.
-  `playgrounds serve <dir> --base … --port …`.
+  `paidia serve <dir> --base … --port …`.
 - **`verifySite`** (`packages/build/verify.ts`): a list of checks (`CHECKS`) over a built site,
   as the host serves it: the packages and blobs exist and match their hashes; each frame has exactly
   one policy at its path with and without `.html`; the page's CSP (header and meta) allows the
@@ -3090,10 +3090,10 @@ The part of the API overhaul that makes a playgrounds directory one thing a host
   order, splat, placeholders, `!` detach, values joined by commas) with the hosts' limits
   (rule count, line length) and the reserved header name; nginx and Caddy compare the rendered
   file. Netlify's reading is the same as Cloudflare's for these rules; this is from its
-  documentation, not run against a live site. `playgrounds verify <site> --base … --for <host>`;
+  documentation, not run against a live site. `paidia verify <site> --base … --for <host>`;
   `lib.checkSite pkgs { site; base; host ? "cloudflare"; }`; `checks.playgrounds-site` from the
-  flake module when `playgrounds.site` is set.
-- **`playgrounds headers <dir> --base … --for cloudflare|netlify|nginx|caddy`** prints the file.
+  flake module when `paidia.site` is set.
+- **`paidia headers <dir> --base … --for cloudflare|netlify|nginx|caddy`** prints the file.
 - **Build.** `mkPlaygrounds pkgs { packages; base ? null; precompress ? false; }`. `assembleSite`
   verifies each file against the manifest before writing its blob, and refuses one that differs.
   Precompute unpacks the packages from `blobs/` into temporary directories first, since module
@@ -3114,7 +3114,7 @@ The part of the API overhaul that makes a playgrounds directory one thing a host
 - **Seams for the remote (D71).** (1) The page policy and the renderers take extra
   `connect-src` as data (`pageAdditions({connectSrc})`, `DataOptions`). (2) `verifySite` is a list
   of checks, so a connect-src check joins it. (3) The `index.json` validator reserves `remote`
-  at the top level and per package. (4) `playgrounds serve` has the place for `--engines <dir>` (built in D71).
+  at the top level and per package. (4) `paidia serve` has the place for `--engines <dir>` (built in D71).
 
 ### D69. The front end: one model, three elements, entries, tokens, testing (2026-12-04)
 The part of the API overhaul that replaces `create-playground.ts` with a framework-free model.
@@ -3167,7 +3167,7 @@ left a choice. Sections are added as the layers land.
   engine (bug 4). Registries of one base share one catalog. `hold(id)` and `holders(name)` count
   by id. `core/config.ts` holds `configure({ base })` and `defaultBase()` alone, so that setting
   the base loads nothing: the base is what `configure` said, else the directory beside a built
-  element (the build defines `__PLAYGROUNDS_BUILT__`), else `/playgrounds/`. The directory
+  element (the build defines `__PAIDIA_BUILT__`), else `/paidia/`. The directory
   above the module is `new URL("../", here)` with `here = import.meta.url` in a variable
   (2026-12-04): written as the literal `new URL("../", import.meta.url)`, a site's Vite reads
   an asset reference and warns "doesn't exist at build time" (seen building `tests/consumer`);
@@ -3314,7 +3314,7 @@ of crates, the Haskell and Koka engines).
   site. Readers of `languageId` are outside this decision.
 - **`mkPlaygrounds pkgs { packages; … }`**, `pkgs` first (the old `{ pkgs; packages }`
   form still works), and `flakeModules.default` as one attribute set,
-  `playgrounds.languages.<name> = { engine?; package?; enable?; id?; name?; aliases?; … }`:
+  `paidia.languages.<name> = { engine?; package?; enable?; id?; name?; aliases?; … }`:
   a built-in engine by name, several of one engine, or a package (`custom` is the old name).
   It gives `packages.playgrounds` and `checks.playgrounds`. Languages the flake module does
   not know come from `flake.engines`, an option any module may add to.
@@ -3356,7 +3356,7 @@ the plan) holds; the author answered the open questions on 2026-12-04.
 
 - **The name is `remote`** for the machine: `workers[].remote`, `packages/remote`,
   `packages/protocol/remote.ts`, the error codes `remote-*`, the subprotocol
-  `playgrounds-remote.1`, `services.playgrounds-remote`, the call option `remote: true`.
+  `paidia-remote.1`, `services.paidia-remote`, the call option `remote: true`.
   `state.server` keeps its meaning, the language server. Why: nothing in the overhaul's API
   is renamed, and a site's own server stays unambiguous.
 - **The page's core opens the connection; the frame does not change.** A second launcher sits
@@ -3381,7 +3381,7 @@ the plan) holds; the author answered the open questions on 2026-12-04.
   GPL-3.0-or-later, apart from the protocol layer (D73); the wire, `stdioEndpoint()`, the token
   signer and the ready-made workers stay in it, so a client or another remote owes nothing to
   the AGPL. The welcome's `source`
-  is the repository URL unless the operator sets another. It stays out of the `playgrounds` npm
+  is the repository URL unless the operator sets another. It stays out of the `paidia` npm
   package (below).
 - **Rules.** Five lines in `.claude/rules/sandbox.md` (approved by the author 2026-12-04, the
   `consent: "site"` waiver included): the page's core opens a remote on the reader's action; the
@@ -3421,12 +3421,12 @@ the plan) holds; the author answered the open questions on 2026-12-04.
   the LSP framing (`encodeFrame`, `FrameDecoder`) for the supervisor, `stdioEndpoint()` and
   `worker world`. A frame between the hello and the welcome is 4400 `protocol`.
 - **`remote.json`.** An engines directory holds `<id>.<build>/`: the package and `remote.json`.
-  A hosted worker's command is `playgrounds worker world {engine} <worker>`; `{engine}` is the
+  A hosted worker's command is `paidia worker world {engine} <worker>`; `{engine}` is the
   build's directory, which the supervisor makes absolute. A worker's entry hash is the sha256 of
   its JSON with sorted keys and no whitespace. `assemble` checks the entries of workers that
   declare `remote` against their `remote.build`, and a `build` the file carries against
   `manifest.json`; the supervisor's loader and the kit check both and the directory's name.
-  `playgrounds engines` writes the directory (`packages/build/engines.ts`).
+  `paidia engines` writes the directory (`packages/build/engines.ts`).
 - **`worker world`** picks the first variant whose probes this Node passes and, as a host does,
   the next if one does not start. Nothing runnable: exit status 3, which the supervisor reports
   as 4404 `no-runtime` when it comes before a first message.
@@ -3447,7 +3447,7 @@ the plan) holds; the author answered the open questions on 2026-12-04.
   that is not a loopback name; `serveEngines` refuses it without `token.required`; `listen`
   makes the secret, and the command prints it once (`secret <hex>`). (S3 added
   `--sandbox bubblewrap`.)
-- **`playgrounds serve <dir> --engines <dir>…`** (2026-12-04) is the production shape of the
+- **`paidia serve <dir> --engines <dir>…`** (2026-12-04) is the production shape of the
   above: one port, with the upgrade and `GET /info` the remote's and every other request the
   built directory's (D68's `serveDirectory`, through `listen`'s `fallback`); with no
   directory it is the engine server alone. Flags: `--origin` (repeatable), `--listen
@@ -3462,14 +3462,14 @@ the plan) holds; the author answered the open questions on 2026-12-04.
   a bad hello (4400), an unknown build (4404), then checks 3 to 7 with every worker through the
   remote; a remote that closes a worker fails what waits for it at once, naming the close. "No
   requests" is not observable through a remote. A local run of a package with a worker that has
-  no browser variant is skipped with a note. `playgrounds check <dir> --remote <url>
+  no browser variant is skipped with a note. `paidia check <dir> --remote <url>
   [--secret-file f]` and `--engines <dir>` set it.
 - **Checks.** `echo-remote-conformance`, `ocaml-remote-conformance` (the kit through a loopback
   remote, `lib.checkLanguageRemote`), `remote-sources` (no language name in the remote, the wire,
   the hosted world or the engine writer; the SPDX header on every file of `packages/remote`).
 - **Dependencies and the AGPL.** `ws` 8.23.1 (MIT) is a development dependency, so the npm
   package does not depend on it. `packages/remote` is in no npm entry: `tsconfig.npm.json` does
-  not list it and `playgrounds check --engines` loads it by a computed specifier, so a user of
+  not list it and `paidia check --engines` loads it by a computed specifier, so a user of
   the npm package gets a clear message and uses `--remote` instead. The AGPL text is the FSF's
   `agpl-3.0.txt`.
 
@@ -3496,7 +3496,7 @@ the plan) holds; the author answered the open questions on 2026-12-04.
   CPU seconds and `busyMs` (read from the cgroup every `monitorMs`; `busy` ends as `time`), the
   wall clock and idle. A jail's effective limits are the engine's request held to the caps.
 - **The module** (`modules/remote.nix`, `modules/_remote/service.nix`):
-  `services.playgrounds-remote` takes `engines` as any list of directories, so a site brings
+  `services.paidia-remote` takes `engines` as any list of directories, so a site brings
   language packages from other flakes. `packages.remote` (Node, `ws`, bubblewrap, the filter)
   and `packages.remote-world` (the hosted world without npm packages: a hosted worker's closure
   is Node and that) are all it needs from this flake. The unit sets what bubblewrap tolerates;
@@ -3518,9 +3518,9 @@ the plan) holds; the author answered the open questions on 2026-12-04.
 - **The kernel is shared.** Namespaces, cgroups and seccomp are fences in one kernel; a kernel
   bug is a way out. `docs/remote.md` says so first and tells the operator to use a machine
   that can be wiped. gVisor (S5) puts a second kernel between.
-- **`playgrounds serve --sandbox bubblewrap`** takes `--seccomp`, `--bwrap`, `--cgroup`,
+- **`paidia serve --sandbox bubblewrap`** takes `--seccomp`, `--bwrap`, `--cgroup`,
   `--trusted-proxy`, `--public-url` and `--limits-file`; only `unsafe-process` is refused on a
-  non-loopback address. `playgrounds engines --closure <file>` records a jail's store paths.
+  non-loopback address. `paidia engines --closure <file>` records a jail's store paths.
 
 **Research, read 2026-12-04.** bubblewrap's manual (`github.com/containers/bubblewrap`,
 `bwrap.xml`, 0.13: `--args`, `--unshare-all`, `--disable-userns`, `--seccomp`, `--size`,
@@ -3736,9 +3736,9 @@ Reported by a static site on GitHub Pages. It ran `verify` as for Cloudflare, th
 
 - **The mode.** `none` joins the host names (`HOSTS` in `packages/headers`: cloudflare, netlify,
   nginx, caddy, none), the word the test server already used for "no headers" (D68). The
-  Astro integration's `host: "none"` writes no header file; `playgrounds verify --host none`,
-  `lib.checkSite { host = "none"; }` and `playgrounds.host = "none"` check the site for it.
-  `playgrounds headers --for none` is an error: there is nothing to render.
+  Astro integration's `host: "none"` writes no header file; `paidia verify --host none`,
+  `lib.checkSite { host = "none"; }` and `paidia.host = "none"` check the site for it.
+  `paidia headers --for none` is an error: there is nothing to render.
 - **What `verify` checks for `none`.** No `_headers`, and no rendered file. Each page that holds
   a playground has its policy as a `<meta http-equiv="Content-Security-Policy">` that is the
   first element of its `<head>` (a `<meta charset>` may precede it), and the policy lists none
@@ -3922,7 +3922,7 @@ Lezer and Solid stay in the elements' chunks, so a site never holds two copies o
 |---|---|---|---|
 | `@paidia/protocol` | `packages/protocol`: manifest, JSON-RPC, `playground/*`, items, snapshots, `composeDocument`, `parseFence`, `resolveMarkers`, `itemsToHtml`, `Messages` | MIT OR Apache-2.0 | nothing |
 | `@paidia/worker` | `packages/worker` | MIT OR Apache-2.0 | protocol |
-| `paidia` | the model, elements, view, wrappers, pipelines, static view, themes, locales, build tools, the `playgrounds` command, `cdn/` | GPL-3.0-or-later | protocol |
+| `paidia` | the model, elements, view, wrappers, pipelines, static view, themes, locales, build tools, the `paidia` command, `cdn/` | GPL-3.0-or-later | protocol |
 | `@paidia/remote` | `packages/remote` | AGPL-3.0-or-later | protocol, `ws` |
 
 Why: a language package needs only the protocol layer (D77), and a scoped package says so.
@@ -3983,7 +3983,7 @@ come from the page's own origin. Otherwise it makes an inline `srcdoc` frame (it
 string in `embed.js`, covered by that script's `integrity`; its own `<meta>` policy is the one
 in `packages/headers`) and waits 2 s for the frame's `hello`. No hello: the frame is removed
 and `PlaygroundError` code `frame-policy` names the two fixes (copy the frame files and add
-`frame-src`, or relax `script-src` and `default-src`) and prints `playgrounds headers --cdn`.
+`frame-src`, or relax `script-src` and `default-src`) and prints `paidia headers --cdn`.
 Why detect: a policy of `default-src 'self'` restricts scripts through the fallback, so an
 inline frame cannot be assumed. The escape tests (origin, cookies, storage, network, `parent`,
 `top`) run for each form in three browsers, plus: `about:srcdoc` is not blocked by `frame-src`,
@@ -4005,9 +4005,9 @@ is not running.
 or `remote="<name>"`, a key of `configure({ remotes })`; a URL is the error state
 `remote-unknown`; `configure({ remote })` is the short form (name `default`). The consent value
 is `consent: "site"`; `"ask"` is the default. The page's core opens a remote after `activate()`
-or `run()` on the reader's action. Wire `playgrounds-remote.2` is offered beside `.1`;
+or `run()` on the reader's action. Wire `paidia-remote.2` is offered beside `.1`;
 `hello.limits` each `max(floor, min(page, engine, cap))`; a floor above its cap fails at start;
-`welcome.limits` echoes what applies. `maintenance = true` or `playgrounds remote drain` refuses
+`welcome.limits` echoes what applies. `maintenance = true` or `paidia remote drain` refuses
 new hellos with 4503 and `retry=<s>`; the control socket is a Unix socket in the service's
 runtime directory, mode 0600, owned by the service user. Step engines: `command` is a list,
 never a shell line; `{entry}` is the only substitution and comes from the engine's
@@ -4026,7 +4026,7 @@ changes the page's nodes except `upgrade()`'s wrap.
 elements), `paidia.themes` (presets); a site's unlayered CSS wins over all three. A
 preset sets `--pgd-*` and never `--pg-*`; the elements read `var(--pg-x, var(--pgd-x,
 built-in))`, so a page's token wins over a theme, and a theme over the built-in look.
-`playgrounds theme` and the builder refuse a value that is not a colour, length, number or
+`paidia theme` and the builder refuse a value that is not a colour, length, number or
 font-family name. Presets are generated from `tokens.ts`; a test asserts that every token has
 a value in every preset and that text reaches 4.5:1. Twelve presets first; `themes/all.css`
 scopes them under `[data-pg-theme="<name>"]` for a page that switches.
@@ -4051,7 +4051,7 @@ for good), `./loader`, `./static` (`renderStatic`, `itemsToHtml`: pure, no DOM),
 packages (shim) and the `outputs` attribute (shim, D69). The elements' built files exist once:
 `cdn/element/*` is the package's chunk directory and the exports point into it.
 
-**Migration.** `docs/migrating.md` has a table of `sed` lines; there is no `playgrounds
+**Migration.** `docs/migrating.md` has a table of `sed` lines; there is no `paidia
 migrate` command. Why: the only consumers are the languages repository and one site.
 
 **The framed embed.** `embed.html` is written into every built directory;
@@ -4062,7 +4062,7 @@ reader acts or the parent calls `run()`. The inner page accepts messages only fr
 `window.parent`; the outer client only from its iframe's `contentWindow`, and after the first
 message only from that origin. Messages carry an id and a `type` from a closed set (`ready`,
 `run`, `setCode`, `getCode`, `event`, `result`, `error`), strictly validated both ways; calls
-time out after 10 s; no `eval`, `Function` or dynamic import from a message. `playgrounds
+time out after 10 s; no `eval`, `Function` or dynamic import from a message. `paidia
 headers` gains `--embed-ancestors <origins>` (`frame-ancestors` for `embed.html`); under host
 mode `none` a `<meta>` cannot restrict framing, so a host that wants that needs headers. The
 outer iframe has no `sandbox` attribute (it is a cross-origin page holding the real frame);
@@ -4113,7 +4113,7 @@ package adds its own size-budget rows. Waves run in order; a wave's packages run
 | 1 | WP2, D80 | static view: wrap, `attach`, `upgrade()`, `data-upgrade`, the attribute allowlist |
 | 1 | WP3, D81 | toolbar split per item; `Messages` and `core/i18n.ts` |
 | 1 | WP4, D82 | npm packaging: the four tarballs, `cdn/`, shims, `checks.npm`, the release workflow |
-| 1 | WP5, D83 | themes: presets, `playgrounds theme`, the builder, `core/contrast.ts` |
+| 1 | WP5, D83 | themes: presets, `paidia theme`, the builder, `core/contrast.ts` |
 | 2 | WP6, D84 | negotiation and the first additions: `features`, `takes`, `options`, `follow`, `project`, `l10n` |
 | 2 | WP7, D85 | `LspSession` and its staging |
 | 2 | WP8, D86 | Markdown and server rendering: `fence.ts`, `itemsToHtml`, `./static`, the pipelines |
@@ -4324,8 +4324,8 @@ scoped names.
   `./worker` re-export the scoped packages for one release-candidate series. The table is
   data in `packages/build/npm.ts`: a package that lands later adds one line. `sideEffects` is
   `["*.css", "./cdn/element/define.js"]`; ESM only; `engines.node >=22.12` (tested on 24).
-- **Two version trains.** `playgrounds.version` of the root `package.json` is the number of
-  `paidia` and `@paidia/remote`; `playgrounds.protocolVersion` that of
+- **Two version trains.** `paidia.version` of the root `package.json` is the number of
+  `paidia` and `@paidia/remote`; `paidia.protocolVersion` that of
   `@paidia/protocol` and `/worker` (its major is the protocol's version, so a language
   pins `^1`). Both start at `1.0.0-rc.0`; the root `version` stays internal. `rc` versions go under
   the `next` dist-tag, `1.0.0` is the author's call. `package.json` moves every language's
@@ -4410,7 +4410,7 @@ and a builder page that writes the same CSS. Part of D78.
   list, by the token's kind; a function outside that list, a quote or `;{}@\` in a colour, and
   CSS-wide keywords are refused. Tokens that hold shorthands (`editor-border`,
   `editor-padding-*`, `editor-gutters`, `tooltip-border`) are not set by a theme.
-- **`playgrounds theme [<preset>] [--set token=value] [--values file.json] [--name n]`** writes a
+- **`paidia theme [<preset>] [--set token=value] [--values file.json] [--name n]`** writes a
   preset's CSS with tokens changed; the same check refuses a bad value (exit 1, nothing written).
   Not built: converting a TextMate or Shiki theme.
 - **The builder** (`packages.theme-builder`, `packages/themes/builder`): `index.html`,
@@ -4766,8 +4766,8 @@ the CDN layout) and D6 (the frame); D78 records the whole design.
   16 kB each would be most of it) but the files `cdn/frames/<policy>/<hash>.html`, each pinned by
   `embed.js`, so the page's `integrity` covers them all the same. The frame must say
   `listening` (its hello) within 2 s: else it is removed and the error is `frame-policy`, which
-  names the fixes (copy the frames with `playgrounds frames` and add `frame-src`, or relax
-  `script-src`/`default-src`) and points to `playgrounds headers --cdn`. The renderer frame takes
+  names the fixes (copy the frames with `paidia frames` and add `frame-src`, or relax
+  `script-src`/`default-src`) and points to `paidia headers --cdn`. The renderer frame takes
   the same two forms (`renderInFrame({ frame })`), without the hello probe. A frame still refuses
   to run unless `self.origin` is `"null"`.
 - **Nothing is assumed of a CDN.** jsDelivr serves `.html` as `text/plain` (so a served frame
@@ -4782,10 +4782,10 @@ the CDN layout) and D6 (the frame); D78 records the whole design.
 - **Languages as npm packages.** `lib.mkLanguageNpm pkgs { package, name?, version? }`
   (`packages/build/npm-language.ts`): `package.json` (name default `@paidia/lang-<id>`, version
   and licence from the manifest) and `cdn/`, a one-package built directory with the framework's
-  frame documents. `playgrounds site <out> <package>…` (new in the command; `site.ts` already
+  frame documents. `paidia site <out> <package>…` (new in the command; `site.ts` already
   did it as a script) takes such a directory beside built package directories, and by default the
-  framework's own `cdn/` for frames and elements. `playgrounds frames <dir>` copies the frame
-  documents; `playgrounds headers --cdn <url>…` prints `script-src` and `connect-src` for the
+  framework's own `cdn/` for frames and elements. `paidia frames <dir>` copies the frame
+  documents; `paidia headers --cdn <url>…` prints `script-src` and `connect-src` for the
   prefixes (`--connect`, `--styles`, `--served-frames` add the rest): never `'unsafe-eval'`,
   `'wasm-unsafe-eval'` or `blob:`.
 - **Parts.** `assemble --part-bytes <size>` (`mkLanguage`'s `partBytes`): a file over that size is
@@ -4830,7 +4830,7 @@ packages/
   remote/                 the supervisor that runs a site's engines (D71); AGPL-3.0-or-later
   build/                  assemble (a manifest), site (a playgrounds directory), npm-language (a
                           language as an npm package, D88), verify (a built site), precompute,
-                          engines (an engines directory), and cli (the `playgrounds` command)
+                          engines (an engines directory), and cli (the `paidia` command)
   headers/                headers as data, rendered for _headers, nginx and Caddy (none: D75)
   serve/                  serveDirectory: a built directory served with its headers (D68)
   solid/                  createPlayground, <Playground>, item components, playground.css

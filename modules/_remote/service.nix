@@ -1,4 +1,4 @@
-# `services.playgrounds-remote`: the engine remote of a site as a systemd
+# `services.paidia-remote`: the engine remote of a site as a systemd
 # service (docs/plan.md D71, docs/remote.md). A function of the flake (`self`),
 # imported by modules/remote.nix as `nixosModules.default`.
 #
@@ -34,17 +34,17 @@
   ...
 }:
 let
-  cfg = config.services.playgrounds-remote;
+  cfg = config.services.paidia-remote;
   inherit (lib) mkOption types;
-  limitsFile = pkgs.writeText "playgrounds-remote-limits.json" (builtins.toJSON cfg.limits);
+  limitsFile = pkgs.writeText "paidia-remote-limits.json" (builtins.toJSON cfg.limits);
   unit = extraArgs: {
-    description = "playgrounds remote: engines in jails";
+    description = "Paidia remote: engines in jails";
     wantedBy = [ "multi-user.target" ];
     after = [ "network.target" ];
     serviceConfig = {
       ExecStart = lib.escapeShellArgs (
         [
-          "${cfg.package}/bin/playgrounds-remote"
+          "${cfg.package}/bin/paidia-remote"
         ]
         ++ map toString cfg.engines
         ++ [
@@ -113,20 +113,20 @@ let
   };
 in
 {
-  options.services.playgrounds-remote = {
-    enable = lib.mkEnableOption "the playgrounds remote: engines of a site, run in jails";
+  options.services.paidia-remote = {
+    enable = lib.mkEnableOption "the Paidia remote: engines of a site, run in jails";
 
     package = mkOption {
       type = types.package;
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.remote;
-      defaultText = lib.literalExpression "inputs.playgrounds.packages.\${system}.remote";
-      description = "The remote (AGPL-3.0-or-later): `bin/playgrounds-remote`.";
+      defaultText = lib.literalExpression "inputs.paidia.packages.\${system}.remote";
+      description = "The remote (AGPL-3.0-or-later): `bin/paidia-remote`.";
     };
 
     engines = mkOption {
       type = types.listOf types.path;
       description = ''
-        Directories of `<id>.<build>/` (`lib.mkRemoteEngines`, `playgrounds engines`).
+        Directories of `<id>.<build>/` (`lib.mkRemoteEngines`, `paidia engines`).
         Several may be given, so that the old build stays while a site switches.
       '';
     };
@@ -220,14 +220,14 @@ in
             extraArgs = mkOption {
               type = types.listOf types.str;
               default = [ ];
-              description = "More arguments for `playgrounds-remote`; a repeated flag overrides.";
+              description = "More arguments for `paidia-remote`; a repeated flag overrides.";
             };
           };
         }
       );
       default = { };
       description = ''
-        More instances of the same service (`playgrounds-remote-<name>`) with their own
+        More instances of the same service (`paidia-remote-<name>`) with their own
         address: a second site on one machine, or a test of the unit's fence.
       '';
     };
@@ -261,20 +261,20 @@ in
     assertions = [
       {
         assertion = cfg.tokenSecretFile == null || lib.hasPrefix "/" (toString cfg.tokenSecretFile);
-        message = "services.playgrounds-remote.tokenSecretFile must be an absolute path, not a store path.";
+        message = "services.paidia-remote.tokenSecretFile must be an absolute path, not a store path.";
       }
       {
         assertion = !(builtins.elem "*" cfg.origins);
-        message = "services.playgrounds-remote.origins: list each origin; \"*\" is refused.";
+        message = "services.paidia-remote.origins: list each origin; \"*\" is refused.";
       }
     ];
 
     systemd.services = {
-      playgrounds-remote = unit [ ];
+      paidia-remote = unit [ ];
     }
     // lib.mapAttrs' (
       name: instance:
-      lib.nameValuePair "playgrounds-remote-${name}" (
+      lib.nameValuePair "paidia-remote-${name}" (
         unit (
           [
             "--listen"

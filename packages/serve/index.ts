@@ -3,12 +3,12 @@
  * a host would send: for the Astro dev server, for tests, for a small host
  * of one's own. Node only, no dependency.
  *
- *   const handle = serveDirectory(dir, { base: "/playgrounds/" });
+ *   const handle = serveDirectory(dir, { base: "/paidia/" });
  *   const response = await handle(new Request(url));   // undefined: not ours
  *   createServer(toNodeHandler(handle));
  *
  * Each response carries what `headers.json` says for its path (rendered for
- * `base`, as `playgrounds headers` does), after `siteHeaders`: the headers a
+ * `base`, as `paidia headers` does), after `siteHeaders`: the headers a
  * site sends everywhere, which a rule may detach, as on a host. So a frame
  * document gets its own policy here too.
  *
@@ -18,7 +18,7 @@
  * gets `<file>.br` where it exists.
  *
  * The directory is read as a static tree: what is outside `base`, or not a
- * file under the directory, is not answered. `playgrounds serve` is the
+ * file under the directory, is not answered. `paidia serve` is the
  * command for it; an `--engines <dir>` option may later add engines that run
  * on this server (D71).
  */

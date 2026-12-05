@@ -1,13 +1,13 @@
 /**
  * A Vite plugin (`paidia/vite`; docs/plan.md D86): the built
- * playgrounds directory (`packages.playgrounds`, or `playgrounds site`'s
+ * playgrounds directory (`packages.playgrounds`, or `paidia site`'s
  * output) in a Vite site. The dev server serves it at `base` with its
  * headers; a build copies it into the output, writable, and renders its
  * header rules for the site, as the Astro integration does.
  *
  *   // vite.config.ts
- *   import playgrounds from "paidia/vite";
- *   export default { plugins: [playgrounds({ dir: "./public-playgrounds" })] };
+ *   import paidia from "paidia/vite";
+ *   export default { plugins: [paidia({ dir: "./public-playgrounds" })] };
  *
  * Typed structurally, so this package needs no `vite`.
  */
@@ -20,7 +20,7 @@ import { serveDirectory, toNodeHandler } from "../serve/index.ts";
 export interface ViteOptions {
   /** The built playgrounds directory. */
   dir: string;
-  /** Where the site serves it (default `/playgrounds/`, below Vite's own `base`). */
+  /** Where the site serves it (default `/paidia/`, below Vite's own `base`). */
   base?: string;
   /** Render the header rules for the site (default true): `_headers`, or nginx's and Caddy's file. */
   headers?: boolean;
@@ -43,8 +43,8 @@ interface DevServer {
   middlewares: { use(...handler: never[]): unknown };
 }
 
-export default function playgrounds(options: ViteOptions) {
-  const own = joinBase(options.base ?? "/playgrounds/");
+export default function paidia(options: ViteOptions) {
+  const own = joinBase(options.base ?? "/paidia/");
   let config: ResolvedConfig | undefined;
   /** The URL base of the directory: Vite's base, then ours. */
   const url = () => joinBase(config?.base ?? "/", own);

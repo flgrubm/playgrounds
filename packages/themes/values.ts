@@ -1,5 +1,5 @@
 /**
- * What a theme may set (docs/plan.md D83): the values a preset, `playgrounds theme` and the
+ * What a theme may set (docs/plan.md D83): the values a preset, `paidia theme` and the
  * builder page write into CSS. Only a colour, a length, a number or a font-family list passes;
  * nothing else can end a declaration, open a rule, or fetch (`url()`, `var()`, `@import`).
  * Pure: it runs in Node and in the builder page.
