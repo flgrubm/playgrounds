@@ -1,4 +1,8 @@
 {
+  "plugins": [
+    "./biome-plugins/no-literal-ui-text.grit",
+    "./biome-plugins/no-literal-ui-attribute.grit"
+  ],
   "files": {
     "includes": [
       "**",

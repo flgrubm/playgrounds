@@ -51,6 +51,7 @@ in
         root = ../../.;
         fileset = lib.fileset.unions [
           ../../biome.json
+          ../../biome-plugins
           ../../package.json
           (lib.fileset.fileFilter (
             f:

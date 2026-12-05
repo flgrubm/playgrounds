@@ -23,6 +23,12 @@ paths:
   `node_modules/solid-js/CHEATSHEET.md` before using it: effects take a compute and an apply
   function, writes never happen in a component body or a compute, async is a memo under
   `<Loading>`, and `solid-js/web` is `@solidjs/web`.
+- **No literal text in the view** (`packages/solid`, `packages/element`): every word a reader or
+  a screen reader meets is a key of `Messages` (`packages/protocol/messages.ts`, with a note for
+  translators) said through `useMessages()`: `{t("run")}`, `aria-label={t("examples")}`. A
+  Biome plugin (`biome-plugins/`) fails literal JSX text and literal `aria-label`, `title`,
+  `placeholder` and `alt`. A new key goes in `Messages` and `english`; `strings-gen.ts --write`
+  updates the table in `docs/styling.md` (`docs/plan.md` D81).
 - **Untrusted data is validated before use** with `packages/protocol/schema.ts`: every
   message from a frame or worker, every output item, every manifest. Never zod (it probes
   `new Function`, which the CSP reports).
