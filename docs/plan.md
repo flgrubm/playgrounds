@@ -4595,6 +4595,11 @@ the Markdown processors that write it. Part of D78.
   the elements: equal. `unified`, `remark-parse`, `remark-rehype`, `rehype-parse`,
   `rehype-stringify`, `markdown-it` and their types are development dependencies (all MIT; `markdown-it`'s
   `argparse` is Python-2.0, development only).
+- **No shims (the author, 2026-12-05).** Breaking changes are allowed: the packages and sites
+  outside the author's own do not exist. The Astro plugin's `remark.ts` and its exports
+  (`remarkPlaygrounds`, `satteriPlaygrounds`, `copyInto`, `joinBase`, `RemarkOptions`,
+  `playgroundHtml`, `partOf`, `PartsByLanguage`) are gone from `code-playgrounds/astro` with no
+  alias; each is a row of `docs/migrating.md`.
 - **The Astro component** (`code-playgrounds/astro/Playground.astro`): `language`, `code`,
   `markers`, the allowlisted attributes and `outputs`, rendered at build time by `Fences.render`;
   the integration registers `virtual:code-playgrounds` (directory and base). No island.

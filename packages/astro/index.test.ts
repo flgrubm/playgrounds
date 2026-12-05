@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { echoDirectory } from "../build/fixtures.ts";
 import { verifySite } from "../build/verify.ts";
-import playgrounds, { copyInto, joinBase, remarkPlaygrounds, solidHydrationHash } from "./index.ts";
+import { copyInto, joinBase } from "../build/copy-site.ts";
+import { remarkPlaygrounds } from "../markdown/remark.ts";
+import playgrounds, { solidHydrationHash } from "./index.ts";
 
 /** A playgrounds directory with the echo language. */
 async function playgroundsDir(): Promise<string> {

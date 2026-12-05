@@ -208,7 +208,3 @@ export default function playgrounds(options: Options) {
     },
   };
 }
-
-export { copyInto, joinBase } from "../build/copy-site.ts";
-export { remarkPlaygrounds } from "../markdown/remark.ts";
-export { satteriPlaygrounds } from "./satteri.ts";

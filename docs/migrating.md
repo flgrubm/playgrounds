@@ -28,6 +28,9 @@ Removed without a replacement of the same name:
 | `playgrounds/core/*` imports | `code-playgrounds/core`, `code-playgrounds/element`, `code-playgrounds/highlight`, `code-playgrounds/items` |
 | imports from `playgrounds/*` (the npm package's former name) | `code-playgrounds/*`; the `playgrounds` command keeps its name |
 | graph SVG in item events | `graphSvg(item)` from `code-playgrounds/items` |
+| `remarkPlaygrounds`, `satteriPlaygrounds`, `copyInto`, `joinBase` from `code-playgrounds/astro` | `remarkPlaygrounds` from `code-playgrounds/remark` (the integration adds it itself); `copyInto` and `joinBase` are in `code-playgrounds/build`'s source (`build/copy-site.ts`), not exported; Sätteri's plugin is the integration's alone |
+| `RemarkOptions`, `playgroundHtml`, `partOf`, `PartsByLanguage` of the Astro plugin | `MarkdownOptions` (`code-playgrounds/remark`); `renderStatic` from `code-playgrounds/static` writes the element |
+| a fence's `label="…"` with its spaces and a trailing space kept | the value is trimmed and cleaned like every fence attribute (docs/fences.md) |
 
 The import rewrite, in a project's root:
 

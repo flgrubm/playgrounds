@@ -22,7 +22,7 @@ interface Node {
   children?: Node[];
 }
 
-export type { Languages, MarkdownOptions, RemarkOptions } from "./fences.ts";
+export type { Languages, MarkdownOptions } from "./fences.ts";
 export { Fences, fencesFor, load, normaliseBase } from "./fences.ts";
 
 export function remarkPlaygrounds(options: MarkdownOptions) {

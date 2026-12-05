@@ -38,9 +38,6 @@ export interface MarkdownOptions {
   precomputeAll?: boolean;
 }
 
-/** The first plugin's name for what it takes; the same options. */
-export type RemarkOptions = MarkdownOptions;
-
 interface Entry {
   id: string;
   aliases: string[];
