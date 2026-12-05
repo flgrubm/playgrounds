@@ -158,16 +158,17 @@ test("a precompute fence shows outputs computed when the site was built", async 
 });
 
 test.describe("the Astro component", () => {
-  test("renders the static view at build time: code and marks", async ({ browser }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false });
-    const page = await context.newPage();
-    await page.goto(`${SITE}/component/`);
-    const element = page.locator("code-playground");
-    await expect(element).toHaveAttribute("id", "comp");
-    await expect(element.locator("pre.pg-static")).toContainText('echo "one"');
-    await expect(element.locator("mark.pg-line-mark")).toContainText('echo "two"');
-    await expect(element.locator("mark.pg-word-mark")).toHaveText("one");
-    await context.close();
+  test.describe("with scripts off", () => {
+    test.use({ javaScriptEnabled: false });
+
+    test("renders the static view at build time: code and marks", async ({ page }) => {
+      await page.goto(`${SITE}/component/`);
+      const element = page.locator("code-playground");
+      await expect(element).toHaveAttribute("id", "comp");
+      await expect(element.locator("pre.pg-static")).toContainText('echo "one"');
+      await expect(element.locator("mark.pg-line-mark")).toContainText('echo "two"');
+      await expect(element.locator("mark.pg-word-mark")).toHaveText("one");
+    });
   });
 
   test("the element upgrades it and runs", async ({ page }) => {
