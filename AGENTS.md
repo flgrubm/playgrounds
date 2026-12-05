@@ -60,9 +60,13 @@ Done (decisions in `docs/plan.md`, by number):
   the static view, `attach` and `upgrade()`; translation (message catalogues, the language of
   the page); the npm packages and the CDN layout (built, not published); theme presets and the
   builder.
-- Next: the rest of the next API (D84 to D102, `docs/plan.md`), in waves: protocol additions and
-  the session, Markdown and server rendering, wrappers and the CDN embed, then the rest. Each
-  work package n records D(78 + n). The remote's page side (S2) is D93.
+- The next API's second wave (D84 to D88): negotiated features and the first protocol additions;
+  the language-server session beside the old client (`lsp: "session"`); fences, `itemsToHtml`,
+  `renderStatic` and the Markdown plugins; generated wrappers and types, React and Preact; the
+  CDN embed, the hash-checked loader, the inline frame and language npm packages.
+- Next: the rest of the next API (D89 to D102, `docs/plan.md`) in waves; the translation rework
+  before the message catalogues; sandbox levels a site may choose; a review panel before 1.0.0.
+  Each work package n records D(78 + n). The remote's page side (S2) is D93.
 
 ## Hard rules
 
