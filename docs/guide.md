@@ -15,7 +15,7 @@ The templates are 0BSD: a copy owes nothing, not even a notice. Set the copy's `
 `source.json`) to its own. A copy that imports `code-playgrounds/worker` or
 `code-playgrounds/protocol` (MIT OR Apache-2.0) takes that licence for that dependency.
 
-The ready-made languages, in `playgroundkit/languages`, are larger examples; its `docs/guide.md`
+The ready-made languages, in `paidia-dev/languages`, are larger examples; its `docs/guide.md`
 lists them by route.
 
 ## What you build
@@ -49,7 +49,7 @@ say) needs a variant without it to fall back to (protocol §3).
   instead take messages from a function your glue calls, as Koka's does
   (`docs/plan.md` D7).
 
-A ready-made package on the same route as yours, in `playgroundkit/languages`, is the best
+A ready-made package on the same route as yours, in `paidia-dev/languages`, is the best
 example after the templates (its guide lists them by route). Most put the language server and the runner in two workers, so a long run never holds the
 editor.
 
@@ -104,7 +104,7 @@ self.addEventListener("message", (e) => instance.handle(e.data));
 - Rust: `templates/rust`. `Worker::handle(&mut self, message: &str) -> Vec<String>`
   returns the messages to post, so the server has no I/O and `cargo test` drives it;
   `glue.js` posts them.
-- OCaml: `Js_of_ocaml.Js.export`, or the toplevel's own glue (`languages/ocaml` in `playgroundkit/languages`).
+- OCaml: `Js_of_ocaml.Js.export`, or the toplevel's own glue (`languages/ocaml` in `paidia-dev/languages`).
 - Haskell: `foreign export javascript "handle"` with GHC's JSFFI (`languages/haskell` there).
 
 ## 3. Your files
@@ -264,7 +264,7 @@ perSystem = { pkgs, ... }: {
 ```
 
 `package` is a package, `pkgs: package` or `{ <system> = package; }`. A module that adds
-a library to an engine of `playgroundkit/languages` sets `playgrounds.languages.ocaml.libraries` itself, from
+a library to an engine of `paidia-dev/languages` sets `playgrounds.languages.ocaml.libraries` itself, from
 `withSystem` (the project's own, so the exported module reaches the project's packages from
 the site's flake):
 
@@ -303,7 +303,7 @@ same argument that is not a collection, are an error). `lib.renamePackage pkgs p
 name ? …; aliases ? [ ]; }` renames any package: it links the files and writes a new manifest,
 whose `languageId` keeps the id the language server knows the language by.
 
-`playgroundkit/languages` is such a flake, with its engines and what each takes.
+`paidia-dev/languages` is such a flake, with its engines and what each takes.
 
 ### A site's own npm build
 
@@ -363,7 +363,7 @@ test written with it survives changes inside the framework.
 A language of your own lives in your project: its workers, grammar and examples, a flake
 that builds the package with `lib.mkLanguage` and checks it with `lib.checkLanguage` (§5), and a
 flake module a site imports (§6). The ready-made languages are the example, in
-`playgroundkit/languages`: its guide says what each one touches. The framework offers what a
+`paidia-dev/languages`: its guide says what each one touches. The framework offers what a
 language's own checks need as `code-playgrounds/conformance` (the engine, client, router and
 node-worker helpers the kit uses), the `playgrounds` command, and `code-playgrounds/testing` for
 the browser (below).

@@ -42,7 +42,7 @@ import { type Engine, loadEngines } from "./engines.ts";
 import type { Jail, JailExit, JailLimits, Limit, Sandbox } from "./sandbox.ts";
 
 /** Where this software's source is: the welcome says so by default (the AGPL's duty to its users). */
-export const SOURCE = "https://github.com/playgroundkit/code-playgrounds";
+export const SOURCE = "https://github.com/paidia-dev/paidia";
 export const VERSION = "0.1.0";
 
 /** What the supervisor enforces, and the caps an engine's own request is held to. */

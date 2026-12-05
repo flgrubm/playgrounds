@@ -14,7 +14,7 @@ sandboxed frame on the reader's page. For any static site or app, with or withou
 Solid and Astro get integrations of their own.
 
 The ready-made languages (OCaml, OxCaml, Koka, Effekt, Haskell, Python, Rust, Rocq, Agda and
-more) and the demo site are not here: they are `playgroundkit/languages`, built on this
+more) and the demo site are not here: they are `paidia-dev/languages`, built on this
 framework (D72). This repository holds no real language; its tests use the echo fixture, the
 test packages and the two templates.
 
@@ -55,7 +55,7 @@ Done (decisions in `docs/plan.md`, by number):
   `setDefaultStyles()` and `unstyled`.
 - Licences by part (D73): protocol layer MIT OR Apache-2.0, templates 0BSD, REUSE 3.3.
 - The name and the split (D72): the languages, the demo site and their checks moved to
-  `playgroundkit/languages`. What couples the two is listed there.
+  `paidia-dev/languages`. What couples the two is listed there.
 - The next API's first wave (D79 to D83): the model's snapshot, `select()` and the `Run` handle;
   the static view, `attach` and `upgrade()`; translation (message catalogues, the language of
   the page); the npm packages and the CDN layout (built, not published); theme presets and the
@@ -73,7 +73,7 @@ Done (decisions in `docs/plan.md`, by number):
 1. **Jujutsu, never a git write.** Commit with `jj commit -m "area: Subject" PATHS…`, one
    theme per commit. Never `jj new -m`. A machine-wide hook signs commits.
 2. **Never push, move a bookmark, publish or deploy** unless the author asks in this
-   session. The remote is `git@github.com:playgroundkit/code-playgrounds.git`.
+   session. The remote is `git@github.com:paidia-dev/paidia.git`.
 3. **This repository is public.** A tracked file or commit message may name the author's
    other projects only if they are public repositories meant for anyone to use (as a flake
    input, say); never their sites, private projects, people, a local path, or a particular

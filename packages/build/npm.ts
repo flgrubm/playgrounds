@@ -251,7 +251,7 @@ import the scoped packages. The elements' built files are one copy, in \`cdn/ele
 (the exports point into it; a CDN serves it from there), with \`chunks.json\`, the hash of each
 file; \`cdn/embed.js\` and \`cdn/frames/\` (the frame documents) sit beside it. The \`playgrounds\` command
 (\`check\`, \`exercises\`, \`precompute\`, \`compose\`, \`headers\`, \`frames\`, \`verify\`, \`serve\`, \`theme\`) is its bin.
-Built from https://github.com/playgroundkit/code-playgrounds, whose README says how to use it
+Built from https://github.com/paidia-dev/paidia, whose README says how to use it
 ("In an npm build").
 
 ## Licence

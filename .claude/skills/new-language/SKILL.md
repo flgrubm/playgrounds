@@ -6,7 +6,7 @@ description: Makes a programming language playable in the browser with the code-
 # Make a language playable
 
 Follow these steps in order. The protocol is `docs/protocol.md` and the route is
-`docs/guide.md` in the code-playgrounds repository (`github.com/playgroundkit/code-playgrounds`); read both
+`docs/guide.md` in the code-playgrounds repository (`github.com/paidia-dev/paidia`); read both
 first. Working in another project? Copy this skill into its `.claude/skills/`.
 
 ## 1. Find the route
@@ -17,7 +17,7 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
    docs and releases; never rely on memory.
 2. Find what can answer the editor: the language's own server built the same way, or its
    checker behind a small LSP layer.
-3. Find the ready-made package on the nearest route in `playgroundkit/languages` (its
+3. Find the ready-made package on the nearest route in `paidia-dev/languages` (its
    `docs/guide.md` has the table of routes) and read it beside the template: its build, its
    workers, its decision in this repository's `docs/plan.md`.
 4. List what the readers should see besides Run (an intermediate form, a desugaring, a
@@ -42,7 +42,7 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
    - `templates/rust/` for a server in Rust, and the pattern for any language that compiles
      to WebAssembly. Replace `src/lambda.rs`; keep `src/server.rs` (JSON-RPC by hand) and
      `glue.js`. Copy `modules/templates/lambda-template-rust.nix` for the build.
-   - `languages/logic/` in `playgroundkit/languages` is a larger example of the first: a
+   - `languages/logic/` in `paidia-dev/languages` is a larger example of the first: a
      server in TypeScript on an existing library built to WebAssembly (deduxit), with sessions
      behind `ref` and `actions`, and one build for five packages that differ by `config.json`.
 2. For a server in another language, write `handle(message)` in that language and a few
@@ -67,7 +67,7 @@ first. Working in another project? Copy this skill into its `.claude/skills/`.
 
 ## 5. Try it in a page
 
-1. Add the package to a site with `playgrounds.languages.<id>.package`. In `playgroundkit/languages`,
+1. Add the package to a site with `playgrounds.languages.<id>.package`. In `paidia-dev/languages`,
    wire it in as that repository's `docs/guide.md` ("In this repository") lists: the module,
    `packages.playgrounds`, the site, the e2e packages and a spec, the docs.
 2. Open a page with `<paidia-playground language="<id>">`. Run, hover, and introduce an

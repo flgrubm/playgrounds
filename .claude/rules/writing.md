@@ -36,7 +36,7 @@ A change to one of these updates every place that lists it. `rg` finds the rest.
 | The element's or the Solid API | README ("Using it on a site"), its decision in `docs/plan.md`, AGENTS.md's status |
 | The protocol | `docs/protocol.md`, `docs/guide.md`, `packages/protocol`, `schemas/`, the templates, the `new-language` skill |
 | The npm package's exports | README ("In an npm build"), `docs/plan.md` D35, the README that `packages/build/npm.ts` writes |
-| What `playgroundkit/languages` depends on (D72's list) | its `flake.lock` (moved after the push), `docs/plan.md` D72, `docs/migrating.md` |
+| What `paidia-dev/languages` depends on (D72's list) | its `flake.lock` (moved after the push), `docs/plan.md` D72, `docs/migrating.md` |
 | A flake input, or where one is declared | `flake.nix` or `nix/inputs/flake.nix` (the header comments), README ("Development"), AGENTS.md (layout), `.claude/rules/nix.md` |
 | A part's licence, or a part added | README ("Licence"), AGENTS.md rule 7 and layout, `REUSE.toml`, `LICENSES/`, `docs/plan.md` D73, `packages/build/npm.ts`, the `license` of `package.json` and each `source.json` |
 | A framework wrapper added, or the element's API (`packages/element/api.ts`) | the generated files (wrappers, JSX and framework types, `custom-elements.json`, `html-custom-data.json`, `web-types.json`: regenerate), README's per-framework install table, `docs/elements.md`, `docs/migrating.md` |

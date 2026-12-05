@@ -46,12 +46,12 @@ properties work at once, `run()` and the like return a promise that waits, and `
 ## The languages moved to their own repository
 
 Every ready-made language, `packages.site` and the demo site are in
-[`playgroundkit/languages`](https://github.com/playgroundkit/languages). This repository is the
+[`paidia-dev/languages`](https://github.com/paidia-dev/languages). This repository is the
 framework and holds no real language. A flake that used a language from here changes its input:
 
 | Before | Now |
 |---|---|
-| `inputs.playgrounds.url = "github:playgroundkit/code-playgrounds"`, used for its languages | `github:playgroundkit/languages`, whose `flakeModules.default` imports the framework's module and fills its registry; the framework is its input `code-playgrounds` |
+| `inputs.playgrounds.url = "github:paidia-dev/paidia"`, used for its languages | `github:paidia-dev/languages`, whose `flakeModules.default` imports the framework's module and fills its registry; the framework is its input `code-playgrounds` |
 | `packages.<lang>` (`.#ocaml`, `.#haskell`, …) | the same names in `languages` |
 | `engines.<id>` (`inputs.playgrounds.engines.ocaml pkgs { … }`) | `inputs.languages.engines.<id>`, with the same arguments |
 | `lib.ocamlCheck`, `lib.mk<Lang>Engine` (`mkOcamlEngine`, …) | the same names on `languages`' `lib`; `mk<Lang>Engine` is `engines.<lang>` and still works for one release |

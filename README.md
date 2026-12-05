@@ -15,7 +15,7 @@ tested in Chromium, Firefox and WebKit (`docs/plan.md` §6).
 **Languages.** This repository is the framework and holds no real language. The ready-made
 ones (OCaml, OxCaml, Koka, Effekt, Haskell, Python, Rust, Rocq, Agda, SQL, Typst, the logics
 of deduxit and more) are in
-[`playgroundkit/languages`](https://github.com/playgroundkit/languages), built on this
+[`paidia-dev/languages`](https://github.com/paidia-dev/languages), built on this
 framework, with the flake module that puts them on a site (`docs/plan.md` D72,
 `docs/migrating.md`).
 
@@ -44,7 +44,7 @@ In a flake built with flake-parts, import the module and choose languages:
     # A language from any flake: a package from `lib.mkLanguage`.
     languages.my-language.package = inputs'.my-language.packages.default;
     # An engine of a flake of ready-made languages, which fills `engines`
-    # (`playgroundkit/languages` does):
+    # (`paidia-dev/languages` does):
     engines = inputs'.languages.engines;
     languages.ocaml.enable = true;
   };
@@ -241,7 +241,7 @@ marked `prelude` or `setup` before a playground fence does the same.
 
 An exercise adds hidden tests in `<template data-tests>`: the package's `check` output runs
 them after the reader's code and shows a verdict for each. In OCaml (a package of
-`playgroundkit/languages`):
+`paidia-dev/languages`):
 
 ```html
 <paidia-playground language="ocaml" share="double" storage="local" start="edit">
@@ -370,7 +370,7 @@ languages repository.
 Read `docs/guide.md`, then copy a template: `templates/typescript/` or `templates/rust/` (the
 λ-calculus, a complete package each). The guide names the ready-made package on each route (C
 by Emscripten, Rust by wasm-bindgen, GHC, JavaScript, OCaml), all in
-[`playgroundkit/languages`](https://github.com/playgroundkit/languages).
+[`paidia-dev/languages`](https://github.com/paidia-dev/languages).
 `docs/protocol.md` is the full protocol. Check a package with the conformance kit, with the
 `playgrounds` command (the dev shell has it; the npm package installs it as a bin):
 

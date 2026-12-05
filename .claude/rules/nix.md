@@ -32,7 +32,7 @@ The dendritic pattern: flake-parts, one module per concern, in two parts.
 - **Sources are filesets of exactly what a derivation reads** (`lib.fileset.toSource`), so an
   edit elsewhere rebuilds nothing. A new file a check reads goes into its fileset.
 - **No language here.** A real language's package, engine and checks are in
-  `playgroundkit/languages` (D72); a module here builds the templates, or a fixture.
+  `paidia-dev/languages` (D72); a module here builds the templates, or a fixture.
 - **Checks** are named after what they check (`unit`, `typecheck`, `lint`, `claude-hooks`).
   Every check runs in `nix flake check`.
 - **Nix sees only what jj has snapshotted.** A hook snapshots before each `nix` command; if

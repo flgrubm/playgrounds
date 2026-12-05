@@ -55,6 +55,6 @@ await writeFile(
 and \`code-playgrounds/worker\` (\`serve()\`, for a language's worker written in TypeScript):
 the part of the framework a language's own build imports. Both are MIT OR Apache-2.0
 (\`LICENSES/\`). The full package is built from
-https://github.com/playgroundkit/code-playgrounds.
+https://github.com/paidia-dev/paidia.
 `,
 );

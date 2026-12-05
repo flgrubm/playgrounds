@@ -104,7 +104,7 @@ await writeLicences(out, id);
 const readmes = {
   protocol: `# @code-playgrounds/protocol
 
-The package protocol of [code-playgrounds](https://github.com/playgroundkit/code-playgrounds):
+The package protocol of [code-playgrounds](https://github.com/paidia-dev/paidia):
 the manifest, JSON-RPC and the \`playground/*\` methods as TypeScript types and as validators of
 untrusted data, and the pure-data layer (items, snapshots, Markdown, ANSI). It imports nothing
 and depends on nothing. \`@code-playgrounds/protocol\` is the package a language package's own
@@ -116,14 +116,14 @@ MIT OR Apache-2.0 (\`LICENSES/\`).
   worker: `# @code-playgrounds/worker
 
 \`serve()\` and \`stdioEndpoint()\`, for a language package's worker written in TypeScript
-([code-playgrounds](https://github.com/playgroundkit/code-playgrounds)). Depends on
+([code-playgrounds](https://github.com/paidia-dev/paidia)). Depends on
 \`@code-playgrounds/protocol\`.
 
 MIT OR Apache-2.0 (\`LICENSES/\`).
 `,
   remote: `# @code-playgrounds/remote
 
-The supervisor that runs a site's [code-playgrounds](https://github.com/playgroundkit/code-playgrounds)
+The supervisor that runs a site's [code-playgrounds](https://github.com/paidia-dev/paidia)
 engines on a server: a WebSocket endpoint, admission, limits, and a jail for each worker
 (bubblewrap, a seccomp filter and cgroups; \`jail/seccomp-gen.c\` is the filter's source).
 \`playgrounds-remote <engines-dir>… --sandbox bubblewrap|unsafe-process\` starts it;

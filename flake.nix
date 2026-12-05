@@ -1,7 +1,7 @@
 # code-playgrounds: in-browser code playgrounds as a framework (language
 # packages, a sandboxed engine frame, a framework-free core, a Solid UI and a
 # <paidia-playground> element). The ready-made languages are the repository
-# playgroundkit/languages (docs/plan.md D72). docs/plan.md has the
+# paidia-dev/languages (docs/plan.md D72). docs/plan.md has the
 # architecture and its decisions.
 #
 # A flake in the dendritic pattern (flake-parts): every .nix file under

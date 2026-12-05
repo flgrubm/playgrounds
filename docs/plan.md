@@ -1,7 +1,7 @@
 # code-playgrounds: the plan
 
 In-browser code playgrounds as a general framework. Ready-made languages are built on it, in
-the repository `playgroundkit/languages` (D72). Any custom language plugs in through the same interface.
+the repository `paidia-dev/languages` (D72). Any custom language plugs in through the same interface.
 This file records the architecture, each decision with its date and reason, the research
 behind it, and the open questions.
 
@@ -685,7 +685,7 @@ Build order after the five (§6): JavaScript and TypeScript, Python, Rocq, Agda,
 
 ### D22. The OCaml package (2026-11-30)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 Built as `languages/ocaml` and `modules/languages/ocaml.nix`; `lib.mkOcamlEngine pkgs {
 libraries; }` and `packages.ocaml` follow D19.
@@ -754,7 +754,7 @@ libraries; }` and `packages.ocaml` follow D19.
 
 ### D23. The Koka package (2026-11-30)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/koka` and `modules/languages/koka.nix` (`packages.koka`, `lib.mkKokaEngine`).
 Built from a pinned commit of Koka's `dev` branch and GHC 9.12.4's WebAssembly backend
@@ -803,7 +803,7 @@ Built from a pinned commit of Koka's `dev` branch and GHC 9.12.4's WebAssembly b
 
 ### D24. The Effekt package (2026-11-30)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/effekt` and `modules/languages/effekt.nix` (`packages.effekt`, `lib.mkEffektEngine`).
 Effekt 0.82.0.
@@ -851,7 +851,7 @@ Effekt 0.82.0.
 
 ### D25. The OxCaml package (2026-11-30)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/oxcaml` and `modules/languages/oxcaml.nix`; `lib.mkOxcamlEngine pkgs { libraries; sources; }` and
 `packages.oxcaml` follow D19. It is the OCaml package (D22) built by OxCaml's compiler and tools.
@@ -958,7 +958,7 @@ Effekt 0.82.0.
 
 ### D26. The Haskell package (2026-11-30, rebuilt on ghc-wasm-meta and extended 2026-12-01)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/haskell` and `modules/languages/haskell.nix` (`packages.haskell`,
 `lib.mkHaskellEngine pkgs { packages ? (hs: [ ]), language ? null, extensions ? [ ] }`): the
@@ -1095,7 +1095,7 @@ route of D15, built.
 
 ### D27. The JavaScript and TypeScript packages (2026-11-30)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/typescript` and `modules/languages/typescript.nix`: `packages.javascript` and
 `packages.typescript` (ids `javascript`, alias `js`; `typescript`, alias `ts`) from one
@@ -1145,7 +1145,7 @@ notices beside it). No `@typescript/vfs`: the host is a page of code over `libs.
 
 ### D28. The Python package (2026-11-30)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/python` and `modules/languages/python.nix`: `packages.python` (id `python`,
 aliases `py`, `python3`, extensions `.py`, `.pyi`). D21's route, in two workers.
@@ -1173,7 +1173,7 @@ aliases `py`, `python3`, extensions `.py`, `.pyi`). D21's route, in two workers.
 
 ### D29. The Rocq package (2026-11-30)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/rocq` and `modules/languages/rocq.nix`: `packages.rocq` (id `rocq`, aliases `coq`,
 `v`, extension `.v`). D21's route: coq-lsp's WebAssembly worker, with Rocq 9.1.0 and its
@@ -1256,7 +1256,7 @@ Stdlib.
 
 ### D30. The Agda package (2026-11-30)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/agda` and `modules/languages/agda.nix` (`packages.agda`, `lib.mkAgdaEngine`).
 D21's route: Agda 2.8.0 built by GHC 9.10.3's WebAssembly backend, from the agda-wasm-dist
@@ -1314,7 +1314,7 @@ extended-const, which every browser with SIMD has).
 
 ### D31. The Rust package (2026-11-30)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/rust` and `modules/languages/rust.nix`: `packages.rust` (id `rust`, alias `rs`,
 extension `.rs`). Check only, as D21 says: diagnostics, hover, completion, and `expand`
@@ -1446,7 +1446,7 @@ Answers O6. `packages.npm` is the npm package `code-playgrounds`, for sites that
 
 ### D36. The repository's own site (2026-12-01)
 
-*The site now lives in `playgroundkit/languages` (D72), where its languages are; the framework keeps `tests/consumer` as its own consumer check.*
+*The site now lives in `paidia-dev/languages` (D72), where its languages are; the framework keeps `tests/consumer` as its own consumer check.*
 
 `site/` and `modules/dev/site.nix`: `packages.site`, an Astro 7 site built the way a consuming one
 is (D35), from the npm package and the Astro integration. §6 step 7.
@@ -1468,7 +1468,7 @@ is (D35), from the npm package and the Astro integration. §6 step 7.
 
 ### D37. The logic packages, from deduxit (2026-12-02)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/logic` and `modules/languages/logic.nix`: five packages from one build of
 [deduxit](https://github.com/deduxit/deduxit) (a Rust library and command line that decides
@@ -1828,7 +1828,7 @@ Five additions the author chose, after D39 and D40.
 
 ### D42. The SQL package (2026-12-02)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/sql` and `modules/languages/sql.nix`: `packages.sql` (id `sql`, alias `sqlite`,
 extension `.sql`). SQLite 3.54.1 as WebAssembly, from sql.js 1.16.0 (MIT; SQLite is in the
@@ -1905,7 +1905,7 @@ evaluated. 1.17.0 is under 14 days old (`.npmrc`), hence 1.16.0.
 
 ### D43. The Prolog package (2026-12-02)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/prolog` and `modules/languages/prolog.nix`: `packages.prolog` (id `prolog`, alias
 `swipl`, extensions `.pl`, `.pro`). Prolog is a language of queries, so Run answers them.
@@ -2004,7 +2004,7 @@ evaluated. 1.17.0 is under 14 days old (`.npmrc`), hence 1.16.0.
 
 ### D44. The Gleam package (2026-12-02)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/gleam` and `modules/languages/gleam.nix`: `packages.gleam` (id `gleam`, extension
 `.gleam`). Gleam 1.19.2's own compiler in the browser, with `gleam_stdlib` 1.3.0. Outputs
@@ -2070,7 +2070,7 @@ evaluated. 1.17.0 is under 14 days old (`.npmrc`), hence 1.16.0.
 
 ### D45. The Lua package (2026-12-02)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/lua` and `modules/languages/lua.nix`: `packages.lua` (id `lua`, extension `.lua`).
 Lua's own C sources built to one WebAssembly module, in two workers.
@@ -2131,7 +2131,7 @@ Lua's own C sources built to one WebAssembly module, in two workers.
 
 ### D46. The Standard ML package (2026-12-02)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/sml` and `modules/languages/sml.nix`: `packages.sml` (id `sml`, alias `standard-ml`;
 extensions `.sml`, `.sig`). SOSML 1.6.11 (`@sosml/interpreter`, GPL-3.0, written in TypeScript,
@@ -2214,7 +2214,7 @@ dependency in `package.json`, since no npm script imports it. Its licence is shi
 
 ### D47. The Typst package (2026-12-02)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/typst` and `modules/languages/typst.nix`: `packages.typst` (id `typst`, alias
 `typ`, extension `.typ`). Typst's own compiler, in the browser: Run (and every pause in
@@ -2283,7 +2283,7 @@ ranges, hover and completion from `typst-ide`; an outline lists the headings.
 
 ### D48. The Scheme package (2026-12-02)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 `languages/scheme` and `modules/languages/scheme.nix`: `packages.scheme` (id `scheme`, aliases
 `r7rs`, `chibi`, extensions `.scm`, `.sld`). Chibi-Scheme, R7RS-small, built to WebAssembly.
@@ -2573,7 +2573,7 @@ may take longer in all. The host timed the whole request.
 
 ### D58. Haskell: local packages, a Compile output, the compiler's version (2026-12-03)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 Asked for by a learning site that builds GHC programs with nixpkgs and quotes the compiler's
 words in its texts. Extends D26.
@@ -2619,7 +2619,7 @@ words in its texts. Extends D26.
 
 ### D59. Koka: its version, fip diagnostics, a compile output, wrong JavaScript refused (2026-12-03)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 A learning site that compiles Koka natively (3.2.9, C backend), quotes the compiler's words
 and teaches `fip`/`fbip` asked for these.
@@ -2763,7 +2763,7 @@ reasonable ones.
 
 ### D62. OCaml for a learning site (2026-12-03)
 
-*The package and its checks now live in the repository `playgroundkit/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
+*The package and its checks now live in the repository `paidia-dev/languages` (D72); this decision stays here, and that repository's `docs/plan.md` points back.*
 
 Asked for by a learning site that moves its OCaml cells and exercises onto the OCaml package.
 
@@ -3533,7 +3533,7 @@ the plan) holds; the author answered the open questions on 2026-12-04.
 ### D72. The name code-playgrounds, and two repositories (2026-12-04)
 
 The author decided the name and the split. The GitHub repository is
-`playgroundkit/code-playgrounds` (organisation `playgroundkit`); the previous address
+`paidia-dev/paidia` (organisation `playgroundkit`); the previous address
 redirects to it.
 
 **The name.** The project is `code-playgrounds`. Why: the name says what the thing is, matches
@@ -3544,7 +3544,7 @@ the `<paidia-playground>` element, and is free on npm and GitHub.
   `/solid`, `/solid/playground.css`, `/headers`, `/serve`, `/build`, `/astro`, `/precompute`,
   `/exercises`, `/worker`, `/testing`, `/protocol`; the list is in `packages/build/npm.ts`);
   the root package's name; the project's name in prose; the addresses
-  (`playgroundkit/code-playgrounds`). No package named `playgrounds` was ever published, so
+  (`paidia-dev/paidia`). No package named `playgrounds` was ever published, so
   there is no shim; `docs/migrating.md` has the row.
 - **Kept, on purpose:** these are interfaces a site or a flake already uses, and renaming
   them buys nothing. Do not "fix" them.
@@ -4439,7 +4439,7 @@ validators in `packages/protocol/features.ts`, `outputs.ts` and `manifest.ts`; p
   `Server.features` lists. Chosen over a protocol version bump: lists are how later additions
   stay non-breaking after 1.0, as in LSP.
 - **No compatibility with the past (the author, 2026-12-05).** No language package exists
-  outside `playgroundkit/languages` and a few the author will port, so a break is allowed and
+  outside `paidia-dev/languages` and a few the author will port, so a break is allowed and
   the clean design wins: this package writes no fallback path, shim or alias for a package or
   host from before it, and no test for one. `manifest` stays `1`. Nothing is removed or renamed
   here, so `docs/migrating.md` has no row for it. What stays is the negotiation itself: absent
@@ -4862,7 +4862,7 @@ docs/                     plan.md, protocol.md, fences.md, guide.md (adding a la
 private/                  notes about the projects that use this one (git-ignored)
 ```
 
-Every ready-made language, and the repository's site, are in `playgroundkit/languages` (D72);
+Every ready-made language, and the repository's site, are in `paidia-dev/languages` (D72);
 `languages/ocaml` and `languages/koka` there show OCaml's and Koka's glue. Templates in OCaml
 or Haskell are not planned.
 
