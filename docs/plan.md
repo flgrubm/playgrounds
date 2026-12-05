@@ -4417,7 +4417,6 @@ and a builder page that writes the same CSS. Part of D78.
   switches with `data-pg-theme`, scopes with `.pg-theme-<name>`, shows a page's `--pg-*` winning,
   and runs the builder under the full headers in three browsers.
 
-
 ### D84. Protocol negotiation and the first additions (2026-12-05)
 
 `features` lists on both sides of `initialize`, and the first additions that use them or need
@@ -4479,6 +4478,67 @@ validators in `packages/protocol/features.ts`, `outputs.ts` and `manifest.ts`; p
   yet read these files: showing them is a later package's.
 - **Every language package rebuilds** (D77): the protocol layer changed, and `packages.npm-workers`
   and each package's lock take the new files.
+
+### D85. The language-server session (2026-12-05)
+
+`core/lsp-session.ts`: the model's own client for an engine's language server, built beside
+`@codemirror/lsp-client` and chosen by a flag. Part of D78. The old client stays until the session
+passes every check, the languages' own included; a later package deletes it.
+
+- **Policy (the author, 2026-12-05).** Breaking changes are allowed: the only users are the
+  author's own projects, which they port. The design is the clean one, with no shim or alias for
+  an old name; each removal or rename is a row in `docs/migrating.md`. The library client stays
+  behind the flag until the session passes the same tests in three browsers, the languages' own
+  checks included. Here that removed one name: `sanitize` is no longer exported from `core/lsp.ts`.
+- **The flag.** `createPlayground({ lsp: "session" })`, `configure({ lsp: "session" })` for a
+  page, and `?pg-lsp=session` in the page's URL for a visit (as `?pg-storage=off` is). Default
+  `client`. The browser tests and the conformance kit run both.
+- **Two classes, no CodeMirror, no DOM.** `LspConnection` (one per engine connection: `initialize`,
+  capabilities, `publishDiagnostics` routed by uri, answers to the server's own requests) and
+  `LspSession` (one per document: `didOpen`, `didChange` full or ranged as the server asks,
+  `didClose`; diagnostics with their version; the queries). The registry's `Language.connection()`
+  makes the connection after activation, loading the module on first use. After a restart the
+  engine replays `initialize` and the open documents from what passed through its channel, so the
+  session sends nothing again; diagnostics for a version it has not sent are ignored.
+- **Text and versions.** The editor (or the model, without one) gives the session the text as it
+  changes (`update`); it is sent after 100 ms or before the next query. The version is that of the
+  last text sent. A query that edits (format, rename, a code action) applies only if the document
+  is still the one the server saw.
+- **`diagnosticsSettled()`** resolves when the server publishes for the current version, or one
+  second after the last change for a server that gives no version (the echo fixture). Pull
+  diagnostics (`textDocument/diagnostic`) are not used.
+- **Validated answers** (`core/queries/shape.ts`): ranges outside LSP's shape, over-long lists and
+  unknown forms are dropped; snippets are reduced to their text (the host says it takes none).
+  Markdown becomes HTML with `marked` (loaded on first use; now a direct dependency, 15.0.12, the
+  version already locked) and `sanitize` (moved to `core/sanitize.ts`); without a DOM the HTML is
+  the escaped text.
+- **Flat model methods** (no `query` namespace): `hover`, `inlayHints` (names kept), `complete`,
+  `signatureHelp`, `definition`, `references`, `highlights`, `foldingRanges`, `codeActions`,
+  `applyCodeAction`, `format`, `rename`, `diagnosticsSettled`, and `capabilities` (also in the
+  snapshot). Positions and ranges are in the reader's code (D69); edits are `TextChange`s
+  applied as the reader's own (`applyChanges(…, { as: "reader" })`). Edits in hidden code
+  refuse the whole; `workspace/applyEdit` for any other document is answered `applied: false`; a
+  code action that only runs a command is not offered. A query answers nothing before the engine is
+  ready (it does not start it), as `hover()` did.
+- **The editor as a client** (`core/editor/`): a link plugin that tells the session the text and
+  places answers made for an older version over what was typed since; diagnostics, hover,
+  completion (a source in the editor's own `autocompletion()`), signature help (trigger
+  characters and Mod-Shift-Space), semantic tokens and inlay hints (the old drawing code), F12 and
+  Shift-Alt-F. Not yet in the session's editor: the rename and find-references keys, which the
+  old client binds; D85's successors put the UI for the new requests there.
+- **Size (measured 2026-12-05 by `packages/element/sizes.ts` on the built `element/` directory,
+  brotli).** The session's chunk (`lsp-session`: connection, session, `queries/`) is 5.0 kB alone
+  (5.5 kB gzip); the tool lists it as 116 kB because it also counts `common`, `protocol` and
+  `snapshot`, which the editor and the model load anyway. The editor's extensions (`core/editor/`)
+  are part of the editor chunk (250.9 kB, under its budget). Together the new code is about 10 kB,
+  under the 45 kB estimate and far from the 60 kB stop. `marked` (11.6 kB) and `sanitize` are
+  lazy chunks as before. Budget rows: `lsp-session` 120000, `marked.esm` 12500, `sanitize` 1000
+  (the tool's own measure, with the shared files counted in the first chunk that needs them).
+- **Facts relied on (2026-12-05).** LSP 3.17: `publishDiagnostics.version`, `textDocumentSync`
+  change kinds, `positionEncodings` (UTF-16 announced), `codeAction/resolve`, `prepareRename`.
+- **Not done:** pull diagnostics, dynamic registration, progress, `$/progress` partial results,
+  and the UI for format, rename, references, highlights, folding and code actions.
+
 ## 4. Repository layout
 
 ```
@@ -4492,7 +4552,8 @@ packages/
                           pure-data layer: items, snapshots, Markdown, ANSI, composeDocument (D67);
                           MIT OR Apache-2.0 (D73)
   core/                   the framework-free host: engine, frame host, client, router,
-                          editor, highlighting, registry, storage, graph layout
+                          editor, highlighting, registry, storage, graph layout, the
+                          language-server session (`lsp-session.ts`, `queries/`, `editor/`; D85)
   frame/                  the frame documents, the worker's bootstrap and world
   worker/                 serve() and stdioEndpoint(), for workers written in TypeScript;
                           MIT OR Apache-2.0 (D73)

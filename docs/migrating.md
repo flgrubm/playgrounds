@@ -67,3 +67,4 @@ its rows here as it lands: a `sed` line a site or a language can run.
 | Before | Now | `sed` |
 |---|---|---|
 | (filled in by the work packages) | | |
+| `sanitize` imported from `core/lsp.ts` (internal; the library client module) | `core/sanitize.ts`, so the session does not load the client; no alias is left | none: change the import path by hand |

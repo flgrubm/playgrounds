@@ -149,6 +149,17 @@ stable function; the listener gets no argument and runs at most once per microta
 `static`, `mounted`, `active`, `running` or `ended`. `createPlayground({ load })` says when
 `attach()` makes the editor: `eager` (default), `visible`, `idle` or `click`.
 
+**Queries without a view.** With `createPlayground({ lsp: "session" })` (or `configure({ lsp:
+"session" })` for the page) the model keeps the document open on the language server itself, so no
+editor or element is needed: `await pg.activate()`, then `pg.hover(at)`, `pg.complete(at)`,
+`pg.signatureHelp(at)`, `pg.definition(at)`, `pg.references(at)`, `pg.highlights(at)`,
+`pg.foldingRanges()`, `pg.inlayHints()`, `pg.codeActions(range)`, `pg.format()`, `pg.rename(at, name)`
+and `await pg.diagnosticsSettled()` (the server's diagnostics for the document as it is now).
+Positions are in the reader's code; an edit that reaches hidden code is refused. A query asks only
+what the server offers (`pg.capabilities`, also in the snapshot, all false until it is ready) and
+answers nothing before the engine runs. The editor is a client of the same session. The default is
+still the editor's library client until the session replaces it (docs/plan.md D85).
+
 **Other languages.** Every word of the controls and messages is a key of a catalogue; English
 is built in. A playground speaks its own `lang`, else an ancestor's, else `<html lang>` (watched;
 never the browser's language). `registerLocale(catalogue)` from `code-playgrounds/i18n` adds a
