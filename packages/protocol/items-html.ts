@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+/**
+ * HTML for a page with no script (docs/plan.md D86): an output's items, and
+ * code with its marks. Pure strings, no DOM.
+ *
+ * Only text and ANSI (as classes), code, tables, diagnostics, verdicts and
+ * trees are drawn: kinds whose HTML is made of escaped text and fixed tags.
+ * `text/html` and SVG need a renderer frame (D13), so they, and a package's
+ * own kinds, draw nothing; a graph draws as the text `itemsToText` gives.
+ * Item data is never put in markup: every string is escaped, and the classes
+ * and attribute values the data would reach are cut to `[A-Za-z0-9_-]`.
+ * The result is for an element's light DOM, and for a `<div>` of a page.
+ */
+import { parseAnsi } from "./ansi.ts";
+import { applyItems, itemsToText } from "./items.ts";
+import { checkItem, type Diagnostic, type Item, type KindData, type Tree } from "./outputs.ts";
+import type { LineMark, WordMark } from "./fence.ts";
+
+/** `&`, `<` and `>` as entities: for text between tags. */
+export const escapeText = (text: string): string =>
+  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+/** Also quotes: for an attribute's value, always written in double quotes. */
+export const escapeAttribute = (text: string): string =>
+  escapeText(text).replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+
+/** A class name's safe part: letters, digits, `_` and `-`; the rest is cut. */
+export const classToken = (text: string): string =>
+  text.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+
+/** A token of highlighted code: offsets into the text and the classes (`pg-t-keyword`) it takes. */
+export interface CodeToken {
+  from: number;
+  to: number;
+  classes: string;
+}
+
+/** What a highlighter gives: tokens that do not overlap, in order, none across a line feed. */
+export type Tokenizer = (language: string, code: string) => readonly CodeToken[] | undefined;
+
+/** The classes of a token: names of letters, digits, `_`, `-`, separated by spaces. */
+const safeClasses = (classes: string): string =>
+  classes.split(/\s+/).map(classToken).filter(Boolean).join(" ");
+
+const LINE_TAG = { mark: "mark", ins: "ins", del: "del" } as const;
+
+/**
+ * `code` as HTML for a `<code>`: text escaped, tokens as `<span class>`s,
+ * a marked line wrapped in `<mark class="pg-line-mark">` (`<ins
+ * class="pg-line-ins">`, `<del class="pg-line-del">`) with its line feed
+ * inside, a marked word in `<mark class="pg-word-mark">` (`-ins`, `-del`)
+ * inside the line. The wrapper of a range's first line carries its label
+ * as `data-pg-label`. The text of the result is `code`, unchanged.
+ */
+export function codeHtml(
+  code: string,
+  options: {
+    tokens?: readonly CodeToken[] | undefined;
+    lines?: readonly LineMark[];
+    words?: readonly WordMark[];
+  } = {},
+): string {
+  const tokens = options.tokens ?? [];
+  const lines = options.lines ?? [];
+  const words = options.words ?? [];
+  let html = "";
+  let tokenAt = 0;
+  let start = 0;
+  // Offsets are into `code`; a line is `[start, end)` and its feed is at `end`.
+  for (let n = 1; start <= code.length; n++) {
+    const feed = code.indexOf("\n", start);
+    const end = feed < 0 ? code.length : feed;
+    const last = feed < 0;
+    // The text after a final line feed is not a line.
+    if (last && start === code.length && n > 1) break;
+    const marks = lines.filter((m) => m.from <= n && n <= m.to);
+    for (const m of marks) {
+      const label =
+        m.from === n && m.label !== undefined ? ` data-pg-label="${escapeAttribute(m.label)}"` : "";
+      html += `<${LINE_TAG[m.type]} class="pg-line-${m.type}"${label}>`;
+    }
+    // This line's word marks that do not overlap one before, by start.
+    const here: WordMark[] = [];
+    for (const w of words.filter((w) => w.line === n).sort((a, b) => a.start - b.start)) {
+      const previous = here[here.length - 1];
+      if (!previous || w.start >= previous.end) here.push(w);
+    }
+    // The cuts: tokens' and words' edges inside this line.
+    while (tokenAt < tokens.length && (tokens[tokenAt] as CodeToken).to <= start) tokenAt++;
+    const cuts = new Set<number>([start, end]);
+    for (let t = tokenAt; t < tokens.length && (tokens[t] as CodeToken).from < end; t++) {
+      const token = tokens[t] as CodeToken;
+      cuts.add(Math.max(start, token.from));
+      cuts.add(Math.min(end, token.to));
+    }
+    for (const w of here) {
+      cuts.add(start + w.start);
+      cuts.add(start + w.end);
+    }
+    const points = [...cuts].sort((a, b) => a - b);
+    let open: WordMark | undefined;
+    let tokenIn = tokenAt;
+    for (let p = 0; p + 1 < points.length; p++) {
+      const a = points[p] as number;
+      const b = points[p + 1] as number;
+      if (a === b) continue;
+      const word = here.find((w) => start + w.start <= a && b <= start + w.end);
+      if (open && open !== word) {
+        html += "</mark>";
+        open = undefined;
+      }
+      if (word && !open) {
+        html += `<mark class="pg-word-${word.type}">`;
+        open = word;
+      }
+      while (tokenIn < tokens.length && (tokens[tokenIn] as CodeToken).to <= a) tokenIn++;
+      const candidate = tokens[tokenIn];
+      const token = candidate && candidate.from <= a && b <= candidate.to ? candidate : undefined;
+      const classes = token ? safeClasses(token.classes) : "";
+      const text = escapeText(code.slice(a, b));
+      html += classes ? `<span class="${classes}">${text}</span>` : text;
+    }
+    if (open) html += "</mark>";
+    if (!last) html += "\n";
+    for (let m = marks.length - 1; m >= 0; m--)
+      html += `</${LINE_TAG[(marks[m] as LineMark).type]}>`;
+    if (last) break;
+    start = end + 1;
+  }
+  return html;
+}
+
+/** The words a reader of the page's language hears for a verdict; English by default. */
+export interface ItemWords {
+  passed: string;
+  failed: string;
+}
+
+export interface ItemsHtmlOptions {
+  /** Colours for a code item, from its language's grammar; none: plain text. */
+  tokens?: Tokenizer;
+  /** The screen-reader words of a verdict (the page's language). */
+  words?: Partial<ItemWords>;
+}
+
+const SEVERITY = ["", "error", "warning", "info", "hint"] as const;
+const MAX_DEPTH = 64;
+
+function treeHtml(node: Tree, depth: number): string {
+  const kind = node.kind ? classToken(node.kind) : "";
+  const cls = kind ? ` class="pg-kind-${kind}"` : "";
+  const label = escapeText(node.label);
+  if (!node.children?.length || depth >= MAX_DEPTH)
+    return `<li${cls}><span class="pg-tree-leaf">${label}</span></li>`;
+  return `<li${cls}><details open><summary>${label}</summary><ul>${node.children
+    .map((c) => treeHtml(c, depth + 1))
+    .join("")}</ul></details></li>`;
+}
+
+/** One checked item as HTML ("" for a kind not drawn). */
+function itemHtml(item: Item, options: ItemsHtmlOptions): string {
+  const words = { passed: "passed", failed: "failed", ...options.words };
+  switch (item.kind) {
+    case "text/plain":
+      return `<pre class="pg-item pg-item-text">${escapeText(String(item.data))}</pre>`;
+    case "text/x-ansi": {
+      const { stream, text } = item.data as KindData<"text/x-ansi">;
+      const runs = parseAnsi(text)
+        .map((r) =>
+          r.classes
+            ? `<span class="${safeClasses(r.classes)}">${escapeText(r.text)}</span>`
+            : escapeText(r.text),
+        )
+        .join("");
+      return `<pre class="pg-item pg-item-ansi pg-${stream === "stderr" ? "stderr" : "stdout"}">${runs}</pre>`;
+    }
+    case "application/vnd.playground.code+json": {
+      const { language, text } = item.data as KindData<"application/vnd.playground.code+json">;
+      const tokens = options.tokens?.(language, text);
+      const lang = classToken(language);
+      return `<pre class="pg-item pg-item-code"><code${lang ? ` class="language-${lang}"` : ""}>${codeHtml(text, { tokens })}</code></pre>`;
+    }
+    case "application/vnd.playground.table+json": {
+      const { columns, rows } = item.data as KindData<"application/vnd.playground.table+json">;
+      const cell = (c: unknown) => (c === null ? "" : escapeText(String(c)));
+      return `<table class="pg-item pg-item-table"><thead><tr>${columns
+        .map((c) => `<th scope="col">${escapeText(c)}</th>`)
+        .join("")}</tr></thead><tbody>${rows
+        .map((r) => `<tr>${r.map((c) => `<td>${cell(c)}</td>`).join("")}</tr>`)
+        .join("")}</tbody></table>`;
+    }
+    case "application/vnd.playground.diagnostics+json":
+      return `<ul class="pg-item pg-item-diagnostics">${(item.data as Diagnostic[])
+        .map(
+          (d) =>
+            `<li class="pg-severity-${SEVERITY[d.severity ?? 1]}"><span class="pg-place">${d.range.start.line + 1}:${d.range.start.character + 1}</span> <span class="pg-message">${escapeText(d.message)}</span></li>`,
+        )
+        .join("")}</ul>`;
+    case "application/vnd.playground.verdicts+json":
+      return `<ul class="pg-item pg-item-verdicts">${(
+        item.data as KindData<"application/vnd.playground.verdicts+json">
+      )
+        .map(
+          (v) =>
+            `<li class="${v.ok ? "pg-ok" : "pg-fail"}"><span class="pg-verdict" aria-hidden="true">${v.ok ? "✓" : "✗"}</span><span class="pg-sr">${escapeText(v.ok ? words.passed : words.failed)}</span> ${escapeText(v.name)}${v.message ? `<pre class="pg-verdict-message">${escapeText(v.message)}</pre>` : ""}</li>`,
+        )
+        .join("")}</ul>`;
+    case "application/vnd.playground.tree+json":
+      return `<ul class="pg-item pg-item-tree">${treeHtml(item.data as Tree, 0)}</ul>`;
+    case "application/vnd.playground.graph+json":
+      return `<pre class="pg-item pg-item-text">${escapeText(itemsToText([item]))}</pre>`;
+    default:
+      // An image, HTML, or a package's own kind: a renderer frame draws it.
+      return "";
+  }
+}
+
+/**
+ * An output's items as HTML, ops applied (`applyItems`), each item checked
+ * first (`checkItem`; an invalid one draws nothing). The classes are the
+ * ones the element's output pane uses (`pg-item pg-item-text`, …), so one
+ * stylesheet serves both.
+ */
+export function itemsToHtml(items: readonly unknown[], options: ItemsHtmlOptions = {}): string {
+  const checked: Item[] = [];
+  for (const raw of items) {
+    let item: Item | string;
+    try {
+      item = checkItem(raw);
+    } catch {
+      continue;
+    }
+    if (typeof item !== "string") checked.push(item);
+  }
+  return applyItems([], checked)
+    .map((item) => itemHtml(item, options))
+    .join("");
+}

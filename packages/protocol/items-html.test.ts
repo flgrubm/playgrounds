@@ -1,0 +1,240 @@
+import fc from "fast-check";
+import { describe, expect, test } from "vitest";
+import { type CodeToken, codeHtml, itemsToHtml } from "./items-html.ts";
+import { resolveMarkers } from "./fence.ts";
+import type { Item } from "./outputs.ts";
+
+const text = (data: string, extra: Partial<Item> = {}): Item => ({
+  kind: "text/plain",
+  data,
+  ...extra,
+});
+
+/** The text a piece of HTML shows: tags out, entities back. */
+const shown = (html: string) =>
+  html
+    .replace(/<[^>]*>/g, "")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&amp;", "&");
+
+describe("itemsToHtml", () => {
+  test("text is escaped", () => {
+    expect(itemsToHtml([text("<script>alert(1)</script> & more")])).toBe(
+      '<pre class="pg-item pg-item-text">&lt;script&gt;alert(1)&lt;/script&gt; &amp; more</pre>',
+    );
+  });
+
+  test("ANSI is runs with classes, never a style", () => {
+    const html = itemsToHtml([
+      { kind: "text/x-ansi", data: { stream: "stderr", text: "a\u001b[31m<b>\u001b[0m" } },
+    ]);
+    expect(html).toBe(
+      '<pre class="pg-item pg-item-ansi pg-stderr">a<span class="pg-ansi-fg-1">&lt;b&gt;</span></pre>',
+    );
+    expect(html).not.toContain("style=");
+  });
+
+  test("applies ops: replace and clear", () => {
+    const html = itemsToHtml([
+      text("one", { id: "a" }),
+      text("two", { id: "b" }),
+      text("three", { id: "a", op: "replace" }),
+      { kind: "text/plain", data: "", id: "b", op: "clear" },
+    ]);
+    expect(shown(html)).toBe("three");
+  });
+
+  test("a table, diagnostics, verdicts and a tree", () => {
+    const html = itemsToHtml([
+      {
+        kind: "application/vnd.playground.table+json",
+        data: { columns: ["a<"], rows: [[1, null, "x&"]] },
+      },
+      {
+        kind: "application/vnd.playground.diagnostics+json",
+        data: [
+          {
+            range: { start: { line: 1, character: 2 }, end: { line: 1, character: 3 } },
+            severity: 2,
+            message: "<bad>",
+          },
+        ],
+      },
+      {
+        kind: "application/vnd.playground.verdicts+json",
+        data: [
+          { name: "ok one", ok: true },
+          { name: "bad", ok: false, message: "m<" },
+        ],
+      },
+      {
+        kind: "application/vnd.playground.tree+json",
+        data: { label: "root", children: [{ label: "leaf<", kind: "x" }] },
+      },
+    ]);
+    expect(html).toContain('<th scope="col">a&lt;</th>');
+    expect(html).toContain("<td>1</td><td></td><td>x&amp;</td>");
+    expect(html).toContain('<li class="pg-severity-warning"><span class="pg-place">2:3</span>');
+    expect(html).toContain("&lt;bad&gt;");
+    expect(html).toContain('class="pg-ok"');
+    expect(html).toContain('<pre class="pg-verdict-message">m&lt;</pre>');
+    expect(html).toContain("<details open><summary>root</summary>");
+    expect(html).toContain('<li class="pg-kind-x"><span class="pg-tree-leaf">leaf&lt;</span></li>');
+  });
+
+  test("verdict words come from the page's language", () => {
+    const html = itemsToHtml(
+      [{ kind: "application/vnd.playground.verdicts+json", data: [{ name: "a", ok: true }] }],
+      { words: { passed: "bestanden" } },
+    );
+    expect(html).toContain('<span class="pg-sr">bestanden</span>');
+  });
+
+  test("code is highlighted by the caller's tokens, its language class cut to a name", () => {
+    const html = itemsToHtml(
+      [
+        {
+          kind: "application/vnd.playground.code+json",
+          data: { language: 'x" onload="y', text: "a < b" },
+        },
+      ],
+      {
+        tokens: () => [{ from: 0, to: 1, classes: 'pg-t-keyword" onclick="z' }],
+      },
+    );
+    expect(html).toBe(
+      '<pre class="pg-item pg-item-code"><code class="language-xonloady"><span class="pg-t-keyword onclickz">a</span> &lt; b</code></pre>',
+    );
+  });
+
+  test("a class name with quotes stays a name; a tree kind too", () => {
+    const html = itemsToHtml([
+      {
+        kind: "application/vnd.playground.tree+json",
+        data: { label: "n", kind: '"><img src=x onerror=alert(1)>' },
+      },
+    ]);
+    expect(html).not.toContain("<img");
+    expect(html).toContain('class="pg-kind-imgsrcxonerroralert1"');
+  });
+
+  test("kinds that need a renderer frame draw nothing; a graph draws as text", () => {
+    expect(itemsToHtml([{ kind: "text/html", data: "<script>x</script>" }])).toBe("");
+    expect(itemsToHtml([{ kind: "image/svg+xml", data: "<svg onload=x />" }])).toBe("");
+    expect(itemsToHtml([{ kind: "application/vnd.acme.thing+json", data: {} }])).toBe("");
+    expect(
+      itemsToHtml([
+        {
+          kind: "application/vnd.playground.graph+json",
+          data: { nodes: [{ id: "a", label: "A<" }], edges: [] },
+        },
+      ]),
+    ).toBe('<pre class="pg-item pg-item-text">A&lt;\n</pre>');
+  });
+
+  test("an item that does not fit its kind draws nothing", () => {
+    expect(
+      itemsToHtml([{ kind: "application/vnd.playground.table+json", data: "no" }, 3, null]),
+    ).toBe("");
+  });
+
+  test("a deep tree does not overflow", () => {
+    let node: { label: string; children?: unknown[] } = { label: "leaf" };
+    for (let i = 0; i < 200; i++) node = { label: "n", children: [node] };
+    expect(() =>
+      itemsToHtml([{ kind: "application/vnd.playground.tree+json", data: node }]),
+    ).not.toThrow();
+  });
+
+  test("whatever the text, no tag of it survives", () => {
+    fc.assert(
+      fc.property(fc.string(), (s) => {
+        const html = itemsToHtml([
+          text(s),
+          { kind: "text/x-ansi", data: { stream: "stdout", text: s } },
+          {
+            kind: "application/vnd.playground.verdicts+json",
+            data: [{ name: s, ok: false, message: s }],
+          },
+          { kind: "application/vnd.playground.tree+json", data: { label: s, kind: s } },
+        ]);
+        // Only the tags of the fixed set: a `<` of the data is always an entity.
+        const tags = [...html.matchAll(/<\/?([a-z0-9]+)/g)].map((m) => m[1]);
+        expect(
+          tags.every((t) =>
+            ["pre", "span", "ul", "li", "details", "summary"].includes(t as string),
+          ),
+        ).toBe(true);
+        expect(html).not.toMatch(/\s(?:on|style)[a-z]*=/i);
+      }),
+    );
+  });
+});
+
+describe("codeHtml", () => {
+  const tokens: CodeToken[] = [
+    { from: 0, to: 6, classes: "pg-t-keyword" },
+    { from: 12, to: 14, classes: "pg-t-number" },
+  ];
+  const code = "import math\nr = 2\n";
+
+  test("without marks it is the tokens and the text", () => {
+    expect(codeHtml("a < b\nc", { tokens: [{ from: 0, to: 1, classes: "k" }] })).toBe(
+      '<span class="k">a</span> &lt; b\nc',
+    );
+  });
+
+  test("a marked line wraps its text and its line feed", () => {
+    const marks = resolveMarkers(code, [
+      { lines: [2, 2], label: 'A"' },
+      { lines: [1, 1], type: "del" },
+    ]);
+    const html = codeHtml(code, { tokens, lines: marks.lines });
+    expect(html).toBe(
+      '<del class="pg-line-del"><span class="pg-t-keyword">import</span> math\n</del>' +
+        '<mark class="pg-line-mark" data-pg-label="A&quot;"><span class="pg-t-number">r </span>= 2\n</mark>',
+    );
+    expect(shown(html)).toBe(code);
+  });
+
+  test("a word mark cuts through a token and stays one mark", () => {
+    const marks = resolveMarkers(code, [{ text: "port m" }]);
+    const html = codeHtml(code, { tokens, words: marks.words });
+    expect(html).toBe(
+      '<span class="pg-t-keyword">im</span><mark class="pg-word-mark"><span class="pg-t-keyword">port</span> m</mark>ath\n<span class="pg-t-number">r </span>= 2\n',
+    );
+  });
+
+  test("overlapping word marks keep the first", () => {
+    const marks = resolveMarkers("abcdef", [
+      { text: "bcd" },
+      { text: "cde", type: "ins" },
+      { text: "ef" },
+    ]);
+    expect(codeHtml("abcdef", { words: marks.words })).toBe(
+      'a<mark class="pg-word-mark">bcd</mark><mark class="pg-word-mark">ef</mark>',
+    );
+  });
+
+  test("the text of the HTML is the code, whatever the marks", () => {
+    fc.assert(
+      fc.property(
+        fc.string({ maxLength: 120 }),
+        fc.string({ minLength: 1, maxLength: 3 }),
+        fc.integer({ min: 1, max: 6 }),
+        (s, word, line) => {
+          const marks = resolveMarkers(s, [
+            { lines: [line, line + 1] },
+            { text: word },
+            { text: word.slice(0, 1), type: "del" },
+          ]);
+          expect(shown(codeHtml(s, { lines: marks.lines, words: marks.words }))).toBe(s);
+        },
+      ),
+      { numRuns: 300 },
+    );
+  });
+});

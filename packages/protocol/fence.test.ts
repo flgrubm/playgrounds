@@ -1,0 +1,269 @@
+import fc from "fast-check";
+import { describe, expect, test } from "vitest";
+import {
+  FENCE_LIMITS,
+  type Fence,
+  fenceAttributes,
+  fenceInfo,
+  type Marker,
+  parseFence,
+  printFence,
+  printMarkers,
+  RESOLVE_LIMITS,
+  resolveMarkers,
+  textLines,
+} from "./fence.ts";
+
+describe("fenceInfo", () => {
+  test("splits the language from the meta", () => {
+    expect(fenceInfo("python playground id=a")).toEqual({
+      lang: "python",
+      meta: "playground id=a",
+    });
+    expect(fenceInfo("  ocaml ")).toEqual({ lang: "ocaml", meta: "" });
+    expect(fenceInfo("")).toEqual({ lang: "", meta: "" });
+  });
+});
+
+describe("parseFence", () => {
+  test("reads the documented example", () => {
+    const f = parseFence('playground id=area title="Area" {2} ins={3} "math" precompute');
+    expect(f.playground).toBe(true);
+    expect(f.precompute).toBe(true);
+    expect(f.attributes).toEqual({ id: "area", title: "Area" });
+    expect(f.markers).toEqual([
+      { lines: [2, 2] },
+      { lines: [3, 3], type: "ins" },
+      { text: "math" },
+    ]);
+  });
+
+  test("lines, ranges, labels and types", () => {
+    expect(parseFence('{1,3-5} del={2} {"A":6-10} mark={7}').markers).toEqual([
+      { lines: [1, 1] },
+      { lines: [3, 5] },
+      { lines: [2, 2], type: "del" },
+      { lines: [6, 10], label: "A" },
+      { lines: [7, 7] },
+    ]);
+    // A reversed range is turned round; line 0 and absurd numbers are dropped.
+    expect(parseFence("{5-3,0,9999999}").markers).toEqual([{ lines: [3, 5] }]);
+  });
+
+  test("a label and a quoted text may hold spaces, words and escapes", () => {
+    const f = parseFence('label="a playground readonly" "two words" \'it\\\'s\' ins="x\\"y"');
+    expect(f.attributes).toEqual({ label: "a playground readonly" });
+    expect(f.playground).toBe(false);
+    expect(f.readonly).toBe(false);
+    expect(f.markers).toEqual([
+      { text: "two words" },
+      { text: "it's" },
+      { text: 'x"y', type: "ins" },
+    ]);
+  });
+
+  test("roles, flags and attributes", () => {
+    const f = parseFence("setup tests twoslash readonly diff extra extra lang=python");
+    expect(f.role).toBe("setup");
+    expect(f.twoslash).toBe(true);
+    expect(f.readonly).toBe(true);
+    expect(f.flags).toEqual(["diff", "extra"]);
+    expect(f.attributes).toEqual({ lang: "python" });
+  });
+
+  test("a regex marker is dropped unless the page's author asks for it", () => {
+    const meta = '{1} /\\d+/g "x" ins=/a+/i';
+    expect(parseFence(meta).markers).toEqual([{ lines: [1, 1] }, { text: "x" }]);
+    const kept = parseFence(meta, { regex: true }).markers;
+    expect(kept).toHaveLength(4);
+    expect(kept[1]).toEqual({ text: /\d+/g });
+    expect(kept[3]).toEqual({ text: /a+/i, type: "ins" });
+  });
+
+  test("a long, invalid or badly flagged regex is dropped even for the author", () => {
+    expect(parseFence(`/${"a".repeat(201)}/`, { regex: true }).markers).toEqual([]);
+    expect(parseFence("/(/", { regex: true }).markers).toEqual([]);
+    expect(parseFence("/a/x", { regex: true }).markers).toEqual([]);
+  });
+
+  test("skips what it does not understand, and what does not close", () => {
+    expect(parseFence("{1} garbage {2").markers).toEqual([{ lines: [1, 1] }]);
+    expect(parseFence('"open {1}').markers).toEqual([{ lines: [1, 1] }]);
+    expect(parseFence("x=y").attributes).toEqual({ x: "y" });
+    expect(parseFence("1bad ?? ins=y").flags).toEqual([]);
+  });
+
+  test("never sets a prototype", () => {
+    const f = parseFence("__proto__=x constructor=y");
+    expect(Object.getPrototypeOf(f.attributes)).toBe(Object.prototype);
+    expect(f.attributes).toEqual({ constructor: "y" });
+  });
+
+  test("is bounded", () => {
+    const f = parseFence("{1} ".repeat(5000));
+    expect(f.markers.length).toBeLessThanOrEqual(FENCE_LIMITS.markers);
+    expect(parseFence(`id=${"a".repeat(5000)}`).attributes["id"]?.length).toBeLessThanOrEqual(
+      FENCE_LIMITS.value,
+    );
+    const many = Array.from({ length: 200 }, (_, i) => `k${i}=v`).join(" ");
+    expect(Object.keys(parseFence(many).attributes).length).toBeLessThanOrEqual(
+      FENCE_LIMITS.attributes,
+    );
+  });
+});
+
+describe("fenceAttributes", () => {
+  test("takes only the allowlist, cleaned", () => {
+    const f = parseFence(
+      'id=area depends-on="a b" tabs="x y" title="T\u0007x" argv="-n 3" src=http://x scope=s share=1 load=1 remote=x base=/ storage=1',
+    );
+    expect(fenceAttributes(f)).toEqual({
+      id: "area",
+      "depends-on": "a b",
+      argv: "-n 3",
+      title: "T x",
+      tabs: "x y",
+    });
+  });
+
+  test("refuses a name that would clobber or break", () => {
+    expect(fenceAttributes(parseFence('id="a b"'))).toEqual({});
+    expect(fenceAttributes(parseFence('id="1a"'))).toEqual({});
+    expect(fenceAttributes(parseFence('depends-on="a b!"'))).toEqual({});
+    expect(fenceAttributes(parseFence('tabs="a/b"'))).toEqual({});
+  });
+});
+
+const markerArb: fc.Arbitrary<Marker> = fc.oneof(
+  fc
+    .tuple(
+      fc.integer({ min: 1, max: 5000 }),
+      fc.integer({ min: 0, max: 50 }),
+      fc.option(fc.constantFrom("ins" as const, "del" as const), { nil: undefined }),
+      fc.option(
+        fc.string({ maxLength: 20 }).filter((s) => s !== ""),
+        { nil: undefined },
+      ),
+    )
+    .map(
+      ([a, d, type, label]): Marker => ({
+        lines: [a, a + d],
+        ...(type ? { type } : {}),
+        ...(label === undefined ? {} : { label }),
+      }),
+    ),
+  fc
+    .tuple(
+      fc.string({ minLength: 1, maxLength: 30 }),
+      fc.option(fc.constantFrom("ins" as const, "del" as const), { nil: undefined }),
+    )
+    .map(([text, type]): Marker => ({ text, ...(type ? { type } : {}) })),
+);
+
+describe("properties", () => {
+  test("a parse prints back", () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 400 }), (meta) => {
+        const once = parseFence(meta, { regex: true });
+        expect(parseFence(printFence(once), { regex: true })).toEqual(once);
+        const plain = parseFence(meta);
+        expect(plain.markers.every((m) => !("text" in m) || typeof m.text === "string")).toBe(true);
+        expect(parseFence(printFence(plain))).toEqual(plain);
+      }),
+      { numRuns: 500 },
+    );
+  });
+
+  test("constructed markers print back", () => {
+    fc.assert(
+      fc.property(fc.array(markerArb, { maxLength: 20 }), (markers) => {
+        expect(parseFence(printMarkers(markers)).markers).toEqual(markers);
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  test("a regex prints back, whatever its slashes", () => {
+    for (const source of ["a/b", "\\d+", "a b", "x\\\\", "(?:)"]) {
+      const f: Fence = { ...parseFence(""), markers: [{ text: new RegExp(source, "gi") }] };
+      expect(parseFence(printFence(f), { regex: true }).markers).toEqual(f.markers);
+    }
+    // A slash inside a class is escaped on the way out: the same expression.
+    const [slash] = parseFence(printFence({ ...parseFence(""), markers: [{ text: /[/]/ }] }), {
+      regex: true,
+    }).markers;
+    expect(slash && "text" in slash && (slash.text as RegExp).test("/")).toBe(true);
+  });
+
+  test("resolved ranges stay inside the text", () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 300 }), fc.string({ maxLength: 100 }), (text, meta) => {
+        const { markers } = parseFence(`{1-3} {2,9000} ${meta}`, { regex: true });
+        const lines = textLines(text);
+        const found = resolveMarkers(text, markers);
+        for (const l of found.lines) {
+          expect(l.from).toBeGreaterThanOrEqual(1);
+          expect(l.from).toBeLessThanOrEqual(l.to);
+          expect(l.to).toBeLessThanOrEqual(lines.length);
+        }
+        for (const w of found.words) {
+          const line = lines[w.line - 1];
+          expect(line).toBeDefined();
+          expect(w.start).toBeGreaterThanOrEqual(0);
+          expect(w.start).toBeLessThan(w.end);
+          expect(w.end).toBeLessThanOrEqual((line as string).length);
+        }
+        expect(found.words.length).toBeLessThanOrEqual(RESOLVE_LIMITS.words);
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  test("a word mark is the word", () => {
+    fc.assert(
+      fc.property(
+        fc.string({ maxLength: 200 }),
+        fc.string({ minLength: 1, maxLength: 4 }),
+        (text, word) => {
+          const lines = textLines(text);
+          for (const w of resolveMarkers(text, [{ text: word }]).words)
+            expect((lines[w.line - 1] as string).slice(w.start, w.end)).toBe(word);
+        },
+      ),
+      { numRuns: 300 },
+    );
+  });
+});
+
+describe("resolveMarkers", () => {
+  const code = "import math\nr = 2\nprint(math.pi * r ** 2)\n";
+
+  test("lines are clipped to the text and counted from 1", () => {
+    expect(
+      resolveMarkers(code, [
+        { lines: [2, 2] },
+        { lines: [3, 9], type: "ins", label: "A" },
+        { lines: [4, 5] },
+      ]).lines,
+    ).toEqual([
+      { from: 2, to: 2, type: "mark" },
+      { from: 3, to: 3, type: "ins", label: "A" },
+    ]);
+  });
+
+  test("words are found on every line, by column", () => {
+    expect(resolveMarkers(code, [{ text: "math" }, { text: /r\b/, type: "del" }]).words).toEqual([
+      { line: 1, start: 7, end: 11, type: "mark" },
+      { line: 3, start: 6, end: 10, type: "mark" },
+      { line: 2, start: 0, end: 1, type: "del" },
+      { line: 3, start: 16, end: 17, type: "del" },
+    ]);
+  });
+
+  test("an empty match does not loop, and a regex is not run on a huge text", () => {
+    expect(resolveMarkers("abc", [{ text: /x*/ }]).words).toEqual([]);
+    expect(resolveMarkers("a".repeat(RESOLVE_LIMITS.regexText + 1), [{ text: /a/ }]).words).toEqual(
+      [],
+    );
+  });
+});
