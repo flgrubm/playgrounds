@@ -156,3 +156,27 @@ test("a precompute fence shows outputs computed when the site was built", async 
   expect(await page.locator("iframe").count()).toBe(0);
   expect(found, found.join("\n")).toEqual([]);
 });
+
+test.describe("the Astro component", () => {
+  test("renders the static view at build time: code and marks", async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto(`${SITE}/component/`);
+    const element = page.locator("code-playground");
+    await expect(element).toHaveAttribute("id", "comp");
+    await expect(element.locator("pre.pg-static")).toContainText('echo "one"');
+    await expect(element.locator("mark.pg-line-mark")).toContainText('echo "two"');
+    await expect(element.locator("mark.pg-word-mark")).toHaveText("one");
+    await context.close();
+  });
+
+  test("the element upgrades it and runs", async ({ page }) => {
+    const found = violations(page);
+    await page.goto(`${SITE}/component/`);
+    const element = page.locator("code-playground");
+    await expect(element.locator(".pg-run")).toBeVisible();
+    await element.locator(".pg-run").click();
+    await expect(element.locator(".pg-output")).toContainText("two");
+    expect(found, found.join("\n")).toEqual([]);
+  });
+});

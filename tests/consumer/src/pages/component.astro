@@ -1,0 +1,21 @@
+---
+import Playground from "code-playgrounds/astro/Playground.astro";
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>The Astro component</title>
+  </head>
+  <body>
+    <main>
+      <Playground
+        language="echo"
+        code={'echo "one"\necho "two"'}
+        markers={'{2} "one"'}
+        id="comp"
+        title="From the component"
+      />
+    </main>
+  </body>
+</html>

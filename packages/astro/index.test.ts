@@ -35,6 +35,9 @@ async function playgroundsDir(): Promise<string> {
   return dir;
 }
 
+/** The module `<Playground>` reads is registered at every setup; the tests count the rest. */
+const isVite = (update: unknown) => typeof update === "object" && update !== null && "vite" in update;
+
 describe("the remark plugin", () => {
   it("gives a prelude or setup fence to the next playground of its language, as templates", async () => {
     const plugin = remarkPlaygrounds({ dir: await playgroundsDir(), base: "/playgrounds" });
@@ -96,7 +99,7 @@ describe("the remark plugin", () => {
     };
     plugin(tree);
     const [first, second] = tree.children as { type: string; value: string }[];
-    expect(first?.value).toContain('label="a &lt;b&gt; "');
+    expect(first?.value).toContain('label="a &lt;b&gt;"');
     expect(first?.value).not.toContain(" readonly>");
     expect(second?.type).toBe("code");
   });
@@ -174,9 +177,9 @@ describe("the build hook", () => {
         updateConfig: (c: unknown) => updates.push(c),
       } as never);
     await setup({});
-    expect(updates).toEqual([]);
+    expect(updates.filter((u) => !isVite(u))).toEqual([]);
     await setup({ security: { csp: true } });
-    expect(updates).toEqual([{ security: { csp: { scriptDirective: { hashes: [hash] } } } }]);
+    expect(updates.filter((u) => !isVite(u))).toEqual([{ security: { csp: { scriptDirective: { hashes: [hash] } } } }]);
   });
 
   it("joins the Markdown processor's own plugin list, and falls back to markdown.remarkPlugins", async () => {
@@ -190,12 +193,12 @@ describe("the build hook", () => {
       } as never);
     expect(lists.remarkPlugins).toHaveLength(1);
     expect(lists.mdastPlugins).toHaveLength(1);
-    expect(updates).toEqual([]);
+    expect(updates.filter((u) => !isVite(u))).toEqual([]);
     await hooks["astro:config:setup"]({
       config: {},
       updateConfig: (c: unknown) => updates.push(c),
     } as never);
-    expect(updates).toHaveLength(1);
+    expect(updates.filter((u) => !isVite(u))).toHaveLength(1);
   });
 });
 

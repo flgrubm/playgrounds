@@ -1,0 +1,145 @@
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import MarkdownIt from "markdown-it";
+import rehypeStringify from "rehype-stringify";
+import remarkParse from "remark-parse";
+import remarkRehype from "remark-rehype";
+import { unified } from "unified";
+import { describe, expect, test } from "vitest";
+import { playgroundsPlugin } from "./markdown-it.ts";
+import { rehypePlaygrounds } from "./rehype.ts";
+import { remarkPlaygrounds } from "./remark.ts";
+
+/** A playgrounds directory with the echo language. */
+async function playgroundsDir(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "pg-markdown-"));
+  await mkdir(join(dir, "packages", "echo.abc"), { recursive: true });
+  await writeFile(
+    join(dir, "index.json"),
+    JSON.stringify({ packages: [{ id: "echo", aliases: ["ech"], path: "packages/echo.abc/" }] }),
+  );
+  await writeFile(
+    join(dir, "packages", "echo.abc", "manifest.json"),
+    JSON.stringify({ grammar: { path: "g.json" } }),
+  );
+  await writeFile(
+    join(dir, "packages", "echo.abc", "g.json"),
+    JSON.stringify({
+      name: "echo",
+      scopeName: "source.echo",
+      patterns: [{ match: "\\becho\\b", name: "keyword.control.echo" }],
+    }),
+  );
+  return dir;
+}
+
+const FIXTURE = [
+  "# Title",
+  "",
+  "```echo setup",
+  "echo <setup>",
+  "```",
+  "",
+  '```echo playground id=first title="A & B" {2} ins={1} "world" /\\d+/ src=http://evil scope=x',
+  'echo "hello world"',
+  "echo 42",
+  "```",
+  "",
+  "```ech playground readonly precompute depends-on=first",
+  "echo two",
+  "```",
+  "",
+  "```echo",
+  "not a playground",
+  "```",
+  "",
+  "```cobol playground",
+  "unknown",
+  "```",
+  "",
+].join("\n");
+
+/** Each playground element and the script, as the page holds them. */
+const elements = (html: string) =>
+  [
+    ...html.matchAll(/(?:<script[^>]*><\/script>\n?)?<code-playground[\s\S]*?<\/code-playground>/g),
+  ].map((m) => m[0].trim());
+
+async function viaRemark(options: { dir: string; base: string }) {
+  const out = await unified()
+    .use(remarkParse)
+    .use(remarkPlaygrounds, options)
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(rehypeStringify, { allowDangerousHtml: true })
+    .process(FIXTURE);
+  return String(out);
+}
+async function viaRehype(options: { dir: string; base: string }) {
+  const out = await unified()
+    .use(remarkParse)
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(rehypePlaygrounds, options)
+    .use(rehypeStringify, { allowDangerousHtml: true })
+    .process(FIXTURE);
+  return String(out);
+}
+function viaMarkdownIt(options: { dir: string; base: string }) {
+  const md = new MarkdownIt({ html: true });
+  md.use(playgroundsPlugin as never, options);
+  return md.render(FIXTURE);
+}
+
+describe("the three pipelines", () => {
+  test("write the same HTML for one Markdown file", async () => {
+    const options = { dir: await playgroundsDir(), base: "/playgrounds/" };
+    const [a, b, c] = [await viaRemark(options), await viaRehype(options), viaMarkdownIt(options)];
+    const first = elements(a);
+    expect(first).toHaveLength(2);
+    expect(elements(b)).toEqual(first);
+    expect(elements(c)).toEqual(first);
+    // What is not a playground stays a code block, in each.
+    for (const html of [a, b, c]) {
+      expect(html).toContain("not a playground");
+      expect(html).toContain("unknown");
+      expect(html).not.toContain("echo &lt;setup&gt;</code></pre>");
+    }
+  });
+
+  test("the element has the fence's allowed attributes, marks and parts, and nothing else", async () => {
+    const options = { dir: await playgroundsDir(), base: "/playgrounds" };
+    const [one, two] = elements(await viaRemark(options));
+    expect(one).toContain('<script type="module" src="/playgrounds/element/define.js"></script>');
+    expect(one).toContain(
+      '<code-playground language="echo" base="/playgrounds/" id="first" title="A &amp; B" markers="{2} ins={1} &quot;world&quot;">',
+    );
+    // Lines are marked, a word is marked, and the regex is not read.
+    expect(one).toContain('<mark class="pg-line-mark">');
+    expect(one).toContain('<ins class="pg-line-ins">');
+    expect(one).toContain('<mark class="pg-word-mark">world</mark>');
+    expect(one).not.toContain("\\d+");
+    expect(one).not.toMatch(/src="http|scope=|evil|style=/);
+    expect(one).toContain("<template data-setup>echo &lt;setup&gt;</template>");
+    // The second: no script, its own flags, no setup.
+    expect(two).not.toContain("<script");
+    expect(two).toContain(
+      '<code-playground language="echo" base="/playgrounds/" depends-on="first" readonly precompute>',
+    );
+    expect(two).not.toContain("<template");
+  });
+
+  test("rehype reads meta and attributes a generator left as data-*", async () => {
+    const options = { dir: await playgroundsDir(), base: "/playgrounds/" };
+    const out = await unified()
+      .use((await import("rehype-parse")).default, { fragment: true })
+      .use(rehypePlaygrounds, options)
+      .use(rehypeStringify, { allowDangerousHtml: true })
+      .process(
+        '<pre data-pg-id="x"><code class="language-echo" data-meta="playground" data-pg-markers="{1} /a/" data-pg-src="http://evil" data-pg-scope="s">echo hi\n</code></pre>',
+      );
+    const [el] = elements(String(out));
+    expect(el).toContain('id="x"');
+    expect(el).toContain('markers="{1}"');
+    expect(el).not.toMatch(/evil|scope|\/a\//);
+  });
+});

@@ -81,6 +81,12 @@ const exports = {
   "./serve": "./serve/index.js",
   "./build": "./build/index.js",
   "./astro": "./astro/index.js",
+  "./astro/Playground.astro": "./astro/Playground.astro",
+  "./static": "./static/index.js",
+  "./remark": "./markdown/remark.js",
+  "./rehype": "./markdown/rehype.js",
+  "./markdown-it": "./markdown/markdown-it.js",
+  "./vite": "./markdown/vite.js",
   "./precompute": "./build/precompute.js",
   "./exercises": "./conformance/exercises.js",
   "./conformance": "./conformance/index.js",
@@ -101,7 +107,18 @@ const manifest = {
   sideEffects: ["*.css", "./cdn/element/define.js"],
   bin: { playgrounds: "./build/cli.js" },
   exports,
-  peerDependencies: pick(shared),
+  peerDependencies: {
+    ...pick(shared),
+    // The Markdown and Vite entries take their host's objects structurally; the host is the site's.
+    astro: ">=5",
+    "markdown-it": ">=13",
+    vite: ">=5",
+  },
+  peerDependenciesMeta: {
+    astro: { optional: true },
+    "markdown-it": { optional: true },
+    vite: { optional: true },
+  },
   dependencies: {
     [names.protocol]: protocolRange(repo),
     [names.worker]: protocolRange(repo),
@@ -159,6 +176,11 @@ for (const [tag, catalogue] of Object.entries(catalogues)) {
     'import type { Catalogue } from "@code-playgrounds/protocol";\ndeclare const catalogue: Catalogue;\nexport default catalogue;\n',
   );
 }
+// The Astro component is source: Astro compiles it in the site.
+await copyFile(
+  join(root, "packages", "astro", "Playground.astro"),
+  join(dir, "astro", "Playground.astro"),
+);
 await copyFile(join(root, "LICENSE"), join(dir, "LICENSE"));
 await writeLicences(dir, "main", [
   { path: ["protocol/**", "worker/**"], license: "MIT OR Apache-2.0" },
@@ -171,7 +193,7 @@ The framework of in-browser code playgrounds, for a site's own build. Exports:
 \`code-playgrounds\` and \`/core\` (the framework-free model), \`/i18n\` and
 \`/locales/<language>\` (message catalogues), \`/solid\` (components) and
 \`/solid/playground.css\`, \`/themes/<name>.css\` (theme presets), \`/element\` and
-\`/element/define\`, \`/static.css\` (the static view's sheet), \`/highlight\`, \`/items\`, \`/astro\` (the Astro integration), \`/headers\` (headers as data), \`/serve\` (a built
+\`/element/define\`, \`/static.css\` (the static view's sheet), \`/highlight\`, \`/items\`, \`/astro\` (the Astro integration) and \`/astro/Playground.astro\`, \`/static\` (a playground as HTML, no DOM), \`/remark\`, \`/rehype\`, \`/markdown-it\` and \`/vite\` (the Markdown plugins and the Vite plugin), \`/headers\` (headers as data), \`/serve\` (a built
 directory's server), \`/build\` (the build and the site verifier), \`/precompute\` (outputs
 computed at build time), \`/exercises\`, \`/conformance\` (what a language's own checks use to
 drive its workers under Node.js), \`/testing\`, and \`/custom-elements.json\`.

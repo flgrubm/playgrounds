@@ -1,0 +1,44 @@
+---
+/**
+ * `code-playgrounds/astro/Playground.astro` (docs/plan.md D86): a playground
+ * written in a page, rendered at build time as the static view (the code
+ * coloured by the language's grammar, marked, with its precomputed outputs)
+ * for the element to upgrade. No island, no framework runtime.
+ *
+ *   <Playground language="python" code={"print(1)"} markers={"{1}"} id="one" />
+ *
+ * Needs the integration (`code-playgrounds/astro`), which tells it where the
+ * playgrounds directory is. `code`, `markers`, `id`, `depends-on`, `argv`,
+ * `title`, `label`, `tabs`, `readonly` and `precompute` are the fence's own
+ * (docs/fences.md); `outputs` are snapshots computed in advance.
+ */
+import config from "virtual:code-playgrounds";
+import { fencesFor } from "code-playgrounds/remark";
+
+interface Props {
+  language: string;
+  code: string;
+  markers?: string;
+  outputs?: unknown[];
+  id?: string;
+  "depends-on"?: string;
+  argv?: string;
+  title?: string;
+  label?: string;
+  tabs?: string;
+  readonly?: boolean;
+  precompute?: boolean;
+}
+const { language, code, markers, outputs, ...attributes } = Astro.props;
+const html = fencesFor(config).render({
+  language,
+  code,
+  ...(markers === undefined ? {} : { markers }),
+  ...(outputs === undefined ? {} : { outputs }),
+  attributes,
+});
+const script = `${config.base}element/define.js`;
+---
+
+<script type="module" src={script}></script>
+<Fragment set:html={html} />

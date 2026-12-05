@@ -42,22 +42,15 @@
  * (`astro check` over tests/consumer, in `checks.consumer`).
  */
 import { createHash } from "node:crypto";
-import { appendFile, chmod, cp, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { copyInto, joinBase } from "../build/copy-site.ts";
 import { precomputeSite } from "../build/precompute.ts";
 import { verifySite } from "../build/verify.ts";
 import { report } from "../conformance/findings.ts";
-import {
-  type Host,
-  type RenderOptions,
-  renderFor,
-  rulesFor,
-  validateHeadersData,
-} from "../headers/index.ts";
+import type { Host, RenderOptions } from "../headers/index.ts";
+import { remarkPlaygrounds } from "../markdown/remark.ts";
 import { serveDirectory, toNodeHandler } from "../serve/index.ts";
-import { remarkPlaygrounds } from "./remark.ts";
 import { satteriPlaygrounds } from "./satteri.ts";
 
 export interface Options {
@@ -119,12 +112,6 @@ export const PRESSED = `document.addEventListener("click", (event) => {
   if (island && island.hasAttribute("ssr")) island.setAttribute("data-pg-pressed", "");
 }, true);`;
 
-/** `/a/` and `/b/` as `/a/b/`, with one slash at each end. */
-export function joinBase(...parts: string[]): string {
-  const inner = parts.map((p) => p.replace(/^\/+|\/+$/g, "")).filter(Boolean);
-  return inner.length ? `/${inner.join("/")}/` : "/";
-}
-
 /**
  * The CSP hash of Solid's hydration script, the inline script
  * `@astrojs/solid-js` puts in a page and Astro's CSP does not hash; undefined
@@ -142,6 +129,17 @@ export async function solidHydrationHash(): Promise<string | undefined> {
   }
 }
 
+/** The Vite plugin behind `virtual:code-playgrounds`: the directory and its URL base. */
+function configModule(value: { dir: string; base: string }) {
+  const id = "virtual:code-playgrounds";
+  return {
+    name: "code-playgrounds-config",
+    resolveId: (source: string) => (source === id ? `\0${id}` : undefined),
+    load: (loaded: string) =>
+      loaded === `\0${id}` ? `export default ${JSON.stringify(value)};` : undefined,
+  };
+}
+
 export default function playgrounds(options: Options) {
   const base = joinBase(options.base ?? "/playgrounds/");
   let url = base;
@@ -151,6 +149,10 @@ export default function playgrounds(options: Options) {
       "astro:config:setup": async ({ config, updateConfig, injectScript }: SetupContext) => {
         url = joinBase(config.base ?? "/", base);
         injectScript?.("page", PRESSED);
+        // `<Playground>` (./Playground.astro) learns where the directory is from this module.
+        updateConfig({
+          vite: { plugins: [configModule({ dir: options.dir, base: url })] },
+        } as never);
         const plugin = { dir: options.dir, base: url, precomputeAll: options.precompute === "all" };
         const processor = config.markdown?.processor;
         const mdast = processor?.options?.mdastPlugins;
@@ -207,40 +209,6 @@ export default function playgrounds(options: Options) {
   };
 }
 
-/**
- * Copies the playgrounds into a built site at `base`, and renders their
- * headers for the site: `render.base` is the URL base (Astro's own base
- * included), by default `base`.
- */
-export async function copyInto(
-  from: string,
-  site: string,
-  base: string,
-  headers: boolean,
-  render: Partial<RenderOptions> & { host?: Host } = {},
-): Promise<void> {
-  const target = join(site, base);
-  await cp(from, target, { recursive: true, dereference: true });
-  // The store's files are read-only; a later build must be able to empty the output.
-  await chmod(target, 0o755);
-  for (const entry of await readdir(target, { recursive: true, withFileTypes: true }))
-    await chmod(join(entry.parentPath, entry.name), entry.isDirectory() ? 0o755 : 0o644);
-  const { host = "cloudflare", ...options } = render;
-  if (!headers || host === "none") return;
-  const data = validateHeadersData(JSON.parse(await readFile(join(from, "headers.json"), "utf8")));
-  const text = renderFor(host, rulesFor(data, { ...options, base: options.base ?? base }));
-  if (host === "nginx" || host === "caddy") {
-    await mkdir(join(target, "headers"), { recursive: true });
-    await writeFile(join(target, "headers", host === "nginx" ? "nginx.conf" : "Caddyfile"), text);
-    return;
-  }
-  const file = join(site, "_headers");
-  const exists = await stat(file).catch(() => undefined);
-  const separator = exists
-    ? "\n# Playgrounds (packages/headers)\n"
-    : "# Playgrounds (packages/headers)\n";
-  await appendFile(file, separator + text);
-}
-
-export { remarkPlaygrounds } from "./remark.ts";
+export { copyInto, joinBase } from "../build/copy-site.ts";
+export { remarkPlaygrounds } from "../markdown/remark.ts";
 export { satteriPlaygrounds } from "./satteri.ts";

@@ -1,0 +1,206 @@
+/**
+ * What every Markdown pipeline shares (docs/plan.md D86): the languages of a
+ * built playgrounds directory, and one transform from a fenced code block to
+ * an element, so that remark, rehype, markdown-it and Sätteri write the same
+ * HTML. The notation is `parseFence`'s (docs/fences.md):
+ *
+ *   ```ocaml playground id=area {2} "x"
+ *   let x = 1
+ *   ```
+ *
+ * The block's code goes inside the element, coloured at build time by the
+ * package's own grammar (classes, no inline styles), marked as the fence
+ * says, so the page reads well before the element's script runs, and
+ * without it. The first playground of a document also emits the element's
+ * script. A block for a language the playgrounds do not have is left as it
+ * is. `precompute` in the meta (or the option `precomputeAll`) marks the
+ * element for outputs computed at build time (D41). A fence marked
+ * `prelude`, `setup`, `tests` or `stdin` instead of `playground` is removed
+ * and given to the next playground of its language, as a child template
+ * (D49).
+ *
+ * Text of a fence may be a stranger's: only `FENCE_ATTRIBUTES` (cleaned)
+ * and the flags `readonly` and `precompute` reach the element, and a
+ * `/regex/` marker is never read (docs/plan.md D80, D86).
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Grammar, Highlighter } from "../core/highlight.ts";
+import { type FenceRole, fenceAttributes, fenceInfo, parseFence } from "../protocol/index.ts";
+import { renderStatic, type StaticInput } from "../static/index.ts";
+
+export interface MarkdownOptions {
+  /** The built playgrounds directory (`packages.playgrounds`). */
+  dir: string;
+  /** Where the site serves it: `/playgrounds/`. */
+  base: string;
+  /** Mark every playground for outputs computed at build time, not only `precompute` blocks. */
+  precomputeAll?: boolean;
+}
+
+/** The first plugin's name for what it takes; the same options. */
+export type RemarkOptions = MarkdownOptions;
+
+interface Entry {
+  id: string;
+  aliases: string[];
+  path: string;
+}
+
+export type Languages = Map<string, { id: string; highlighter: Highlighter; grammar: string }>;
+
+/**
+ * The languages a playgrounds directory has, loaded once, with one highlighter
+ * for all their grammars (Shiki warns of more than ten instances).
+ */
+export function load(dir: string): Languages {
+  const index = JSON.parse(readFileSync(join(dir, "index.json"), "utf8")) as { packages: Entry[] };
+  const entries = index.packages.map((entry) => {
+    const manifest = JSON.parse(readFileSync(join(dir, entry.path, "manifest.json"), "utf8")) as {
+      grammar: { path: string };
+    };
+    const grammar = JSON.parse(
+      readFileSync(join(dir, entry.path, manifest.grammar.path), "utf8"),
+    ) as Grammar;
+    return { entry, grammar };
+  });
+  const highlighter = new Highlighter(entries.map((e) => e.grammar));
+  const languages: Languages = new Map();
+  for (const { entry, grammar } of entries) {
+    const language = { id: entry.id, highlighter, grammar: grammar.name };
+    for (const name of [entry.id, ...entry.aliases]) languages.set(name, language);
+  }
+  return languages;
+}
+
+/** `base` with its trailing slash. */
+export const normaliseBase = (base: string) => (base.endsWith("/") ? base : `${base}/`);
+
+/** A fenced block as a Markdown parser gives it: the info string split (mdast) or whole. */
+export interface Block {
+  lang?: string | null | undefined;
+  meta?: string | null | undefined;
+  value?: string | undefined;
+}
+
+/** The block's language and meta, from `lang` and `meta` (mdast), or from `lang` holding the whole info string. */
+export function blockInfo(block: Block): { lang: string; meta: string } {
+  if (block.meta !== undefined && block.meta !== null)
+    return { lang: block.lang ?? "", meta: block.meta };
+  return fenceInfo(block.lang ?? "");
+}
+
+/** One document's state: the script goes out once, and part fences wait for their playground. */
+export class Document {
+  readonly #fences: Fences;
+  #first = true;
+  readonly #pending = new Map<string, Partial<Record<FenceRole, string>>>();
+
+  constructor(fences: Fences) {
+    this.#fences = fences;
+  }
+
+  /**
+   * The HTML a block becomes: `""` for a part (it is removed), the element for a
+   * playground, `undefined` for a block to leave as it is.
+   */
+  convert(
+    block: Block,
+    extra: { attributes?: Record<string, string>; markers?: string } = {},
+  ): string | undefined {
+    const { languages, base, options } = this.#fences;
+    const { lang, meta } = blockInfo(block);
+    const language = languages.get(lang);
+    if (!language) return undefined;
+    const fence = parseFence(meta);
+    // Attributes and markers a generator kept as `data-pg-*`: below the meta's own, and as untrusted.
+    fence.attributes = { ...extra.attributes, ...fence.attributes };
+    if (extra.markers) fence.markers.push(...parseFence(extra.markers).markers);
+    if (fence.role && !fence.playground) {
+      this.#pending.set(language.id, {
+        ...this.#pending.get(language.id),
+        [fence.role]: block.value ?? "",
+      });
+      return "";
+    }
+    if (!fence.playground) return undefined;
+    const code = block.value ?? "";
+    const parts = this.#pending.get(language.id);
+    this.#pending.delete(language.id);
+    const html = renderStatic(
+      {
+        language: language.id,
+        code,
+        markers: fence.markers,
+        attributes: {
+          ...fenceAttributes(fence),
+          readonly: fence.readonly,
+          precompute: fence.precompute || options.precomputeAll === true,
+        },
+        ...(parts ? { parts } : {}),
+      },
+      { base, highlight: (_, text) => language.highlighter.tokenize(language.grammar, text) },
+    );
+    const script = this.#first
+      ? `<script type="module" src="${escapeAttr(`${base}element/define.js`)}"></script>\n`
+      : "";
+    this.#first = false;
+    return script + html;
+  }
+}
+
+const escapeAttr = (value: string) =>
+  value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+
+/** The languages and options of one site; `document()` for each page. */
+export class Fences {
+  readonly languages: Languages;
+  readonly base: string;
+  readonly options: MarkdownOptions;
+
+  constructor(options: MarkdownOptions) {
+    this.options = options;
+    this.languages = load(options.dir);
+    this.base = normaliseBase(options.base);
+  }
+
+  document(): Document {
+    return new Document(this);
+  }
+
+  /**
+   * An element for code the site's own page holds (the Astro component): the
+   * language is a name or alias of the directory's, or it throws, since a
+   * misspelt language is the site's mistake. `input.attributes` are the
+   * untrusted list's (`renderStatic`); `options` the site's own.
+   */
+  render(
+    input: StaticInput,
+    options: { attributes?: Record<string, string | boolean> } = {},
+  ): string {
+    const language = this.languages.get(input.language);
+    if (!language)
+      throw new Error(`code-playgrounds: no language "${input.language}" in ${this.options.dir}`);
+    return renderStatic(
+      { ...input, language: language.id },
+      {
+        base: this.base,
+        highlight: (_, text) => language.highlighter.tokenize(language.grammar, text),
+        ...options,
+      },
+    );
+  }
+}
+
+const cache = new Map<string, Fences>();
+
+/** The `Fences` of a directory and base, loaded once per process. */
+export function fencesFor(options: MarkdownOptions): Fences {
+  const key = JSON.stringify([options.dir, options.base]);
+  let fences = cache.get(key);
+  if (!fences) {
+    fences = new Fences(options);
+    cache.set(key, fences);
+  }
+  return fences;
+}
