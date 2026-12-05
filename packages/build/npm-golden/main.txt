@@ -46,6 +46,7 @@ cdn/element/loader.js
 cdn/element/lsp-HASH.js
 cdn/element/lsp-session-HASH.js
 cdn/element/marked.esm-HASH.js
+cdn/element/negotiation-HASH.js
 cdn/element/output-HASH.js
 cdn/element/playground.css
 cdn/element/protocol-HASH.js
