@@ -9,6 +9,10 @@
  * and it is empty or stale. A `run` output shows "Press Run" until Run
  * fills it. Stale items stay, marked, until replaced. While it runs a
  * status line names the step, and after 5 s the time passed.
+ *
+ * A page's own copy of the output (`<div slot="output-<id>">`, what a build
+ * writes beside the code, D86) shows in the empty pane through a named slot, so
+ * what a reader saw before the element mounted stays until items replace it.
  */
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
@@ -89,8 +93,16 @@ export function PlaygroundOutput(props: PlaygroundOutputProps) {
   });
   const message = () => failureText(snapshot(), t);
   let root!: HTMLDivElement;
+  let slot!: HTMLSlotElement;
+  /** Whether the page has a copy of this output to show while the pane is empty. */
+  const [slotted, setSlotted] = createSignal(false);
   onSettled(() => {
-    if (!isServer) watch(root);
+    if (isServer) return undefined;
+    watch(root);
+    const sync = () => setSlotted(slot.assignedNodes().length > 0);
+    sync();
+    slot.addEventListener("slotchange", sync);
+    return () => slot.removeEventListener("slotchange", sync);
   });
 
   return (
@@ -150,7 +162,8 @@ export function PlaygroundOutput(props: PlaygroundOutputProps) {
           {message()}
         </p>
       </Show>
-      <Show when={empty() && status() === "idle" && triggers().includes("run") && !triggers().includes("change")}>
+      <slot name={`output-${props.output}`} ref={slot} hidden={!empty()} />
+      <Show when={empty() && !slotted() && status() === "idle" && triggers().includes("run") && !triggers().includes("change")}>
         <p class="pg-placeholder" part="placeholder">
           {t("pressRun")}
         </p>

@@ -128,8 +128,28 @@
     opacity: 0.7;
     font-size: 0.85em;
   }
-  code-playground:not(:state(mounted)) > .pg-static-outputs {
-    padding: var(--pg-pad, var(--pgd-pad, 16px));
+  /* The copy of an output, where the pane will draw it: its tab row, then the pane's padding and items. */
+  code-playground:not(:state(mounted)) > .pg-static-output {
+    padding: var(--pg-space-3, var(--pgd-space-3, 12px)) var(--pg-pad, var(--pgd-pad, 16px));
     border-top: var(--_line);
+    --_tabs: calc(1.5em + 3px);
+    min-height: calc(var(--_tabs) + 1px + var(--pg-space-6, var(--pgd-space-6, 32px)));
+  }
+  code-playground:not(:state(mounted)) > .pg-static-output::before {
+    content: "";
+    display: block;
+    height: var(--_tabs);
+    margin: calc(-1 * var(--pg-space-3, var(--pgd-space-3, 12px))) calc(-1 * var(--pg-pad, var(--pgd-pad, 16px))) var(--pg-space-3, var(--pgd-space-3, 12px));
+    border-bottom: var(--_line);
+  }
+  .pg-static-output .pg-item {
+    margin: 0 0 var(--pg-space-3, var(--pgd-space-3, 12px));
+    font-family: var(--pg-font-mono, var(--pgd-font-mono, ui-monospace, monospace));
+    font-size: var(--pg-font-size-code, var(--pgd-font-size-code, 0.875em));
+    line-height: var(--pg-line-height, var(--pgd-line-height, 1.5));
+    white-space: pre-wrap;
+  }
+  .pg-static-output > .pg-item:last-child {
+    margin-bottom: 0;
   }
 }

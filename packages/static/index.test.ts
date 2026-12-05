@@ -25,8 +25,8 @@ describe("renderStatic", () => {
       '<code-playground language="echo" base="/p/" id="x" readonly markers="{2} &quot;a&quot;">' +
         '<pre class="pg-static"><code><mark class="pg-word-mark">a</mark>\n<mark class="pg-line-mark">b</mark></code></pre>' +
         `<template data-outputs>${JSON.stringify([snapshot]).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e")}</template>` +
-        '<div slot="outputs" class="pg-static-outputs"><div class="pg-static-output" data-pg-output="run">' +
-        '<pre class="pg-item pg-item-text">&lt;script&gt;x&lt;/script&gt;</pre></div></div>' +
+        '<div slot="output-run" class="pg-static-output">' +
+        '<pre class="pg-item pg-item-text">&lt;script&gt;x&lt;/script&gt;</pre></div>' +
         "</code-playground>",
     );
   });

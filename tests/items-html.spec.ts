@@ -74,6 +74,8 @@ test("hostile item data stays inert in the page", async ({ page }) => {
   expect(found.text).toContain("<script>window.pwned = 1</script>");
   // Only the fixed set of tags was made.
   const allowed = new Set([
+    "html",
+    "head",
     "body",
     "code-playground",
     "pre",

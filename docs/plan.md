@@ -4577,12 +4577,15 @@ the Markdown processors that write it. Part of D78.
 - **`code-playgrounds/static`** (`packages/static`): `renderStatic(input, options)` writes the
   wrap form: `<code-playground language … ><pre class="pg-static"><code>…</code></pre>`, the
   part templates, `<template data-outputs>` (JSON with `<`, `>`, `&` escaped; snapshots
-  validated with `validateSnapshot`) and `<div slot="outputs" class="pg-static-outputs">`.
+  validated with `validateSnapshot`) and a `<div slot="output-<id>" class="pg-static-output">` per output.
   Departure from the sketch: it is **synchronous** and takes the colours as `highlight(language,
   code) → tokens`, not a directory; reading grammars from disk is the Markdown package's job,
-  so `./static` stays pure (no DOM, no files) for edge runtimes. The element has no
-  `slot="outputs"`, so the `<div>` is shown to a reader with no script and hidden once the
-  element mounts, which draws its own output pane. `static.css` draws the marks and that box.
+  so `./static` stays pure (no DOM, no files) for edge runtimes. The output pane has a named
+  slot `output-<id>` that shows the page's copy while the pane is empty (and hides it when items
+  arrive), so what a reader saw before the element mounted does not vanish or move (D80's no
+  layout shift); while the package that declares the outputs loads, a tab-row skeleton and the
+  pane hold the copy in its place; "Press Run" is not shown while a copy is there. `static.css` draws the marks and
+  the copy's box until the element mounts.
 - **`packages/markdown`** (GPL-3.0-or-later): `fences.ts` (the directory's languages, one
   highlighter, `Fences`, one `Document` per page: the element's script once, part fences handed
   to the next playground of their language) and the shells `remark`, `rehype` (a `raw` node; reads

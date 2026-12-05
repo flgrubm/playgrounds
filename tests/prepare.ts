@@ -27,6 +27,7 @@ import { join } from "node:path";
 import { assemble, type ManifestSource } from "../packages/build/assemble.ts";
 import { precomputeSite } from "../packages/build/precompute.ts";
 import { assembleSite } from "../packages/build/site.ts";
+import { renderStatic } from "../packages/static/index.ts";
 import { german, pseudoRtl } from "../packages/core/testing-locales.ts";
 import { buildElement } from "../packages/element/build.ts";
 import { buildFrames } from "../packages/frame/build.ts";
@@ -299,6 +300,42 @@ await writeFile(
     '<code-playground id="q" language="echo" base="/" tabs="run graph">',
     '  echo "q"',
     "</code-playground>",
+    "</main></body>",
+    "</html>",
+    "",
+  ].join("\n"),
+);
+
+// A playground written by `renderStatic` (D86): its code, and an output computed in advance in
+// a slotted copy the element keeps showing. A paragraph after it, for the layout test.
+await writeFile(
+  join(out, "static-outputs.html"),
+  [
+    "<!doctype html>",
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><title>Playgrounds static outputs test</title>',
+    '<link rel="stylesheet" href="/element/static.css">',
+    '<script type="module" src="/element/define.js"></script></head>',
+    "<body><main>",
+    renderStatic(
+      {
+        language: "echo",
+        code: 'echo "ahead"\necho "two"',
+        markers: "{2}",
+        outputs: [
+          {
+            snapshot: 1,
+            output: "run",
+            language: "echo",
+            status: "ok",
+            items: [{ kind: "text/plain", data: 'static ahead' }],
+          },
+        ],
+        attributes: { id: "built" },
+      },
+      { base: "/" },
+    ),
+    '<p id="after-built">after the playground</p>',
     "</main></body>",
     "</html>",
     "",

@@ -64,7 +64,7 @@ marked: a marked line is `<mark class="pg-line-mark">` (`<ins class="pg-line-ins
 `<del class="pg-line-del">`) holding its line feed, a label is `data-pg-label`, a word is
 `<mark class="pg-word-mark">`. The text of the `<pre>` is exactly the code, so the element reads
 it unchanged. A block for a language the playgrounds do not have is left as it is. With outputs
-computed in advance, `<template data-outputs>` and a `<div slot="outputs">` follow (`renderStatic`
+computed in advance, `<template data-outputs>` and a `<div slot="output-<id>">` per output follow (`renderStatic`
 in `code-playgrounds/static`).
 
 ## The plugins

@@ -40,7 +40,7 @@ test.describe("with scripts off", () => {
 });
 
 /** Where each paragraph after a playground sits, in every frame from the first until the editors are there. */
-async function watchPositions(page: Page): Promise<void> {
+async function watchPositions(page: Page, ids: string[] = AFTER): Promise<void> {
   await page.addInitScript((ids) => {
     const w = window as unknown as {
       tops: Record<string, number[]>;
@@ -71,7 +71,7 @@ async function watchPositions(page: Page): Promise<void> {
     } catch {
       // Only Chromium reports layout shifts.
     }
-  }, AFTER);
+  }, ids);
 }
 
 test("nothing moves from the static view to the live editor", async ({ page, browserName }) => {
@@ -201,4 +201,33 @@ test("upgrade() reads a selector and options, skips what it did before, and is a
   expect(result.attributes[0]).toEqual(["language", "tabs"]);
   expect(result.attributes[2]).toEqual(["language"]);
   await expect(page.locator("code-playground").first().locator(".cm-editor")).toBeVisible();
+});
+
+test("an output a build wrote stays visible when the element mounts, and nothing moves (D86)", async ({
+  page,
+  browserName,
+}) => {
+  await watchPositions(page, ["after-built"]);
+  await page.goto(`${FULL}/static-outputs.html`);
+  const element = page.locator("#built");
+  // With scripts still to load, the copy is on the page after the code, marks included.
+  await expect(element.locator("mark.pg-line-mark")).toContainText('echo "two"');
+  await expect(element.locator(".cm-editor")).toBeVisible();
+  await page.waitForTimeout(500);
+  // Mounted: the pane shows the output, through the slot or as the model's own items.
+  await expect(element.locator(".pg-output")).toContainText("static ahead");
+  await expect(element.locator(".pg-output").getByText("static ahead")).toBeVisible();
+  // The page's copy is still in the light DOM, untouched.
+  expect(await element.locator(":scope > .pg-static-output").count()).toBe(1);
+  const seen = await page.evaluate(
+    () => (window as unknown as { tops: Record<string, number[]> }).tops,
+  );
+  expect(seen["after-built"], JSON.stringify(seen["after-built"])).toHaveLength(1);
+  if (browserName === "chromium") {
+    const shift = await page.evaluate(() => (window as unknown as { shift: number }).shift);
+    expect(shift).toBeLessThan(0.001);
+  }
+  // A run replaces it.
+  await element.locator(".pg-run").click();
+  await expect(element.locator(".pg-output")).toContainText('echo "ahead"');
 });

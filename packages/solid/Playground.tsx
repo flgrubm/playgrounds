@@ -204,9 +204,16 @@ export function Playground(props: PlaygroundProps) {
   };
   const running = () => pg.state.running.length > 0;
   let host!: HTMLDivElement;
+  /**
+   * The slot of a copy of an output the page wrote beside its code (D86), while the
+   * package that declares the outputs is still loading: the copy keeps its place.
+   */
+  const [pendingCopy, setPendingCopy] = createSignal<string | undefined>(undefined);
 
   onSettled(() => {
     if (isServer) return;
+    const element = (host.getRootNode() as ShadowRoot).host;
+    setPendingCopy(element?.querySelector(':scope > [slot^="output-"]')?.getAttribute("slot") ?? undefined);
     watch(host);
     void pg.attach(host, { defer: true });
     const show = () => void pg.attach(host).catch(() => {});
@@ -303,6 +310,20 @@ export function Playground(props: PlaygroundProps) {
           <pre class="pg-static" innerHTML={staticCode()} />
         </Show>
       </div>
+      <Show when={tabs().length === 0 && pendingCopy()}>
+        {(name) => (
+          <>
+            <div class="pg-tabs" aria-hidden="true">
+              <button type="button" class="pg-tab" tabindex={-1} disabled>
+                &nbsp;
+              </button>
+            </div>
+            <div class="pg-output">
+              <slot name={name()} />
+            </div>
+          </>
+        )}
+      </Show>
       <Show when={tabs().length > 0}>
         <div class="pg-tabs" role="tablist" part="tabs" aria-label={t("outputsLabel")}>
           <For each={tabs()}>

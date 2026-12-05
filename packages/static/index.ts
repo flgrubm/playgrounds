@@ -7,7 +7,7 @@
  *   <code-playground language="python" id="area" markers="{2}">
  *     <pre class="pg-static"><code>…</code></pre>
  *     <template data-outputs>[…]</template>
- *     <div slot="outputs" class="pg-static-outputs">…</div>
+ *     <div slot="output-run" class="pg-static-output">…</div>
  *   </code-playground>
  *
  * The code is coloured by the tokens of a highlighter the caller passes
@@ -126,12 +126,12 @@ export function renderStatic(input: StaticInput, options: StaticOptions = {}): s
     snapshots.length === 0
       ? ""
       : `<template data-outputs>${templateJson(snapshots)}</template>` +
-        `<div slot="outputs" class="pg-static-outputs">${snapshots
-          .map(
-            (s) =>
-              `<div class="pg-static-output" data-pg-output="${escapeAttribute(s.output.replace(/[^a-z0-9-]/g, ""))}">${itemsToHtml(s.items, options)}</div>`,
-          )
-          .join("")}</div>`;
+        snapshots
+          .map((s) => {
+            const id = escapeAttribute(s.output.replace(/[^a-z0-9-]/g, ""));
+            return `<div slot="output-${id}" class="pg-static-output">${itemsToHtml(s.items, options)}</div>`;
+          })
+          .join("");
 
   return (
     `<code-playground${attrs}>` +
