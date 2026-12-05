@@ -160,6 +160,40 @@ what the server offers (`pg.capabilities`, also in the snapshot, all false until
 answers nothing before the engine runs. The editor is a client of the same session. The default is
 still the editor's library client until the session replaces it (docs/plan.md D85).
 
+**Frameworks.** Each wrapper is the three elements as components with typed props and events,
+printed from the elements' API (`packages/element/api.ts`, D87). The framework is an optional peer
+dependency of `code-playgrounds`.
+
+| Framework | Install | Use |
+|---|---|---|
+| React 18, 19; Next.js, React Router | `npm i code-playgrounds react` | `import { Playground, PlaygroundOutput } from "code-playgrounds/react"` |
+| Preact 11 | `npm i code-playgrounds preact` | `import { Playground } from "code-playgrounds/preact"` |
+| Solid 2 | `npm i code-playgrounds solid-js` | `code-playgrounds/solid` (the components), or the bare elements with `import "code-playgrounds/types/solid"` |
+| Vue 3.5, Svelte 5 | `npm i code-playgrounds` | the bare elements; `code-playgrounds/types/vue` and `/types/svelte` type them in templates |
+
+```tsx
+import { Playground, PlaygroundOutput } from "code-playgrounds/react";
+
+<Playground id="p" language="python" code={code} onCodeChange={setCode} onItems={(d) => …} />
+<PlaygroundOutput htmlFor="p" output="run" controls />
+```
+
+A wrapper renders the element with its attributes and the code as a `<pre><code>` child, and
+`setup`, `prelude`, `tests` and `examples` as `<template>` children, so the server's HTML has them.
+It sets the properties that are not text (`messages`) and listens to the events in a layout effect,
+so it works while hydrating and before the element is defined; it loads the elements' definition
+in the browser, so a page need not import `code-playgrounds/element/define`. `code` with
+`onCodeChange` is controlled: the wrapper writes the element only when it differs, and a write of
+the page's own does not come back as an edit (`defaultCode` is the uncontrolled form). Handlers are
+`onCodeChange(code, detail)`, `onState`, `onItems`, `onDiagnostics`, `onLink`, `onBind` and `onRender`.
+`usePlaygroundState(model, pick?)` and `useElementPlayground(ref)` read the model. In a React Server
+Component, pass `<StaticCode language code html? />` from `code-playgrounds/react/server` as the
+children of `<Playground>`: the code reaches the page as HTML, none of it as JavaScript. A wrapper
+renders no `style` attribute, so a strict page policy holds.
+
+Editors: `code-playgrounds/html-custom-data.json` (VS Code: `"html.customData"`),
+`code-playgrounds/web-types.json` (JetBrains) and `code-playgrounds/custom-elements.json`.
+
 **Other languages.** Every word of the controls and messages is a key of a catalogue; English
 is built in. A playground speaks its own `lang`, else an ancestor's, else `<html lang>` (watched;
 never the browser's language). `registerLocale(catalogue)` from `code-playgrounds/i18n` adds a
@@ -251,7 +285,10 @@ Its exports: `code-playgrounds` (the framework-free model, an alias of `/core`);
 directory with its headers); `code-playgrounds/build` (`assembleSite`, `verifySite`),
 `/precompute` and `/exercises`; `code-playgrounds/worker` (`serve()`, for a language's worker);
 `code-playgrounds/testing` (a server and a handle for browser tests, docs/guide.md);
-`code-playgrounds/conformance` (the engine, client and router a language's own checks drive). It also
+`code-playgrounds/conformance` (the engine, client and router a language's own checks drive);
+`code-playgrounds/react`, `/react/server` and `/preact` (wrappers), `/types/solid`, `/types/vue` and
+`/types/svelte` (types of the bare elements), `/html-custom-data.json`, `/web-types.json` and
+`/custom-elements.json` (editor data). It also
 installs the `playgrounds` command as a bin. A site built with nixpkgs' `importNpmLock`
 installs it from the store:
 

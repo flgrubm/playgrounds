@@ -129,10 +129,11 @@ depends on (D72 lists it) needs that repository's lock moved.
 | `packages/core/` | the framework-free host: engine, frame host, client, router, editor, highlighting, registry, the model's snapshot store (`store.ts`, D79), `i18n.ts` (language, catalogues, translator), the language-server session (`lsp-session.ts`, `queries/`, `editor/`, D85) |
 | `packages/frame/` | the sandbox frame and the worker's world |
 | `packages/solid/` | the Solid front end: `createPlayground()`, `<Playground>` (its toolbar items one file each in `toolbar/`), item components, `messages.ts` (the translator), `playground.css` |
-| `packages/element/` | the three custom elements as shells (`specs.ts`, `shell.ts`) and their implementations, `api.ts` (the documented API: `docs/elements.md`, `custom-elements.json`), `upgrade.ts` and `static.css` (the static view, D80), the entries and their size budget |
+| `packages/element/` | the three custom elements as shells (`specs.ts`, `shell.ts`) and their implementations, `api.ts` (the documented API), `generated/` (the elements' interfaces and the Solid, Vue and Svelte types, printed), `upgrade.ts` and `static.css` (the static view, D80), the entries and their size budget |
 | `packages/testing/` | `code-playgrounds/testing`: a test server for a built directory and a handle on a playground, for browser tests from any project |
 | `packages/markdown/` | the Markdown plugins (`remark`, `rehype`, `markdown-it`) and the Vite plugin over one fence transform (`fences.ts`); optional peers, typed structurally (D86) |
 | `packages/static/` | `code-playgrounds/static`: `renderStatic`, `itemsToHtml`; pure strings, no DOM (D86) |
+| `packages/adapters/` | `gen/` (the generators: `node packages/adapters/gen/write.ts --write` prints `docs/elements.md`, `custom-elements.json`, `html-custom-data.json`, `web-types.json`, the interfaces, the JSX and framework types and the wrappers' components), `react/` (`index.ts`, `server.ts` with `StaticCode`, `hooks.ts`), `preact/`; each `generated/` is printed and compared in tests. A wrapper imports only its framework, the generated types, `element/define` and the loader (D87). GPL-3.0-or-later |
 | `packages/worker/` | `serve()` and `stdioEndpoint()`, for workers written in TypeScript. MIT OR Apache-2.0 (D73) |
 | `packages/themes/` | the twelve theme presets (`presets.ts`, `theme.ts`, `values.ts`), the generated `css/` and the builder page (`builder/`) |
 | `packages/remote/` | the remote's supervisor: the wire on Node with `ws`, admission, limits, the jail (`bubblewrap.ts`, `cgroup.ts`, `jail/seccomp-gen.c`), `unsafeProcess`; `vm/` is the VM check's own tools. AGPL-3.0-or-later (D71) |
@@ -140,7 +141,7 @@ depends on (D72 lists it) needs that repository's lock moved.
 | `packages/headers/` | headers as data (`headers.json`), rendered for `_headers`, nginx and Caddy (`none`: a host with no headers, D75) |
 | `packages/serve/` | `serveDirectory`: a built directory served with its headers (D68) |
 | `packages/conformance/` | the conformance kit and its echo fixture; `world-host` (`worker world`) and `remote-host` (a worker through a remote) |
-| `tests/` | the Playwright specs on the echo fixture and test packages, their harness page (`pages/`, built as `packages.test-harness`), and `consumer/` (an Astro site that installs the npm package) |
+| `tests/` | the Playwright specs on the echo fixture and test packages, their harness page (`pages/`, built as `packages.test-harness`), `consumer/` (an Astro site that installs the npm package) and `consumers/vite/` (React and Preact pages, rendered on a server and hydrated) |
 | `schemas/` | JSON Schemas generated from `packages/protocol`. MIT OR Apache-2.0 (D73) |
 | `changes/`, `.github/workflows/release.yml` | change fragments for the release notes; the release workflow (written, never run, D82) |
 | `biome-plugins/` | Biome GritQL rules: no literal text in the view (D81) |
@@ -163,6 +164,7 @@ them.
 | `nix fmt` | format everything (a hook formats each edited file) |
 | `node packages/themes/generate.ts --write` | regenerate `packages/themes/css/` after a token or preset change (a test holds them equal) |
 | `node packages/protocol/write-schemas.ts` | regenerate `schemas/` after a protocol change |
+| `node packages/adapters/gen/write.ts --write` | regenerate everything printed from `packages/element/api.ts` after changing it (docs, manifests, wrappers, types) |
 | `playgrounds check <dir>` | check a built language package (also `exercises`, `precompute`, `compose`, `engines`, `worker world`, `headers`, `verify`, `serve`, `theme`: `packages/build/cli.ts`); `--engines <dir>` or `--remote <url>` runs it through a remote |
 | `playgrounds serve [<dir>] --engines <dir> --sandbox bubblewrap\|unsafe-process` | the built directory with its headers and a remote's engines on one port, or the remote alone with no `<dir>` (`--origin`, `--listen`, `--seccomp`, `--limits-file`; it prints its ticket secret once; only `unsafe-process` is loopback-only). The engine server is AGPL and not in the npm package |
 | `node packages/remote/cli.ts <engines-dir> --unsafe-process` | the same remote on its own, for harnesses |
