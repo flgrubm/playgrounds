@@ -1,0 +1,18 @@
+// The browser tests of the one-script embed (tests/embed.spec.ts, docs/plan.md D88): it
+// starts its own two servers, so no webServer here. `E2E_EMBED` names the directory
+// tests/embed-prepare.ts built.
+import { defineConfig, devices } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "tests",
+  testMatch: "embed.spec.ts",
+  fullyParallel: false,
+  workers: 1,
+  reporter: process.env["CI"] ? "line" : "list",
+  timeout: 60_000,
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "firefox", use: { ...devices["Desktop Firefox"] } },
+    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+  ],
+});

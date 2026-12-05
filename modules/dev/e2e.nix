@@ -8,6 +8,11 @@
 #                      checks that a package runs contained, that a hostile
 #                      one cannot get out, the editor, the elements, and each
 #                      template package.
+#   checks.embed       The one-script embed from two local origins, as a page
+#                      uses a CDN (docs/plan.md D88): tests/embed-prepare.ts builds
+#                      the elements, the embed, the frames and two languages as
+#                      npm packages; tests/embed.spec.ts runs the hash chain, the
+#                      tampered files and the escape tests for each frame form.
 #   packages.e2e-packages
 #                      The built template packages the tests use, one
 #                      directory each (PLAYGROUND_PACKAGES for prepare.ts).
@@ -82,7 +87,33 @@
         };
       };
 
+      checks.embed = config.npmTask {
+        name = "embed";
+        sources = lib.fileset.unions [
+          config.fileSets.npm
+          config.fileSets.packages
+          ../../packages/conformance/fixtures
+          ../../tests
+          ../../playwright.embed.config.ts
+        ];
+        script = ''
+          export HOME=$TMPDIR
+          node tests/embed-prepare.ts $TMPDIR/embed
+          E2E_EMBED=$TMPDIR/embed npx playwright test -c playwright.embed.config.ts --reporter=line
+        '';
+        env = playwrightEnv;
+      };
+
       devshells.default.commands = [
+        {
+          category = "verify";
+          name = "embed";
+          help = "The one-script embed in Chromium, Firefox and WebKit (tests/embed.spec.ts)";
+          command = ''
+            cd "$PRJ_ROOT"
+            node tests/embed-prepare.ts .cache/embed && E2E_EMBED=$PWD/.cache/embed exec playwright test -c playwright.embed.config.ts "$@"
+          '';
+        }
         {
           category = "verify";
           name = "e2e";
