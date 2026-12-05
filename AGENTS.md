@@ -56,9 +56,13 @@ Done (decisions in `docs/plan.md`, by number):
 - Licences by part (D73): protocol layer MIT OR Apache-2.0, templates 0BSD, REUSE 3.3.
 - The name and the split (D72): the languages, the demo site and their checks moved to
   `playgroundkit/languages`. What couples the two is listed there.
-- Next: the next API (D78 to D102, `docs/plan.md`), in waves: model and static view, npm
-  packages and themes, protocol additions and the session, wrappers and the CDN, then the rest.
-  Each work package n records D(78 + n). The remote's page side (S2) is D93.
+- The next API's first wave (D79 to D83): the model's snapshot, `select()` and the `Run` handle;
+  the static view, `attach` and `upgrade()`; translation (message catalogues, the language of
+  the page); the npm packages and the CDN layout (built, not published); theme presets and the
+  builder.
+- Next: the rest of the next API (D84 to D102, `docs/plan.md`), in waves: protocol additions and
+  the session, Markdown and server rendering, wrappers and the CDN embed, then the rest. Each
+  work package n records D(78 + n). The remote's page side (S2) is D93.
 
 ## Hard rules
 
