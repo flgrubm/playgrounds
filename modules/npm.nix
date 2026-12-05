@@ -75,25 +75,34 @@
         ++ licenseTexts
       );
 
-      # What the scoped packages read (packages/build/npm-scoped.ts).
-      scopedSources = lib.fileset.unions [
+      # What each scoped package reads (packages/build/npm-scoped.ts). The protocol
+      # and worker packages are in every language's workers' node_modules (D77), so
+      # they read no file of the remote: a change there rebuilds no language.
+      layerSources = lib.fileset.unions [
         config.fileSets.npm
         layer
-        (lib.fileset.difference ../packages/remote (
-          lib.fileset.unions [
-            tests
-            ../packages/remote/fixtures
-            ../packages/remote/vm
-          ]
-        ))
         ../schemas
         ../packages/build/npm-common.ts
         ../packages/build/npm-scoped.ts
         ../tsconfig.npm.json
         ../tsconfig.npm-workers.json
-        ../tsconfig.npm-remote.json
         ../LICENSES
       ];
+      scopedSources = {
+        protocol = layerSources;
+        worker = layerSources;
+        remote = lib.fileset.unions [
+          layerSources
+          (lib.fileset.difference ../packages/remote (
+            lib.fileset.unions [
+              tests
+              ../packages/remote/fixtures
+              ../packages/remote/vm
+            ]
+          ))
+          ../tsconfig.npm-remote.json
+        ];
+      };
 
       # The workers' part in its old shape (D77).
       workersSources = lib.fileset.unions [
@@ -117,7 +126,7 @@
         id: tsconfig:
         config.npmTask {
           name = "npm-${id}";
-          sources = scopedSources;
+          sources = scopedSources.${id};
           script = ''
             tsc -p ${tsconfig} --outDir tsc
             node packages/build/npm-scoped.ts ${id} tsc pkg
