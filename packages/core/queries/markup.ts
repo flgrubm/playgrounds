@@ -26,7 +26,10 @@ export async function render(parts: readonly Markup[]): Promise<{ text: string; 
       html: paragraphs(parts),
     };
   }
-  const [{ marked }, { sanitize }] = await Promise.all([import("marked"), import("../sanitize.ts")]);
+  const [{ marked }, { sanitize }] = await Promise.all([
+    import("marked"),
+    import("../sanitize.ts"),
+  ]);
   const html = parts
     .map((p) =>
       p.kind === "plaintext"

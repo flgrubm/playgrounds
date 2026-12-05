@@ -1696,8 +1696,7 @@ export class PlaygroundModel extends EventTarget implements Playground {
         throw controller.signal.reason ?? new DOMException("", "AbortError");
       await this.#editorMaking?.catch(() => {});
       await this.#connect(l);
-      if (this.#mode === "client" && this.#client && this.#editor)
-        await flushClient(this.#client);
+      if (this.#mode === "client" && this.#client && this.#editor) await flushClient(this.#client);
       else await this.#syncHeadless();
       if (controller.signal.aborted)
         throw controller.signal.reason ?? new DOMException("", "AbortError");
@@ -1949,7 +1948,8 @@ export class PlaygroundModel extends EventTarget implements Playground {
   /** The session, with the server's answer to a query ready for it: none unless the model uses one and the server is up. */
   #ask<T>(fallback: T, query: (session: LspSession) => Promise<T>): Promise<T> {
     const session = this.#session;
-    if (!session || this.#state.server !== "ready" || session.closed) return Promise.resolve(fallback);
+    if (!session || this.#state.server !== "ready" || session.closed)
+      return Promise.resolve(fallback);
     session.update(this.#document().text);
     return query(session).catch(() => fallback);
   }

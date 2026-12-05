@@ -34,9 +34,15 @@ for (const mode of ["client", "session"] as const) {
     await expect(editor.locator(".pg-inlay-hint").first()).toHaveText(": 9");
 
     // Hover.
-    await editor.locator(".cm-line").first().hover({ position: { x: 20, y: 8 } });
+    await editor
+      .locator(".cm-line")
+      .first()
+      .hover({ position: { x: 20, y: 8 } });
     await page.mouse.move(24, 0, { steps: 1 });
-    await editor.locator(".cm-line").first().hover({ position: { x: 22, y: 8 } });
+    await editor
+      .locator(".cm-line")
+      .first()
+      .hover({ position: { x: 22, y: 8 } });
     await expect(editor.locator(".cm-tooltip-hover")).toContainText(/echo: \d+ characters/);
 
     // Completion filters the server's list by the word typed.

@@ -35,38 +35,40 @@ test("Escape, then Tab, leaves the editor, and the editor says so", async ({ pag
 
 // Once on the library client, once on the model's session (docs/plan.md D85).
 for (const lsp of ["client", "session"] as const)
-test(`${lsp}: the first edit starts the server: hints, Ctrl/⌘+I, the status line, kept edits`, async ({
-  page,
-}) => {
-  await page.goto(`${FULL}/access.html${lsp === "session" ? "?pg-lsp=session" : ""}`);
-  const keys = page.locator("#keys");
-  const content = keys.locator(".cm-content");
-  await expect(keys.locator(".pg-run")).toHaveText(/^Run \(Echo/);
-  expect(await page.locator("iframe").count()).toBe(0);
+  test(`${lsp}: the first edit starts the server: hints, Ctrl/⌘+I, the status line, kept edits`, async ({
+    page,
+  }) => {
+    await page.goto(`${FULL}/access.html${lsp === "session" ? "?pg-lsp=session" : ""}`);
+    const keys = page.locator("#keys");
+    const content = keys.locator(".cm-content");
+    await expect(keys.locator(".pg-run")).toHaveText(/^Run \(Echo/);
+    expect(await page.locator("iframe").count()).toBe(0);
 
-  // An edit, not Run, starts the engine (start="edit").
-  await content.click();
-  await page.keyboard.press("End");
-  await page.keyboard.type(" more");
-  await expect(keys.locator(".pg-run")).toHaveText("Run");
-  // The server's inlay hint: the line's length after it.
-  await expect(keys.locator(".pg-inlay-hint").first()).toHaveText(/: \d+/);
+    // An edit, not Run, starts the engine (start="edit").
+    await content.click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" more");
+    await expect(keys.locator(".pg-run")).toHaveText("Run");
+    // The server's inlay hint: the line's length after it.
+    await expect(keys.locator(".pg-inlay-hint").first()).toHaveText(/: \d+/);
 
-  // Ctrl/⌘+I says the hover at the cursor to a screen reader.
-  await page.keyboard.press("ControlOrMeta+i");
-  await expect(keys.locator("div.pg-sr[aria-live]")).toHaveText(/echo: \d+ characters/);
+    // Ctrl/⌘+I says the hover at the cursor to a screen reader.
+    await page.keyboard.press("ControlOrMeta+i");
+    await expect(keys.locator("div.pg-sr[aria-live]")).toHaveText(/echo: \d+ characters/);
 
-  // The toolbar's status line says how the run ended.
-  await keys.locator(".pg-run").click();
-  await expect(keys.locator(".pg-output")).toContainText("more");
-  await expect(keys.locator(".pg-sr[role=status]")).toHaveText("Finished.");
+    // The toolbar's status line says how the run ended.
+    await keys.locator(".pg-run").click();
+    await expect(keys.locator(".pg-output")).toContainText("more");
+    await expect(keys.locator(".pg-sr[role=status]")).toHaveText("Finished.");
 
-  // The edits were kept in localStorage, under the page's path and the element's id.
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        Object.keys(localStorage).find((k) => k.startsWith("playgrounds:") && k.endsWith("#keys")),
-      ),
-    )
-    .toBeTruthy();
-});
+    // The edits were kept in localStorage, under the page's path and the element's id.
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          Object.keys(localStorage).find(
+            (k) => k.startsWith("playgrounds:") && k.endsWith("#keys"),
+          ),
+        ),
+      )
+      .toBeTruthy();
+  });

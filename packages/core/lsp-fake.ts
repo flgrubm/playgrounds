@@ -77,4 +77,3 @@ export function fake(
     push: (m) => server.send(JSON.stringify({ jsonrpc: "2.0", ...m })),
   };
 }
-

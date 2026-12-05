@@ -27,11 +27,7 @@ import { offsetAt } from "../protocol/text.ts";
 import type { Channel } from "./channel.ts";
 import { diffText } from "./changes.ts";
 import { positionOf } from "./code-range.ts";
-import {
-  type Capabilities,
-  capabilitiesOf,
-  NO_CAPABILITIES,
-} from "./queries/capabilities.ts";
+import { type Capabilities, capabilitiesOf, NO_CAPABILITIES } from "./queries/capabilities.ts";
 import * as shape from "./queries/shape.ts";
 import { Client, RpcError } from "./rpc.ts";
 
@@ -430,7 +426,6 @@ export class LspSession {
         { textDocument: { uri: this.uri }, ...params },
         { timeoutMs: this.#connection.timeoutMs },
       ).result;
-
     } catch (error) {
       // The document moved on, or the server gave up on it: nothing to say, not a failure.
       if (
