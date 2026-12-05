@@ -47,7 +47,7 @@ const run: Loose = {
 describe("features lists", () => {
   const out = { version: 1, outputs: [] };
 
-  it("are optional on both sides, and an old message has none", () => {
+  it("are optional on both sides, and absent means none", () => {
     expect(is(clientCapability, { version: 1, kinds: [] })).toBe(true);
     expect(is(serverCapability, out)).toBe(true);
     expect(workerFeatures({ capabilities: { experimental: { playground: out } } })).toEqual([]);
@@ -211,9 +211,5 @@ describe("manifest additions", () => {
     const m = manifest({}) as Loose;
     m.workers[0].variants[0].features = ["input", "input"];
     expect(why(manifestSchema, m)).toMatch(/twice/);
-  });
-
-  it("still take a manifest with none of it", () => {
-    expect(why(manifestSchema, toyManifest())).toBe("ok");
   });
 });

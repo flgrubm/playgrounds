@@ -745,14 +745,11 @@ describe("engine", () => {
     });
     const run = { output: "run", textDocument: { uri }, trigger: "run" as const };
 
-    it("reads both sides' features and the locale, and none from an old pair", async () => {
+    it("reads both sides' features and the locale", async () => {
       const { engine, editor } = await start(["steps"]);
       expect(engine.negotiated).toEqual({ host: [], worker: [] });
       await init(editor, host(["input"]));
       expect(engine.negotiated).toEqual({ host: ["input"], worker: ["steps"], locale: "de" });
-      const old = await start();
-      await init(old.editor, { capabilities: {} });
-      expect(old.engine.negotiated).toEqual({ host: [], worker: [] });
     });
 
     it("reports a features list that is not one, and takes it as none", async () => {

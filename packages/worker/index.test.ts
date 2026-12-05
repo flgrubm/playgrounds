@@ -248,14 +248,6 @@ describe("negotiation and run inputs (D84)", () => {
     expect(out.filter((m) => "result" in m)).toHaveLength(4);
   });
 
-  it("serves an old host: no params, no features", async () => {
-    const { seen, tick, produce, init } = begin();
-    init();
-    produce(2, "run");
-    await tick();
-    expect(seen[0]).toMatchObject({ options: { mode: "fast" }, host: { features: [] } });
-  });
-
   it("refuses inputs the output does not declare, with InvalidParams", async () => {
     const { out, seen, tick, produce, init } = begin();
     init();

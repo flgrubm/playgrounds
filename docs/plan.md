@@ -4431,8 +4431,14 @@ validators in `packages/protocol/features.ts`, `outputs.ts` and `manifest.ts`; p
   (the engine reports it through `onMalformed`). The names reserved are D78's (host `input`,
   `fileProgress`; worker `steps`, `viewRange`, `inspect`, `files`, `snapshots`); a side names a
   feature only when it implements it, so the host names none yet and `serve()` names only what
-  `Server.features` lists. Chosen over a protocol version bump: nothing breaks, and an old
-  host or package keeps working with no change.
+  `Server.features` lists. Chosen over a protocol version bump: lists are how later additions
+  stay non-breaking after 1.0, as in LSP.
+- **No compatibility with the past (the author, 2026-12-05).** No language package exists
+  outside `playgroundkit/languages` and a few the author will port, so a break is allowed and
+  the clean design wins: this package writes no fallback path, shim or alias for a package or
+  host from before it, and no test for one. `manifest` stays `1`. Nothing is removed or renamed
+  here, so `docs/migrating.md` has no row for it. What stays is the negotiation itself: absent
+  `features` means none, which is the rule for every later addition.
 - **Declared additions need no feature.** `OutputDecl.takes` (`stdin`, `argv`), `options`,
   `follow: "cursor"` (refused without `needs`), manifest `project` and `l10n`, and
   `variants[].features`: the declaration is the offer, and a host that does not know a key
